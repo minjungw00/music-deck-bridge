@@ -53,6 +53,10 @@ The current controls slide restores the side-by-side profile composition from `1
 
 The two playback popup panels were captured from the bundle's English UI with sample playback in paired and standalone modes. The connection slide captures the bundled property inspector and popup settings using sample PIN `123456` and default port `17864`. Each settings panel has a 24-pixel margin on all four sides. Pixel checks confirmed that the content pixels match the captures and layout checks verified that the PIN and port controls fit in the crop. The YouTube Music panel uses cropped Chrome and YouTube Music UI from a designated Windows playback window with the same original cover and sample title composited into it. Account controls, bookmarks and the original album cover were kept outside the export. The five English RGB PNGs were checked at 1920 × 960 and visually reviewed against the published design.
 
+## November 29 1.3.0 store image sizes
+
+The five approved Elgato gallery exports match `9b866cd` and meet the 1920 × 960 PNG requirement. The corresponding Chrome images scale the entire frame proportionally to 1280 × 640 and extend the original background by 80 pixels at each vertical edge. Each 1280 × 800 RGB PNG contains the complete scaled frame. The English and Korean popup screenshots remain available for locale-specific listings. [Submission index](../../store-assets/drafts/v1.3.0/README.md#스토어별-소개-이미지) · [Elgato format](https://docs.elgato.com/guidelines/products/#gallery) · [Chrome format](https://developer.chrome.com/docs/webstore/images#screenshots)
+
 ## Development key backgrounds
 
 On November 13, the 1.2.0-dev renderer changed 24 device key/state PNGs and their ten matching popup copies to full-canvas square dark backgrounds. Pillow 12.0.0 generated candidates in a separate temporary directory before application. Decoded central 75% rectangles, covering the disc and symbol, matched the preceding images exactly; all 26 other generated brand/store/monochrome assets matched byte-for-byte. Existing submitted media, source captures, published packages and earlier development folders were preserved.
