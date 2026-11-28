@@ -78,7 +78,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## @elgato/streamdeck 3.0.4 — MIT
+## @elgato/streamdeck 3.0.6 — MIT
 
 Bundled into the Stream Deck runtime by esbuild. Source: [Elgato SDK](https://github.com/elgatosf/streamdeck).
 
@@ -106,7 +106,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @elgato/utils 0.6.2 and @elgato/schemas 0.6.0 — MIT
+## @elgato/utils 0.7.0, @elgato/schemas 0.6.0 and @streamdeck/core 0.1.0 — MIT
 
 Bundled into the Stream Deck runtime by esbuild. Source: [Elgato SDK](https://github.com/elgatosf/streamdeck).
 
