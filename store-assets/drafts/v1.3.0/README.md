@@ -27,4 +27,4 @@ Elgato 제출용 갤러리는 아래 다섯 장으로 확정했습니다. 이미
 
 Chrome의 권한 및 호스트 범위는 1.2.0과 동일합니다. 개인정보 양식은 이번 버전이 마지막 곡 한 개와 플레이어 상태를 로컬에 보존하고 Google·YouTube 이미지 서버에서 앨범 이미지를 가져오는 동작을 반영해야 합니다. [개인정보 처리방침](../../../PRIVACY.md)
 
-제출할 정식 파일의 체크섬과 Console 처리 결과는 [스토어 검증 기록](../../../docs/verification/stores.md)과 [Maker Console 처리본 기록](../../../docs/verification/marketplace-drm.md)에 남깁니다.
+제출용 정식 파일은 [Chrome ZIP](https://github.com/minjungw00/music-deck-bridge/releases/download/v1.3.0/music-deck-bridge-chrome-1.3.0.zip)과 [Stream Deck 설치 파일](https://github.com/minjungw00/music-deck-bridge/releases/download/v1.3.0/io.github.minjungw00.musicdeckbridge.streamDeckPlugin)입니다. 공개 파일은 [SHA-256 목록](https://github.com/minjungw00/music-deck-bridge/releases/download/v1.3.0/SHA256SUMS.txt)과 대조했습니다. 실제 제출과 Console 처리 결과는 [스토어 검증 기록](../../../docs/verification/stores.md)과 [Maker Console 처리본 기록](../../../docs/verification/marketplace-drm.md)에 남깁니다.

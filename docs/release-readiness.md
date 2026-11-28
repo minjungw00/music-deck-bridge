@@ -1,17 +1,17 @@
 # Release readiness
 
-Updated November 29, 2026 (Asia/Seoul) with the final pre-release review and initial release preparation. The development record also covers the confirmed Elgato gallery and earlier physical Stream Deck and PC reboot checks. General installation starts with the [official stores](installation.en.md#method-1-official-stores).
+Updated November 29, 2026 (Asia/Seoul) after the 1.3.0 GitHub release. The development record also covers the confirmed Elgato gallery and earlier physical Stream Deck and PC reboot checks. General installation starts with the [official stores](installation.en.md#method-1-official-stores).
 
 ## Current versions and distribution
 
 | Channel | Version / state | Evidence |
 | --- | --- | --- |
-| GitHub | **v1.2.0**, Chrome **1.2.0**, plugin **1.2.0.0**, protocol **1** | Initially published November 14 at 00:42:50 KST; canonical files/tag corrected at 01:39 KST by explicit maintainer instruction. Three public files and the corrected source archive verified · [Release record](verification/releases.md#v120) |
+| GitHub | **v1.3.0**, Chrome **1.3.0**, plugin **1.3.0.0**, protocol **1** | Published November 29 at 03:16:27 KST. Three public files and the tagged source archive verified. [Release record](verification/releases.md#v130) |
 | Elgato Marketplace | **1.2** in Details, **1.2.0** in What's new, dated **November 23, 2026** | Directly verified November 27 · [Store record](verification/stores.md#november-27-publication-verification) |
 | Chrome Web Store | **1.2.0**, updated **November 14, 2026** | English and Korean listings directly verified November 27 · [Store record](verification/stores.md#november-27-publication-verification) |
-| Release source | **1.2.0**, Chrome **1.2.0**, plugin **1.2.0.0**, protocol **1** | Corrected tag `v1.2.0` resolves to `86e66c2d36b9`. Original source `ff139a755b25` is retained at `archive/v1.2.0-initial`. Exact-source Windows/Ubuntu CI and public package/source comparisons completed. |
+| Release source | **1.3.0**, Chrome **1.3.0**, plugin **1.3.0.0**, protocol **1** | Tag `v1.3.0` resolves to `504e0671d83b`. The initial tag object is retained at `archive/v1.3.0-initial`. [Exact-source Windows/Ubuntu CI](https://github.com/minjungw00/music-deck-bridge/actions/runs/46174489271) |
 
-Use the corrected [Chrome 1.2.0 ZIP](https://github.com/minjungw00/music-deck-bridge/releases/download/v1.2.0/music-deck-bridge-chrome-1.2.0.zip) with the original plugin installer. [Current hashes and replacement history](verification/releases.md#current-corrected-publication) distinguish the corrected files from the archived initial package and removed temporary r1 attachments.
+The Windows Stream Deck installer, Chrome ZIP and checksum file are available on the [GitHub 1.3.0 release](https://github.com/minjungw00/music-deck-bridge/releases/tag/v1.3.0). The [1.2.0 release record](verification/releases.md#v120) retains the prior packages and their revision history.
 
 The public listings describe standalone Chrome popup controls and link to the companion store. The [1.2.0 listing drafts](../store-assets/drafts/v1.2.0/README.md) remain reference material. The exact Console submissions, store package identity, installation and runtime operation for 1.2.0 remain unverified.
 
@@ -69,7 +69,8 @@ The [runtime record](verification/runtime.md#current-evidence) is the source for
 
 | Area | Completed evidence | Scope limits |
 | --- | --- | --- |
-| Latest GitHub release, 1.2.0 | Exact-source Windows/Ubuntu CI, source-matched identical payloads, release inventory, draft downloads and anonymous public bytes verified; [release record](verification/releases.md#v120) | GitHub packages only; real-site, device/native-startup and processed DRM coverage remain separate. Local fixture failures and clock comparisons are disclosed. |
+| Latest GitHub release, 1.3.0 | Exact-source Windows/Ubuntu CI, cross-platform payloads, release inventory, draft downloads and anonymous public bytes verified. [Release record](verification/releases.md#v130) | Store submission and execution of the Maker Console processed installer are pending. |
+| Earlier GitHub release, 1.2.0 | Exact-source Windows/Ubuntu CI, source-matched identical payloads, release inventory, draft downloads and anonymous public bytes verified. [Release record](verification/releases.md#v120) | Historical real-site, device/native-startup and processed DRM coverage retain their original scope. |
 | Earlier GitHub release, 1.1.3 | Exact-source Windows/Ubuntu [CI 40786383387](https://github.com/minjungw00/music-deck-bridge/actions/runs/40786383387): 218 Node tests, two Python tests, Chromium integration, audit with zero reported vulnerabilities, official packaging, source comparison and anonymous public download hashes/bytes | GitHub packages only. Store package identity and new hardware/DRM operation remain unverified. |
 | Earlier release, 1.1.2 | Exact-source Windows/Ubuntu [CI 39136965856](https://github.com/minjungw00/music-deck-bridge/actions/runs/39136965856): 154 Node tests, two Python tests, Chromium integration and verified public package bytes | Historical scope retained in [release verification](verification/releases.md#v112) |
 | Earlier operation, 1.1.2 | Maintainer confirmed released 1.1.2, the Chrome-store extension with the released plugin, then both published store components on October 24 | Exact processed-package identity and detailed DRM results not supplied separately |
@@ -83,7 +84,6 @@ The [runtime record](verification/runtime.md#current-evidence) is the source for
 
 The maintainer selected all five Elgato gallery PNGs at `9b866cd`. The submission index includes the selected gallery, two prepared Chrome screenshots and store copy. [Store submission index](../store-assets/drafts/v1.3.0/README.md)
 
-- The four dependency PRs are merged and integrated `main` passed Windows and Ubuntu CI. Resolve the initial `v1.3.0` tag, then verify the release assets from the integrated source. [Dependency PR review](verification/releases.md#dependency-pr-review-before-publication)
 - Complete both store submissions, including Chrome's privacy form. Verify the Maker Console processed installer on Windows, then record submission, approval, and publication separately. [Marketplace DRM record](verification/marketplace-drm.md) · [Store record](verification/stores.md)
 
 ### 1.2.0 records and follow-up

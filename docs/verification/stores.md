@@ -1,6 +1,6 @@
 # Store submissions
 
-Last updated November 27, 2026 (Asia/Seoul).
+Last updated November 29, 2026 (Asia/Seoul).
 
 ## Current listings
 
@@ -8,6 +8,10 @@ Last updated November 27, 2026 (Asia/Seoul).
 | --- | --- | --- | --- |
 | Elgato Marketplace | **1.2** in Details, **1.2.0** in What's new | **November 23, 2026** | [Music Deck Bridge](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) · `044e81d9-9671-4277-bcb9-ce8b6d38c3fd` |
 | Chrome Web Store | **1.2.0** in English and Korean | Updated **November 14, 2026** | [Music Deck Bridge](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) · `ldipcjgadbppphalmibkofhigjffnlca` |
+
+## 1.3.0 package preparation
+
+The verified [1.3.0 GitHub packages and checksum inventory](releases.md#v130) are available for submission. The [submission index](../../store-assets/drafts/v1.3.0/README.md) links the exact packages, accepted gallery images and prepared copy. Both submissions, the Chrome privacy form and Windows validation of the Maker Console processed installer remain pending.
 
 ## November 27 publication verification
 

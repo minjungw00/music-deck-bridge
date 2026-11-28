@@ -1,6 +1,20 @@
 # Release verification
 
-Publication evidence updated November 14, 2026 (Asia/Seoul). The [latest-release API](https://api.github.com/repos/minjungw00/music-deck-bridge/releases/latest) identifies v1.2.0 as non-draft/non-prerelease. Store submissions are recorded [separately](stores.md).
+Publication evidence updated November 29, 2026 (Asia/Seoul). The [latest-release API](https://api.github.com/repos/minjungw00/music-deck-bridge/releases/latest) identifies v1.3.0 as the latest stable release. Store submissions are recorded [separately](stores.md).
+
+## v1.3.0
+
+[Published on GitHub](https://github.com/minjungw00/music-deck-bridge/releases/tag/v1.3.0) November 29 at 03:16:27 KST. Annotated tag `6987997b42509b6d818c5587ae841c279095a12b` resolves to the requested source `504e0671d83ba8313e9fe59e294ad3478d8f44a8`. Source and Chrome are **1.3.0**, the Stream Deck plugin is **1.3.0.0**, and the bridge protocol is **1**. The original tag object `acb6a8f0e787571c54cd0fde371a81d8a8783810` is retained at `archive/v1.3.0-initial` and resolves to `a397f232938d22b188399ff269c551db0897d91b`.
+
+[Exact-source CI](https://github.com/minjungw00/music-deck-bridge/actions/runs/46174489271) passed on Windows and Ubuntu. The two CI artifacts matched GitHub's outer digests, source/run metadata and package inventories. The 57 Chrome and 118 Stream Deck payload files matched across both platforms and an independent locked build, with the Elgato-normalized manifest compared as JSON. The release uses the Windows CI package bytes. Draft and anonymous public downloads matched all three files, and all 371 files in the public source ZIP matched the tag.
+
+| Public file | Bytes | SHA-256 |
+| --- | --- | --- |
+| `io.github.minjungw00.musicdeckbridge.streamDeckPlugin` | 745541 | `65592297773c8327960c12ca6d0e24576c1eb03f928ae0dd0b8e6ec6615c7f13` |
+| `music-deck-bridge-chrome-1.3.0.zip` | 210622 | `244a5940b7906c6aebe5bb770a631af411e09e662ed1dd1591105ceb3c5bffdc` |
+| `SHA256SUMS.txt` | 221 | `aabc98651148e31c05e1d239a8c25e07edf34dadf40996d9e9effca26e9d54fa` |
+
+The stable packages are ready for store submission. Both store submissions and Windows execution of the Maker Console processed package remain pending. [Store submission materials](../../store-assets/drafts/v1.3.0/README.md) · [DRM verification](marketplace-drm.md)
 
 ## v1.3.0 preparation
 
@@ -14,11 +28,11 @@ The test-only commit `30333d1bac5814c94443f51a842fe7d3e167904f` verifies the ord
 | `music-deck-bridge-chrome-1.3.0.zip` | 210611 | `4085d7578e736a4b4bed8263f04745c4a83f316fb1e1e687bf21c43714ff5b13` |
 | `SHA256SUMS.txt` | 221 | `5d1eaa308273caf724755d26b8f527efaf5345736e28c8045405fa6e4e6f69fc` |
 
-The initial tag is retained pending the maintainer's decision on its disposition. GitHub asset publication, store submissions and Maker Console processed installer validation are pending.
+These checksums identify the earlier local packages. The first tag object and the published package identities are recorded in the [final release](#v130).
 
 ### Dependency PR review before publication
 
-PRs [#15](https://github.com/minjungw00/music-deck-bridge/pull/15), [#16](https://github.com/minjungw00/music-deck-bridge/pull/16), [#17](https://github.com/minjungw00/music-deck-bridge/pull/17) and [#18](https://github.com/minjungw00/music-deck-bridge/pull/18) updated ws to `8.23.0`, Playwright to `1.65.1`, the Stream Deck SDK to `3.0.6` and the Elgato CLI to `1.10.5`. The Playwright lockfile conflict was resolved against `main`, the SDK PR was checked again with the corrected stable-build fixture and the packaged notices were updated. Integrated `main` at `7efd68d0d48e90a0f65274b68261a838d66db4be` passed [Windows and Ubuntu CI](https://github.com/minjungw00/music-deck-bridge/actions/runs/46173825001). The checksums above still identify the packages prepared before these merges. Use the integrated dependency graph for the next release candidate.
+PRs [#15](https://github.com/minjungw00/music-deck-bridge/pull/15), [#16](https://github.com/minjungw00/music-deck-bridge/pull/16), [#17](https://github.com/minjungw00/music-deck-bridge/pull/17) and [#18](https://github.com/minjungw00/music-deck-bridge/pull/18) updated ws to `8.23.0`, Playwright to `1.65.1`, the Stream Deck SDK to `3.0.6` and the Elgato CLI to `1.10.5`. The Playwright lockfile conflict was resolved against `main`, the SDK PR was checked again with the corrected stable-build fixture and the packaged notices were updated. Integrated `main` at `7efd68d0d48e90a0f65274b68261a838d66db4be` passed [Windows and Ubuntu CI](https://github.com/minjungw00/music-deck-bridge/actions/runs/46173825001). The final 1.3.0 release includes all four changes.
 
 ## v1.2.0
 
