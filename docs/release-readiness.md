@@ -1,6 +1,6 @@
 # Release readiness
 
-Updated November 29, 2026 (Asia/Seoul) with the final pre-release review. The development record also covers the confirmed Elgato gallery and earlier physical Stream Deck and PC reboot checks. General installation starts with the [official stores](installation.en.md#method-1-official-stores).
+Updated November 29, 2026 (Asia/Seoul) with the final pre-release review and initial release preparation. The development record also covers the confirmed Elgato gallery and earlier physical Stream Deck and PC reboot checks. General installation starts with the [official stores](installation.en.md#method-1-official-stores).
 
 ## Current versions and distribution
 
@@ -83,7 +83,7 @@ The [runtime record](verification/runtime.md#current-evidence) is the source for
 
 The maintainer selected all five Elgato gallery PNGs at `9b866cd`. The submission index includes the selected gallery, two prepared Chrome screenshots and store copy. [Store submission index](../store-assets/drafts/v1.3.0/README.md)
 
-- Verify Windows and Ubuntu CI against the tagged source, then verify the release package checksums. [Release checklist](development.md#release-checklist)
+- The four dependency PRs are merged and integrated `main` passed Windows and Ubuntu CI. Resolve the initial `v1.3.0` tag, then verify the release assets from the integrated source. [Dependency PR review](verification/releases.md#dependency-pr-review-before-publication)
 - Complete both store submissions, including Chrome's privacy form. Verify the Maker Console processed installer on Windows, then record submission, approval, and publication separately. [Marketplace DRM record](verification/marketplace-drm.md) · [Store record](verification/stores.md)
 
 ### 1.2.0 records and follow-up
