@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const musicURL = 'https://music.youtube.com/';
-const fixture = (restored = false, ignoredStartupRequests = 0) => `<!doctype html><html><body>
+const fixture = (restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false) => `<!doctype html><html><body>
 <ytmusic-player-bar>
  <span class="title">Fixture song</span><span class="byline">Fixture artist</span>
  <audio></audio><div id="movie_player"></div>
@@ -19,6 +19,8 @@ const fixture = (restored = false, ignoredStartupRequests = 0) => `<!doctype htm
  <button class="previous-button" disabled onclick="control('prev')">Previous</button>
  <button class="next-button" disabled onclick="control('next')">Next</button>
  <button class="volume" onclick="muted=!muted;record('mute')">Mute</button>
+ <yt-icon-button class="repeat" onclick="repeat()" style="display:inline-block">Repeat</yt-icon-button>
+ <yt-icon-button class="shuffle" onclick="shuffle()" style="display:inline-block">Shuffle</yt-icon-button>
  <div id="volume-slider" style="width:100px;height:20px" aria-valuenow="50"></div>
  <ytmusic-like-button-renderer like-status="INDIFFERENT">
   <div id="button-shape-like"><button onclick="rate('LIKE')">Like</button></div>
@@ -27,11 +29,45 @@ const fixture = (restored = false, ignoredStartupRequests = 0) => `<!doctype htm
 </ytmusic-player-bar>
 <script>
 let playing=false, muted=false, ready=false, cued=false, initialized=false, index=2, time=0, stallPrevious=false, seekSignal=true;
+let buffering=false;
 let destinationUnstarted=false, unstartedDestination=false, ignoredDestinationPlays=0, destinationPlays=0;
 const restored=${restored};
 const ignoredStartupRequests=${ignoredStartupRequests};
+const delayedQueue=${delayedQueue};
+const playbackInputs=[];
 const playerListeners=new Map();
+const playerBar=document.querySelector('ytmusic-player-bar');
+const repeatModes=['NONE','ALL','ONE'];
+playerBar.repeatMode='NONE';
+playerBar.isRepeatButtonDisabled=delayedQueue;
+playerBar.shuffleOn=false;
+playerBar.isShuffleDisabled=delayedQueue;
+if(delayedQueue){
+ const title=playerBar.querySelector('.title');
+ title.textContent='';
+ setTimeout(()=>{title.textContent='Fixture song';},500);
+ setTimeout(()=>{playerBar.isRepeatButtonDisabled=false;playerBar.isShuffleDisabled=false;},1000);
+}
+let legacyShuffle=false, shuffleOrder=['a','b','c'];
+playerBar.queue={getItems:()=>shuffleOrder};
+function shuffle(){
+ if(playerBar.isShuffleDisabled)return;
+ if(legacyShuffle)shuffleOrder.reverse();
+ else playerBar.shuffleOn=!playerBar.shuffleOn;
+ document.querySelector('.shuffle').setAttribute('shuffle-on',playerBar.shuffleOn);
+ record('shuffle');
+}
+function repeat(){
+ if(playerBar.isRepeatButtonDisabled)return;
+ playerBar.repeatMode=repeatModes[(repeatModes.indexOf(playerBar.repeatMode)+1)%repeatModes.length];
+ document.querySelector('.repeat').setAttribute('aria-label',playerBar.repeatMode);
+ document.body.dataset.repeatModes=(document.body.dataset.repeatModes||'')+' '+playerBar.repeatMode;
+}
 const tracks=['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc','ddddddddddd','eeeeeeeeeee'];
+const params=new URL(location.href).searchParams;
+const requestedTrack=tracks.indexOf(params.get('v'));
+const observedTrack=params.get('fixtureObservedTrack');
+if(requestedTrack>=0)index=requestedTrack;
 function record(key){ document.body.dataset[key]=String(Number(document.body.dataset[key]||0)+1); }
 function rate(value){
  const renderer=document.querySelector('ytmusic-like-button-renderer');
@@ -41,6 +77,7 @@ function rate(value){
 function control(type){
  if(!ready){record('early');return;}
  if(type==='toggle'&&restored&&!initialized){record('ignoredRestoredClick');return;}
+ if(type==='toggle'&&${holdStartup}&&!playing){record('ignoredResumeClick');return;}
  if(!initialized&&!cued){record('uncuedInput');for(const fn of playerListeners.get('onError')||[])fn({data:2});return;}
  if(type==='toggle'){playing=!playing;initialized=true;}
  if(type==='prev'||type==='next'){
@@ -55,21 +92,30 @@ function control(type){
 }
 Object.defineProperties(document.querySelector('audio'), {
  paused:{get:()=>true}, ended:{get:()=>false}, readyState:{get:()=>ready&&initialized&&!unstartedDestination?4:0}, duration:{get:()=>180},
- currentSrc:{get:()=>initialized?tracks[index]:''}
+ currentSrc:{get:()=>initialized?tracks[index]:''}, currentTime:{get:()=>time}
 });
 const api=document.querySelector('#movie_player');
-api.isReady=()=>ready;api.getPlayerState=()=>unstartedDestination?-1:!initialized?(cued&&!restored?5:-1):playing?1:2;
-api.getVideoData=()=>({video_id:initialized||restored?tracks[index]:''});
+api.isReady=()=>ready;api.getPlayerState=()=>unstartedDestination?-1:!initialized?(cued&&!restored?5:-1):buffering?3:playing?1:2;
+api.getVideoData=()=>({video_id:observedTrack||(initialized||restored?tracks[index]:'')});
 api.getCurrentTime=()=>time;
+api.getDuration=()=>180;
 api.playVideo=()=>{
  if(!ready){record('early');return;}
  document.body.dataset.apiUserActive=String(navigator.userActivation.isActive);
  document.body.dataset.apiUserEverActive=String(navigator.userActivation.hasBeenActive);
  record('playRequest');
+ playbackInputs.push('play');
+ if(${holdStartup}&&!initialized)return;
  if(restored&&!initialized&&Number(document.body.dataset.playRequest)<=ignoredStartupRequests){record('ignoredStartupRequest');return;}
  if(unstartedDestination&&++destinationPlays<=ignoredDestinationPlays){record('ignoredDestinationRequest');return;}
  unstartedDestination=false;
  playing=true;initialized=true;
+};
+api.pauseVideo=()=>{
+ record('pauseRequest');
+ playbackInputs.push('pause');
+ if(buffering){record('ignoredBufferingPause');return;}
+ playing=false;
 };
 api.isMuted=()=>muted;
 api.addEventListener=(name,fn)=>{if(!playerListeners.has(name))playerListeners.set(name,new Set());playerListeners.get(name).add(fn);};
@@ -82,8 +128,8 @@ const slider=document.querySelector('#volume-slider');slider.value=50;
 slider.addEventListener('change',()=>{slider.setAttribute('aria-valuenow',slider.value);record('volume_delta');});
 </script></body></html>`;
 async function until(check, label) {
-  const deadline = Date.now() + 10000;
-  while (Date.now() < deadline) {
+  const deadline = performance.now() + 10000;
+  while (performance.now() < deadline) {
     const result = await check();
     if (result) return result;
     await new Promise(resolve => setTimeout(resolve, 30));
@@ -96,6 +142,8 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   let browser, process, child, site;
   let restoredStartup = false;
   let ignoredStartupRequests = 0;
+  let delayedQueue = false;
+  let holdStartup = false;
   t.after(async () => {
     await browser?.close();
     if (child) await child.stop();
@@ -106,7 +154,8 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-keyout', join(temp, 'key'), '-out', join(temp, 'cert'), '-subj', '/CN=music.youtube.com'], { stdio: 'ignore' });
   site = httpsServer({ key: await readFile(join(temp, 'key')), cert: await readFile(join(temp, 'cert')) },
-    (_req, res) => { setTimeout(() => { res.setHeader('Content-Type', 'text/html'); res.end(fixture(restoredStartup, ignoredStartupRequests)); }, 250); });
+    (_req, res) => { setTimeout(() => { res.setHeader('Content-Type', 'text/html');
+      res.end(fixture(restoredStartup, ignoredStartupRequests, delayedQueue, holdStartup)); }, 250); });
   await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
   const port = await freePort();
   async function startBridge() {
@@ -120,12 +169,14 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   }
   await startBridge();
   const extension = join(root, 'chrome-extension');
-  browser = await chromium.launchPersistentContext(join(temp, 'profile'), {
+  const launchBrowser = () => chromium.launchPersistentContext(join(temp, 'profile'), {
     channel: 'chromium', headless: true,
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
       `--host-resolver-rules=MAP music.youtube.com 127.0.0.1:${site.address().port}`, '--ignore-certificate-errors'],
   });
+  browser = await launchBrowser();
   const worker = browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker');
+  const playbackTracing = await worker.evaluate(() => chrome.runtime.getManifest().version_name?.endsWith('-dev') === true);
   const origin = new URL(worker.url()).origin === 'null' ? worker.url().split('/').slice(0, 3).join('/') : new URL(worker.url()).origin;
   const token = await worker.evaluate(async port => {
     await setLocalPort(port);
@@ -134,18 +185,28 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     globalThis.acknowledgments = [];
     globalThis.legacyPollsStarted = 0;
     globalThis.playerSnapshots = [];
+    globalThis.tabSelections = [];
     const original = fetch;
     globalThis.fetch = async (url, options) => {
       if (url.endsWith('/listen')) legacyPollsStarted++;
       if (url.endsWith('/sync')) {
         const { clientId, state } = JSON.parse(options.body);
-        playerSnapshots.push({ clientId, playing: state.playing, muted: state.muted });
+        playerSnapshots.push({ clientId, playing: state.playing, muted: state.muted,
+          repeatMode: state.repeatMode, shuffleEnabled: state.shuffleEnabled, positionSeconds: state.positionSeconds });
       }
       if (url.endsWith('/browser-result')) {
         const { ok, reason } = JSON.parse(options.body);
         acknowledgments.push({ ok, reason, legacyPollsStarted });
       }
-      return original(url, options);
+      const response = await original(url, options);
+      if (url.endsWith('/sync') && response.ok) {
+        const { state } = JSON.parse(options.body);
+        if (state.trackId) {
+          const { selected } = await response.clone().json();
+          tabSelections.push({ trackId: state.trackId, selected });
+        }
+      }
+      return response;
     };
     void startBrowserListener();
     return result.token;
@@ -159,6 +220,59 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     });
     assert.equal(response.status, 200);
   };
+  const watch = `${musicURL}watch?v=aaaaaaaaaaa`;
+  const restored = await browser.newPage();
+  await restored.goto(watch);
+  await until(() => worker.evaluate(async () => (await chrome.storage.local.get('lastTrack')).lastTrack?.trackId === 'aaaaaaaaaaa'),
+    'Chrome saves a restored selection before playback');
+  await until(async () => {
+    const data = await readFile(join(temp, 'MusicDeckBridge', 'last-track.json'), 'utf8').catch(error => {
+      if (error.code === 'ENOENT') return '{}';
+      throw error;
+    });
+    return JSON.parse(data).track?.trackId === 'aaaaaaaaaaa';
+  }, 'bridge saves a restored selection before playback');
+  assert.equal(await restored.evaluate(() => playing), false);
+  await restored.close();
+  assert.equal((await worker.evaluate(() => localPlayer.check())).savedPlayer?.key, 'aaaaaaaaaaa');
+  assert.deepEqual(await worker.evaluate(() => localPlayer.savedControl({ command: 'toggle', trackKey: 'aaaaaaaaaaa' })), { ok: true });
+  const reopened = await until(() => browser.pages().find(page => page.url() === watch), 'reopened saved track');
+  assert.equal(await reopened.evaluate(() => playing), true);
+  await reopened.close();
+  const mismatched = await browser.newPage();
+  await mismatched.goto(`${musicURL}watch?v=bbbbbbbbbbb&fixtureObservedTrack=aaaaaaaaaaa`);
+  await until(() => worker.evaluate(async () => (await chrome.storage.local.get('lastTrack')).lastTrack?.trackId === 'bbbbbbbbbbb'),
+    'Chrome captures the new visible selection before the previous player state changes');
+  const readSavedTrack = async () => JSON.parse(await readFile(join(temp, 'MusicDeckBridge', 'last-track.json'), 'utf8')).track;
+  assert.equal((await readSavedTrack()).trackId, 'aaaaaaaaaaa', 'the live bridge skips the mismatched observation');
+  await mismatched.close();
+  const closedTrack = await until(async () => {
+    const track = await readSavedTrack();
+    return track.trackId === 'bbbbbbbbbbb' && track;
+  }, 'the bridge saves the captured track when the mismatched tab closes');
+  assert.equal(closedTrack.title, 'Fixture song');
+  assert.equal(closedTrack.positionSeconds, undefined);
+  assert.equal(closedTrack.repeatMode, undefined);
+  const firstTab = await browser.newPage();
+  const secondTab = await browser.newPage();
+  await firstTab.goto(watch);
+  await secondTab.goto(`${musicURL}watch?v=bbbbbbbbbbb`);
+  const selectedTrack = () => worker.evaluate(async token => (await post('/status', { token })).player?.key, token);
+  await firstTab.bringToFront();
+  await until(async () => await selectedTrack() === 'aaaaaaaaaaa', 'the first paused tab is selected while active');
+  await secondTab.bringToFront();
+  await until(async () => await selectedTrack() === 'bbbbbbbbbbb', 'the new active paused tab is selected');
+  const selectionStart = await worker.evaluate(() => tabSelections.length);
+  const selections = await until(() => worker.evaluate(start => {
+    const rows = tabSelections.slice(start);
+    return ['aaaaaaaaaaa', 'bbbbbbbbbbb'].every(id => rows.filter(row => row.trackId === id).length >= 2) && rows;
+  }, selectionStart), 'both tabs continue reporting after a single activation');
+  for (const row of selections) assert.equal(row.selected, row.trackId === 'bbbbbbbbbbb');
+  assert.equal((await readSavedTrack()).trackId, 'bbbbbbbbbbb');
+  assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get('lastTrack')).lastTrack.trackId), 'bbbbbbbbbbb');
+  await secondTab.close();
+  await until(async () => await selectedTrack() === 'aaaaaaaaaaa', 'the remaining Music tab is selected after closure');
+  await firstTab.close();
   // Every input starts with zero music tabs. Real tab navigation, script injection,
   // runtime messaging, token validation and result ACKs are used without API mocks.
   for (const type of ['toggle', 'nowplaying', 'prev', 'next', 'mute', 'like', 'dislike', 'volume_delta', 'open']) {
@@ -182,6 +296,32 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     }
     assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
   }
+  const repeatPage = browser.pages().find(page => page.url().startsWith(musicURL));
+  const repeatedBefore = await worker.evaluate(() => acknowledgments.length);
+  await until(() => worker.evaluate(() => playerSnapshots.at(-1)?.repeatMode === 'NONE'), 'repeat mode sync');
+  await postEvent('repeat');
+  await postEvent('repeat');
+  await until(() => worker.evaluate(before => acknowledgments.length >= before + 2, repeatedBefore), 'two Repeat ACKs');
+  assert.equal(await repeatPage.evaluate(() => document.body.dataset.repeatModes), ' ALL ONE');
+  assert.ok(await worker.evaluate(before => acknowledgments.slice(before, before + 2).every(result => result.ok), repeatedBefore));
+  await until(() => worker.evaluate(() => playerSnapshots.at(-1)?.repeatMode === 'ONE'), 'observed repeat sync');
+  await repeatPage.locator('.repeat').click();
+  await until(() => worker.evaluate(() => playerSnapshots.at(-1)?.repeatMode === 'NONE'), 'web repeat state sync');
+  await repeatPage.evaluate(() => { playerBar.isRepeatButtonDisabled = true; });
+  await until(() => worker.evaluate(() => playerSnapshots.at(-1)?.repeatMode === null), 'disabled repeat state sync');
+  await repeatPage.evaluate(() => { playerBar.isRepeatButtonDisabled = false; });
+  await until(() => worker.evaluate(() => playerSnapshots.at(-1)?.shuffleEnabled === false), 'shuffle mode sync');
+  let beforeShuffle = await worker.evaluate(() => acknowledgments.length);
+  await postEvent('shuffle');
+  assert.equal((await until(() => worker.evaluate(before => acknowledgments[before], beforeShuffle), 'Shuffle ACK')).ok, true);
+  await until(() => worker.evaluate(() => playerSnapshots.at(-1)?.shuffleEnabled === true), 'observed shuffle sync');
+  await repeatPage.evaluate(() => { playerBar.shuffleOn = false; legacyShuffle = true; });
+  await until(() => worker.evaluate(() => playerSnapshots.at(-1)?.shuffleEnabled === false), 'legacy shuffle mode sync');
+  beforeShuffle = await worker.evaluate(() => acknowledgments.length);
+  await postEvent('shuffle');
+  assert.equal((await until(() => worker.evaluate(before => acknowledgments[before], beforeShuffle), 'Legacy Shuffle ACK')).ok, true);
+  assert.equal(await repeatPage.evaluate(() => shuffleOrder.join('')), 'cba');
+
   // A second launch reuses the existing music tab; a normal input keeps working.
   for (const type of ['open', 'next']) {
     const before = await worker.evaluate(() => acknowledgments.length);
@@ -243,6 +383,17 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   }
   restoredStartup = false;
   ignoredStartupRequests = 0;
+  const bufferingPage = browser.pages().find(page => page.url().startsWith(musicURL));
+  await bufferingPage.evaluate(() => { playing=true;buffering=true; });
+  const bufferingClicks = await bufferingPage.evaluate(() => document.body.dataset.toggle);
+  const beforePause = await worker.evaluate(() => acknowledgments.length);
+  await postEvent('toggle');
+  await until(() => bufferingPage.evaluate(() => document.body.dataset.ignoredBufferingPause), 'buffering Pause request');
+  await bufferingPage.evaluate(() => { buffering=false; });
+  const pauseAck = await until(async () => (await worker.evaluate(() => acknowledgments))[beforePause], 'buffering Pause recovery ACK');
+  assert.equal(pauseAck.ok, true, JSON.stringify(pauseAck));
+  assert.deepEqual(await bufferingPage.evaluate(() => [playing, document.body.dataset.ignoredBufferingPause,
+    document.body.dataset.pauseRequest, document.body.dataset.toggle]), [false, '1', '2', bufferingClicks]);
   // Navigation changes the ID but leaves the destination UNSTARTED. Its first
   // Play is ignored; recovery must not click Previous/Next a second time.
   const destinationPage = browser.pages().find(page => page.url().startsWith(musicURL));
@@ -285,10 +436,10 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     if (!stall) {
       await until(() => controlled.evaluate(() => playing), 'same-item playback recovered without seek event');
     }
-    const start = Date.now();
+    const start = performance.now();
     await postEvent('toggle');
     await until(() => controlled.evaluate(() => !playing), 'Pause overtakes old outcome verification');
-    const delay = Date.now()-start;
+    const delay = Math.round(performance.now() - start);
     pauseDelays.push(delay);
     assert.ok(delay < 1000, 'Pause must not wait for a ten-second result timeout');
     await until(async () => (await worker.evaluate(() => acknowledgments.length)) >= before+2, 'both final results');
@@ -352,6 +503,16 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       return popupStatus = message.result.result.value;
     } finally { popupSession.off('Target.receivedMessageFromTarget', listener); }
   }
+  async function popupQueueControls(mode, repeat, shuffle) {
+    await until(() => popupEvaluate(`playback.player?.mode === "${mode}" && !document.getElementById("repeat").disabled`), 'popup repeat ready');
+    await popupEvaluate('document.getElementById("repeat").click()');
+    await until(() => music.evaluate(desired => playerBar.repeatMode === desired, repeat), 'popup repeat executed');
+    await until(() => popupEvaluate(`document.getElementById("repeatIcon").src.includes("repeat-${repeat.toLowerCase()}.png")`), 'popup repeat state');
+    await until(() => popupEvaluate('!document.getElementById("shuffle").disabled'), 'popup shuffle ready');
+    await popupEvaluate('document.getElementById("shuffle").click()');
+    await until(() => music.evaluate(desired => playerBar.shuffleOn === desired, shuffle), 'popup shuffle executed');
+    await until(() => popupEvaluate(`document.getElementById("shuffle").getAttribute("aria-pressed") === "${shuffle}"`), 'popup shuffle state');
+  }
   try {
     await until(async () => (await popupEvaluate()).includes('Fixture song'), 'initial popup track');
     await music.evaluate(() => { document.querySelector('ytmusic-player-bar .title').textContent = 'Updated fixture song'; });
@@ -386,11 +547,12 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       await until(() => music.evaluate(desired => muted === desired, desired), 'popup site mute');
       await until(() => popupEvaluate(`document.getElementById("mute").getAttribute("aria-pressed") === "${desired}"`), 'observed popup mute');
     }
-    assert.equal(await popupEvaluate('[...document.querySelectorAll(".media-button img")].every(img => img.complete && img.naturalWidth === 144)'), true, 'shared Stream Deck PNG resources loaded');
+    await popupQueueControls('bridge', 'ALL', true);
+    assert.equal(await popupEvaluate('[...document.querySelectorAll(".media-button img")].every(img => img.complete && img.naturalWidth === 144)'), true, 'popup control icons loaded');
     const beforeLocal = await worker.evaluate(() => acknowledgments.length);
     await child.stop();
     await worker.evaluate(() => chrome.storage.local.remove('bridgeToken'));
-    await until(() => popupEvaluate('currentPlayer?.mode === "local" && !document.getElementById("playPause").disabled'), 'standalone fallback after stopping plugin');
+    await until(() => popupEvaluate('playback.player?.mode === "local" && !document.getElementById("playPause").disabled'), 'standalone fallback after stopping plugin');
     for (const desired of [false, true]) {
       await popupEvaluate('document.getElementById("playPause").click()');
       await until(() => music.evaluate(desired => playing === desired, desired), 'standalone playback');
@@ -403,11 +565,12 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     await until(() => music.evaluate(() => muted), 'standalone mute');
     await popupEvaluate('document.getElementById("like").click()');
     await until(() => music.evaluate(() => document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status') === 'LIKE'), 'standalone rating');
+    await popupQueueControls('local', 'ONE', false);
     assert.equal(await worker.evaluate(() => acknowledgments.length), beforeLocal, 'standalone inputs do not enter the stopped bridge channel');
     assert.equal(await worker.evaluate(() => pairedToken()), '', 'standalone controls need no pairing token');
     await worker.evaluate(token => chrome.storage.local.set({ bridgeToken: token }), token);
     await startBridge();
-    await until(() => popupEvaluate('currentPlayer?.mode === "bridge"'), 'bridge route recovery');
+    await until(() => popupEvaluate('playback.player?.mode === "bridge"'), 'bridge route recovery');
     const recoveredPlayer = await worker.evaluate(async token => (await post('/status', { token })).player, token);
     assert.equal(recoveredPlayer.volume, 37);
     assert.equal(recoveredPlayer.muted, true);
@@ -473,5 +636,84 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   } finally {
     await music.evaluate(() => { document.querySelector('ytmusic-player-bar .play-pause-button').click = globalThis.originalPlayClick; delete globalThis.originalPlayClick; });
   }
-  t.diagnostic(`Chromium ${browser.browser().version()}; startup/destination recovery, interrupted Previous, receiver recovery, live toolbar popup controls, absolute volume slider, token-free control with plugin stopped, state synchronization after plugin restart and local control during bridge protocol blocking passed. Fixture DOM; actual YouTube Music and Windows launch remain manual checks.`);
+  const beforeSeek = await worker.evaluate(() => playerSnapshots.length);
+  await music.evaluate(() => { time = 62; document.querySelector('audio').dispatchEvent(new Event('seeked')); });
+  await until(() => worker.evaluate(start => playerSnapshots.slice(start).some(state => state.positionSeconds === 62), beforeSeek),
+    'playback position sync');
+  const version = browser.browser().version();
+  await browser.close();
+  browser = null;
+  const savedTrack = await until(async () => {
+    const { track } = JSON.parse(await readFile(join(temp, 'MusicDeckBridge', 'last-track.json'), 'utf8'));
+    return track.positionSeconds === 62 && track;
+  }, 'latest track snapshot after Chromium exits');
+  assert.equal(savedTrack.durationSeconds, 180);
+  assert.equal(savedTrack.repeatMode, 'ONE');
+  assert.equal(savedTrack.shuffleEnabled, false);
+  assert.equal(savedTrack.rating, 'LIKE');
+
+  // Key presses happen before Chromium starts. The bridge's test launcher is
+  // a no-op, so restart the paired profile after its native launch delay.
+  delayedQueue = true;
+  await postEvent('repeat');
+  await postEvent('shuffle');
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  browser = await launchBrowser();
+  const queuePage = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'queue input opens a music tab');
+  await until(async () => {
+    const { track } = JSON.parse(await readFile(join(temp, 'MusicDeckBridge', 'last-track.json'), 'utf8'));
+    return track.repeatMode === 'ALL' && track.shuffleEnabled === true;
+  }, 'both deferred queue controls are observed');
+  assert.deepEqual(await queuePage.evaluate(() => ({ repeat: document.body.dataset.repeatModes,
+    shuffle: document.body.dataset.shuffle, playing, playRequests: document.body.dataset.playRequest })),
+  { repeat: ' ALL', shuffle: '1', playing: false, playRequests: undefined });
+  t.diagnostic(`Chromium ${version}; Repeat and Shuffle pressed before browser startup each changed the restored player once. Fixture DOM; actual YouTube Music and Windows launch remain manual checks.`);
+
+  for (const [pressBeforeConnect, count] of [[true, 3], [false, 4]]) {
+    await browser.close();
+    browser = null;
+    restoredStartup = true;
+    delayedQueue = false;
+    holdStartup = true;
+    await postEvent('toggle');
+    await new Promise(resolve => setTimeout(resolve, 2200));
+    if (pressBeforeConnect) for (let index = 1; index < count; index++) await postEvent('toggle');
+    browser = await launchBrowser();
+    const startupWorker = browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker');
+    const page = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'playback opens Music');
+    await until(() => page.evaluate(() => document.body.dataset.playRequest === '1' && !playing), 'first Play is sent but has not started');
+    if (!pressBeforeConnect) for (let index = 1; index < count; index++) await postEvent('toggle');
+    await postEvent('volume_delta');
+    await postEvent('repeat');
+    await until(() => page.evaluate(() => document.body.dataset.volume_delta === '1' && playerBar.repeatMode === 'ALL'),
+      'volume and repeat still execute while playback toggles are waiting');
+    if (playbackTracing) {
+      await until(() => startupWorker.evaluate(count =>
+        browserChannel.playbackTrace.filter(event => event.stage === 'player-received').length === count, count),
+      'every toggle reaches the player before playback starts');
+    }
+    assert.deepEqual(await page.evaluate(() => playbackInputs.slice()), ['play']);
+    await page.evaluate(() => { playing = true; initialized = true; });
+    const expectedInputs = Array.from({ length: count }, (_, index) => index % 2 === 0 ? 'play' : 'pause');
+    await until(() => page.evaluate(count => playbackInputs.length >= count, count), 'all playback inputs reach the player');
+    if (playbackTracing) {
+      const results = await until(() => startupWorker.evaluate(count => {
+        const rows = browserChannel.playbackTrace.filter(event => event.stage === 'player-result');
+        return rows.length === count || rows.some(row => row.result !== 'ok') ? rows : null;
+      }, count), 'every playback result is traced');
+      const states = [-1, ...expectedInputs.map(input => input === 'play' ? 1 : 2)];
+      assert.deepEqual(results.map(({ type, held, result, inputState, state }) => [type, held, result, inputState, state]),
+        states.slice(1).map((state, index) => [index === 0 ? 'play' : 'toggle', index > 0, 'ok', states[index], state]));
+      assert.deepEqual(results.map(({ inputAction }) => inputAction), expectedInputs.map(input => `${input}-api`));
+      for (const { id } of results) {
+        assert.match(child.output, new RegExp(`Playback trace {"id":"${id}","stage":"bridge-queued"`));
+        assert.match(child.output, new RegExp(`Playback trace {"id":"${id}","stage":"bridge-delivered"`));
+      }
+    }
+    assert.deepEqual(await page.evaluate(() => playbackInputs.slice()), expectedInputs);
+    assert.equal(await page.evaluate(() => playing), count % 2 === 1);
+    assert.equal(await page.evaluate(() => document.body.dataset.toggle), undefined);
+    assert.equal(await page.evaluate(() => document.body.dataset.ignoredResumeClick), undefined);
+  }
+  t.diagnostic('Three presses before Chrome connected and four during modeled startup each alternated playback after confirmation. Volume and Repeat applied during both waits.');
 });

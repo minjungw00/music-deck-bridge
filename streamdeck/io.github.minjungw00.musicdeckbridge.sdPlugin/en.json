@@ -3,7 +3,7 @@
   "Description": "Control YouTube Music directly in Chrome.",
   "io.github.minjungw00.musicdeckbridge.nowplaying": {
     "Name": "Now Playing",
-    "Tooltip": "Show artwork, song and artist. Press to play/pause or open YouTube Music when closed."
+    "Tooltip": "Show the song title and artist. Press to play or pause."
   },
   "io.github.minjungw00.musicdeckbridge.toggle": {
     "Name": "Play / Pause",
@@ -62,5 +62,13 @@
   "io.github.minjungw00.musicdeckbridge.dislike": {
     "Name": "Dislike",
     "Tooltip": "Dislike the current song; press again to remove the dislike."
+  },
+  "io.github.minjungw00.musicdeckbridge.repeat": {
+    "Name": "Repeat",
+    "Tooltip": "Cycle the repeat modes available in YouTube Music."
+  },
+  "io.github.minjungw00.musicdeckbridge.shuffle": {
+    "Name": "Shuffle",
+    "Tooltip": "Shuffle the current YouTube Music queue."
   }
 }

@@ -36,7 +36,7 @@ The plugin uses ports and adapters with explicit factories. [plugin.cjs](../stre
 
 ### Plugin services
 
-The command service owns `queued → delivered → succeeded/failed/expired/cancelled` transitions. Its channel port exposes only `reply` and `onClose`; HTTP request/response objects stay in the transport adapter. A delivered command is not replayed after a missing result. A superseded outcome is cancellation, not successful navigation or a key error; older results cannot replace the newest request's diagnostic state.
+The command service owns `queued → delivered → succeeded/failed/expired/cancelled` transitions for browser-wide inputs. The [legacy command channel](../streamdeck/src/application/legacy-command-channel.cjs) owns the per-tab queue and polls used by older extensions. Both use `reply` and `onClose` from the HTTP adapter. Missing results leave a delivered input unreplayed. A superseded outcome cancels the request and preserves the current diagnostic state.
 
 A session coordinator cancels polls/inputs and resets player/artwork state through explicit service methods. The session service publishes only pairing/access flags and a generation number to command delivery; it does not expose the stored token or assign command error fields.
 
@@ -46,7 +46,7 @@ Each volume key owns a `volume-key-feedback.cjs` model. It joins the latest comm
 
 ### Extension and inspector
 
-[background.js](../chrome-extension/background.js) is the classic MV3 worker entry point. Its [background modules](../chrome-extension/background/) separate the authenticated bridge client, browser-wide command channel, message router and fixed page-control functions. The client owns credential access and protocol state; the channel owns polling/retry and tab delivery. Management and player-sync services own pairing/port workflows and tab state/closure. The router validates message senders and arguments, then dispatches to those services.
+[background.js](../chrome-extension/background.js) is the classic MV3 worker entry point. The bridge client owns credentials and protocol state, and the browser channel owns authenticated polling and acknowledgments. [tab-commands.js](../chrome-extension/background/tab-commands.js) selects a tab, delivers the input and retrieves its result for both bridge and standalone popup commands. Management and player-sync services own pairing/port workflows and tab state/closure. The router validates message senders and arguments before dispatching to those services.
 
 `MAIN`-world functions remain self-contained because Chrome serializes them for execution in the page.
 
@@ -54,13 +54,17 @@ Each volume key owns a `volume-key-feedback.cjs` model. It joins the latest comm
 
 Artwork URL admission is shared by the content reader, standalone player, popup and plugin cache in `chrome-extension/artwork-policy.js`. It accepts only HTTPS Google/YouTube image hosts without credentials or a custom port. The plugin additionally bounds raster format, size and redirects. Popup fixtures and preview generation follow the HTML script order, and packaging checks cover every referenced script.
 
+The Chrome worker and Stream Deck bridge share command recognition and popup volume validation in `chrome-extension/command-policy.js`. The policy keeps standalone popup, paired popup, browser channel and legacy tab capabilities distinct. Sender authorization and command delivery stay in their existing layers.
+
+The Chrome worker, isolated content scripts and Stream Deck bridge share track identity in `chrome-extension/track-identity.js`. They use a valid YouTube video ID when available and a key derived from the normalized title and artist otherwise.
+
 The isolated-world content entry point composes metadata, command execution and runtime/lifecycle modules under `content/`. Both manifest loading and reinjection use the manifest’s complete ordered script list.
 
 The inspector keeps its translations and volume editing model separate from DOM/host wiring, preserving pending edits against delayed saved-setting notifications.
 
 The management service serializes pairing, unpairing and port changes through both HTTP completion and local persistence. Status/port reads share that queue so they observe preceding operations; failure releases the queue for subsequent requests. Browser command polling remains independent. The popup applies status/version results only for its latest action and uses a separate port edit revision to protect newer input from delayed reads/save responses.
 
-Popup controls wait for preceding credential writes, then release the management queue before awaiting `/control` execution. The plugin validates the displayed player/track and reuses `commands.request`; long navigation confirmation does not block later Pause, status or unpair. Playback/rating/volume/mute indicators follow observed snapshots. Popup controls crop byte-identical copies of the Stream Deck key PNGs to their circular badge; the asset generator and packaging include those copies. Connected mode loads artwork through `/artwork` only when the selected ready cover changes, discards stale replies and accepts bounded PNG/JPEG/WebP data URLs. Connected mode reuses the plugin cache. Standalone mode embeds allowlisted HTTPS cover images with no referrer; no new host permissions are added. Stream Deck connection settings can collapse when either playback or the bridge is available, unless the user has already opened them. The absolute volume slider preserves edits through polling and coalesces queued targets; stale player identity discards pending edits. `popup/volume-controller.js` owns this edit lifecycle, captured routing and closure cleanup; `popup.js` wires player snapshots, management actions and command feedback.
+Popup controls wait for preceding credential writes, then release the management queue before awaiting `/control` execution. The plugin validates the displayed player/track and reuses `commands.request`; long navigation confirmation does not block later Pause, status or unpair. Playback/rating/volume/mute indicators follow observed snapshots. Popup controls crop byte-identical copies of the Stream Deck key PNGs to their circular badge; the asset generator and packaging include those copies. Connected mode loads artwork through `/artwork` only when the selected ready cover changes, discards stale replies and accepts bounded PNG/JPEG/WebP data URLs. Connected mode reuses the plugin cache. Standalone mode embeds allowlisted HTTPS cover images with no referrer; no new host permissions are added. Stream Deck connection settings can collapse when either playback or the bridge is available, unless the user has already opened them. The absolute volume slider preserves edits through polling and coalesces queued targets; stale player identity discards pending edits. `popup/volume-controller.js` owns slider edits and closure cleanup. `popup/player-selection.js` derives the displayed player and per-command route from the bridge and standalone snapshots. `popup.js` renders the result and wires management actions and command feedback.
 
 The empty popup exposes Open YouTube Music through the popup-only `open-player` message. The local-player service coalesces concurrent open requests and reuses the existing browser channel's Open path: prefer the selected player, focus an existing Music tab/app or create the fixed Music URL. Opening needs no token/server and sends no playback input. Content scripts cannot request this operation.
 
@@ -68,7 +72,7 @@ The local-player service reads metadata in the isolated world and the same scala
 
 ### Display output
 
-Image/title output caches record a value only when the SDK output promise succeeds. Pending writes serialize per field and coalesce newer values; rejection or a skipped output permits retry on the next repaint. This confirms SDK submission, not physical-device rendering.
+Image/title output caches record a value only when the SDK output promise succeeds. Pending writes serialize per field and coalesce newer values; rejection or a skipped output permits retry on the next repaint. The [current-track dial frame](../streamdeck/src/presentation/current-track-dial.cjs) calculates the layout and payload. The renderer sends the layout first and coalesces pending dial frames. These confirmations cover SDK submission.
 
 Each Current Track Dial retains one in-flight feedback frame and one replaceable pending frame. Unsent intermediate state changes coalesce into the latest frame, including display-mode and artwork changes. Each submitted frame applies its layout before its content. Successful frames are cached; failure permits retry without invalidating a newer successful frame. Disappearing actions discard pending content.
 
@@ -105,13 +109,21 @@ The [shared protocol contract](protocol.md) reports `pluginVersion` and `extensi
 
 An extension can opt into `/browser-listen` with `concurrent: true`. The plugin then delivers queued requests in order with at most eight awaiting final results; each still settles only through its own `/browser-result`. Peers that omit the flag retain one request at a time. An older plugin ignores the optional flag and remains serial.
 
-Within a tab, the content runtime deduplicates request IDs and obtains a document-local operation receipt from the fixed `MAIN` function. A separate result read observes actual completion; receipt alone is never reported as success. The worker resumes polling after receipt, allowing later controls to reach the same document while verification is pending. Lost receivers are retried only before receipt; lost results after receipt are ambiguous and never replay navigation.
+Within a tab, one content runtime record per request ID holds a document-local receipt from the fixed `MAIN` function and a separate result promise. Duplicate messages share that record. A result confirms actual completion. The worker resumes polling after receipt, allowing later controls to reach the same document while verification is pending. Lost receivers are retried only before receipt. An ambiguous lost result after receipt leaves the navigation input unreplayed.
+
+When a command targets a specific track, the content script checks the track identity again when it receives the command. This covers a track change that the bridge has yet to receive through synchronization.
 
 The document serializes preparation/clicks, then verifies outcomes independently. A later Play/Pause can interrupt undispatched navigation initialization. Once a newer playback control is dispatched, older verification stops and cannot issue a late Play request. Previous/Next playback recovery does not depend on receiving a seek event, but navigation success still requires observed track/index/restart evidence. The wire protocol remains 1; use both updated components for concurrent delivery.
 
+A relative Play/Pause toggle waits for the preceding playback result in the same document. It can acknowledge receipt immediately, and joins the input queue after the previous result is confirmed. On a ready player the held toggle chooses `playVideo()` or `pauseVideo()` from the observed state when the relevant method is available. The site button remains the fallback. A disabled button before dispatch keeps the original receipt alive until readiness or expiry, leaving the dispatch queue free between attempts. The hold leaves startup recovery and other controls available. Explicit Play and navigation supersede older held inputs. Failure, expiry or a changed player or track ends the hold without dispatching the relative input. A playback transition is confirmed against the dispatched player and track when known.
+
+The player can confirm an initially unknown video ID if the API, queue position when known, and original media source match. The worker compares known video IDs when combining isolated metadata with MAIN playback state. A mismatched read is skipped for the live bridge and popup. If the tab closes before the IDs agree, the bridge receives the latest confirmed visible track metadata before the close notification. That update includes the track identity and artwork metadata. Playback time and control state wait for a matching observation.
+
 A usable Play control can precede loaded media or a track ID in a cued player. This startup path requires a ready API in CUED state (`5`) and no known empty/unreadable queue. API readiness, UNSTARTED (`-1`) or an enabled button alone do not authorize it. Play/Toggle may start a cued player directly; Previous/Next first start it through the site's Play control, then wait for actual readiness before navigating. Loaded-track/media readiness continues to permit ordinary controls, including Play in UNSTARTED. Disabled controls and explicit unplayable responses still block startup. Initialization expiry reports `player-not-ready`; a dispatched control whose outcome is not observed reports `playback-unconfirmed`.
 
-For Play/Toggle in UNSTARTED with an available track ID but no ready media, dispatch an explicit `playVideo()` request when the selected API supports it. A restored ID can precede media initialization, and the first request can be ineffective there. If the same ready API, valid track ID and queue position remain UNSTARTED with no ready media, allow at most three additional explicit Play requests, spaced by one, two and three seconds, within the original deadline. The same recovery applies while initializing Previous/Next before their one navigation click. Any observed progress, selection/API change, disabled control, error or superseding playback input permanently stops this recovery. Confirmation still requires observed playback; Toggle/navigation are never replayed. Pause and controls on loaded media retain the site-button path.
+For Play/Toggle in UNSTARTED with an available track ID but no ready media, dispatch an explicit `playVideo()` request when the selected API supports it. A restored ID can precede media initialization, and the first request can be ineffective there. If the same ready API, valid track ID and queue position remain UNSTARTED with no ready media, allow at most three additional explicit Play requests, spaced by one, two and three seconds, within the original deadline. The same recovery applies while initializing Previous/Next before their one navigation click. Any observed progress, selection/API change, disabled control, error or superseding playback input permanently stops this recovery. Confirmation still requires observed playback; Toggle/navigation are never replayed.
+
+If the player is already BUFFERING (`3`), explicit Play waits for observed playback. A Toggle issued during buffering uses `pauseVideo()` when a valid track ID and the selected API support it. If playback then starts on the same API, track and queue position, the explicit Pause can be retried once. A later playback input cancels that retry. Completion requires an observed paused state within the original deadline. Commands on loaded media and buffering players without an eligible Pause API keep the site-button path.
 
 After observed navigation, its first eligible UNSTARTED destination can start one such recovery sequence. A later target change cannot rearm destination retries. The existing one-shot playback checks still apply to ordinary paused/cued targets. Without navigation/restart evidence, recovery does not add retries or invent a successful navigation result.
 
@@ -135,11 +147,17 @@ Test-only `/__test/*` routes and deterministic PIN/port overrides are enabled on
 
 ### Player lifecycle
 
-The plugin prioritizes an installed Chrome app over a browser tab. State is periodically refreshed and remains eligible for 90 seconds to accommodate idle throttling; slower media updates can be marked stale. Tab-close notifications remove its state immediately, and authenticated browser polls reconcile current tab IDs after browser/worker restart.
+The plugin and the Chrome last-track cache prefer the installed Music app, then a playing candidate, then the active Music tab in the last-focused Chrome window. If those criteria tie, the previously selected eligible player remains selected. Periodic updates refresh its lease without changing the tie-break. The plugin uses a 90-second lease to accommodate idle throttling. Tab-close notifications remove the closed player, and authenticated browser polls reconcile tab IDs after browser or worker restart.
 
 Every in-flight sync for a closing tab settles before its close notification, including overlapping snapshots from different documents and failed requests. The content runtime stops observation/timers on page hide and restarts observation, periodic sync and command listening on cached-page restoration.
 
 Legacy commands target the selected client, expire after five seconds and are delivered once through long polling or a sync response. Startup/update/alarm handlers reinject the guarded content script into open player tabs.
+
+The last-track store keeps one confirmed title, artist, track ID, matching admitted raster, volume, mute, rating, Repeat, Shuffle and playback time under the local pairing. A title observed in the player bar can replace the record before playback. The store writes atomically, checkpoints position-only changes every ten seconds during playback and flushes on pause or disconnect. Late cover downloads update only their matching record. The renderer uses saved metadata when current track details are unavailable and saved control states when there is no live player.
+
+The extension captures a visible player-bar title before checking the pairing or enriching the snapshot in the page context. The worker serializes bridge updates per tab and drops superseded snapshots that have yet to be sent. Tab closure removes the local candidate immediately and lets the latest captured update finish before notifying the bridge. The extension also replaces one local profile record after each selected track change. The popup uses that record when live bridge and standalone players are unavailable. A saved control can reopen Music and waits for the live track identity to match before using the standalone command route.
+
+The extension's observation model selects a candidate independently of profile storage. A repeated provisional observation can select the remaining player after a tab closes while retaining that player's richer confirmed fields.
 
 ## Display behavior
 
@@ -147,13 +165,15 @@ Legacy commands target the selected client, expire after five seconds and are de
 
 The Play / Pause key displays a Pause image while the selected player is playing or buffering, otherwise a Play image. A fixed `MAIN`-world function reads the site player's playback/mute state before metadata sync; media-element state is the fallback. This avoids treating an inactive media element as the active player.
 
-The Volume Dial touch-strip icon likewise uses the confirmed mute state, switching between the existing volume and mute artwork and restoring volume artwork when the player disappears. It uses the reported player state rather than optimistically toggling on key presses.
+The Volume Dial uses confirmed volume and mute state, including the saved values while the player is unavailable. Its output cache sends changed frames and keeps the latest pending frame while a send is in progress.
+
+Repeat and Shuffle read the player's state in the page's main world. The worker advertises support and preserves delivery order. Confirmation requires an observed mode change or, for shuffle variants without a persistent toggle, an observed queue reorder. [Repeat and Shuffle capabilities](protocol.md#optional-repeat-and-shuffle-controls)
 
 Without an eligible player the Play / Pause key displays Play. Play/Pause, Like, Dislike and Open keys hide default titles and clear previously pushed runtime text. Image updates are cached per visible key and reset when the key reappears; all instances follow the same selected player. The action retains its existing single manifest state and toggle command behavior.
 
 ### Current Track Dial
 
-The Current Track Dial retains the `.trackdial` action UUID. Rotation preserves previous/next inputs; push and touch both toggle playback. Its default `$A1` layout shows the confirmed Play/Pause icon and song name. The per-action `dialDisplay` setting selects `info` or `artwork`.
+The Current Track Dial retains the `.trackdial` action UUID. Rotation moves to the previous or next song, and pressing or tapping toggles playback. The per-action `dialDisplay` setting selects `title`, `info` (default) or `artwork`. The `title` mode uses a wide text layout. The `info` mode uses the same YouTube Music heading and icon geometry as the Volume Dial's built-in `$B1` layout. Both text modes show the heading and include playback time when known. The `infoTitleMode` setting selects `truncate` (default) or `scroll` for both.
 
 Artwork uses a 200 × 100 pixmap containing a raster-backed SVG: `artworkFit: height` (default) scales the original height to 100 px, while `width` scales the width to 200 px. The bundled `image-size` header reader supplies PNG/JPEG/WebP dimensions; the SVG explicitly sets the centered image geometry with the original aspect ratio and a fixed viewport for cropping. Text overlay settings are stored per action:
 
@@ -165,7 +185,7 @@ Artwork uses a 200 × 100 pixmap containing a raster-backed SVG: `artworkFit: he
 | `artworkTitleBackground` | Black text backdrop; default `false` |
 | `artworkTitleMode` | Native ellipsis (`truncate`, default) or grapheme-aware left scrolling (`scroll`) |
 
-Scrolling uses the Now Playing key's 380 ms cadence and initial pause. Dial scroll frames carry the full cyclic string, clipped by the native 200 px field, rather than a fixed glyph window. Text/track changes reset the scroll position; scroll frames update only text.
+Scrolling uses the Now Playing key's 380 ms cadence and initial pause. The dial layouts receive a cyclic string and clip it to the text field width. Text, track identity and display mode changes reset the scroll position.
 
 A separate centered 100 × 100 playback icon handles missing/pending artwork. Layout changes precede content updates through a per-instance queue. Cached images are resent only when the source, fit or layout changes; title changes update text independently. Volume Dial push and touch both toggle mute.
 
@@ -176,6 +196,14 @@ The Now Playing key keeps its native bottom-aligned title layer and existing `ti
 When enabled, a cached 144 × 144 SVG composites a black lower band behind the native text, using the cached album cover or bundled key image. One- and two-line variants are cached independently; hiding all text removes the band, and scroll frames update only the title. No browser permissions or extra metadata are needed.
 
 Album artwork uses its measured aspect ratio, centered within the 144 × 144 key with black margins where needed. The same fitted geometry is used with and without the text backdrop; non-square artwork is not stretched into a square. The native key title remains a separate layer.
+
+### Linked key artwork
+
+All plugin keys can select individual or linked artwork. The SDK adapter supplies a device ID and key coordinates for visible physical keys. Automatic groups use eight-way adjacency. Keys with the same group name join across gaps on the same device. Each group shares a proportional width or height fit. A fixed 144 × 144 viewport clips each key's part. Empty cells retain their positions and produce no output. The SDK supplies row and column counts without physical spacing. Optional horizontal and vertical gap percentages increase the pitch between viewports. Key removal, device disconnection and settings changes schedule another paint. [Elgato device events](https://docs.elgato.com/streamdeck/sdk/references/websocket/plugin/#devicedidconnect)
+
+The inspector's linked artwork editor owns fit and gap inputs and their pending edits. The controller retains the latest group values changed through those inputs for each displayed action. Host settings events can still update unrelated fields.
+
+Artwork modes clear the native title and show the cover on its own by default. A transparent action icon can be placed in any of nine positions. Key presses retain their original commands. Cover and geometry variants are cached so unchanged settings do not rebuild or resend the same image.
 
 ## Command delivery
 
@@ -207,7 +235,7 @@ Inspector connection state uses active authenticated polls or a three-second gap
 
 ### Port lifecycle
 
-Port `17864` is the default; both components accept integers 1024–65535. Startup and live changes share one serialized listener lifecycle; repeated startup reuses an active listener. On a live change the plugin binds the new port first, persists it, notifies clients and retains the old listener for two minutes. Sleeping/offline clients may need the port changed manually. No LAN listener is opened.
+Port `17864` is the default and both components accept integers 1024–65535. Startup and live changes share one serialized listener lifecycle. Repeated startup reuses an active listener. On a live change the plugin binds the new port, persists it and notifies clients. A shared retirement path gives old listeners a two-minute grace period, including after a failed attempt to reuse one. Chrome saves an explicit port response in the management operation and follows passive port announcements in the bridge client. Either component can be configured manually when its peer is offline. The listener is bound to loopback.
 
 ### Artwork downloads
 

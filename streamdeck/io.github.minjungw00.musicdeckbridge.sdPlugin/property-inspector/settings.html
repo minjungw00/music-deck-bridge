@@ -20,6 +20,8 @@
     #stepLabel, #feedbackDurationLabel { color: #fff; font-variant-numeric: tabular-nums; min-width: 24px; }
     .port-input { width: 88px; min-width: 72px; }
     .connection { border-top: 1px solid #515151; padding-top: 10px; margin-top: 8px; }
+    .connection-first { border-top: 0; border-bottom: 1px solid #515151; padding: 0 0 8px; margin: 0 0 8px; }
+    .gap-input { flex: none; width: 72px; }
     sdpi-item { color: #e6e6e6; overflow-wrap: anywhere; }
     sdpi-button { white-space: nowrap; }
     /* Native range, matching the direct event.target.value approach used by Elgato's Discord plugin. */
@@ -41,12 +43,62 @@
   </style>
 </head>
 <body>
+  <section id="keyArtworkSection" class="hidden">
+    <sdpi-item id="keyDisplayRow" label="Key display">
+      <sdpi-select id="keyDisplay" setting="keyDisplay" default="default">
+        <option id="optKeyIcon" value="default">Icon</option>
+        <option id="optKeyArtwork" value="artwork">Album artwork</option>
+        <option id="optKeyLinked" value="linked">Linked album artwork</option>
+      </sdpi-select>
+    </sdpi-item>
+    <sdpi-item id="keyArtworkIconRow" class="hidden" label="Album artwork">
+      <sdpi-checkbox id="keyArtworkShowIcon" setting="keyArtworkShowIcon" label="Show small icon"></sdpi-checkbox>
+    </sdpi-item>
+    <sdpi-item id="keyArtworkIconPositionRow" class="hidden" label="Icon position">
+      <sdpi-select id="keyArtworkIconPosition" setting="keyArtworkIconPosition" default="top-left">
+        <option id="optIconTopLeft" value="top-left">Top left</option>
+        <option id="optIconTopCenter" value="top-center">Top center</option>
+        <option id="optIconTopRight" value="top-right">Top right</option>
+        <option id="optIconMiddleLeft" value="middle-left">Middle left</option>
+        <option id="optIconCenter" value="center">Center</option>
+        <option id="optIconMiddleRight" value="middle-right">Middle right</option>
+        <option id="optIconBottomLeft" value="bottom-left">Bottom left</option>
+        <option id="optIconBottomCenter" value="bottom-center">Bottom center</option>
+        <option id="optIconBottomRight" value="bottom-right">Bottom right</option>
+      </sdpi-select>
+    </sdpi-item>
+    <div id="albumGroupOptions" class="hidden">
+      <sdpi-item id="albumGroupRow" label="Artwork group">
+        <sdpi-textfield id="albumGroup" setting="albumGroup" maxlength="32" placeholder="Automatic"></sdpi-textfield>
+      </sdpi-item>
+      <p id="albumGroupHint" class="hint">Leave empty to group adjacent keys. Enter the same name on keys to link them across gaps.</p>
+      <sdpi-item id="linkedArtworkFitRow" label="Artwork fit">
+        <sdpi-select id="linkedArtworkFit" default="height">
+          <option id="optLinkedFitHeight" value="height">Fit height</option>
+          <option id="optLinkedFitWidth" value="width">Fit width</option>
+        </sdpi-select>
+      </sdpi-item>
+      <sdpi-item id="linkedGapHorizontalRow" label="Horizontal gap (%)">
+        <div class="inline">
+          <sdpi-textfield id="linkedGapHorizontal" class="gap-input" placeholder="0" maxlength="3"></sdpi-textfield>
+        </div>
+      </sdpi-item>
+      <sdpi-item id="linkedGapVerticalRow" label="Vertical gap (%)">
+        <div class="inline">
+          <sdpi-textfield id="linkedGapVertical" class="gap-input" placeholder="0" maxlength="3"></sdpi-textfield>
+          <sdpi-button id="applyLinkedGap">Apply</sdpi-button>
+        </div>
+      </sdpi-item>
+      <p id="linkedGapHint" class="hint">Enter the gap as a percentage of a key's width or height. Use 0 to leave gaps out.</p>
+      <p id="linkedGapError" class="hint hidden" role="status"></p>
+    </div>
+  </section>
   <section id="trackSection" class="hidden">
     <sdpi-item id="keyTitleRow" label="Song name">
-      <sdpi-checkbox id="showTitle" setting="showTitle" default="true" label="Show song name"></sdpi-checkbox>
+      <sdpi-checkbox id="showTitle" setting="keyShowTitle" label="Show song name"></sdpi-checkbox>
     </sdpi-item>
     <sdpi-item id="keyArtistRow" label="Artist">
-      <sdpi-checkbox id="showArtist" setting="showArtist" default="true" label="Show artist name"></sdpi-checkbox>
+      <sdpi-checkbox id="showArtist" setting="keyShowArtist" label="Show artist name"></sdpi-checkbox>
     </sdpi-item>
     <sdpi-item id="keyArtistPositionRow" label="Artist position">
       <sdpi-select id="artistPosition" setting="artistPosition" default="below">
@@ -55,7 +107,7 @@
       </sdpi-select>
     </sdpi-item>
     <sdpi-item id="keyBackgroundRow" label="Text background">
-      <sdpi-checkbox id="titleBackground" setting="titleBackground" default="false" label="Show background"></sdpi-checkbox>
+      <sdpi-checkbox id="titleBackground" setting="titleBackground" label="Show background"></sdpi-checkbox>
     </sdpi-item>
     <sdpi-item id="titleModeRow" label="Title and artist">
       <sdpi-select id="titleMode" setting="titleMode" default="truncate">
@@ -68,11 +120,18 @@
   <section id="dialSection" class="hidden">
     <sdpi-item id="dialDisplayRow" label="Touch strip display">
       <sdpi-select id="dialDisplay" setting="dialDisplay" default="info">
+        <option id="optDialTitle" value="title">Song name</option>
         <option id="optDialInfo" value="info">Icon + song name</option>
         <option id="optDialArtwork" value="artwork">Album artwork</option>
       </sdpi-select>
     </sdpi-item>
     <p class="hint" id="dialDisplayHint">Push or touch to play/pause; turn for previous/next track. Without artwork, the playback icon is shown.</p>
+    <sdpi-item id="infoTitleModeRow" label="Text display">
+      <sdpi-select id="infoTitleMode" setting="infoTitleMode" default="truncate">
+        <option id="optInfoTruncate" value="truncate">Truncate</option>
+        <option id="optInfoScroll" value="scroll">Scroll left</option>
+      </sdpi-select>
+    </sdpi-item>
     <div id="artworkOptions" class="hidden">
       <sdpi-item id="artworkFitRow" label="Artwork fit">
         <sdpi-select id="artworkFit" setting="artworkFit" default="height">
@@ -82,11 +141,11 @@
       </sdpi-item>
       <p id="artworkFitHint" class="hint">Fit width fills the screen and may crop the top and bottom. Fit height shows the full artwork.</p>
       <sdpi-item id="artworkTitleRow" label="Song name">
-        <sdpi-checkbox id="artworkShowTitle" setting="artworkShowTitle" default="false" label="Show song name"></sdpi-checkbox>
+        <sdpi-checkbox id="artworkShowTitle" setting="artworkShowTitle" label="Show song name"></sdpi-checkbox>
       </sdpi-item>
       <div id="artworkTextOptions" class="hidden">
         <sdpi-item id="artworkArtistRow" label="Artist">
-          <sdpi-checkbox id="artworkShowArtist" setting="artworkShowArtist" default="false" label="Show artist name"></sdpi-checkbox>
+          <sdpi-checkbox id="artworkShowArtist" setting="artworkShowArtist" label="Show artist name"></sdpi-checkbox>
         </sdpi-item>
         <sdpi-item id="artworkArtistPositionRow" class="hidden" label="Artist position">
           <sdpi-select id="artworkArtistPosition" setting="artworkArtistPosition" default="inline">
@@ -95,7 +154,7 @@
           </sdpi-select>
         </sdpi-item>
         <sdpi-item id="artworkBackgroundRow" label="Text background">
-          <sdpi-checkbox id="artworkTitleBackground" setting="artworkTitleBackground" default="false" label="Show background"></sdpi-checkbox>
+          <sdpi-checkbox id="artworkTitleBackground" setting="artworkTitleBackground" label="Show background"></sdpi-checkbox>
         </sdpi-item>
         <sdpi-item id="artworkTitleModeRow" label="Text display">
           <sdpi-select id="artworkTitleMode" setting="artworkTitleMode" default="truncate">
@@ -131,11 +190,11 @@
         <p id="feedbackDurationHint" class="hint">At 0s, the key keeps its icon.</p>
       </div>
       <sdpi-item id="volumePercentRow" label="Number format">
-        <sdpi-checkbox id="volumeShowPercent" setting="volumeShowPercent" default="false" label="Show percent sign"></sdpi-checkbox>
+        <sdpi-checkbox id="volumeShowPercent" setting="volumeShowPercent" label="Show percent sign"></sdpi-checkbox>
       </sdpi-item>
     </div>
   </section>
-  <section class="connection">
+  <section id="connectionSection" class="connection">
     <sdpi-item id="pinRow" label="Connection">
       <div class="inline connection-actions">
         <div><sdpi-button id="generatePin">Generate PIN</sdpi-button><output id="pinOutput" aria-live="polite"></output></div>
@@ -158,6 +217,8 @@
   <script src="language.js"></script>
   <script src="locales.js"></script>
   <script src="volume-editor.js"></script>
+  <script src="key-display.js"></script>
+  <script src="linked-artwork-editor.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
   "Description": "YouTube Music über eine Chrome-Erweiterung mit Elgato Stream Deck steuern.",
   "io.github.minjungw00.musicdeckbridge.nowplaying": {
     "Name": "Aktuelle Wiedergabe",
-    "Tooltip": "Zeigt Cover, Titel und Interpret. Drücken für Wiedergabe/Pause oder zum Öffnen von YouTube Music, falls geschlossen."
+    "Tooltip": "Zeigt den Songtitel und den Interpreten an. Drücken, um die Wiedergabe zu starten oder zu pausieren."
   },
   "io.github.minjungw00.musicdeckbridge.toggle": {
     "Name": "Wiedergabe / Pause",
@@ -62,5 +62,13 @@
   "io.github.minjungw00.musicdeckbridge.dislike": {
     "Name": "Gefällt mir nicht",
     "Tooltip": "Markiert den aktuellen Titel mit Gefällt mir nicht; erneut drücken zum Entfernen."
+  },
+  "io.github.minjungw00.musicdeckbridge.repeat": {
+    "Name": "Wiederholen",
+    "Tooltip": "Wechselt zwischen den verfügbaren Wiederholungsmodi in YouTube Music."
+  },
+  "io.github.minjungw00.musicdeckbridge.shuffle": {
+    "Name": "Zufallswiedergabe",
+    "Tooltip": "Mischt die aktuelle YouTube Music-Warteschlange."
   }
 }

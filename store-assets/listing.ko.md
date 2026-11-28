@@ -11,7 +11,7 @@
 
 ## 1.2.0 제출용 수정안
 
-[제출 안내와 UTM 링크 표](drafts/v1.2.0/README.md)에 [Chrome 한국어](drafts/v1.2.0/chrome-ko.txt)·[영어](drafts/v1.2.0/chrome-en.txt), [Elgato 영어](drafts/v1.2.0/elgato-en.txt), [Elgato 변경 사항](drafts/v1.2.0/elgato-whats-new.en.txt)을 정리했습니다. 현재 공개 스토어와 1.2.0 구현을 바탕으로 한 미제출 초안이며, 위 실제 제출 원문과 구분합니다.
+[1.2.0 참고 문안](drafts/v1.2.0/README.md)에는 Chrome 8개 언어 설명, Elgato 영어 설명과 참고 번역 7개, [Elgato 영어 변경 사항](drafts/v1.2.0/elgato-whats-new.en.txt)이 있습니다. 양쪽 스토어의 공개 상태는 [게시 검증 기록](../docs/verification/stores.md#november-27-publication-verification)에 정리했습니다. 1.2.0의 정확한 Console 제출값은 확인되지 않았습니다.
 
 ## 메타데이터 제안
 

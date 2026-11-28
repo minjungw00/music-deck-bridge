@@ -4,6 +4,7 @@ const client = SDPIComponents.streamDeckClient;
 const CHROME_STORE_URL = 'https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca?utm_source=streamdeck_plugin&utm_medium=referral&utm_campaign=companion_setup';
 const $ = id => document.getElementById(id);
 const strings = MusicDeckInspectorStrings;
+const { keyDisplay, currentTrackKeySettings } = MusicDeckKeyDisplay;
 let language = 'en';
 let currentStatus = null;
 let statusPoll = null;
@@ -13,6 +14,10 @@ let lastPin = '';
 let lastPinExpiresAt = 0;
 let portIsDirty = false;
 let volumeKey = false;
+let currentTrackKey = false;
+let queueKey = '';
+const connectionSection = $('connectionSection');
+const connectionEnd = connectionSection.nextElementSibling;
 const { validVolume, validDuration, createVolumeEditor } = MusicDeckVolumeEditor;
 const editor = createVolumeEditor({
   onValue(value) { $('volumeStep').value = String(value); updateVolumeLabel(); },
@@ -29,6 +34,7 @@ const editor = createVolumeEditor({
 });
 
 const t = key => strings[language][key];
+const linkedArtwork = MusicDeckLinkedArtworkEditor.create({ element: $, request: requestConnection, translate: t });
 function setLabel(id, value) {
   const element = $(id);
   element.setAttribute('label', value);
@@ -39,6 +45,26 @@ function setLabel(id, value) {
 function localize() {
   document.documentElement.lang = MusicDeckLanguage.html(language);
   document.title = `Music Deck Bridge – ${t('settingsTitle')}`;
+  setLabel('keyDisplayRow', t('keyDisplay'));
+  $('optKeyIcon').textContent = t('keyDisplayIcon');
+  $('optKeyArtwork').textContent = t('dialArtwork');
+  $('optKeyLinked').textContent = t('keyDisplayLinked');
+  setLabel('keyArtworkIconRow', t('dialArtwork'));
+  setLabel('keyArtworkShowIcon', t('keyArtworkShowIcon'));
+  setLabel('keyArtworkIconPositionRow', t('keyArtworkIconPosition'));
+  for (const position of ['TopLeft', 'TopCenter', 'TopRight', 'MiddleLeft', 'Center', 'MiddleRight', 'BottomLeft',
+    'BottomCenter', 'BottomRight']) $('optIcon' + position).textContent = t('icon' + position);
+  setLabel('albumGroupRow', t('albumGroup'));
+  $('albumGroup').setAttribute('placeholder', t('albumGroupAuto'));
+  $('albumGroupHint').textContent = t('albumGroupHint');
+  setLabel('linkedArtworkFitRow', t('artworkFit'));
+  $('linkedArtworkFit').setAttribute('aria-label', t('artworkFit'));
+  $('optLinkedFitHeight').textContent = t('artworkHeight');
+  $('optLinkedFitWidth').textContent = t('artworkWidth');
+  setLabel('linkedGapHorizontalRow', t('linkedGapHorizontal'));
+  setLabel('linkedGapVerticalRow', t('linkedGapVertical'));
+  $('linkedGapHint').textContent = t('linkedGapHint');
+  $('applyLinkedGap').textContent = t('applyPort');
   setLabel('titleModeRow', t('titleRow'));
   $('optTruncate').textContent = t('truncate');
   $('optScroll').textContent = t('scroll');
@@ -55,9 +81,13 @@ function localize() {
     $(below).textContent = t('artistBelow'); $(inline).textContent = t('artistInline');
   }
   setLabel('dialDisplayRow', t('dialDisplayRow'));
+  $('optDialTitle').textContent = t('dialTitle');
   $('optDialInfo').textContent = t('dialInfo');
   $('optDialArtwork').textContent = t('dialArtwork');
   $('dialDisplayHint').textContent = t('dialDisplayHint');
+  setLabel('infoTitleModeRow', t('titleRow'));
+  $('optInfoTruncate').textContent = t('truncate');
+  $('optInfoScroll').textContent = t('scroll');
   setLabel('artworkFitRow', t('artworkFit'));
   $('optArtworkWidth').textContent = t('artworkWidth');
   $('optArtworkHeight').textContent = t('artworkHeight');
@@ -93,7 +123,8 @@ function localize() {
   updateVolumeLabel();
   updateDurationLabel();
   // SDPI caches option labels separately from the original option nodes.
-  for (const id of ['artistPosition', 'titleMode', 'dialDisplay', 'artworkFit', 'artworkArtistPosition', 'artworkTitleMode']) $(id).refresh?.();
+  for (const id of ['keyDisplay', 'keyArtworkIconPosition', 'linkedArtworkFit', 'artistPosition', 'titleMode', 'dialDisplay', 'infoTitleMode', 'artworkFit',
+    'artworkArtistPosition', 'artworkTitleMode']) $(id).refresh?.();
 }
 function updateVolumeLabel() {
   const value = validVolume($('volumeStep').value) ?? 4;
@@ -116,22 +147,62 @@ $('volumeShowPercent').addEventListener('valuechange', () => {
   editor.receive({ volumeShowPercent: $('volumeShowPercent').value === true });
 });
 function updateArtworkOptions(mode = $('dialDisplay').value, showTitle = $('artworkShowTitle').value, showArtist = $('artworkShowArtist').value) {
+  $('infoTitleModeRow').classList.toggle('hidden', mode === 'artwork');
   $('artworkOptions').classList.toggle('hidden', mode !== 'artwork');
   $('artworkTextOptions').classList.toggle('hidden', mode !== 'artwork' || showTitle !== true);
   $('artworkArtistPositionRow').classList.toggle('hidden', mode !== 'artwork' || showTitle !== true || showArtist !== true);
 }
+function updateKeyArtworkOptions(settings = editor.settings) {
+  const track = currentTrackKey ? currentTrackKeySettings(settings) : null;
+  const mode = track?.mode ?? keyDisplay(settings);
+  const artwork = mode !== 'icon';
+  $('keyArtworkIconRow').classList.toggle('hidden', !artwork);
+  $('keyArtworkIconPositionRow').classList.toggle('hidden', !artwork || settings.keyArtworkShowIcon !== true);
+  $('albumGroupOptions').classList.toggle('hidden', mode !== 'linked');
+  $('trackSection').classList.toggle('hidden', !currentTrackKey);
+  if (track) {
+    $('showTitle').defaultValue = track.showTitle;
+    $('showArtist').defaultValue = track.showArtist;
+    $('keyArtistPositionRow').classList.toggle('hidden', !track.showArtist);
+  }
+  $('volumeFeedbackOptions').classList.toggle('hidden', !volumeKey || artwork);
+}
+function updateKeyArtworkFromControls() {
+  updateKeyArtworkOptions({ ...editor.settings, keyDisplay: $('keyDisplay').value,
+    keyArtworkShowIcon: $('keyArtworkShowIcon').value, keyShowTitle: $('showTitle').value,
+    keyShowArtist: $('showArtist').value });
+}
+$('keyDisplay').addEventListener('valuechange', updateKeyArtworkFromControls);
+$('keyArtworkShowIcon').addEventListener('valuechange', updateKeyArtworkFromControls);
 $('dialDisplay').addEventListener('valuechange', () => updateArtworkOptions());
 $('artworkShowTitle').addEventListener('valuechange', () => updateArtworkOptions());
 $('artworkShowArtist').addEventListener('valuechange', () => updateArtworkOptions());
-$('showArtist').addEventListener('valuechange', () => $('keyArtistPositionRow').classList.toggle('hidden', $('showArtist').value === false));
+$('showArtist').addEventListener('valuechange', () => {
+  const artist = $('showArtist');
+  $('keyArtistPositionRow').classList.toggle('hidden', !(artist.value ?? artist.defaultValue));
+});
+function prioritizeConnection(connected) {
+  const body = document.body;
+  const target = connected ? connectionEnd : body.firstElementChild;
+  if (target !== connectionSection && connectionSection.nextElementSibling !== target) {
+    if (typeof body.moveBefore === 'function') body.moveBefore(connectionSection, target);
+    else body.insertBefore(connectionSection, target);
+  }
+  connectionSection.classList.toggle('connection-first', !connected);
+}
 function showConnection(payload) {
   currentStatus = payload;
-  const error = payload.lastCommandError;
+  const connected = payload.paired && payload.extensionOnline && payload.bridgeOnline !== false && payload.compatibility?.compatible !== false;
+  prioritizeConnection(connected);
+  const queueError = queueKey && payload[queueKey + 'Error'];
+  const error = queueError ? null : payload.lastCommandError;
   const hint = error === 'autoplay-blocked' ? 'commandAutoplay' :
     ['pairing-required', 'authorization-lost'].includes(error) ? 'commandPairing' :
     ['extension-unavailable', 'browser-api-failed', 'bridge-unavailable'].includes(error) ? 'commandExtension' :
     ['delivery-uncertain', 'playback-unconfirmed'].includes(error) ? 'commandDelivery' : 'commandPlayer';
-  $('commandStatus').textContent = error ? `${t('commandFailed')} ${t(hint)} (${error})` : '';
+  const queueHint = queueKey + (queueError?.endsWith('-update-required') ? 'Update' : 'Unavailable');
+  $('commandStatus').textContent = queueError ? t(queueHint) :
+    error ? `${t('commandFailed')} ${t(hint)} (${error})` : '';
   const compatibility = payload.compatibility;
   $('versionInfo').textContent = `${t('pluginLabel')} ${payload.pluginVersion || '—'} · ${t('extensionLabel')} ${compatibility?.extensionVersion || '—'} · ${t('protocolLabel')} ${compatibility?.negotiatedProtocolVersion || '—'}${compatibility?.legacy ? ` (${t('legacyProtocol')})` : ''}`;
   if (payload.pin && /^\d{6}$/.test(payload.pin)) {
@@ -166,13 +237,16 @@ function showConnection(payload) {
   }
   if (responseTimer) { clearTimeout(responseTimer); responseTimer = null; }
 }
-async function requestConnection(type='get-connection') {
+async function requestConnection(type='get-connection', fields = {}) {
   if (!connectedToHost) return;
-  try { await client.send('sendToPlugin', { type }); }
-  catch { $('pairState').textContent = t('offline'); }
+  try { await client.send('sendToPlugin', { type, ...fields }); }
+  catch { $('pairState').textContent = t('offline'); prioritizeConnection(false); }
 }
 client.sendToPropertyInspector.subscribe(msg => {
-  if (msg.payload?.type === 'connection') showConnection(msg.payload);
+  if (msg.payload?.type === 'connection') {
+    showConnection(msg.payload);
+    linkedArtwork.receive(msg.payload);
+  }
   if (msg.payload?.type === 'port-result') {
     const result = msg.payload;
     if (result.ok) {
@@ -190,7 +264,7 @@ client.didReceiveSettings.subscribe(msg => {
   editor.receive(msg.payload?.settings);
   updateVolumeFeedbackOptions(editor.settings.volumeShowValue !== false);
   updateArtworkOptions(editor.settings.dialDisplay || 'info', editor.settings.artworkShowTitle === true, editor.settings.artworkShowArtist === true);
-  $('keyArtistPositionRow').classList.toggle('hidden', editor.settings.showArtist === false);
+  updateKeyArtworkOptions(msg.payload?.settings || {});
 });
 $('installExtension').addEventListener('click', async () => {
   $('companionHint').textContent = t('companionHint');
@@ -222,23 +296,32 @@ void (async () => {
     editor.receive(actionInfo?.payload?.settings || {});
     updateVolumeFeedbackOptions(editor.settings.volumeShowValue !== false);
     updateArtworkOptions(editor.settings.dialDisplay || 'info', editor.settings.artworkShowTitle === true, editor.settings.artworkShowArtist === true);
-    $('keyArtistPositionRow').classList.toggle('hidden', editor.settings.showArtist === false);
     language = MusicDeckLanguage.resolve(info?.application?.language);
     const action = actionInfo?.action || '';
     volumeKey = action.endsWith('.volumeup') || action.endsWith('.volumedown');
+    currentTrackKey = action.endsWith('.nowplaying');
+    if (currentTrackKey) {
+      $('optKeyIcon').value = 'icon';
+      $('keyDisplay').setAttribute('default', 'artwork');
+    }
+    queueKey = action.endsWith('.repeat') ? 'repeat' : action.endsWith('.shuffle') ? 'shuffle' : '';
     localize();
-    if (action.endsWith('.nowplaying')) $('trackSection').classList.remove('hidden');
+    if (action && !action.endsWith('.volume') && !action.endsWith('.trackdial')) $('keyArtworkSection').classList.remove('hidden');
     if (action.endsWith('.trackdial')) $('dialSection').classList.remove('hidden');
     if (volumeKey || action.endsWith('.volume')) $('volumeSection').classList.remove('hidden');
     if (volumeKey) $('volumeFeedbackOptions').classList.remove('hidden');
+    updateKeyArtworkOptions();
     // Recover from races where the plugin answers before the inspector is ready.
-    responseTimer = setTimeout(() => { if (!currentStatus) $('pairState').textContent = t('bridgeWait'); }, 3500);
+    responseTimer = setTimeout(() => {
+      if (!currentStatus) { $('pairState').textContent = t('bridgeWait'); prioritizeConnection(false); }
+    }, 3500);
     await requestConnection();
     setTimeout(() => { if (!currentStatus) void requestConnection(); }, 700);
     statusPoll = setInterval(() => { void requestConnection(); }, 1000);
     setTimeout(updateVolumeLabel, 250);
   } catch {
     $('pairState').textContent = t('offline');
+    prioritizeConnection(false);
   }
 })();
 window.addEventListener('pagehide', () => { if (statusPoll) clearInterval(statusPoll); if (responseTimer) clearTimeout(responseTimer); });

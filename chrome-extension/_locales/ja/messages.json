@@ -8,6 +8,9 @@
   "installPlugin": {
     "message": "Stream Deck プラグインをインストール"
   },
+  "openStreamDeck": {
+    "message": "Stream Deck を開く"
+  },
   "guide": {
     "message": "Stream Deck のアクション設定で PIN を発行し、ここに入力してください。"
   },
@@ -116,6 +119,9 @@
   "subtitle": {
     "message": "YouTube Music 用 · Stream Deck 連携"
   },
+  "clearLastTrackFailed": {
+    "message": "最後の曲の記録を削除できませんでした。もう一度「解除」を選択してください。"
+  },
   "unpairFailed": {
     "message": "接続を解除できませんでした。Stream Deck を起動し、ポートを確認して再試行してください。"
   },
@@ -142,6 +148,9 @@
   },
   "nowPlayingLabel": {
     "message": "再生中"
+  },
+  "lastTrackLabel": {
+    "message": "最後の曲"
   },
   "playerWaiting": {
     "message": "YouTube Music を待っています"
@@ -196,5 +205,26 @@
   },
   "openPlayerFailed": {
     "message": "YouTube Music を開けませんでした。もう一度お試しください。"
+  },
+  "repeatLabel": {
+    "message": "リピート"
+  },
+  "repeatOff": {
+    "message": "リピート オフ"
+  },
+  "repeatAll": {
+    "message": "すべてリピート"
+  },
+  "repeatOne": {
+    "message": "1 曲リピート"
+  },
+  "shuffleLabel": {
+    "message": "シャッフル"
+  },
+  "shuffleOff": {
+    "message": "シャッフル オフ"
+  },
+  "shuffleOn": {
+    "message": "シャッフル オン"
   }
 }

@@ -1,23 +1,34 @@
 # Release readiness
 
-Updated November 14, 2026 (Asia/Seoul) after the maintainer-authorized 1.2.0 GitHub publication, anonymous download verification and direct inspection of the current store listings. General installation starts with the [official stores](installation.en.md#method-1-official-stores). Public releases, development and store processing have separate evidence.
+Updated November 29, 2026 (Asia/Seoul) with the final pre-release review. The development record also covers the confirmed Elgato gallery and earlier physical Stream Deck and PC reboot checks. General installation starts with the [official stores](installation.en.md#method-1-official-stores).
 
 ## Current versions and distribution
 
 | Channel | Version / state | Evidence |
 | --- | --- | --- |
 | GitHub | **v1.2.0**, Chrome **1.2.0**, plugin **1.2.0.0**, protocol **1** | Initially published November 14 at 00:42:50 KST; canonical files/tag corrected at 01:39 KST by explicit maintainer instruction. Three public files and the corrected source archive verified · [Release record](verification/releases.md#v120) |
-| Elgato Marketplace | Public listing **1.1.3**, dated **November 2, 2026** on the page | November 14 direct observation confirmed the version and current installation copy. Last maintainer-reported submission was **1.1.2** / plugin **1.1.2.0** · [Store record](verification/stores.md) |
-| Chrome Web Store | **1.1.3**, updated **October 30, 2026** on the official English/Korean pages directly read November 14. | Official version/date/copy now independently observed; earlier third-party and user reports retain their original scope. Last maintainer-reported submission was **1.1.2** · [Store record and scope limits](verification/stores.md#chrome-web-store-publication-evidence) |
-| Release source | **1.2.0**, Chrome **1.2.0** (development label removed), plugin **1.2.0.0**, protocol **1** | Corrected tag `v1.2.0` resolves to `86e66c2d36b9`; original source `ff139a755b25` is retained at `archive/v1.2.0-initial`. Exact-source Windows/Ubuntu CI and public package/source comparisons completed. No next development cycle selected; no 1.2.0 store submission/publication is recorded |
+| Elgato Marketplace | **1.2** in Details, **1.2.0** in What's new, dated **November 23, 2026** | Directly verified November 27 · [Store record](verification/stores.md#november-27-publication-verification) |
+| Chrome Web Store | **1.2.0**, updated **November 14, 2026** | English and Korean listings directly verified November 27 · [Store record](verification/stores.md#november-27-publication-verification) |
+| Release source | **1.2.0**, Chrome **1.2.0**, plugin **1.2.0.0**, protocol **1** | Corrected tag `v1.2.0` resolves to `86e66c2d36b9`. Original source `ff139a755b25` is retained at `archive/v1.2.0-initial`. Exact-source Windows/Ubuntu CI and public package/source comparisons completed. |
 
 Use the corrected [Chrome 1.2.0 ZIP](https://github.com/minjungw00/music-deck-bridge/releases/download/v1.2.0/music-deck-bridge-chrome-1.2.0.zip) with the original plugin installer. [Current hashes and replacement history](verification/releases.md#current-corrected-publication) distinguish the corrected files from the archived initial package and removed temporary r1 attachments.
 
-The [Elgato listing now recommends Add to Chrome and offers the GitHub Releases ZIP as an optional manual method](verification/stores.md#public-description-correction). The October 29 draft is historical reference copy.
+The public listings describe standalone Chrome popup controls and link to the companion store. The [1.2.0 listing drafts](../store-assets/drafts/v1.2.0/README.md) remain reference material. The exact Console submissions, store package identity, installation and runtime operation for 1.2.0 remain unverified.
 
-[1.2.0 store copy and UTM links](../store-assets/drafts/v1.2.0/README.md) are prepared for review. They have not been submitted or published; [November 14 observations](verification/stores.md#november-14-public-listing-review-and-120-drafts) distinguish the current listings from the proposals.
+The source has been promoted to **1.3.0**, with Chrome **1.3.0** and Stream Deck **1.3.0.0**. Its [changes](../CHANGELOG.md#v130--2026-11-29) cover Repeat and Shuffle, the Current Track Dial, key artwork and last-track restoration.
 
-The maintainer explicitly authorized canonical replacement before store publication. That replacement and cleanup are complete; original source/files and temporary r1 evidence are archived separately. No next development version was selected.
+## November 29 final pre-release review
+
+Development source `a0810f5ae310400154ddfeadad73c95bf7c85897` passed all 367 Node tests, three Chromium fixtures, two Python tests and static checks locally. Both full and production-only npm audits reported zero vulnerabilities. GitHub reported zero open Dependabot and secret-scanning alerts. Private reporting, Dependabot alerts and automated fixes, secret scanning and push protection were enabled, and default workflow permissions were read-only. Chrome's permissions, host permissions and minimum version matched 1.2.0. The eight Chrome descriptions, two Chrome screenshots and five Elgato gallery images were present with the expected locale coverage and dimensions.
+
+A temporary `1.3.0` source copy passed the tag/version check, a fresh locked install, both packaging paths, official Elgato validation and release checksum verification. The Chrome archive had 57 files and no development version label. The Stream Deck archive had 118 files and manifest version `1.3.0.0`. Both payloads matched their staging directories and included the four legal notices. Rehearsal SHA-256 values identify the local packages only.
+
+| Rehearsal package | SHA-256 |
+| --- | --- |
+| Chrome | `c8bf9c05d8a75b375547e8b1572950a213fdf84f7f0ad18d676ad42039e8f9ad` |
+| Stream Deck | `4a2771413d50a161ca944703d9e94b0fcf74641cdc36e120c5a542105a06b289` |
+
+GitHub `main` was at `b7e7bee10c6ad8f7a2e4242fed7ed2526ad3903c` and had no `v1.3.0` tag. Windows/Ubuntu CI for the release commit and the Maker Console processed Windows installer remain open. The review used local fixtures and retained the existing maintainer confirmations for real operation.
 
 ## Development validation
 
@@ -25,6 +36,21 @@ The [runtime record](verification/runtime.md#current-evidence) is the source for
 
 | Area | Current evidence | Remaining limit |
 | --- | --- | --- |
+| November 29 two-tab player selection, `a262173` | The maintainer confirmed normal operation after the fix. Chromium kept the active tab selected during alternating updates and selected the other tab after closure. Both development archives passed source and checksum comparisons. [Runtime check](verification/runtime.md#november-29-two-tab-player-selection) | The maintainer report covers the reported alternation. |
+| November 29 track selection, linked artwork and port review, `17b10ce` | The maintainer confirmed port change continuity and shared linked artwork fit and gap after consecutive edits. Regressions covered fallback selection, delayed settings and single-write port changes. Both package checksums and archive comparisons passed. [Runtime check](verification/runtime.md#november-29-track-selection-linked-artwork-and-port-review) | Deliberately delayed settings responses and storage failures were covered by controlled fixtures. |
+| November 29 track retention and popup review, `65cf002` | 362 Node tests, three Chromium fixtures, two Python packaging tests, static checks and both package comparisons passed. Chromium checked the saved visible track after closing a tab with conflicting player state. [Runtime check](verification/runtime.md#november-29-track-retention-and-popup-review) | The latest cases ran against a local player model and simulated Stream Deck host. |
+| November 29 playback and display review, `85e8623` | 357 Node tests, three Chromium fixtures, two Python packaging tests, static checks and both package comparisons passed. The refactored dial produced the same 88 tested outputs. [Runtime check](verification/runtime.md#november-29-playback-and-display-review) | The added readiness and mismatched-observation cases ran in the player model. |
+| Sequential Play/Pause, `2944ed7` | The maintainer confirmed normal operation after the fix for three or more startup inputs. Node and MV3 regressions confirmed ordered Play/Pause in longer bursts. [Runtime check](verification/runtime.md#three-or-more-presses-during-startup) | The maintainer report did not specify the exact press count, timing, or installed archive identity. |
+| Cross-device playback selection | The maintainer confirmed that a song handed off from another device appeared as the last track. [Maintainer report](verification/runtime.md#live-youtube-music-checks-for-130-dev) | Covers the saved track after handoff. |
+| Physical Stream Deck | The maintainer reported completing the requested 1.3.0-dev hardware check. [Maintainer report](verification/runtime.md#130-dev-physical-stream-deck) | The live-service buffering and cross-device selection checks have separate criteria. |
+| November 28 final 1.3.0-dev build, `94593e7` | 337 Node tests in serial and parallel, Chromium and packaging checks, and final package checksums passed. Windows verified queue controls, retained state and the loaded live playback paths. The maintainer separately confirmed state restoration after reboot. [Final runtime validation](verification/runtime.md#november-28-final-130-dev-validation) · [Maintainer report](verification/runtime.md#130-dev-pc-reboot) | The regular tab's early Play/Pause was unconfirmed. Physical input/output and exact tagged-source CI remain separate. |
+| November 28 final dial styling, product source `1a38762` | 337 Node tests passed in a serial run, along with static checks, two Python packaging tests, three Chromium fixtures and package checksums. Windows Stream Deck app captures confirmed the matching dial headings and icons. [Media and native app evidence](verification/media.md#november-28-revised-130-elgato-gallery) | Two suites cancelled during a local parallel run. Exact-source Windows/Ubuntu CI, physical-device output and PC reboot still need verification. |
+| November 28 Windows native and mixed-version checks, `394b941` | Live Chrome tab and installed app cycled Repeat and Shuffle through the paired bridge. The plugin saved the closed app's last track, artwork and playback settings. Both mixed upgrades from 1.2.0 retained pairing, port and popup playback. [Windows record](verification/runtime.md#november-28-native-youtube-music-controls) | Account sign-in, imported paused selection on the live site, physical output/input, PC reboot and Marketplace-processed installer require separate verification. |
+| November 28 isolated 1.3.0 package rehearsal, `394b941` product code | A temporary source copy passed stable version/tag-format verification, static checks, 336 Node tests, official Elgato validation and both package checksums. The locked npm audit reported zero vulnerabilities. | Official promotion, exact tagged-source Windows/Ubuntu CI, Maker Console processing and store submission remain pending. |
+| November 27 Windows mixed-version upgrade, `a512a7f` | Both `1.2.0` / `1.3.0-dev` combinations retained pairing and the saved port. Toolbar Play/Pause worked in both, and the new popup used Chrome-local Repeat and Shuffle with the old plugin. [Mixed-version record](verification/runtime.md#november-27-windows-mixed-version-upgrade) | Packaged software used a local player model. Physical Stream Deck profile migration and Maker Console processing require separate verification. |
+| November 27 Windows installed-app priority, `a512a7f` | The paired bridge preferred the paused YouTube Music app over a playing tab and returned to the tab when the app closed. Local checks passed 316 Node tests, two Python packaging tests, static checks and three Chromium fixtures. [App record](verification/runtime.md#november-27-windows-installed-app-priority) | Sign-in state, physical output and input, restoration after PC reboot and Maker Console processing remain open. |
+| November 27 Windows and YouTube Music, `e633272` | The installed build passed live Repeat, Shuffle and artwork checks. The Stream Deck + preview restored saved artwork after restart with Chrome fully closed, and the existing pair reconnected after Chrome reopened. The local run passed 315 Node tests, two Python packaging tests, static checks and three Chromium fixtures. [Runtime record](verification/runtime.md#november-27-windows-and-youtube-music) | This run reported the installed app as a browser tab. The follow-up above covers app selection. |
+| November 27 1.3.0-dev layout revision | 309 Node tests, two Python packaging tests, static checks, three Chromium fixtures and Qt measured-gap crop checks passed. [Runtime record](verification/runtime.md#november-27-130-dev-measured-gaps-and-popup-layout) | Windows hardware, reboot and signed-in YouTube Music/PWA remain manual release checks. |
 | November 14 corrected 1.2.0 | [CI 43464167437](https://github.com/minjungw00/music-deck-bridge/actions/runs/43464167437): both OSes passed 297 Node tests, two Python tests, checks/audit/official packaging; Ubuntu passed three browser fixtures. All three public files and the 274-file source archive matched the corrected source | Explicit pre-store replacement; historical package hashes remain separate. No new real-site/hardware/store operation |
 | November 14 temporary 1.2.0 r1 (superseded) | [CI 43462436276](https://github.com/minjungw00/music-deck-bridge/actions/runs/43462436276): both OSes passed 297 Node tests, two Python tests, checks/audit/official packaging; Ubuntu passed three browser fixtures. All six public assets verified | Fixture operation; no new store/real-site/hardware/processed-package validation |
 | November 14 stable 1.2.0 | [Exact-source CI 43454249656](https://github.com/minjungw00/music-deck-bridge/actions/runs/43454249656): both OSes passed 288 Node tests, two Python tests, static/audit/official packaging; Ubuntu passed three browser fixtures | Local full Node run passed 286/288; separate clock monitor/targeted comparisons and scope limits are retained in [runtime evidence](verification/runtime.md#november-14-stable-release-checks) |
@@ -53,9 +79,18 @@ The [runtime record](verification/runtime.md#current-evidence) is the source for
 
 ## Remaining work
 
+### 1.3.0
+
+The maintainer selected all five Elgato gallery PNGs at `9b866cd`. The submission index includes the selected gallery, two prepared Chrome screenshots and store copy. [Store submission index](../store-assets/drafts/v1.3.0/README.md)
+
+- Verify Windows and Ubuntu CI against the tagged source, then verify the release package checksums. [Release checklist](development.md#release-checklist)
+- Complete both store submissions, including Chrome's privacy form. Verify the Maker Console processed installer on Windows, then record submission, approval, and publication separately. [Marketplace DRM record](verification/marketplace-drm.md) · [Store record](verification/stores.md)
+
+### 1.2.0 records and follow-up
+
 The authorized 1.2.0 GitHub release is complete through the direct publication path in the [release checklist](development.md#release-checklist). Exact tagged-source CI, both OS package payloads, draft downloads, release inventories and anonymous public bytes passed verification. Release notes disclose outstanding manual coverage and local startup-retry fixture/clock observations. Earlier releases remain in the [release record](verification/releases.md); the [runtime record](verification/runtime.md#current-evidence) preserves maintainer confirmation within its original scope.
 
-- Record the 1.1.3 Maker Console submission and review history, version identifier, uploaded-file identity and SHA-256, selected media and exact submitted description when available.
+- Record the 1.2.0 Console submission and review details, uploaded-file checksums, selected media and exact submitted copy when available.
 - Record separately obtained Console-processed package identity and detailed DRM results. Completed store-operation validation does not need repeating solely for missing metadata.
 - For future wire changes, test the implemented version ranges and explicit component identity/status behavior.
 - Extend evidence to independent/clean Windows environments and idle/port-conflict scenarios outside the existing maintainer-confirmed scope.

@@ -11,7 +11,7 @@ The maintainer supplied these descriptions as the actual **v1.1.1** submissions.
 
 ## Prepared 1.2.0 revision
 
-Use the [submission index and UTM field table](drafts/v1.2.0/README.md): [Chrome English](drafts/v1.2.0/chrome-en.txt), [Chrome Korean](drafts/v1.2.0/chrome-ko.txt), [Elgato English](drafts/v1.2.0/elgato-en.txt) and [Elgato What's new](drafts/v1.2.0/elgato-whats-new.en.txt). These are unsubmitted drafts based on the current public listings and released 1.2.0 behavior. The historical submissions above remain verbatim.
+The [1.2.0 reference drafts](drafts/v1.2.0/README.md) include eight Chrome descriptions, the English Elgato description with seven reference translations and separate [Elgato release notes](drafts/v1.2.0/elgato-whats-new.en.txt). The [publication record](../docs/verification/stores.md#november-27-publication-verification) documents the public versions. Exact 1.2.0 Console text was unavailable.
 
 ## Metadata suggestions
 

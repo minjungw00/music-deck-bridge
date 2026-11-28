@@ -6,8 +6,9 @@ import { playerHarness } from './helpers/player.mjs';
 
 async function scenario(useMediaSession=false, { commands, manualVolume, compact = false,
   rating = 'INDIFFERENT', ratingsAvailable = true, ratingsDisabled = false,
-  browserInputs = [], initiallyPaused = false } = {}) {
+  browserInputs = [], initiallyPaused = false, displayMode = 'standalone', titleOnClose } = {}) {
   let playClicks = 0, nextClicks = 0, syncCount = 0, lastState;
+  let title = 'Sample song';
   const player = playerHarness({ compact, delay: 2 });
   const { audio } = player;
   audio.paused = initiallyPaused;
@@ -29,7 +30,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
   let gotCommands=false;
   let interval;
   const sandbox={
-    window:{matchMedia(){return {matches:true};}},
+    window: { matchMedia(query) { return { matches: query === `(display-mode: ${displayMode})` }; } },
     location:{href:'https://music.youtube.com/'},
     navigator:{mediaSession:{metadata:{title:'Media title', artist:'Media artist',
       artwork:[{src:'https://lh3.googleusercontent.com/metadata=w500',sizes:'500x500'}]}}},
@@ -43,7 +44,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
       },
       querySelector(selector){
         return {
-          'ytmusic-player-bar .title.ytmusic-player-bar':{textContent:'Sample song'},
+          'ytmusic-player-bar .title.ytmusic-player-bar':{textContent:title},
           'ytmusic-player-bar #thumbnail':thumb,
           'ytmusic-player-bar .play-pause-button':playBtn,
           'ytmusic-player-bar .next-button':nextBtn,
@@ -78,12 +79,13 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
   }
   const browserResponses = [];
   for (const input of browserInputs) {
-    input.before?.({ audio, playBtn, nextBtn, ratingButtons });
+    input.before?.({ audio, playBtn, nextBtn, ratingButtons, location: sandbox.location });
     browserResponses.push(await new Promise(resolve => {
       const keep = eventHandlers.runtimeMessage(input.message, input.sender || { id: 'this-extension' }, resolve);
       if (keep !== true) resolve({ ignored: true });
     }));
   }
+  if (titleOnClose) title = titleOnClose;
   eventHandlers.pagehide?.();
   return {syncCount,lastState,playClicks,nextClicks,audio,interval,player,ratingClicks,eventHandlers,browserResponses};
 }
@@ -96,6 +98,8 @@ test('Current track: artwork from YTM player-bar image, volume commands',async()
   assert.equal(r.lastState.cover,'https://lh5.googleusercontent.com/cover=w512-h512-rj');
   assert.equal(r.lastState.coverFallback,'https://lh5.googleusercontent.com/cover=w120-h120-rj');
   assert.equal(r.lastState.volume,58); // second state sync reflects applied command
+  assert.equal(r.lastState.positionSeconds, 0);
+  assert.equal(r.lastState.durationSeconds, 120);
   assert.equal(r.lastState.standalone,true);
   assert.equal(r.audio.volume,0.58 ** 2);
   assert.ok(r.player.sliders.every(slider=>slider.value===58));
@@ -107,6 +111,22 @@ test('Current track: artwork from YTM player-bar image, volume commands',async()
 test('Falls back to Media Session artwork when thumbnail DOM contains no image',async()=>{
   const r=await scenario(true);
   assert.equal(r.lastState.cover,'https://lh3.googleusercontent.com/metadata=w500');
+});
+
+test('closing before a scheduled update sends the newly visible paused song', async () => {
+  const { lastState } = await scenario(false, { commands: [], initiallyPaused: true, titleOnClose: 'Restored song' });
+  assert.equal(lastState.title, 'Restored song');
+  assert.equal(lastState.trackConfirmed, true);
+  assert.equal(lastState.playing, false);
+});
+
+test('the minimal-ui app window is reported as an app while browser and fullscreen tabs are not', async () => {
+  for (const [displayMode, standalone] of [
+    ['minimal-ui', true], ['browser', false], ['fullscreen', false], ['standalone', true], ['window-controls-overlay', true],
+  ]) {
+    const { lastState } = await scenario(false, { commands: [], displayMode });
+    assert.equal(lastState.standalone, standalone, displayMode);
+  }
 });
 
 test('rapid dial commands stay ordered and report the site percentage rather than raw audio gain',async()=>{
@@ -161,6 +181,21 @@ test('browser inputs retry only before execution and deduplicate successful requ
   assert.equal(result.nextClicks, 1);
   assert.equal(result.browserResponses[0].retry, true);
   assert.ok(result.browserResponses.slice(1).every(response => response.ok));
+});
+
+test('the content script checks the live track before applying track-bound browser inputs', async () => {
+  const previous = 'aaaaaaaaaaa', current = 'bbbbbbbbbbb';
+  const result = await scenario(false, { commands: [], browserInputs: [
+    { before: ({ location }) => { location.href = `https://music.youtube.com/watch?v=${current}`; },
+      message: { type: 'bridge-command', id: 'late-toggle', command: { type: 'toggle', playerKey: previous } } },
+    { message: { type: 'bridge-command', id: 'late-next', command: { type: 'next', playerKey: previous } } },
+    { message: { type: 'bridge-command', id: 'valid-next', command: { type: 'next', playerKey: current } } },
+  ] });
+  assert.equal(result.browserResponses[0].reason, 'player-changed');
+  assert.equal(result.browserResponses[1].reason, 'player-changed');
+  assert.equal(result.browserResponses[2].ok, true);
+  assert.equal(result.playClicks, 0);
+  assert.equal(result.nextClicks, 1);
 });
 
 test('launch continuation starts paused playback and leaves restored playing media playing', async () => {

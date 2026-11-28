@@ -3,7 +3,7 @@
   "Description": "通过 Chrome 扩展，使用 Elgato Stream Deck 控制 YouTube Music。",
   "io.github.minjungw00.musicdeckbridge.nowplaying": {
     "Name": "正在播放",
-    "Tooltip": "显示封面、歌曲名和歌手。按下以播放/暂停；未打开播放器时会打开 YouTube Music。"
+    "Tooltip": "显示歌曲名和歌手。按下可播放或暂停。"
   },
   "io.github.minjungw00.musicdeckbridge.toggle": {
     "Name": "播放 / 暂停",
@@ -62,5 +62,13 @@
   "io.github.minjungw00.musicdeckbridge.dislike": {
     "Name": "不喜欢",
     "Tooltip": "不喜欢当前歌曲；再次按下可取消。"
+  },
+  "io.github.minjungw00.musicdeckbridge.repeat": {
+    "Name": "循环播放",
+    "Tooltip": "依次切换 YouTube Music 中可用的循环播放模式。"
+  },
+  "io.github.minjungw00.musicdeckbridge.shuffle": {
+    "Name": "随机播放",
+    "Tooltip": "打乱当前 YouTube Music 播放队列。"
   }
 }

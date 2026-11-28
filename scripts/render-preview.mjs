@@ -30,13 +30,25 @@ const fixtureJS = await readFile(join(root, 'store-assets/preview/popup-fixture.
 const scriptJSON = value => JSON.stringify(value).replaceAll('<', '\\u003c');
 const inline = value => value.replaceAll(/<\/script/gi, '<\\/script');
 const icon = 'data:image/png;base64,' + (await readFile(join(root, 'chrome-extension/icons/128.png'))).toString('base64');
+const layouts = Object.fromEntries(await Promise.all(['artwork', 'info', 'title'].map(async mode => {
+  const name = `layouts/current-track-${mode}.json`;
+  return [name, await json(join('streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin', name))];
+})));
+// The Volume Dial uses Stream Deck's built-in $B1 layout. Its title and icon geometry
+// are shared by the Current Track Dial's information layout.
+const infoItems = layouts['layouts/current-track-info.json'].items;
+layouts.$B1 = { items: [
+  ...infoItems.filter(item => item.key === 'title' || item.key === 'icon'),
+  { key: 'value', type: 'text', rect: [76, 40, 108, 32], font: { size: 24, weight: 600 }, alignment: 'right' },
+  { key: 'indicator', type: 'bar', rect: [76, 74, 108, 12] },
+] };
 const data = {
   title: 'Prelude No. 1 in C major, BWV 846', artist: 'Kimiko Ishizaka',
   album: 'Bach: Well-Tempered Clavier, Book 1', version: pkg.version,
   protocol: protocol.descriptor.protocolVersion, cover, icon,
   fits: Object.fromEntries(['height', 'width'].map(mode => [mode, fitDialArtwork(cover, mode)])),
   backdrops: [cover, keyTextBackground(cover, 1), keyTextBackground(cover, 2)],
-  layout: await json('streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/layouts/current-track-artwork.json'),
+  layouts,
   icons: {}, popups: {},
 };
 for (const action of ['prev', 'toggle', 'next', 'like', 'open', 'nowplaying', 'mute', 'dislike', 'volume']) {
@@ -45,12 +57,17 @@ for (const action of ['prev', 'toggle', 'next', 'like', 'open', 'nowplaying', 'm
     data.icons[name] = 'data:image/png;base64,' + (await readFile(join(plugin, name))).toString('base64');
   }
 }
+for (const name of ['toggle/key-overlay', 'toggle/pause-overlay', 'mute/key-overlay', 'volume/key-overlay']) {
+  const path = `imgs/actions/${name}.png`;
+  data.icons[path] = 'data:image/png;base64,' + (await readFile(join(plugin, path))).toString('base64');
+}
 for (const locale of ['en', 'ko']) {
   const catalog = await json(`chrome-extension/_locales/${locale}/messages.json`);
   const settings = { locale, catalog, title: data.title, artist: data.artist, cover, version: pkg.version,
     extensionVersion: manifest.version_name || manifest.version, protocol: data.protocol };
   let popupTemplate = template.replace('src="icons/128.png"', `src="${icon}"`);
-  for (const name of ['previous', 'play', 'pause', 'next', 'like', 'like-selected', 'dislike', 'dislike-selected', 'mute', 'volume']) {
+  for (const name of ['previous', 'play', 'pause', 'next', 'like', 'like-selected', 'dislike', 'dislike-selected', 'mute', 'volume',
+    'repeat-none', 'repeat-all', 'repeat-one', 'repeat-unavailable', 'shuffle-off', 'shuffle-on', 'shuffle-unavailable']) {
     const path = `icons/controls/${name}.png`;
     settings.controlIcons ||= {};
     settings.controlIcons[path] = 'data:image/png;base64,' + (await readFile(join(root, 'chrome-extension', path))).toString('base64');

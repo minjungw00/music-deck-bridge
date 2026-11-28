@@ -1,9 +1,11 @@
 'use strict';
+const { selectStatus, describePlayer, commandPlayer } = MusicDeckPopupPlayer;
 const $ = id => document.getElementById(id);
 const asset = path => chrome.runtime.getURL?.(path) || path;
 const language = chrome.i18n.getMessage('uiLanguageCode') || 'en';
 const text = Object.fromEntries(
-  ["heading","subtitle","companionHint","installPlugin","guide","pin","connect","refresh","forget","portLabel","savePort","portHint","portInvalid","portSaved","portLocal","invalid","checking","fail","connected","unknown","player","app","tab","current","waiting","artwork","stale","paired","removed","nowPlayingLabel","playerWaiting","settingsSummary","connectionStatusLabel","previous","next","play","pause","likeLabel","dislikeLabel","controlFailed","controlChanged","controlUpdate","volumeLabel","mute","unmute","openPlayer","openPlayerFailed"]
+  ["heading","subtitle","companionHint","installPlugin","guide","pin","connect","refresh","forget","portLabel","savePort","portHint","portInvalid","portSaved","portLocal","invalid","checking","fail","connected","unknown","player","app","tab","current","waiting","artwork","stale","paired","removed","nowPlayingLabel","playerWaiting","settingsSummary","connectionStatusLabel","previous","next","play","pause","likeLabel","dislikeLabel","controlFailed","controlChanged","controlUpdate","volumeLabel","mute","unmute","openPlayer","openPlayerFailed",
+    "repeatLabel","repeatOff","repeatAll","repeatOne","shuffleLabel","shuffleOff","shuffleOn","lastTrackLabel","openStreamDeck"]
     .map(key => [key, chrome.i18n.getMessage(key)])
 );
 const coverMessages = new Map([
@@ -12,7 +14,7 @@ const coverMessages = new Map([
 ].map(([code, key]) => [code, chrome.i18n.getMessage(key)]));
 document.documentElement.lang = language;
 document.title = chrome.i18n.getMessage('extensionName');
-for (const [id, key] of [['heading','heading'],['subtitle','subtitle'],['companionHint','companionHint'],['installPlugin','installPlugin'],['guide','guide'],['pinLabel','pin'],['connect','connect'],['refresh','refresh'],['forget','forget'],['portLabel','portLabel'],['savePort','savePort'],['portHint','portHint'],['nowPlayingLabel','nowPlayingLabel'],['settingsSummary','settingsSummary'],['connectionStatusLabel','connectionStatusLabel'],['likeLabel','likeLabel'],['dislikeLabel','dislikeLabel'],['openPlayer','openPlayer']]) {
+for (const [id, key] of [['heading','heading'],['subtitle','subtitle'],['companionHint','companionHint'],['installPluginLabel','installPlugin'],['openStreamDeckLabel','openStreamDeck'],['guide','guide'],['pinLabel','pin'],['connect','connect'],['refresh','refresh'],['forget','forget'],['portLabel','portLabel'],['savePort','savePort'],['portHint','portHint'],['nowPlayingLabel','nowPlayingLabel'],['settingsSummary','settingsSummary'],['connectionStatusLabel','connectionStatusLabel'],['likeLabel','likeLabel'],['dislikeLabel','dislikeLabel'],['openPlayer','openPlayer']]) {
   $(id).textContent = text[key];
 }
 let latestRequest = 0;
@@ -20,20 +22,22 @@ let portRevision = 0;
 let pendingActions = 0;
 let statusRequests = 0;
 let closed = false;
-let currentPlayer = null;
+let playback = describePlayer(null);
 let openingPlayer = false;
-let controlsAvailable = false;
-let volumeSupported = false;
 let settingsInitialized = false;
 let settingsTouched = false;
 let artworkKey = '';
 let artworkRevision = 0;
 let latestControl = 0;
 let localStatus = null;
-let bridgePlayback = null;
+let bridgeStatus = null;
 let localRequests = 0;
 const pendingControls = new Map();
-const controlButtons = { previous: 'prev', playPause: 'toggle', next: 'next', like: 'like', dislike: 'dislike', mute: 'mute' };
+const controlButtons = { previous: 'prev', playPause: 'toggle', next: 'next', like: 'like', dislike: 'dislike',
+  repeat: 'repeat', shuffle: 'shuffle', mute: 'mute' };
+function playerFor(command) {
+  return commandPlayer(command, playback, localStatus?.player);
+}
 const volume = MusicDeckPopupVolume.create({ slider: $('volumeSlider'), label: $('volumeValue'),
   execute: executeControl, onChange: updateControls });
 function updateIcon(id, path) {
@@ -41,13 +45,15 @@ function updateIcon(id, path) {
   if ($(id).getAttribute('src') !== source) $(id).src = source;
 }
 function updateControls() {
-  $('openPlayer').hidden = Boolean(currentPlayer);
+  const { player: currentPlayer, controlsAvailable, volumeSupported } = playback;
   $('openPlayer').disabled = openingPlayer || closed;
   $('openPlayer').setAttribute('aria-busy', String(openingPlayer));
   const enabled = controlsAvailable && currentPlayer && !pendingActions;
   const busy = [...pendingControls.values()];
   for (const [id, command] of Object.entries(controlButtons)) {
-    const unavailable = !enabled || (['like', 'dislike'].includes(command) && currentPlayer?.rating == null);
+    const player = playerFor(command);
+    const unavailable = !enabled || !player || (['like', 'dislike'].includes(command) && player.rating == null) ||
+      (command === 'repeat' && player.repeatMode == null) || (command === 'shuffle' && player.shuffleEnabled == null);
     $(id).disabled = unavailable || busy.includes(command) ||
       (!['toggle', 'mute', 'volume_set'].includes(command) && busy.length > 0);
     $(id).setAttribute('data-unavailable', String(Boolean(unavailable)));
@@ -55,8 +61,13 @@ function updateControls() {
   }
   volume.render(!enabled || !volumeSupported || !Number.isFinite(currentPlayer?.volume));
   const playing = currentPlayer?.playing === true;
+  const repeat = playerFor('repeat')?.repeatMode;
+  const shuffle = playerFor('shuffle')?.shuffleEnabled;
+  const repeatLabel = ({ NONE: text.repeatOff, ALL: text.repeatAll, ONE: text.repeatOne })[repeat] || text.repeatLabel;
+  const shuffleLabel = shuffle == null ? text.shuffleLabel : shuffle ? text.shuffleOn : text.shuffleOff;
   for (const [id, label] of [['previous', text.previous], ['next', text.next], ['playPause', playing ? text.pause : text.play],
-    ['mute', currentPlayer?.muted ? text.unmute : text.mute], ['like', text.likeLabel], ['dislike', text.dislikeLabel]]) {
+    ['mute', currentPlayer?.muted ? text.unmute : text.mute], ['like', text.likeLabel], ['dislike', text.dislikeLabel],
+    ['repeat', repeatLabel], ['shuffle', shuffleLabel]]) {
     $(id).setAttribute('aria-label', label);
     $(id).setAttribute('title', label);
   }
@@ -67,6 +78,10 @@ function updateControls() {
   updateIcon('likeIcon', `icons/controls/like${currentPlayer?.rating === 'LIKE' ? '-selected' : ''}.png`);
   updateIcon('dislikeIcon', `icons/controls/dislike${currentPlayer?.rating === 'DISLIKE' ? '-selected' : ''}.png`);
   $('mute').setAttribute('aria-pressed', String(currentPlayer?.muted === true));
+  $('repeat').setAttribute('aria-pressed', String(repeat === 'ALL' || repeat === 'ONE'));
+  $('shuffle').setAttribute('aria-pressed', String(shuffle === true));
+  updateIcon('repeatIcon', `icons/controls/repeat-${repeat?.toLowerCase() || 'unavailable'}.png`);
+  updateIcon('shuffleIcon', `icons/controls/shuffle-${shuffle == null ? 'unavailable' : shuffle ? 'on' : 'off'}.png`);
   updateIcon('muteIcon', `icons/controls/${currentPlayer?.muted ? 'mute' : 'volume'}.png`);
   $('volumeLabel').textContent = text.volumeLabel;
 }
@@ -78,7 +93,7 @@ function clearArtwork() {
 }
 async function loadArtwork(player, key, revision) {
   try {
-    if (player.mode === 'local') {
+    if (player.mode !== 'bridge') {
       const url = MusicDeckArtworkPolicy.parse(player.coverKey);
       if (!url) return;
       $('artwork').src = url.href;
@@ -101,34 +116,32 @@ async function loadArtwork(player, key, revision) {
   } catch { /* Keep the placeholder; playback does not depend on artwork. */ }
 }
 function showPlayer(result) {
-  currentPlayer = result?.ok && result.active && result.player ? { ...result.player, mode: result.mode || 'bridge' } : null;
-  volume.observe(currentPlayer);
-  controlsAvailable = result?.popupControls === true && !result.playerStale &&
-    result.compatibility?.compatible !== false;
-  volumeSupported = result?.popupVolume === true;
-  // Older compatible plugins still supply a title, but do not advertise controls.
-  const title = currentPlayer?.title || (result?.ok && result.active ? result.track : '') || text.playerWaiting;
+  playback = describePlayer(result);
+  const { player, saved, artworkKey: key } = playback;
+  $('nowPlayingLabel').textContent = saved ? text.lastTrackLabel : text.nowPlayingLabel;
+  volume.observe(player);
+  const title = playback.title || text.playerWaiting;
   if ($('trackTitle').textContent !== title) $('trackTitle').textContent = title;
-  $('trackArtist').textContent = currentPlayer?.artist || '';
-  const key = currentPlayer && result.coverStatus === 'ready' && currentPlayer.coverKey ?
-    JSON.stringify([currentPlayer.mode, currentPlayer.id, currentPlayer.key, currentPlayer.coverKey]) : '';
+  $('trackArtist').textContent = player?.artist || '';
   if (key !== artworkKey) {
     artworkKey = key;
     const revision = ++artworkRevision;
     clearArtwork();
-    if (key) void loadArtwork(currentPlayer, key, revision);
+    if (key) void loadArtwork(player, key, revision);
   }
   updateControls();
 }
-function applyPlayback() { showPlayer(bridgePlayback || localStatus); }
+function applyPlayback() {
+  showPlayer(selectStatus(bridgeStatus, localStatus));
+}
 async function refreshLocalPlayer() {
   if (closed || localRequests || document.hidden) return;
   localRequests++;
   try {
     const result = await chrome.runtime.sendMessage({ type: 'player-status' });
-    if (!closed) { localStatus = result; if (!bridgePlayback) applyPlayback(); }
+    if (!closed) { localStatus = result; applyPlayback(); }
   } catch {
-    if (!closed) { localStatus = null; if (!bridgePlayback) applyPlayback(); }
+    if (!closed) { localStatus = null; applyPlayback(); }
   } finally { localRequests--; }
 }
 $('artwork').addEventListener('error', clearArtwork);
@@ -174,9 +187,8 @@ async function refreshStatus(automatic = false) {
     const r = await chrome.runtime.sendMessage({ type:'check' });
     if (closed || request !== latestRequest) return;
     showVersions(r?.compatibility);
-    bridgePlayback = r?.ok && r.active && r.popupControls === true && r.popupVolume === true && !r.playerStale ? r : null;
-    // Legacy connected plugins retain their display if no local snapshot exists.
-    if (!bridgePlayback && !localStatus?.active && r?.ok && r.active) showPlayer(r); else applyPlayback();
+    bridgeStatus = r;
+    applyPlayback();
     if (!settingsInitialized) {
       if (!settingsTouched) $('connectionSettings').open = !r?.ok && !localStatus?.active;
       settingsInitialized = true;
@@ -189,7 +201,7 @@ async function refreshStatus(automatic = false) {
       (r.popupControls === true || localStatus?.active ? '' : `\n${text.controlUpdate}`);
     display('status', r.playerStale ? `${data}\n${text.stale}` : data, !r.playerStale);
   } catch (e) {
-    if (!closed && request === latestRequest) { bridgePlayback = null; applyPlayback(); display('status', e.message); }
+    if (!closed && request === latestRequest) { bridgeStatus = null; applyPlayback(); display('status', e.message); }
   }
   finally { statusRequests--; }
 }
@@ -200,7 +212,8 @@ onAction('forget', async request => {
     if (request !== latestRequest) return;
     if (!result?.ok) return info(result?.error || text.fail);
     showVersions(null);
-    bridgePlayback = null;
+    bridgeStatus = null;
+    if (localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
     applyPlayback();
     display('status', '');
     info(text.removed, true);
@@ -232,7 +245,8 @@ async function executeControl(command, player, extra = {}) {
     display('controlFeedback', '');
     updateControls();
     try {
-      const result = await chrome.runtime.sendMessage({ type: player.mode === 'local' ? 'local-control' : 'control', command,
+      const type = { local: 'local-control', saved: 'saved-control', bridge: 'control' }[player.mode];
+      const result = await chrome.runtime.sendMessage({ type, command,
         playerId: player.id, trackKey: player.key, ...extra });
       if (closed || request !== latestControl) return result;
       if (!result?.ok) display('controlFeedback', result?.reason === 'player-changed' ? text.controlChanged : text.controlFailed);
@@ -247,8 +261,9 @@ async function executeControl(command, player, extra = {}) {
 }
 for (const [id, command] of Object.entries(controlButtons)) {
   $(id).addEventListener('click', async () => {
-    if ($(id).disabled || !currentPlayer || closed) return;
-    await executeControl(command, currentPlayer);
+    const player = playerFor(command);
+    if ($(id).disabled || !player || closed) return;
+    await executeControl(command, player);
   });
 }
 $('openPlayer').addEventListener('click', async () => {

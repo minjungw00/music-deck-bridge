@@ -1,21 +1,30 @@
 'use strict';
 const { normalizeState, selectPlayer, LIVE_MS } = require('../domain/player-state.cjs');
+const { acceptForeground } = require('../../../chrome-extension/player-priority.js');
 
 function createPlayerRegistry({ onChange, onObserved = () => {}, now = Date.now }) {
   const candidates = new Map();
-  let selectedSignature = '';
-  const selected = () => selectPlayer(candidates, now());
+  let selectedSignature = '', foreground, selectedId;
+  function selected(timestamp = now()) {
+    const foregroundId = foreground?.tabId == null ? undefined : String(foreground.tabId);
+    const chosen = selectPlayer(candidates, timestamp, foregroundId, selectedId);
+    selectedId = chosen?.[0];
+    return chosen;
+  }
   return {
     selected,
-    sync(clientId, data) {
-      const state = normalizeState(data, now());
-      candidates.set(clientId, state);
-      for (const [id, s] of candidates) if (now() - s.lastSeen > LIVE_MS * 2) candidates.delete(id);
-      const chosen = selected();
-      const signature = JSON.stringify(chosen ? [chosen[0], chosen[1].title, chosen[1].artist,
-        chosen[1].cover, chosen[1].coverFallback, chosen[1].playing, chosen[1].volume, chosen[1].muted, chosen[1].rating] : []);
+    sync(clientId, data, focus) {
+      const timestamp = now();
+      foreground = acceptForeground(foreground, focus);
+      candidates.set(clientId, normalizeState(data, timestamp));
+      for (const [id, state] of candidates) if (timestamp - state.lastSeen > LIVE_MS * 2) candidates.delete(id);
+      const chosen = selected(timestamp);
+      const state = chosen?.[1];
+      const signature = JSON.stringify(state ? [chosen[0], state.title, state.artist, state.trackId,
+        state.cover, state.coverFallback, state.playing, state.volume, state.muted, state.rating, state.repeatMode,
+        state.shuffleEnabled, state.positionSeconds, state.durationSeconds] : []);
       if (signature !== selectedSignature) { selectedSignature = signature; onChange(); }
-      onObserved();
+      onObserved(chosen);
       return chosen && chosen[0] === clientId;
     },
     touch(clientId) {
@@ -30,7 +39,7 @@ function createPlayerRegistry({ onChange, onObserved = () => {}, now = Date.now 
       for (const id of candidates.keys()) if (!present.has(id)) candidates.delete(id);
       onChange();
     },
-    reset() { candidates.clear(); selectedSignature = ''; onChange(); },
+    reset() { candidates.clear(); selectedSignature = ''; foreground = selectedId = undefined; onChange(); },
   };
 }
 module.exports = { createPlayerRegistry };

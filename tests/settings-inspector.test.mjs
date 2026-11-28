@@ -7,21 +7,24 @@ import vm from 'node:vm';
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'streamdeck', 'io.github.minjungw00.musicdeckbridge.sdPlugin');
 const html = readFileSync(join(dir,'property-inspector','settings.html'),'utf8');
 function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying', language='ko') {
-  const ids=['keyTitleRow','showTitle','keyArtistRow','showArtist','keyArtistPositionRow','artistPosition','optKeyArtistBelow','optKeyArtistInline','keyBackgroundRow','titleBackground',
-    'artworkArtistPositionRow','artworkArtistPosition','optArtworkArtistBelow','optArtworkArtistInline','titleModeRow','titleMode','optTruncate','optScroll','titleHint','volumeRow','volumeHint',
-    'installExtension','companionHint',
-    'versionInfo','pinRow','generatePin','pairHint','pairState','commandStatus','volumeStep','stepLabel','pinOutput',
-    'trackSection','dialSection','dialDisplayRow','dialDisplay','optDialInfo','optDialArtwork','dialDisplayHint',
-    'artworkTextOptions','artworkArtistRow','artworkShowArtist','artworkBackgroundRow','artworkTitleBackground','artworkTitleModeRow','artworkTitleMode','optArtworkTruncate','optArtworkScroll',
-    'artworkOptions','artworkFitRow','artworkFit','optArtworkHeight','optArtworkWidth','artworkFitHint','artworkTitleRow','artworkShowTitle',
-    'volumeSection','volumeFeedbackOptions','volumeValueRow','volumeShowValue','volumePercentRow','volumeShowPercent',
-    'volumeDurationOptions','feedbackDurationRow','volumeFeedbackSeconds','feedbackDurationLabel','feedbackDurationMin','feedbackDurationMax','feedbackDurationHint',
-    'portRow','serverPort','applyPort','portStatus'];
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id);
   const elems=Object.fromEntries(ids.map(id=>[id,{
     id, textContent:'',value:id==='volumeStep'?'4':'',listeners:{},attrs:{},dataset:{},
     setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.listeners[k]=v},
-    classList:{removed:[],hidden:true,remove(k){this.removed.push(k)},toggle(k,value){this.hidden=value;return value;}},
+    classList:{removed:[],hidden:true,add(){this.hidden=true},remove(k){this.removed.push(k);this.hidden=false},toggle(k,value){this.hidden=value;return value;}},
   }]));
+  const end = { id: 'scripts' };
+  const sections = ['keyArtworkSection', 'trackSection', 'dialSection', 'volumeSection', 'connectionSection'].map(id => elems[id]).concat(end);
+  Object.defineProperty(elems.connectionSection, 'nextElementSibling', {
+    get: () => sections[sections.indexOf(elems.connectionSection) + 1],
+  });
+  const body = {
+    get firstElementChild() { return sections[0]; },
+    insertBefore(node, reference) {
+      sections.splice(sections.indexOf(node), 1);
+      sections.splice(sections.indexOf(reference), 0, node);
+    },
+  };
   const calls=[];const subscribers={};const client={
     sendToPropertyInspector:{subscribe:fn=>subscribers.connection=fn},
     didReceiveSettings:{subscribe:fn=>subscribers.settings=fn},
@@ -30,7 +33,7 @@ function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying',
     send:async(event,payload)=>{calls.push({event,payload})},
   };
   const sandbox={SDPIComponents:{streamDeckClient:client},
-    document:{getElementById:id=>elems[id],documentElement:{lang:''}},
+    document:{getElementById:id=>elems[id],documentElement:{lang:''},body},
     window:{addEventListener:()=>{}},Date,Number,Math,Promise,JSON,
     setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}};
   const context = vm.createContext(sandbox);
@@ -53,7 +56,7 @@ test('uses bundled official SDPI components in dark style and locale-aware label
   assert.equal(pi.elems.volumeRow.attrs.label,'회전당 볼륨');
   assert.equal(pi.elems.portRow.attrs.label,'로컬 서버 포트');
   assert.equal(pi.elems.optScroll.textContent,'왼쪽으로 스크롤');
-  assert.equal(pi.elems.trackSection.classList.removed[0],'hidden');
+  assert.equal(pi.elems.trackSection.classList.hidden,false);
   assert.equal(pi.calls[0].payload.type,'get-connection');
   const en=makeInspector('io.github.minjungw00.musicdeckbridge.volume','it');await en.ready();
   assert.equal(en.sandbox.document.documentElement.lang,'en');
@@ -63,7 +66,7 @@ test('uses bundled official SDPI components in dark style and locale-aware label
 });
 
 test('each action can generate a PIN, with real connection-state messages', async()=>{
-  for (const name of ['nowplaying','toggle','prev','next','mute','volumeup','volumedown','volume','trackdial','open','like','dislike']) {
+  for (const name of ['nowplaying','toggle','prev','next','mute','volumeup','volumedown','volume','trackdial','open','like','dislike','repeat','shuffle']) {
     const pi=makeInspector('io.github.minjungw00.musicdeckbridge.'+name); await pi.ready();
     pi.elems.generatePin.listeners.click();await pi.ready();
     assert.equal(pi.calls.at(-1).payload.type,'generate-pin');
@@ -78,6 +81,53 @@ test('each action can generate a PIN, with real connection-state messages', asyn
     pi.subscribers.connection({payload:{type:'connection',pin:'123456',expiresAt:Date.now()+600000,paired:false,extensionOnline:false}});
     assert.equal(pi.elems.pinOutput.textContent,'123456');
   }
+});
+
+test('artwork settings and disconnected connection controls are exposed on their corresponding screens', async () => {
+  const key = makeInspector('io.github.minjungw00.musicdeckbridge.nowplaying');
+  await key.ready();
+  assert.equal(key.elems.keyArtworkSection.classList.hidden, false);
+  assert.equal(key.elems.albumGroupOptions.classList.hidden, true);
+  key.subscribers.settings({ payload: { settings: { keyDisplay: 'linked' } } });
+  assert.equal(key.elems.albumGroupOptions.classList.hidden, false);
+  assert.equal(key.elems.keyArtworkIconRow.classList.hidden, false);
+  assert.equal(key.elems.keyArtworkIconPositionRow.classList.hidden, true);
+  assert.equal(key.elems.trackSection.classList.hidden, false);
+  assert.equal(key.elems.showTitle.defaultValue, false);
+  assert.equal(key.elems.showArtist.defaultValue, false);
+  key.subscribers.settings({ payload: { settings: { keyDisplay: 'linked', keyArtworkShowIcon: true } } });
+  assert.equal(key.elems.keyArtworkIconPositionRow.classList.hidden, false);
+  key.elems.linkedArtworkFit.value = 'width';
+  key.elems.linkedArtworkFit.listeners.valuechange();
+  assert.equal(key.calls.at(-1).payload.type, 'set-linked-fit');
+  assert.equal(key.calls.at(-1).payload.fit, 'width');
+  key.subscribers.connection({ payload: { type: 'connection', paired: true, extensionOnline: false, linkedArtworkFit: 'width' } });
+  assert.equal(key.sandbox.document.body.firstElementChild.id, 'connectionSection');
+  assert.equal(key.elems.linkedArtworkFit.value, 'width');
+  key.elems.linkedGapHorizontal.value = '25';
+  key.elems.linkedGapHorizontal.listeners.valuechange();
+  key.subscribers.connection({ payload: { type: 'connection', linkedArtworkGap: { horizontal: 0, vertical: 0 } } });
+  assert.equal(key.elems.linkedGapHorizontal.value, '25', 'status polls preserve an unsubmitted measurement');
+  key.elems.linkedGapVertical.value = '50';
+  key.elems.applyLinkedGap.listeners.click();
+  assert.equal(key.calls.at(-1).payload.type, 'set-linked-gap');
+  assert.equal(key.calls.at(-1).payload.gap.horizontal, 25);
+  assert.equal(key.calls.at(-1).payload.gap.vertical, 50);
+  const count = key.calls.length;
+  key.elems.linkedGapHorizontal.value = '101';
+  key.elems.applyLinkedGap.listeners.click();
+  assert.equal(key.calls.length, count);
+  assert.match(key.elems.linkedGapError.textContent, /0~100/);
+  key.subscribers.connection({ payload: { type: 'connection', paired: true, extensionOnline: true, playerActive: false } });
+  assert.equal(key.sandbox.document.body.firstElementChild.id, 'keyArtworkSection', 'Chrome connection is sufficient even before opening a track');
+  assert.equal(key.elems.keepLastTrack, undefined);
+
+  const dial = makeInspector('io.github.minjungw00.musicdeckbridge.trackdial');
+  await dial.ready();
+  assert.equal(dial.elems.keyArtworkSection.classList.hidden, true);
+  assert.equal(dial.elems.infoTitleModeRow.classList.hidden, false);
+  dial.subscribers.settings({ payload: { settings: { dialDisplay: 'artwork' } } });
+  assert.equal(dial.elems.infoTitleModeRow.classList.hidden, true);
 });
 
 test('volume keys expose the per-press step in English and Korean', async () => {
@@ -114,7 +164,6 @@ test('volume feedback settings use number-only defaults and appear only on volum
     assert.deepEqual(dial.elems.volumeFeedbackOptions.classList.removed, []);
   }
   assert.match(html, /setting="volumeShowValue" default="true"/);
-  assert.match(html, /setting="volumeShowPercent" default="false"/);
 });
 
 test('volume duration range localizes, preserves concurrent edits and saves zero without losing other settings', async () => {
@@ -181,12 +230,8 @@ test('artwork-only settings have safe defaults and follow display changes', asyn
   pi.subscribers.settings({ payload: { settings: { dialDisplay: 'info' } } });
   assert.equal(pi.elems.artworkOptions.classList.hidden, true);
   assert.equal(pi.elems.artworkTextOptions.classList.hidden, true);
-  for (const name of ['artworkShowArtist', 'artworkTitleBackground']) {
-    assert.match(html, new RegExp('<sdpi-checkbox[^>]+setting="' + name + '"[^>]+default="false"'));
-  }
   assert.match(html, /<sdpi-select[^>]+setting="artworkTitleMode"[^>]+default="truncate"/);
   assert.match(html, /<sdpi-select[^>]+setting="artworkFit"[^>]+default="height"/);
-  assert.match(html, /<sdpi-checkbox[^>]+setting="artworkShowTitle"[^>]+default="false"/);
   assert.match(html, /<sdpi-select[^>]+setting="artworkArtistPosition"[^>]+default="inline"/);
 });
 
@@ -196,14 +241,12 @@ test('current-track key exposes independent visibility, artist placement and bac
   assert.equal(pi.elems.showArtist.attrs.label, '가수명 표시');
   assert.equal(pi.elems.titleBackground.attrs.label, '배경 표시');
   assert.equal(pi.elems.keyArtistPositionRow.classList.hidden, false);
+  assert.equal(pi.elems.showTitle.defaultValue, true);
+  assert.equal(pi.elems.showArtist.defaultValue, true);
   pi.elems.showArtist.value = false; pi.elems.showArtist.listeners.valuechange();
   assert.equal(pi.elems.keyArtistPositionRow.classList.hidden, true);
-  pi.subscribers.settings({ payload: { settings: { showArtist: true } } });
+  pi.subscribers.settings({ payload: { settings: { keyDisplay: 'artwork', keyShowArtist: true } } });
   assert.equal(pi.elems.keyArtistPositionRow.classList.hidden, false);
-  for (const name of ['showTitle', 'showArtist']) {
-    assert.match(html, new RegExp('<sdpi-checkbox[^>]+setting="' + name + '"[^>]+default="true"'));
-  }
-  assert.match(html, /<sdpi-checkbox[^>]+setting="titleBackground"[^>]+default="false"/);
   assert.match(html, /<sdpi-select[^>]+setting="artistPosition"[^>]+default="below"/);
 });
 

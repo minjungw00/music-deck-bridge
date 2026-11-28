@@ -76,6 +76,10 @@ For Previous, compare track identity and playback position separately. The site'
 
 ### Development playback diagnostics / 개발 빌드 재생 진단
 
+For a Play/Pause issue after fully closing Chrome, reproduce first and open the extension worker inspector after Chrome reopens. Run `JSON.stringify(browserChannel.playbackTrace, null, 2)` in **Console**. Match those records by `id` with the `Playback trace` lines in the Stream Deck plugin log. The worker keeps the latest 48 entries. The trace records queueing, receipt, input and final player states, and the outcome under a random request ID.
+
+Chrome을 완전히 닫아야 재현되는 재생·일시정지 문제는 먼저 재현하고, Chrome이 다시 열리면 확장의 서비스 워커 검사 창에서 **Console**을 엽니다. `JSON.stringify(browserChannel.playbackTrace, null, 2)`의 `id`를 Stream Deck 플러그인 로그의 `Playback trace` 항목과 비교합니다. 워커에 남는 최근 48개 항목으로 입력 대기, 전달, 실행 시점과 결과 시점의 플레이어 상태를 확인할 수 있습니다.
+
 Development builds with this instrumentation retain the most recent playback failure in the extension worker's memory. Reproduce after opening the inspector so the worker remains available; a worker restart clears it. A successful later command does not clear this diagnostic record.
 
 이 진단 기능이 포함된 개발 빌드는 마지막 재생 실패를 확장 프로그램 워커 메모리에 보관합니다. 검사 창을 먼저 연 뒤 문제를 확인하세요. 워커가 재시작되면 기록이 사라지며, 이후 명령이 성공해도 마지막 진단 기록은 남습니다.
@@ -90,13 +94,15 @@ If the line is no longer visible, the read-only console expression `JSON.stringi
 
 The `inputState`, `inputApiReady`, `inputMediaReady` and `inputHasTrack` fields capture the most recent playback control immediately before dispatch. Their counterparts without `input` describe the failure observation; a site error may already have cleared the track/media by then. Null input fields mean no control was dispatched.
 
-`inputAction` distinguishes the Play API, Play button and navigation button; `inputApi` identifies the player-bar or movie-player object. `inputUserActive` and `inputUserEverActive` record transient/sticky user activation at dispatch; null means unavailable or no dispatch. Absence of activation alone does not establish autoplay blocking. For a Console comparison, control DevTools' [Treat code evaluation as user action](https://developer.chrome.com/docs/devtools/settings/preferences#console) setting: it can make a manual API call differ from automatic extension execution.
+`inputAction` distinguishes a playback button, Play API, Pause API or navigation button; `inputApi` identifies the player-bar or movie-player object. Compare `inputMediaPaused` and `mediaPaused` with the site API states when the reports disagree. `inputUserActive` and `inputUserEverActive` record transient/sticky user activation at dispatch; null means unavailable or no dispatch. Absence of activation alone does not establish autoplay blocking. For a Console comparison, control DevTools' [Treat code evaluation as user action](https://developer.chrome.com/docs/devtools/settings/preferences#console) setting: it can make a manual API call differ from automatic extension execution.
+
+`phase: result` with `missing-result`, `script-execution` or `result-transport` identifies a failure reading the command outcome. `phase: confirm` with `observation` identifies a player state that did not reach the requested outcome in time.
 
 `startupAttempts` counts explicit API requests in the most recent eligible UNSTARTED playback-recovery sequence (0–4), either before navigation or on its observed destination. Zero means no such sequence was armed; an ordinary one-shot Play may still have been sent. Navigation clicks and ordinary playback requests are not counted. Recovery ends on progress, changed selection/player, errors or superseding playback intent and never repeats a toggle/navigation click.
 
 로그가 보이지 않으면 읽기 전용 Console 명령 `JSON.stringify(browserChannel.lastFailure, null, 2)`로 남아 있는 기록을 확인할 수 있습니다. `null`은 현재 워커에 실패 기록이 없다는 뜻입니다. 기록에는 정해진 단계·출처 이름, 제한된 숫자와 참/거짓 값만 포함되며 계정·곡 정보, URL, PIN·토큰, 원본 예외 메시지·스택은 포함하지 않습니다. `source`의 `site-event`는 플레이어 이벤트, `media`는 미디어 오류, `exception`은 스크립트 예외입니다. 이 정보 자체만으로 원인이나 해결을 확정하지 않습니다.
 
-`inputState`, `inputApiReady`, `inputMediaReady`, `inputHasTrack`은 마지막 재생 제어 호출 직전의 상태입니다. `input`이 없는 대응 필드는 실패를 관찰한 시점의 상태이며, 사이트 오류로 곡·미디어가 이미 사라졌을 수 있습니다. 제어 호출이 없으면 `input` 필드는 `null`입니다.
+`inputState`, `inputApiReady`, `inputMediaReady`, `inputMediaPaused`, `inputHasTrack`은 마지막 재생 제어 호출 직전의 상태입니다. `input`이 없는 대응 필드는 실패를 관찰한 시점의 상태이며, 사이트 오류로 곡·미디어가 이미 사라졌을 수 있습니다. 제어 호출이 없으면 `input` 필드는 `null`입니다. `phase: result`는 명령 결과를 읽는 단계, `phase: confirm`은 플레이어 상태를 확인하는 단계입니다.
 
 `inputAction`은 재생 API·재생 버튼·곡 이동 버튼을, `inputApi`는 사용한 플레이어 객체를 구분합니다. `inputUserActive`, `inputUserEverActive`는 호출 시점의 일시적·누적 사용자 활성화 상태이며, 확인할 수 없거나 호출이 없으면 `null`입니다. 활성화가 없다는 사실만으로 자동 재생 차단을 확정하지 않습니다. Console에서 비교할 때는 **Treat code evaluation as user action** 설정도 통제해야 합니다. 이 설정으로 수동 API 실행과 확장 프로그램의 자동 실행 조건이 달라질 수 있습니다.
 

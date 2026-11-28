@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import trackIdentity from '../chrome-extension/track-identity.js';
 
 function deferred() {
   let resolve, reject;
@@ -11,10 +12,10 @@ function deferred() {
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
 function harness({ observe = async () => [] } = {}) {
-  const context = vm.createContext({});
+  const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
-  const requests = [], applied = [];
-  let present = false;
+  const requests = [], applied = [], saved = [];
+  let present = false, published;
   const players = context.MusicDeckPlayerSyncService.create({
     chrome: { scripting: { executeScript: observe } },
     client: { pairedToken: async () => 'fixture-token', blocked: () => false,
@@ -23,7 +24,7 @@ function harness({ observe = async () => [] } = {}) {
           const pending = deferred();
           requests.push(pending);
           return pending.promise.then(() => {
-            present = true; applied.push(body.state.title); return { commands: [] };
+            present = true; published = body.state; applied.push(body.state.title); return { commands: [] };
           });
         }
         assert.equal(route, '/player-closed');
@@ -31,35 +32,79 @@ function harness({ observe = async () => [] } = {}) {
         return Promise.resolve({ ok: true });
       } },
     browserChannel: { start() {} }, pageControls: { playerPlayback() {} },
+    lastPlayer: { observe(_tab, state, provisional) { saved.push([state.title, provisional === true]); },
+      remove(id) { saved.push(['removed', id]); } },
   });
-  return { players, requests, applied, get present() { return present; },
-    sync: title => players.synchronize('sync', { title }, { tab: { id: 7 }, frameId: 0 }) };
+  return { players, requests, applied, saved, get published() { return published; }, get present() { return present; },
+    sync: (title, fields) => players.synchronize('sync', { title, ...fields }, { tab: { id: 7 }, frameId: 0 }) };
 }
 
-test('tab closure waits for every overlapping sync, even when the latest request finishes first', async () => {
-  const h = harness();
-  const older = h.sync('older'), newer = h.sync('newer');
+test('a mismatched MAIN observation cannot enrich or publish the captured track', async () => {
+  let trackId = 'bbbbbbbbbbb';
+  const h = harness({ observe: async () => [{ result: {
+    observedTrackId: trackId, playing: true, positionSeconds: 18, durationSeconds: 220,
+  } }] });
+  const state = { trackId: 'aaaaaaaaaaa', trackConfirmed: true };
+  const mismatch = h.sync('Visible title', state);
   await flush();
-  h.players.onRemoved(7);
-  h.requests[1].resolve(); await newer; await flush();
-  assert.deepEqual(h.applied, ['newer'], 'closure must still wait for the older request');
-  h.requests[0].resolve(); await older; await flush();
-  assert.deepEqual(h.applied, ['newer', 'older', 'closed']);
-  assert.equal(h.present, false);
-  await h.sync('after-close');
-  assert.equal(h.requests.length, 2, 'a closed tab cannot submit another snapshot');
+  const [unexpected] = h.requests;
+  unexpected?.resolve();
+  await mismatch;
+  assert.equal(h.requests.length, 0);
+  assert.deepEqual(h.saved, [['Visible title', true]]);
+
+  trackId = state.trackId;
+  const matching = h.sync('Visible title', state);
+  await flush();
+  h.requests[0].resolve(); await matching;
+  assert.equal(h.published.positionSeconds, 18);
+  assert.equal(h.published.trackId, trackId);
+  assert.equal(Object.hasOwn(h.published, 'observedTrackId'), false);
 });
 
-test('a failed sync does not release closure while another sync is pending', async () => {
+for (const closeDuringRead of [true, false]) {
+  test(`closing ${closeDuringRead ? 'during' : 'after'} a mismatched read preserves only the captured track metadata`, async () => {
+    const observation = deferred();
+    const h = harness({ observe: () => observation.promise });
+    const captured = { trackId: 'bbbbbbbbbbb', artist: 'Visible artist', trackConfirmed: true,
+      cover: 'https://i.ytimg.com/visible', volume: 20, positionSeconds: 18, durationSeconds: 311 };
+    const sync = h.sync('Restored song', captured);
+    await flush();
+    if (closeDuringRead) h.players.onRemoved(7);
+    observation.resolve([{ result: { observedTrackId: 'aaaaaaaaaaa', playing: true,
+      positionSeconds: 150, durationSeconds: 300, repeatMode: 'ALL' } }]);
+    await sync;
+    if (!closeDuringRead) {
+      assert.equal(h.requests.length, 0, 'keep the live snapshot while observations disagree');
+      h.players.onRemoved(7);
+    }
+    await flush();
+    assert.equal(h.requests.length, 1);
+    h.requests[0].resolve();
+    await flush();
+    assert.deepEqual(h.applied, ['Restored song', 'closed']);
+    assert.equal(h.published.trackId, captured.trackId);
+    assert.equal(h.published.artist, captured.artist);
+    assert.equal(h.published.cover, captured.cover);
+    assert.equal(h.published.trackConfirmed, true);
+    for (const field of ['playing', 'volume', 'positionSeconds', 'durationSeconds', 'repeatMode']) {
+      assert.equal(Object.hasOwn(h.published, field), false, field);
+    }
+  });
+}
+
+test('a failed publication does not prevent a queued confirmed snapshot from being applied before closure', async () => {
   const h = harness();
-  const older = h.sync('older'), newer = h.sync('newer');
-  const rejected = assert.rejects(newer, /fixture failure/);
+  const older = h.sync('older', { trackConfirmed: true });
+  await flush();
+  const newer = h.sync('newer', { trackConfirmed: true });
+  const rejected = assert.rejects(older, /fixture failure/);
   await flush();
   h.players.onRemoved(7);
-  h.requests[1].reject(new Error('fixture failure')); await rejected; await flush();
+  h.requests[0].reject(new Error('fixture failure')); await rejected; await flush();
   assert.deepEqual(h.applied, []);
-  h.requests[0].resolve(); await older; await flush();
-  assert.deepEqual(h.applied, ['older', 'closed']);
+  h.requests[1].resolve(); await newer; await flush();
+  assert.deepEqual(h.applied, ['newer', 'closed']);
   assert.equal(h.present, false);
 });
 
@@ -69,7 +114,53 @@ test('a snapshot still being observed when its tab closes is never posted', asyn
   const sync = h.sync('navigating');
   await flush();
   h.players.onRemoved(7); await flush();
+  assert.deepEqual(h.applied, []);
   observation.resolve([]); await sync;
+  await flush();
   assert.deepEqual(h.applied, ['closed']);
   assert.equal(h.requests.length, 0);
+});
+
+test('a restored, paused player title captured before closing is still forwarded and saved', async () => {
+  const observation = deferred();
+  const h = harness({ observe: () => observation.promise });
+  const sync = h.sync('Restored selection', { trackConfirmed: true, playing: false });
+  await flush();
+  h.players.onRemoved(7);
+  assert.deepEqual(h.saved, [['Restored selection', true], ['removed', 7]], 'local selection is removed immediately');
+  observation.reject(new Error('tab closed'));
+  await flush();
+  h.requests[0].resolve(); await sync; await flush();
+  assert.deepEqual(h.applied, ['Restored selection', 'closed']);
+  assert.deepEqual(h.saved, [['Restored selection', true], ['removed', 7]], 'closed tabs cannot repopulate the local registry');
+});
+
+test('an older confirmed title still being enriched cannot replace a newer selection', async () => {
+  const first = deferred();
+  let calls = 0;
+  const h = harness({ observe: async () => ++calls === 1 ? first.promise : [] });
+  const old = h.sync('Prior selection', { trackConfirmed: true });
+  await flush();
+  const recent = h.sync('Restored selection', { trackConfirmed: true });
+  await flush();
+  h.requests[0].resolve(); await recent;
+  first.resolve([]); await old;
+  assert.deepEqual(h.applied, ['Restored selection']);
+});
+
+test('the final confirmed selection is applied after an earlier publication in the same tab', async () => {
+  const h = harness();
+  const old = h.sync('Earlier song', { trackConfirmed: true });
+  await flush();
+  const recent = h.sync('Final song', { trackConfirmed: true });
+  await flush();
+  h.players.onRemoved(7);
+  assert.equal(h.requests.length, 1, 'a later publication must wait for the request already in flight');
+  h.requests[0].resolve(); await old; await flush();
+  assert.equal(h.requests.length, 2);
+  h.requests[1].resolve(); await recent; await flush();
+  assert.deepEqual(h.applied, ['Earlier song', 'Final song', 'closed']);
+  assert.equal(h.present, false);
+  await h.sync('after-close');
+  assert.equal(h.requests.length, 2, 'a closed tab cannot submit another snapshot');
 });

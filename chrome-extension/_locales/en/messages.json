@@ -8,6 +8,9 @@
   "installPlugin": {
     "message": "Install Stream Deck plugin"
   },
+  "openStreamDeck": {
+    "message": "Open Stream Deck"
+  },
   "guide": {
     "message": "Generate a PIN in Stream Deck action settings and enter it here."
   },
@@ -116,6 +119,9 @@
   "subtitle": {
     "message": "For YouTube Music · Stream Deck integration"
   },
+  "clearLastTrackFailed": {
+    "message": "Could not delete the last track. Select Unpair again to retry."
+  },
   "unpairFailed": {
     "message": "Could not unpair. Start Stream Deck, check the port and try again."
   },
@@ -142,6 +148,9 @@
   },
   "nowPlayingLabel": {
     "message": "Now playing"
+  },
+  "lastTrackLabel": {
+    "message": "Last track"
   },
   "playerWaiting": {
     "message": "Waiting for YouTube Music"
@@ -196,5 +205,26 @@
   },
   "openPlayerFailed": {
     "message": "Could not open YouTube Music. Try again."
+  },
+  "repeatLabel": {
+    "message": "Repeat"
+  },
+  "repeatOff": {
+    "message": "Repeat off"
+  },
+  "repeatAll": {
+    "message": "Repeat all"
+  },
+  "repeatOne": {
+    "message": "Repeat one"
+  },
+  "shuffleLabel": {
+    "message": "Shuffle"
+  },
+  "shuffleOff": {
+    "message": "Shuffle off"
+  },
+  "shuffleOn": {
+    "message": "Shuffle on"
   }
 }

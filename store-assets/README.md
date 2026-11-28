@@ -10,9 +10,13 @@ Start with the store-specific upload guide below. These guides cover future subm
 | Chrome Web Store | [Upload guide and sized exports](chrome/README.md#upload-files): 128px icon, localized 1280×800 screenshots and optional 440×280 promotional tile |
 | Both | [Submitted descriptions and English guidance](listing.en.md) / [한국어](listing.ko.md) and public [privacy policy](https://github.com/minjungw00/music-deck-bridge/blob/main/PRIVACY.md) |
 
-## Current listing revision
+## 1.3.0 submission drafts
 
-Use the [1.2.0 submission copy and link table](drafts/v1.2.0/README.md) for the new store update. It supplies Chrome English/Korean and Elgato English descriptions, separate Elgato release notes and store-specific UTM links. These are drafts; [verbatim prior submissions](listing.en.md#submitted-descriptions) remain separate. Existing popup exports depict 1.1.1 and need refreshed 1.2.0 visuals.
+The [1.3.0 draft index](drafts/v1.3.0/README.md) links to eight Chrome descriptions, two localized Chrome screenshots with sample data, the English Elgato description and separate What's new copy, and five Marketplace gallery drafts.
+
+## 1.2.0 listing reference
+
+Both stores publish 1.2.0. The [store verification record](../docs/verification/stores.md#november-27-publication-verification) documents the live listings. The [1.2.0 draft index](drafts/v1.2.0/README.md) contains eight Chrome descriptions, the English Elgato description and seven reference translations, separate English release notes and store-specific UTM links. The local popup exports show the 1.1.1 UI.
 
 ## Official product images
 
@@ -70,6 +74,6 @@ npm run preview:render -- --cover /path/to/album-cover.jpg
 
 Open `dist/previews/prelude-bwv846/index.html` in a browser. This single HTML file embeds its cover, icons, styles and scripts and works offline. It includes language, playback, mute, volume, artwork-fit and text controls and can open the popup alone; `popup-en.html` and `popup-ko.html` are also exported separately. The generator never starts the bridge or reads pairing credentials. All generated files remain under ignored `dist/` and are excluded from product packages.
 
-The popup reuses the real HTML, JavaScript and catalogs with sample responses. Key/dial content uses the plugin's rendering functions. The device frame, native key text and built-in dial layout are browser approximations. Label these as previews; actual captures provide device evidence.
+The popup reuses the real HTML, JavaScript and catalogs with sample responses. Click Repeat to cycle through Off, Repeat all and Repeat one. Click Shuffle to switch between on and off. Key/dial content uses the plugin's rendering functions. The device frame, native key text and built-in dial layout are browser approximations. Label these as previews. Use actual captures for device evidence.
 
 Supply cover artwork appropriate to the intended use. A recording's license does not establish its cover's reuse terms.

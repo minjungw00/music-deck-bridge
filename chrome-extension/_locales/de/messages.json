@@ -8,6 +8,9 @@
   "installPlugin": {
     "message": "Stream Deck-Plugin installieren"
   },
+  "openStreamDeck": {
+    "message": "Stream Deck öffnen"
+  },
   "guide": {
     "message": "In den Stream Deck-Aktionseinstellungen eine PIN erzeugen und hier eingeben."
   },
@@ -116,6 +119,9 @@
   "subtitle": {
     "message": "Für YouTube Music · Stream Deck-Integration"
   },
+  "clearLastTrackFailed": {
+    "message": "Der letzte Titel konnte nicht gelöscht werden. Wähle erneut Trennen."
+  },
   "unpairFailed": {
     "message": "Kopplung konnte nicht aufgehoben werden. Stream Deck starten, Port prüfen und erneut versuchen."
   },
@@ -142,6 +148,9 @@
   },
   "nowPlayingLabel": {
     "message": "Aktuelle Wiedergabe"
+  },
+  "lastTrackLabel": {
+    "message": "Letzter Titel"
   },
   "playerWaiting": {
     "message": "Warten auf YouTube Music"
@@ -196,5 +205,26 @@
   },
   "openPlayerFailed": {
     "message": "YouTube Music konnte nicht geöffnet werden. Versuche es erneut."
+  },
+  "repeatLabel": {
+    "message": "Wiederholen"
+  },
+  "repeatOff": {
+    "message": "Wiederholen aus"
+  },
+  "repeatAll": {
+    "message": "Alle wiederholen"
+  },
+  "repeatOne": {
+    "message": "Einen Titel wiederholen"
+  },
+  "shuffleLabel": {
+    "message": "Zufallswiedergabe"
+  },
+  "shuffleOff": {
+    "message": "Zufallswiedergabe aus"
+  },
+  "shuffleOn": {
+    "message": "Zufallswiedergabe an"
   }
 }

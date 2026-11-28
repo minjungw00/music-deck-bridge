@@ -1,6 +1,6 @@
 # Privacy
 
-Effective date for this source revision: November 13, 2026 (Asia/Seoul). Published packages retain the policy included with their own revision.
+This policy applies to Music Deck Bridge 1.3.0. Published packages retain the policy included with their own revision.
 
 Music Deck Bridge connects the YouTube Music web player in Chrome to a Stream Deck plugin on the same computer. It has no project-operated server, analytics, advertising or telemetry. It does not read Google passwords, account tokens, payment information or browser history. Normal YouTube Music and Chrome network activity is governed by their providers' policies.
 
@@ -8,8 +8,10 @@ Music Deck Bridge connects the YouTube Music web player in Chrome to a Stream De
 
 | Data | Purpose | Storage and retention |
 | --- | --- | --- |
-| Song title, artist, video ID, artwork URLs, playing/mute state, volume and like/dislike state | Display the current track and control the player | Plugin memory and the open extension popup; replaced as state changes, cleared on plugin exit or popup close |
-| Chrome tab ID and installed-app status | Select a player, preferring the installed Chrome app | Plugin memory; not a persistent browsing record |
+| Song title, artist, video ID, artwork URLs, playback, position, duration, repeat, shuffle, mute, volume and like/dislike state | Display the current track and control the player | Plugin memory and the open extension popup. Live data is replaced as state changes and cleared on plugin exit or popup close. |
+| One last-observed title, artist, video ID, cached artwork, volume, mute, repeat, shuffle, rating, position and duration, with a local hash that binds the record to the current pairing | Restore Stream Deck key and dial displays after Chrome, Stream Deck or Windows restarts | Saved automatically to `last-track.json` on this computer. Each confirmed track replaces the preceding record. Unpairing or pairing again clears the saved record. |
+| One last-observed title, artist, video ID, approved artwork URL, volume, mute, repeat, shuffle and rating | Restore the Chrome popup after the Music tab or Chrome closes | Saved as one replacement record (`lastTrack`) in the current profile's `chrome.storage.local`. Unpairing or removing the extension clears the record. An open player can supply a new record during standalone operation. |
+| YouTube Music tab IDs, installed-app status and the latest active Music tab observation | Select a player, preferring the installed Chrome app and using the active tab to break ties between players with the same playback priority | Extension service worker and plugin memory. The latest active tab ID and observation time replace the previous observation. |
 | Six-digit pairing PIN | Authorize a new extension connection | Plugin memory; expires after ten minutes or successful pairing |
 | Random pairing token and extension origin/ID | Authenticate local requests | Plugin `auth.json`; extension token in `chrome.storage.local`; retained until replaced or deleted |
 | Local bridge port | Connect the two components | Plugin `config.json` and extension `chrome.storage.local` (`bridgePort`); retained until changed or deleted |
@@ -20,23 +22,23 @@ Music Deck Bridge connects the YouTube Music web player in Chrome to a Stream De
 | Browser launch/playback request and acknowledgment | Open or focus YouTube Music, including when no player tab exists | Plugin memory; ordered inputs expire after 45 seconds or clear on completion/pairing reset; repeated Open requests coalesce |
 | Development playback diagnostics, when included | Distinguish dispatched controls, player readiness, site/media errors and user-activation conditions | Latest bounded failures in the bridge and standalone control engines in extension-worker memory and a Chrome console warning; memory record clears on worker restart and survives later successful commands |
 
-On Windows, pairing credentials (`auth.json`, containing the token and extension origin) and bridge port configuration (`config.json`) are stored under `%APPDATA%\MusicDeckBridge\`. The installed plugin program and resources are stored separately under `%APPDATA%\Elgato\StreamDeck\Plugins\io.github.minjungw00.musicdeckbridge.sdPlugin\`.
+On Windows, pairing credentials (`auth.json`, containing the token and extension origin), bridge port configuration (`config.json`) and last-track data (`last-track.json`) are stored under `%APPDATA%\MusicDeckBridge\`. The installed plugin program and resources are stored separately under `%APPDATA%\Elgato\StreamDeck\Plugins\io.github.minjungw00.musicdeckbridge.sdPlugin\`.
 
-Chrome manages the extension's local storage inside the active browser profile; the extension does not use Chrome sync storage. Stream Deck separately stores action settings in its profiles, including dial step size, Current Track Dial display mode and artwork fit, and the key/dial's song/artist visibility, artist placement, text background and scrolling mode.
+Chrome manages the extension's local storage inside the active browser profile; the extension does not use Chrome sync storage. Stream Deck separately stores action settings in its profiles, including the key artwork and group name, dial step size and display mode, song/artist visibility, text background and scrolling mode.
 
 ## Network activity
 
-The extension reads the page player's playback/mute state through a fixed function in the top-level page context, with media-element state as fallback; only those scalar states are added to metadata sync. Playback control also observes the current track/queue position and media readiness in page memory to confirm requested actions and constrain recovery. Track identifiers used for this comparison are not included in failure diagnostics. The extension reports closed tab IDs and the current music-tab IDs to remove stale players, without retaining a browsing history.
+The extension reads playback, position, duration, mute, repeat and shuffle through a fixed function in the top-level page context. Media-element state can supply playback, timing and mute when the site values are unavailable. Playback control also observes the current track, queue and media readiness in page memory to confirm requested actions and constrain recovery. Queue contents used for confirmation remain in the page. Track identifiers used for comparison are excluded from failure diagnostics. The extension reports closed tab IDs and the current music-tab IDs to remove stale players.
 
 The extension sends player state and authenticated commands to `http://127.0.0.1:<port>` (default `17864`). The bridge listens on the IPv4 loopback interface and accepts Chrome extension origins, with token and paired-origin checks after pairing.
 
 The service worker restricts `chrome.storage.local` to trusted extension contexts before accessing tokens. Content scripts cannot read that storage or receive the token through the extension message API. An extension with no local token can report that absence to the bridge using `/status`; the request receives HTTP 401 and grants no state or control access. The bridge retains its saved credentials and can mark the connection unconfirmed and cancel undelivered commands; an active authenticated browser poll takes precedence.
 
-When the Stream Deck connection is healthy, the popup reads the selected player and cached artwork through authenticated loopback requests and uses the Stream Deck command channel. When disconnected, the extension reads and controls the selected Music player directly through Chrome APIs without another server or pairing token. The existing page-state synchronization updates the plugin when it reconnects. Neither path persists popup track/artwork data.
+When the Stream Deck connection is healthy, the popup reads the selected player and cached artwork through authenticated loopback requests and uses the Stream Deck command channel. When disconnected, the extension reads and controls the selected Music player directly through Chrome APIs without another server or pairing token. The popup displays the saved record when there is no active player. An input from that display can reopen YouTube Music using the stored video ID and waits for a matching track before dispatch. The existing page-state synchronization updates the plugin when it reconnects.
 
 Standalone artwork is displayed from the same approved YouTube/Google HTTPS image hosts listed below, with the popup referrer suppressed. These are browser image requests governed by Chrome and provider cookie policies; they can expose the requested artwork URL and IP address to the provider. Connected mode retains the plugin cache path. No new Chrome host permissions are requested.
 
-Stream Deck controls may open `https://music.youtube.com/` in Chrome. Functional inputs wait for the opened player and then operate its controls. Like/dislike inputs from a closed player act on the restored current song; changes are saved by YouTube Music to the signed-in account under its policies. Removing Music Deck Bridge or unpairing does not undo saved song ratings. The extension uses existing site permissions to locate YouTube Music tabs; it does not request access to other sites.
+Stream Deck controls may open `https://music.youtube.com/` in Chrome. Functional inputs wait for the opened player and then operate its controls. Repeat and Shuffle require an already available player. Like/dislike inputs from a closed player act on the restored current song. YouTube Music saves rating changes to the signed-in account under its policies. The extension uses existing site permissions to locate YouTube Music tabs.
 
 The plugin fetches album artwork over HTTPS from `i.ytimg.com`, `img.youtube.com`, `yt3.ggpht.com`, `yt3.googleusercontent.com` and numbered `lh*.googleusercontent.com` hosts. Redirect destinations must also pass this allowlist. These requests expose your IP address, the requested artwork URL, standard request metadata and a YouTube Music Referer to the image provider. Google account cookies are not supplied by the plugin. Artwork URLs may identify the track being played. **Not all network activity is local.**
 
@@ -47,18 +49,20 @@ The development playback record contains fixed action/source/phase names, bounde
 ## Permissions
 
 - `storage`: save the pairing token and port locally.
-- `scripting`: restore content scripts after updates/startup, read playback state, and operate and confirm playback/navigation/volume/mute controls in the page's JavaScript environment. Pairing tokens remain in the extension service worker.
+- `scripting`: restore content scripts after updates/startup, read player state and operate playback, navigation, volume, mute, repeat and shuffle in the page's JavaScript environment. Pairing tokens remain in the extension service worker.
 - `alarms`: periodically restore player scripts and the browser command connection.
 - `https://music.youtube.com/*`: read player metadata/rating state, locate its tabs and operate playback/rating controls on that site.
 - `http://127.0.0.1/*`: connect to the configurable local bridge port.
 
 ## Delete or reset data
 
-Select **Unpair** in the popup to revoke the server token, delete the plugin's `auth.json` and remove the extension's token. Existing command polls are rejected, and player state and queued commands are cleared. The port is retained.
+Select **Unpair** in the popup to revoke the server token, delete the plugin's `auth.json` and remove the extension's token. Existing command polls are rejected, and player state, the saved last track and queued commands are cleared. The port is retained.
 
 If the bridge cannot be reached or revocation fails, the popup reports failure and retains the token so you can start Stream Deck, match the port and retry. A token already rejected by the server can be removed locally. A new successful pairing replaces the previous token and extension origin and rejects the previous session's pending requests.
 
-For a full reset, quit Stream Deck, delete `%APPDATA%\MusicDeckBridge\auth.json` and `config.json`, and remove the extension through `chrome://extensions` to delete its local storage. To uninstall the plugin, delete `io.github.minjungw00.musicdeckbridge.sdPlugin` from `%APPDATA%\Elgato\StreamDeck\Plugins`. Remove associated Stream Deck actions/profiles through Stream Deck if you also want to delete their settings.
+If Chrome cannot delete the saved track after revocation, the popup reports the storage error and **Unpair** retries deletion locally.
+
+For a full reset, quit Stream Deck, delete `auth.json`, `config.json` and `last-track.json` from `%APPDATA%\MusicDeckBridge\`, and remove the extension through `chrome://extensions` to delete its local storage. To uninstall the plugin, delete `io.github.minjungw00.musicdeckbridge.sdPlugin` from `%APPDATA%\Elgato\StreamDeck\Plugins`. Remove associated Stream Deck actions/profiles through Stream Deck if you also want to delete their settings.
 
 For questions use the [repository issues](https://github.com/minjungw00/music-deck-bridge/issues); for sensitive information follow [SECURITY.md](SECURITY.md).
 

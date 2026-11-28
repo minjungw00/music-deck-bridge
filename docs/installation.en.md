@@ -119,9 +119,11 @@ The files are written to `dist/` with the same names as release packages. Stream
 
 The extension prefers an installed Chrome YouTube Music app if both it and a regular tab are open.
 
-In 1.2.0 development builds, the popup controls YouTube Music with or without the Stream Deck plugin. Open a Music tab or installed Chrome app and start a track. The popup shows artwork, title/artist, Play/Pause, Previous/Next, Like/Dislike, Mute/Unmute and a 0–100 volume slider. All media buttons use the same circular portion of the existing Stream Deck artwork, including selected states. State refreshes every second; the slider keeps the dragged value and coalesces pending changes into the final absolute target.
+Starting with extension 1.2.0, the popup controls YouTube Music with or without the Stream Deck plugin. Open a Music tab or installed Chrome app and start a track. The popup shows artwork, title/artist, Play/Pause, Previous/Next, Like/Dislike, Mute/Unmute and a 0–100 volume slider. All media buttons use the same circular portion of the existing Stream Deck artwork, including selected states. State refreshes every second; the slider keeps the dragged value and coalesces pending changes into the final absolute target.
 
-Open **Stream Deck connection settings** for optional plugin installation, PIN pairing and port changes. **Stream Deck connection status** reports only that connection. A healthy paired plugin uses the existing ordered bridge path; otherwise the popup controls the selected Music player through Chrome APIs, without an additional server or pairing token. Failed commands are not automatically retried through another route. After reconnection, normal page-state synchronization supplies the plugin with the current state.
+**Open YouTube Music** is always available below the volume row. It opens a Music tab or focuses the existing tab or app. Expand **Stream Deck connection settings** for optional plugin installation, PIN pairing and port changes. **Stream Deck connection status** reports only that connection. A healthy paired plugin uses the existing ordered bridge path; otherwise the popup controls the selected Music player through Chrome APIs, without an additional server or pairing token. Failed commands are not automatically retried through another route. After reconnection, normal page-state synchronization supplies the plugin with the current state.
+
+Use **Install Stream Deck plugin** to visit its Marketplace page. With the app and plugin installed, **Open Stream Deck** uses Elgato's app link to bring its window forward. Chrome may ask you to confirm opening the app. [Elgato deep links](https://docs.elgato.com/streamdeck/sdk/guides/deep-linking/)
 
 Artwork uses the plugin cache when connected. In standalone mode the popup displays only approved YouTube/Google image URLs; image failure leaves a placeholder and does not disable playback.
 
@@ -158,21 +160,25 @@ Previous can restart the current song instead of choosing another track. At the 
 
 ### Now Playing key text
 
+Press the **Now Playing** key to play or pause. Enable the song title and artist independently under **Icon**, **Album artwork**, or **Linked album artwork**. Profiles that used the previous **Track info** mode display **Album artwork** with their existing text preferences.
+
+**Icon** uses the same Now Playing symbol as the action list. The icon keeps its size and position when you enable text. Enable **Show background** for more contrast behind the text.
+
 From 1.1.3, non-square album art is fitted proportionally in the key with black margins, including when the text backdrop is enabled. GitHub and store versions may differ; see [version status](release-readiness.md).
 
 Configure each key independently in its action settings:
 
 | Setting | Options | Default |
 | --- | --- | --- |
-| Show song name | On / off | On |
-| Show artist name | On / off | On |
+| Show song name | On / off | On for the previous default mode |
+| Show artist name | On / off | On for the previous default mode |
 | Artist position | Below song name / After song name | Below song name |
 | Show background | Black band behind bottom-aligned text | Off |
 | Text display | Truncate / Scroll left | Truncate |
 
 ### Current Track Dial artwork
 
-Choose **Touch strip display → Icon + song name** (default) or **Album artwork**. Artwork mode offers these settings per dial:
+Under **Touch strip display**, choose **Song name**, **Icon + song name** (default), or **Album artwork**. Song name gives the title more room by hiding the playback icon. Both text modes display **YouTube Music** above the song name. Artwork mode offers these settings per dial:
 
 | Setting | Options | Default |
 | --- | --- | --- |
@@ -184,6 +190,21 @@ Choose **Touch strip display → Icon + song name** (default) or **Album artwork
 | Text display | Truncate / Scroll left | Truncate |
 
 Both fit modes preserve the original proportions and crop content outside the screen. Enable **Show song name** to use the text options, and **Show artist name** to select artist placement. Unavailable/loading artwork falls back to the playback icon.
+
+### Key artwork and last track
+
+In **1.3.0-dev**, **Text display → Truncate** or **Scroll left** is available in both **Song name** and **Icon + song name** modes. The default is Truncate.
+
+1. In a key's action settings, choose **Key display → Album artwork** or **Linked album artwork**. The default is the cover alone. Enable **Show small icon** and choose a position in the 3×3 grid, including the center.
+2. For linked artwork, leave **Artwork group** empty to join neighboring linked keys, including diagonals. To join separated keys, give them the same group name on the same device and page. Select **Fit height** (default) or **Fit width** on any member to change the whole group. The source is centered and scaled on the selected axis with its proportions intact. The keys show their part of that image, preserving interior gaps, and any overflow is cropped. A single key or a key inside a multi-action uses the individual display.
+3. To compensate for physical spacing, enter **Horizontal gap (%)** and **Vertical gap (%)**, then select **Apply**. Divide the space between adjacent keys by the visible key width or height on the same axis, multiply by 100, and round to the nearest whole percent. A 4 mm gap beside a 16 mm key is 25%. Each value defaults to 0. The same values apply to the whole group.
+4. If your Stream Deck action has a custom title or image, reset it in Stream Deck to let the plugin control that layer again.
+
+When Chrome is closed, including after Stream Deck or Windows restarts, the plugin restores the last confirmed track, cover, volume, mute, Repeat, Shuffle and rating displays. Both Current Track Dial text modes show the last observed position and duration when available. YouTube Music chooses the starting position when playback starts in a new window. The dial updates to the current player position after reconnection. Each confirmed track replaces the previous local record. Unpairing clears the record.
+
+A title shown in the YouTube Music player bar can replace the record before playback, including a restored selection from another device. The Chrome popup also shows **Last track** when the Music tab is closed. Its controls can reopen YouTube Music and wait for the matching track. Queue and rating controls depend on availability in the reopened player.
+
+**Repeat** and **Shuffle** use the controls available in the selected YouTube Music player. Both are available as Stream Deck keys and in the Chrome popup, including standalone popup use. The popup groups track navigation and playback in the first row, ratings and queue controls in the second, and volume in the third. When Chrome is disconnected, the Stream Deck action settings place **Chrome connection** and **Local server port** first.
 
 ## Updating
 

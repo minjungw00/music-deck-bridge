@@ -5,7 +5,8 @@ let locale = 'en';
 const { createRenderer, translate, MARQUEE_STEP_MS } = MusicDeckRendering;
 const displayed = new Map();
 const cachedCoverUrl = 'preview-cover', cachedCoverData = data.cover;
-const state = { title: data.title, artist: data.artist, cover: cachedCoverUrl, playing: true, muted: false, volume: 35 };
+const state = { title: data.title, artist: data.artist, cover: cachedCoverUrl, playing: true, muted: false, volume: 35,
+  positionSeconds: 34, durationSeconds: 163 };
 const selectedEntry = () => ['preview', state];
 const actionName = action => action.split('.').at(-1);
 const fitDialArtwork = (_, mode) => data.fits[mode];
@@ -20,38 +21,45 @@ function setTitle(context, value) {
   const title = document.querySelector(`[data-context="${context}"] .key-title`);
   if (title) title.textContent = value;
 }
-async function sendStream() { /* Layout selection is applied by setFeedback below. */ }
+async function sendStream({ context, payload }) {
+  if (context !== 'trackdial') return;
+  const target = $('track-feedback');
+  target.dataset.layout = payload.layout;
+  target.replaceChildren();
+}
 async function setFeedback(context, payload) {
-  const target = context === 'volume' ? $('volume-feedback') : $('track-feedback');
-  if (context === 'volume' || displayed.get('trackdial').settings.dialDisplay !== 'artwork') {
-    target.replaceChildren();
-    for (const [className, text] of [['a1-title', payload.title], ['a1-value', payload.value]]) {
-      const element = document.createElement('div'); element.className = className; element.textContent = text; target.append(element);
-    }
-    const icon = document.createElement('img'); icon.className = 'a1-icon'; icon.src = imageSource(payload.icon); icon.alt = ''; target.append(icon);
-    if (payload.indicator) {
-      const meter = document.createElement('div'); meter.className = 'meter';
-      const fill = document.createElement('div'); fill.className = 'meter-fill'; fill.style.width = `${payload.indicator.value}%`;
-      meter.append(fill); target.append(meter); $('volume-icon').src = icon.src;
-    }
-    return;
-  }
-  if (target.dataset.layout !== 'artwork') { target.replaceChildren(); target.dataset.layout = 'artwork'; }
-  for (const spec of data.layout.items) {
-    const field = payload[spec.key]; if (!field) continue;
+  const volume = context === 'volume';
+  const target = $(volume ? 'volume-feedback' : 'track-feedback');
+  const layout = data.layouts[volume ? '$B1' : target.dataset.layout];
+  if (volume) $('volume-icon').src = imageSource(payload.icon.replace('-overlay.png', '@2x.png'));
+  for (const spec of layout.items) {
+    if (!Object.hasOwn(payload, spec.key)) continue;
+    const entry = payload[spec.key];
+    const field = typeof entry === 'object' ? entry : { value: entry };
     let element = target.querySelector(`[data-field="${spec.key}"]`);
     if (!element) { element = document.createElement('div'); element.dataset.field = spec.key; target.append(element); }
     element.hidden = field.enabled === false;
-    element.className = 'feedback-layer' + (spec.type === 'text' ? ' text' : '');
+    element.className = spec.type === 'bar' ? 'feedback-layer meter' : 'feedback-layer';
     const [x, y, width, height] = spec.rect;
-    Object.assign(element.style, { left: `${x / 2}%`, top: `${y}%`, width: `${width / 2}%`, height: `${height}%`, zIndex: String(spec.zOrder), background: field.background || 'transparent' });
+    Object.assign(element.style, { left: `${x / 2}%`, top: `${y}%`, width: `${width / 2}%`, height: `${height}%`,
+      zIndex: String(spec.zOrder ?? 0) });
+    if (spec.type === 'bar') {
+      const fill = document.createElement('div');
+      fill.className = 'meter-fill';
+      fill.style.width = `${field.value}%`;
+      element.replaceChildren(fill);
+      continue;
+    }
     if (spec.type === 'pixmap') {
-      const image = document.createElement('img'); image.alt = ''; image.src = imageSource(field.value); element.replaceChildren(image);
+      const image = document.createElement('img'); image.alt = '';
+      if (field.value) image.src = imageSource(field.value);
+      element.replaceChildren(image);
     } else {
       element.textContent = field.value;
-      Object.assign(element.style, { fontSize: `${spec.font.size}px`, fontWeight: String(spec.font.weight),
-        lineHeight: `${height}px`, textAlign: field.alignment === 'left' ? 'left' : 'center',
-        textOverflow: field['text-overflow'] === 'ellipsis' ? 'ellipsis' : 'clip' });
+      Object.assign(element.style, { fontSize: `${spec.font.size}px`, fontWeight: String(spec.font.weight ?? 400),
+        lineHeight: `${height}px`, textAlign: field.alignment ?? spec.alignment ?? 'center',
+        background: field.background ?? spec.background ?? 'transparent',
+        textOverflow: field['text-overflow'] ?? spec['text-overflow'] ?? 'clip' });
     }
   }
 }
@@ -81,8 +89,8 @@ function render() {
     titleBackground: background, titleMode: $('scroll').checked ? 'scroll' : 'truncate' };
   displayed.get('trackdial').settings = { dialDisplay: $('display').value, artworkFit: $('fit').value,
     artworkShowTitle: title, artworkShowArtist: artist !== 'hidden', artworkArtistPosition: artist,
-    artworkTitleBackground: background, artworkTitleMode: $('scroll').checked ? 'scroll' : 'truncate' };
-  if ($('display').value !== 'artwork') $('track-feedback').dataset.layout = 'information';
+    artworkTitleBackground: background, artworkTitleMode: $('scroll').checked ? 'scroll' : 'truncate',
+    infoTitleMode: $('scroll').checked ? 'scroll' : 'truncate' };
   renderer.paint();
 }
 for (const context of ['prev', 'toggle', 'next', 'like', 'open', 'nowplaying', 'mute', 'dislike', 'volume', 'trackdial']) {

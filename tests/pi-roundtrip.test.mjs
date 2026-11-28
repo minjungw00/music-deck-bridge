@@ -3,11 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket, WebSocketServer } from 'ws';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createFileStore } from '../streamdeck/src/adapters/file-store.cjs';
+import { createLastTrack } from '../streamdeck/src/application/last-track.cjs';
 
 const plugin = join(dirname(fileURLToPath(import.meta.url)), '..',
   'streamdeck', 'io.github.minjungw00.musicdeckbridge.sdPlugin', 'bin', 'plugin.js');
@@ -27,6 +29,14 @@ for (const protectedManifest of [false, true]) {
     const installed = join(tmp, 'io.github.minjungw00.musicdeckbridge.sdPlugin');
     mkdirSync(installed);
     cpSync(join(dirname(plugin), '..'), installed, { recursive: true });
+    const origin = 'chrome-extension://' + 'a'.repeat(32);
+    const storage = createFileStore({ appData: tmp });
+    storage.saveAuth({ origin, token: 'a'.repeat(64) });
+    const lastTrack = createLastTrack({ storage, onChange() {} });
+    const artwork = 'data:image/png;base64,' + readFileSync(join(installed, 'imgs/plugin/icon.png')).toString('base64');
+    lastTrack.observe({ title: 'Saved song', artist: 'Saved artist', trackId: 'aaaaaaaaaaa', playing: true,
+      volume: 37, muted: true, repeatMode: 'ONE', shuffleEnabled: false, rating: 'LIKE',
+      positionSeconds: 62, durationSeconds: 240 }, artwork);
     // Exercise the SDK's opaque-manifest path; actual Maker Console DRM still needs a device test.
     if (protectedManifest) writeFileSync(join(installed, 'manifest.json'), 'opaque manifest fixture');
     const bridgePort = await freePort();
@@ -95,29 +105,58 @@ for (const protectedManifest of [false, true]) {
       peer.send(JSON.stringify({ event, context, device: 'device', action: `${id}.${name}`, payload }),
         error => { if (error) recordError(error); });
     }
-    const origin = 'chrome-extension://' + 'a'.repeat(32);
     async function post(route, body, timeout = 2000) {
       const response = await fetch(`http://127.0.0.1:${bridgePort}` + route, { method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeout) });
-      assert.equal(response.status, 200);
+        signal: AbortSignal.timeout(timeout) }).catch(error => { throw new Error(`Request to ${route} failed`, { cause: error }); });
+      assert.equal(response.status, 200, route);
       return response.json();
     }
     await waitFor(() => messages.find(m => m.event === 'registerPlugin'));
     assert.equal(messages[0].uuid, id);
-    for (const name of ['nowplaying', 'toggle', 'prev', 'next', 'mute', 'volumeup', 'volumedown', 'volume', 'trackdial', 'open', 'like', 'dislike']) {
+    for (const name of ['nowplaying', 'toggle', 'prev', 'next', 'mute', 'volumeup', 'volumedown', 'volume', 'trackdial',
+      'open', 'like', 'dislike', 'repeat', 'shuffle']) {
       send('willAppear', name, { controller: ['volume', 'trackdial'].includes(name) ? 'Encoder' : 'Keypad',
         settings: { volumeStep: 3 }, coordinates: { column: 0, row: 0 }, state: 0 });
     }
     const toggleImage = (context = 'toggle') => messages.findLast(m => m.event === 'setImage' && m.context === context)?.payload.image;
     const playImage = 'imgs/actions/toggle/key@2x.png';
     const pauseImage = 'imgs/actions/toggle/pause@2x.png';
-    // Before any player state is available, show Play with the offline title.
+    const playIcon = 'imgs/actions/toggle/key-overlay.png';
+    const pauseIcon = 'imgs/actions/toggle/pause-overlay.png';
+    const volumeIcon = 'imgs/actions/volume/key-overlay.png';
+    const muteIcon = 'imgs/actions/mute/key-overlay.png';
+    const volumeFeedback = (start = 0) => messages.slice(start).findLast(m => m.event === 'setFeedback' && m.context === 'volume')?.payload;
+    // Recover the saved track before receiving any browser state. Live playback stays off.
     await waitFor(() => toggleImage() === playImage);
-    await waitFor(() => toggleImage('mute') === 'imgs/actions/volume/key@2x.png');
+    await waitFor(() => toggleImage('mute') === 'imgs/actions/mute/key@2x.png' &&
+      toggleImage('repeat') === 'imgs/actions/repeat/one@2x.png' && toggleImage('shuffle') === 'imgs/actions/shuffle/off@2x.png' &&
+      toggleImage('like') === 'imgs/actions/like/selected@2x.png');
+    assert.deepEqual(await waitFor(() => volumeFeedback()), { title: 'YouTube Music', icon: muteIcon,
+      value: '음소거 37%', indicator: { value: 37, range: { min: 0, max: 100 } } });
     const dialFeedback = () => messages.findLast(m => m.event === 'setFeedback' && m.context === 'trackdial')?.payload;
     const dialLayout = () => messages.findLast(m => m.event === 'setFeedbackLayout' && m.context === 'trackdial')?.payload.layout;
-    await waitFor(() => dialLayout() === '$A1' && dialFeedback()?.icon === playImage);
+    await waitFor(() => dialLayout() === 'layouts/current-track-info.json' && dialFeedback()?.icon === playIcon);
+    assert.equal(dialFeedback().title, 'YouTube Music');
+    assert.equal(dialFeedback().value.value, 'Saved song');
+    assert.equal(dialFeedback().time, '1:02 / 4:00');
+    send('didReceiveSettings', 'trackdial', { settings: { dialDisplay: 'title' } });
+    await waitFor(() => dialLayout() === 'layouts/current-track-title.json' && !dialFeedback()?.icon);
+    assert.equal(dialFeedback().value.value, 'Saved song');
+    assert.equal(dialFeedback().time, '1:02 / 4:00');
+    send('didReceiveSettings', 'trackdial', { settings: { dialDisplay: 'info' } });
+    const linked = { keyDisplay: 'linked' };
+    send('willAppear', 'prev', { controller: 'Keypad', settings: linked, coordinates: { column: 1, row: 0 } }, 'art-top');
+    send('willAppear', 'next', { controller: 'Keypad', settings: linked, coordinates: { column: 2, row: 1 } }, 'art-bottom');
+    const svg = context => {
+      const image = toggleImage(context);
+      return image?.startsWith('data:image/svg+xml;') ? Buffer.from(image.split(',')[1], 'base64').toString() : '';
+    };
+    await waitFor(() => svg('art-top').includes('x="0" y="0" width="288"') &&
+      svg('art-bottom').includes('x="-144" y="-144" width="288"'));
+    send('willDisappear', 'next', { controller: 'Keypad', coordinates: { column: 2, row: 1 } }, 'art-bottom');
+    await waitFor(() => toggleImage('art-top') === artwork);
+    send('willDisappear', 'prev', { controller: 'Keypad', coordinates: { column: 1, row: 0 } }, 'art-top');
     for (const name of ['toggle', 'like', 'dislike', 'open']) {
       await waitFor(() => messages.some(m => m.event === 'setTitle' && m.context === name && m.payload.title === ''));
     }
@@ -128,13 +167,17 @@ for (const protectedManifest of [false, true]) {
     assert.equal(reply.payload.pin, '654321');
     assert.ok(reply.payload.expiresAt > Date.now());
     const { token } = await post('/pair', { pin: reply.payload.pin });
+    assert.equal(storage.readLastTrack(), null);
+    await waitFor(() => volumeFeedback()?.value === 'YTM 없음');
+    await waitFor(() => toggleImage('repeat') === 'imgs/actions/repeat/unavailable@2x.png' &&
+      toggleImage('shuffle') === 'imgs/actions/shuffle/unavailable@2x.png');
     const state = { title: 'SDK song', artist: 'Artist', playing: true, volume: 50, rating: 'INDIFFERENT' };
     await post('/sync', { token, clientId: 1, state });
     await waitFor(() => toggleImage() === pauseImage);
-    await waitFor(() => dialFeedback()?.icon === pauseImage && dialFeedback()?.value === state.title);
-    assert.equal(dialFeedback().title, '현재 곡');
+    await waitFor(() => dialFeedback()?.icon === pauseIcon && dialFeedback()?.value?.value === state.title);
+    assert.equal(dialFeedback().title, 'YouTube Music');
     send('didReceiveSettings', 'trackdial', { settings: { dialDisplay: 'artwork' } });
-    await waitFor(() => dialLayout() === 'layouts/current-track-artwork.json' && dialFeedback()?.fallback?.value === pauseImage);
+    await waitFor(() => dialLayout() === 'layouts/current-track-artwork.json' && dialFeedback()?.fallback?.value === pauseIcon);
     assert.equal(dialFeedback().songName.enabled, false, 'song name is hidden by default');
     assert.equal(dialFeedback().artwork.enabled, false);
     send('didReceiveSettings', 'trackdial', { settings: { dialDisplay: 'artwork', artworkFit: 'width', artworkShowTitle: true,
@@ -151,7 +194,7 @@ for (const protectedManifest of [false, true]) {
     send('didReceiveSettings', 'trackdial', { settings: { dialDisplay: 'artwork', artworkShowTitle: false } });
     await waitFor(() => dialFeedback()?.songName?.enabled === false);
     send('didReceiveSettings', 'trackdial', { settings: { dialDisplay: 'info' } });
-    await waitFor(() => dialLayout() === '$A1' && dialFeedback()?.value === state.title);
+    await waitFor(() => dialLayout() === 'layouts/current-track-info.json' && dialFeedback()?.value?.value === state.title);
     await post('/sync', { token, clientId: 2, state: { ...state, standalone: true, playing: false } });
     await waitFor(() => toggleImage() === playImage);
     await post('/player-closed', { token, clientId: 2 });
@@ -197,7 +240,7 @@ for (const protectedManifest of [false, true]) {
     state.playing = false;
     await post('/sync', { token, clientId: 1, state });
     await waitFor(() => toggleImage() === playImage && toggleImage('toggle-2') === playImage);
-    await waitFor(() => dialFeedback()?.icon === playImage);
+    await waitFor(() => dialFeedback()?.icon === playIcon);
     await waitFor(() => messages.findLast(m => m.event === 'setTitle' && m.context === 'toggle')?.payload.title === '');
     state.playing = true;
     await post('/sync', { token, clientId: 1, state });
@@ -205,16 +248,15 @@ for (const protectedManifest of [false, true]) {
     send('didReceiveSettings', 'volume', { settings: { volumeStep: 2 } });
     await command('dialRotate', 'volume', { ticks: 2 }, { type: 'volume_delta', amount: 4 });
     await command('dialDown', 'volume', {}, { type: 'mute', amount: 0 });
-    const volumeFeedback = () => messages.findLast(m => m.event === 'setFeedback' && m.context === 'volume')?.payload;
-    assert.equal(volumeFeedback().icon, 'imgs/actions/volume/key@2x.png', 'press alone does not predict mute state');
+    assert.equal(volumeFeedback().icon, volumeIcon, 'press alone does not predict mute state');
     state.muted = true;
     await post('/sync', { token, clientId: 1, state });
-    await waitFor(() => volumeFeedback()?.icon === 'imgs/actions/mute/key@2x.png' &&
-      toggleImage('mute') === volumeFeedback().icon);
+    await waitFor(() => volumeFeedback()?.icon === muteIcon &&
+      toggleImage('mute') === 'imgs/actions/mute/key@2x.png');
     state.muted = false;
     await post('/sync', { token, clientId: 1, state });
-    await waitFor(() => volumeFeedback()?.icon === 'imgs/actions/volume/key@2x.png' &&
-      toggleImage('mute') === volumeFeedback().icon);
+    await waitFor(() => volumeFeedback()?.icon === volumeIcon &&
+      toggleImage('mute') === 'imgs/actions/volume/key@2x.png');
     await command('touchTap', 'volume', {}, { type: 'mute', amount: 0 });
     await command('dialRotate', 'trackdial', { ticks: -1 }, { type: 'prev', amount: 0 });
     await command('dialRotate', 'trackdial', { ticks: 1 }, { type: 'next', amount: 0 });
@@ -227,12 +269,12 @@ for (const protectedManifest of [false, true]) {
     send('willAppear', 'trackdial', { controller: 'Encoder', coordinates: { column: 1, row: 0 },
       settings: { dialDisplay: 'artwork', artworkFit: 'width', artworkShowTitle: true,
         artworkShowArtist: true, artworkTitleBackground: true, artworkTitleMode: 'truncate' }, state: 0 });
-    await waitFor(() => dialLayout() === 'layouts/current-track-artwork.json' && dialFeedback()?.fallback?.value === pauseImage);
+    await waitFor(() => dialLayout() === 'layouts/current-track-artwork.json' && dialFeedback()?.fallback?.value === pauseIcon);
     assert.equal(dialFeedback().songName.enabled, true, 'saved title visibility survives reappearance');
     assert.equal(dialFeedback().songName.value, state.title + ' — ' + state.artist);
     assert.equal(dialFeedback().songName.background, 'black');
     send('didReceiveSettings', 'trackdial', { settings: { dialDisplay: 'info' } });
-    await waitFor(() => dialLayout() === '$A1' && dialFeedback()?.icon === pauseImage);
+    await waitFor(() => dialLayout() === 'layouts/current-track-info.json' && dialFeedback()?.icon === pauseIcon);
     const ratingImage = kind => messages.findLast(m => m.event === 'setImage' && m.context === kind)?.payload.image;
     await waitFor(() => ratingImage('like') === 'imgs/actions/like/key@2x.png');
     state.rating = 'LIKE';
@@ -305,8 +347,41 @@ for (const protectedManifest of [false, true]) {
     await post('/sync', { token, clientId: 1, state });
     await new Promise(resolve => setTimeout(resolve, 180));
     assert.ok(!messages.slice(count).some(m => m.context === 'nowplaying' && m.event === 'setTitle'));
+    Object.assign(state, { muted: true, repeatMode: 'ALL', shuffleEnabled: true, positionSeconds: 83, durationSeconds: 240 });
+    await post('/sync', { token, clientId: 1, state });
+    await waitFor(() => volumeFeedback()?.value === '음소거 8%');
+    state.positionSeconds = 84;
+    await post('/sync', { token, clientId: 1, state });
+    await waitFor(() => dialFeedback()?.time === '1:24 / 4:00');
+    assert.equal(storage.readLastTrack().track.positionSeconds, 83, 'progress alone awaits its next checkpoint');
+    // A full Chrome exit can stop polling without sending a tab-close event.
+    await new Promise(resolve => setTimeout(resolve, 3200));
+    await waitFor(() => toggleImage() === playImage);
+    const offlineStart = messages.length;
+    send('willDisappear', 'volume');
+    send('willAppear', 'volume', { controller: 'Encoder', settings: { volumeStep: 2 }, state: 0 });
+    assert.equal((await waitFor(() => volumeFeedback(offlineStart))).value, '음소거 8%');
+    assert.equal(storage.readLastTrack().track.positionSeconds, 84, 'disconnect flushes the latest progress');
+    assert.equal(dialFeedback().time, '1:24 / 4:00');
+    assert.equal(toggleImage('repeat'), 'imgs/actions/repeat/all@2x.png');
+    assert.equal(toggleImage('shuffle'), 'imgs/actions/shuffle/on@2x.png');
+    assert.equal(toggleImage('dislike'), 'imgs/actions/dislike/selected@2x.png');
+    await post('/player-closed', { token, clientId: 1 });
+    assert.equal((await post('/status', { token })).player, null);
+    await post('/sync', { token, clientId: 1, state: { ...state, volume: 0, muted: false, rating: 'INDIFFERENT',
+      repeatMode: 'NONE', shuffleEnabled: false, positionSeconds: 94 } });
+    await waitFor(() => volumeFeedback()?.value === '0%' && volumeFeedback()?.icon === volumeIcon);
+    await waitFor(() => dialFeedback()?.time === '1:34 / 4:00');
+    const liveControls = post('/browser-listen', { token, repeat: true, shuffle: true, clientIds: [1] }, 6000);
+    await waitFor(() => toggleImage('repeat') === 'imgs/actions/repeat/none@2x.png' &&
+      toggleImage('shuffle') === 'imgs/actions/shuffle/off@2x.png' && toggleImage('dislike') === 'imgs/actions/dislike/key@2x.png');
+    send('keyDown', 'repeat');
+    const { commands: [repeat] } = await liveControls;
+    assert.equal(repeat.type, 'repeat');
+    await post('/browser-result', { token, id: repeat.id, ok: true });
     await post('/unpair', { token });
     await waitFor(() => toggleImage() === playImage && toggleImage('toggle-2') === playImage);
+    await waitFor(() => volumeFeedback()?.value === 'YTM 없음');
     await waitFor(() => ratingImage('like') === 'imgs/actions/like/key@2x.png' &&
       ratingImage('dislike') === 'imgs/actions/dislike/key@2x.png');
     // A newly paired browser with zero player tabs still receives the launch request.

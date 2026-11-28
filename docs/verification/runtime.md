@@ -1,11 +1,29 @@
 # Runtime verification
 
-Evidence through November 14, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through November 29, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Completed scope | Limit |
 | --- | --- | --- |
+| November 29 two-tab player selection, `a262173` | The maintainer confirmed normal operation after the fix. Chromium kept the newly active tab selected during repeated updates, both last-track records agreed, and closing the active tab selected the remaining player. [Two-tab check](#november-29-two-tab-player-selection) | The Chromium check used a local player model and simulated host. The maintainer report covers the reported alternation. |
+| November 29 track selection, linked artwork and port review, `17b10ce` | The maintainer confirmed connection continuity after a port change and that fit and gap persisted across linked keys after consecutive edits. All 365 Node tests, three Chromium fixtures and package checks passed. [Review record](#november-29-track-selection-linked-artwork-and-port-review) | Deliberately delayed settings responses and storage failures were covered by controlled fixtures. |
+| November 29 track retention and popup review, `65cf002` | 362 Node tests, three Chromium fixtures, two Python packaging tests, static checks and both archive comparisons passed. The paired Chromium fixture saved the visible track when a tab closed with conflicting player state. [Review record](#november-29-track-retention-and-popup-review) | The integration used actual Chromium and a local player model with a simulated Stream Deck host. |
+| November 29 playback and display review, `85e8623` | 357 Node tests, three MV3/Chromium fixtures, two Python packaging tests and static checks passed. All 88 compared dial outputs matched the pre-refactor renderer. Both development archives matched source. [Review record](#november-29-playback-and-display-review) | These tests used a local player model and simulated SDK output. Live confirmation of the earlier startup build retains its original scope. |
+| Sequential Play/Pause, `2944ed7` | The maintainer confirmed normal operation after the fix for three or more startup inputs. Node and MV3 regressions exercise longer bursts with explicit Play/Pause actions. [Multiple startup inputs](#three-or-more-presses-during-startup) | The maintainer report did not specify the exact press count, timing, or installed archive identity. |
+| Maintainer report on cross-device playback selection | The song handed off from another device appeared as the last track. [Maintainer report](#live-youtube-music-checks-for-130-dev) | Covers the saved track after handoff. |
+| Maintainer report on physical Stream Deck | The maintainer reported completing the requested 1.3.0-dev hardware check. [Maintainer report](#130-dev-physical-stream-deck) | Covers the requested hardware pass. The separate live-service scenarios and processed installer are tracked independently. |
+| Repeat and Shuffle after Chrome exits, `00698f6` | A paired Chromium profile applied queued Stream Deck Repeat and Shuffle once each after restart. [Restart check](#repeat-and-shuffle-after-chrome-exits) | Real MV3 worker and local player fixture. The test runner restarted Chrome in place of the Windows launcher. |
+| Maintainer report after PC reboot | Saved state was restored. [Maintainer report](#130-dev-pc-reboot) | Covers saved-state restoration. Starting playback in a new browser uses the position chosen by YouTube Music. |
+| November 28 final 1.3.0-dev validation, `94593e7` | Final archives matched their staged payloads. Windows fixture verified toolbar controls, replacement by a paused selection before its first play, and retained state across Chrome and plugin restart. The live Music app and a fully loaded regular tab passed Play/Pause, Repeat and Shuffle. [Final validation](#november-28-final-130-dev-validation) | Early Play/Pause in the regular tab was unconfirmed. Physical output and input, cross-device import on the live service and a Maker Console processed build require separate verification. The PC reboot was covered by the separate maintainer report. |
+| November 28 native YouTube Music controls, `394b941` | The installed Windows bridge observed playback, Repeat, Shuffle and artwork in the regular Chrome tab and installed app. Closing the app left one saved track with artwork and settings. [Native playback record](#november-28-native-youtube-music-controls) | Confirmation came through the bridge. Account sign-in status, an imported selection closed before playback, physical input/display and PC reboot remain unverified. |
+| November 28 Windows refactor verification, `394b941` | 336 Node tests, three Chromium fixtures, two Python packaging tests and static checks passed. Both installed packages matched the tested build. Isolated Windows Chrome and plugin processes exercised toolbar controls, restart restoration and retry after a failed deletion. [Refactor verification](#november-28-windows-refactor-verification) | The isolated Windows test used a local player model. Signed-in playback, physical input/display and PC reboot require separate verification. |
+| November 27 Windows mixed-version upgrade, `a512a7f` | Both mixed pairings retained credentials and the custom port. Actual Chrome toolbar popups controlled Play/Pause. The development popup used Chrome-local Repeat and Shuffle with the 1.2.0 plugin. [Mixed-version record](#november-27-windows-mixed-version-upgrade) | Native Windows Chrome and packaged plugin processes shared an isolated test pairing and a local player model. Physical profiles and Marketplace installations require separate verification. |
+| November 27 Windows installed-app priority, `a512a7f` | Windows Chrome reported the installed YouTube Music player as an app. The paired bridge preferred the paused app over a playing regular tab and returned control to the tab after the app closed. [App record](#november-27-windows-installed-app-priority) | Tested the existing Windows development pairing. YouTube Music sign-in status requires separate verification. |
+| November 27 Windows and YouTube Music, `e633272` | The installed build controlled Repeat and Shuffle on live YouTube Music. The Stream Deck + software preview restored saved artwork and the dial title after a Stream Deck restart with zero Chrome processes. The existing pair reconnected after Chrome reopened. [Windows record](#november-27-windows-and-youtube-music) | The installed-app launch reported `standalone: false`. Physical output and input and restoration after PC reboot require separate verification. |
+| November 27 1.3.0-dev layout revision, `aa76314` | 309 Node tests, two Python packaging tests, static checks and three Chromium fixtures passed. The linked-fit control matched the dial's SDPI styles. Chromium verified three edge-aligned popup rows in eight locales. Node verified nine icon positions and shared gap settings. | Mock host and routed player. Physical key spacing, Windows device rendering and signed-in Chrome/PWA remain unverified. |
+| November 27 revised 1.3.0-dev, `bc74b4d` | 308 Node tests, two Python packaging tests, static checks and three Chromium fixtures passed. Qt verified shared width/height cropping with sparse groups. Alpha and pixel comparisons verified transparent corner assets and equal Repeat arrow weights. | Linux fixtures, mock Stream Deck host and routed YouTube Music. Physical controls, Windows restart and signed-in Chrome/PWA remain manual checks. |
+| November 27 local 1.3.0-dev, `c0e0e10` | 306 Node tests, two Python packaging tests, static checks, three Chromium 158 fixtures, and Qt 6.10.2 key/dial rendering comparisons passed. The bundled plugin restored a saved track without Chrome, joined diagonal keys and repainted the remaining key after removal. MV3 exercised sequential Repeat, web UI changes and disabled Repeat. | Linux, a mock Stream Deck host and a routed YouTube Music fixture. Physical display, Windows reboot, signed-in Chrome/PWA and store-processed DRM operation remain unverified. |
 | November 14 post-release popup opening fix (r1) | 296-test full Node run, two Python packaging cases and static checks passed; after the feedback revision all 33 popup cases and all three Chromium fixtures passed. The actual empty toolbar popup opened one Music tab without pairing and reused it on a subsequent request; eight native catalogs/label bounds passed | Disposable local browser profiles and routed fixture pages. Initially attached as r1, then included in the explicitly authorized corrected canonical 1.2.0 ZIP; actual Music/PWA and Windows behavior not independently observed |
 | November 14 released 1.2.0, `ff139a755b25` | [CI 43454249656](https://github.com/minjungw00/music-deck-bridge/actions/runs/43454249656): Windows and Ubuntu each passed 288 Node tests, two Python tests, checks, audit with zero reported vulnerabilities and official packaging; Ubuntu passed all three Chromium fixtures. Public package bytes verified | Local stable-source full Node run passed 286/288; five targeted comparisons passed and a separate monitor measured wall-clock jumps. Failure cause not proven. No new actual-site, hardware/native-startup or processed DRM observation |
 | November 14 code review / refactor | Final full run: 288 Node tests, two Python packaging tests, static checks and three Chromium fixtures passed; generated English/Korean sample previews loaded their extracted modules and accepted volume input | An initial Node run failed one unchanged startup-retry case; baseline/current isolated comparisons and the full rerun passed. Cause unresolved. Local models; no new real-site, hardware or Windows observation |
@@ -33,6 +51,158 @@ The November 7 `main` run used `@elgato/streamdeck` 3.0.4, `@elgato/cli` 1.10.4 
 | Key/dial output | Settings, profile reappearance, rotation/press/touch, proportional artwork, artist placement, backdrops and scrolling; Qt 6.10.3 reference rendering |
 | Popup | Real toolbar controls, captured routes, slider coalescing/closure, native catalogs and button bounds in all eight UI languages; separately labeled sample previews |
 | Distribution | Real worker import graph, serialized MAIN entry point, package allowlists/notices, fixed development versions and source/checksum metadata |
+
+### November 29 two-tab player selection
+
+The maintainer reported that two Music tabs alternated in the displayed track after switching tabs once. With two equally ranked paused tabs, the previous registry selected each source in turn when its periodic snapshot arrived. The preceding Chrome cache could also change the saved record on each report.
+
+At `a262173`, focused Music tabs win ties after installed-app and playback priority. The selected player stays in place across background reports, missing focus information and an older foreground observation. The regression passed for both the Stream Deck registry and Chrome cache. Chromium switched once between two open, paused tabs and observed at least two additional reports from each. The second tab remained selected and both persisted records showed its track. Closing it selected the first tab.
+
+All 367 Node tests, three Chromium integration tests, two Python packaging tests and static checks passed. Build `1.3.0-dev+ga26217386493.local20261128161300836` passed SHA-256 and complete source comparison for 57 Chrome and 118 Stream Deck archive files, with the Elgato manifest compared as JSON. The official validator and packager passed.
+
+On November 29, the maintainer confirmed normal operation after receiving the updated packages for the reported two-tab alternation. The report did not identify separate test cases or installed archive hashes.
+
+### November 29 track selection, linked artwork and port review
+
+Three focused regressions failed on the previous source. After the changes, the Chrome cache saved the remaining player's track and retained its richer metadata when a previously selected tab closed. Stream Deck retained the new linked fit and gap when the host returned older settings before and after the latest response. The same events still updated an unrelated icon option. An explicit Chrome port change issued one local write. Simulated read and write failures surfaced as storage errors and left the connection-recovery route unused.
+
+Separate refactors moved candidate observation out of storage, assigned the fit and gap inputs to their own inspector editor, and unified listener retirement. Chromium verified the real SDPI controls and bundled plugin behavior against simulated hosts and players.
+
+All 365 Node tests, three Chromium fixtures, two Python packaging tests and static checks passed. Development build `1.3.0-dev+g17b10ce2472c.local20261128154356711` passed SHA-256 and full archive comparisons for 56 Chrome and 118 Stream Deck files. The Elgato manifest was compared as JSON. The official Elgato validator and packager passed.
+
+On November 29, the maintainer confirmed that the connection remained available after changing the port. The report covers connection continuity after the change.
+
+The maintainer also confirmed the linked artwork check after changing the image fit and gap consecutively and checking the shared values on the other key. The fixture separately covers deliberately reordered settings responses.
+
+### November 29 track retention and popup review
+
+Five regression cases failed on the previous source and passed after the changes. They cover an initially unknown video ID on the original media source, closing during or after a mismatched player read, a delayed failure for a replaced Stream Deck key, and scrolling with hidden track text. The identity test also rejects a changed media source. In the paired Chromium fixture the bridge kept its previous record while the player and visible track disagreed. On tab closure it saved the visible track ID and title. The saved record had no playback time or Repeat state from the mismatched observation.
+
+Separate refactor commits unified the content runtime's command receipt and result records and extracted the popup's player and command-route selection from DOM rendering. Existing coverage exercised duplicate request IDs, legacy queue fallback, the standalone popup and the eight popup locales.
+
+Development build `1.3.0-dev+g65cf002d9fc7.local20261128151951445` passed 362 Node tests, three Chromium fixtures, two Python packaging tests, static checks, and the official Elgato validator and packager. Both archives and their build metadata passed SHA-256 verification. All 56 Chrome and 117 Stream Deck archive files matched source, with the Elgato manifest compared as JSON.
+
+### November 29 playback and display review
+
+The earlier Chrome source failed targeted checks for a transient disabled button, a Play result from a different track, and mismatched metadata and playback observations in both the standalone and paired paths. Product commit `38fe574` passed those checks and an added case where navigation supersedes the waiting input. The paired path retains the captured title when reading a closing tab fails. When both video IDs are known and disagree, the worker skips publishing the mixed observation.
+
+Separate commits reorganized playback receipts and outcome observation, shared a tab executor between bridge and standalone paths, extracted legacy per-tab delivery, and separated dial frame calculation from SDK output. A before/after comparison covered 88 image, layout and feedback outputs across modes, artwork fits, text placement and missing artwork. The existing browser integration retained its three- and four-press cold-start cases.
+
+Development build `1.3.0-dev+g85e86232b43c.local20261128150559049` passed 357 Node tests, three Chromium fixtures, two Python packaging tests, static checks and the official Elgato validator and packager. SHA-256 checks passed and all 55 Chrome and 117 Stream Deck archive files matched source, with the Elgato manifest compared as JSON. The changes were exercised using modeled playback and SDK output.
+
+### November 28 final 1.3.0-dev validation
+
+Build `1.3.0-dev+g94593e7fce13.local20261127211531654` passed 337 Node tests in serial and with the default parallel command, three Chromium fixtures, two Python packaging tests, static checks, four Qt rendering checks and the official Elgato packager. SHA-256 and payload checks matched the staged archives, covering 54 Chrome and 116 Stream Deck files.
+
+On Windows build 26300, a disposable Chrome 158.0.8127.37 profile and the packaged plugin used a separate port. The actual toolbar popup controlled playback, rating, mute, Repeat and Shuffle against a local player model. A different, paused song replaced the previous record in both components with zero play inputs. Restarting Chrome and the plugin retained pairing, the custom port and one saved track. The restored popup showed the new saved track and settings, and a second Unpair cleared the remaining local record after an injected first removal failure.
+
+On the existing Windows Stream Deck 7.6.1.23033 host, packaged plugin code and dial layout files were copied temporarily and verified by checksum. The live installed YouTube Music app confirmed Play/Pause, Repeat Off → All → One → Off, Shuffle Off → On → Off and artwork. The regular Chrome tab also confirmed Repeat, Shuffle and artwork. Closing either sample window left the track, cover, 31% volume and queue settings available after a plugin restart. The settled Stream Deck profile preview matched pixel-for-pixel across restart with no Music player open. The installed files, pairing, port settings and initial plugin track record were restored.
+
+The regular site's bridge reported `playback-unconfirmed` in early attempts. The attempted comparison with the site's accessible playback button did not find an enabled matching button. A follow-up passed paired Play/Pause after artwork became ready and a six-second wait. That establishes the fully loaded path. The early failure's cause and timing threshold remain unverified.
+
+#### Follow-up after the PC reboot
+
+The Windows host's installed plugin bundle matched the final `94593e7` build. With no existing Music session, the same public sample was opened in a new regular Chrome window for each trial. Four tests sent Pause as soon as the first matching player snapshot arrived, 0.87–1.08 seconds after launch. Four comparison tests waited for artwork and six additional seconds. All eight acknowledged the command and reported the paused state within 241 ms of dispatch.
+
+Half of the trials restarted the Stream Deck plugin before opening Chrome. The two immediate trials after restart sent Pause while artwork was still pending, and all four restart trials also confirmed a subsequent Play. The earlier `playback-unconfirmed` result did not recur in this sample. Its cause remains unknown. The 59 existing playback model tests also passed.
+
+A focused comparison on the unchanged playback code reproduced the same error in four distinct cases: an ignored Pause while buffering, a media element that paused while the site API still reported Playing, a missing completion result, and a rejected MAIN-world call. The first two produced a `confirm` diagnostic with input and final player states; the result and injection cases returned the code without those fields. A disabled control produced a safe retry before dispatch, and a stable Playing-to-Paused transition succeeded. The earlier live bridge log contains only the reason code. It cannot distinguish these mechanisms or establish the buffering hypothesis.
+
+#### Buffered playback recovery
+
+At `95d9774`, 344 Node tests, three Chromium fixtures, two Python packaging tests and static checks passed. The MV3 integration fixture ignored the first explicit Pause during buffering and confirmed exactly one repeat Pause after the original track started. No toggle click was sent for that recovery. Unit checks covered an immediate Pause, same-track/API guards, later input cancelling the retry, explicit Play waiting for a Playing state, and diagnostics separating outcome retrieval from player observation. The clean development archives matched their recorded SHA-256 checksums. The original cause remains unconfirmed, and the updated build awaits a live-service check.
+
+### Live YouTube Music checks for 1.3.0-dev
+
+On November 28, Windows Chrome 158.0.8127.89 opened the public sample from the earlier playback comparisons in separate, unsigned-in profiles. A regular window redirected to the YouTube Music Premium page. Headless Chrome reached the Music page, but the test observed no current track, playback control, or media element during the 19-second observation window. Neither run produced a player state with which to exercise the bridge. These were site-access probes, separate from the earlier live playback observations with the existing profile.
+
+At `d2443a3`, the packages passed SHA-256 verification. Thirteen targeted Node cases and the Chromium MV3 integration fixture passed, including Pause during modeled buffering and recording an unplayed selection in both components.
+
+The maintainer confirmed that a song handed off from another device appeared as the last track. Separately, they reported that pressing Play / Pause twice from a closed browser left the song playing. They observed the issue when the second press arrived during either browser loading or music loading.
+
+The `1a2dbad` and `7e70dc8` attempts passed their respective Chromium fixtures. The maintainer reported that the second press still failed in live use and requested that both attempts be reverted. Their implementation and fixture details are retained in Git history.
+
+#### Sequential Play/Pause confirmation
+
+On November 28, an unsigned-in Windows Chrome probe again reached the Premium page for the public sample without exposing a player. The original two-press failure could not be traced against the live player in that session.
+
+At `48f0382`, Chromium with the real MV3 worker and bundled plugin sent a second toggle before Chrome connected and, separately, after the fixture received its first Play request while the song was still loading. In both cases the first input confirmed Playing, the second confirmed Paused, and Volume and Repeat took effect before playback confirmation. The worker and plugin logs shared both request IDs. The Node regressions cover the first input's recovery, predecessor failure, expiry and a changed track.
+
+All 352 Node tests, three Chromium fixtures, two Python packaging tests and static checks passed. Build `1.3.0-dev+g48f0382967d8.local20261128111200580` passed SHA-256 and source comparisons for all 54 Chrome and 117 Stream Deck archive files, with the Elgato-normalized manifest compared as JSON. The official Elgato validator and packager passed. The [development diagnostics](../troubleshooting.md#development-playback-diagnostics--개발-빌드-재생-진단) can correlate the three player events with the plugin's request outcome in a signed-in Windows check.
+
+On November 28, the maintainer initially reported normal operation after receiving the updated `1.3.0-dev` packages. Their follow-up established that two presses produced Play then Pause, while three or more rapid presses still failed.
+
+#### Three or more presses during startup
+
+The Windows plugin log recorded three bursts of three presses and one burst of four. The bridge delivered all the inputs. The first two returned `ok` in each burst. The third returned `playback-unconfirmed` about 10 seconds after the second succeeded, and the fourth in the four-press burst returned `command-superseded`. A separate third press sent about 3.4 seconds after the second succeeded returned `ok`. The logs establish delivery and result timing. They do not reveal why the live player failed to confirm the third input.
+
+The baseline Node regression reproduces the failed third press by modeling a site button that ignores an immediate resume after Pause. At `2944ed7`, held toggles use the relevant explicit playback method when the ready player supports it. The result is observed before the next held input runs.
+
+The Node model confirmed three, four and five presses. Chromium confirmed three presses queued before Chrome connected and four queued during the first Play request, with Volume and Repeat completing during both waits. All 353 Node tests, three Chromium fixtures, two Python packaging tests and static checks passed. Build `1.3.0-dev+g2944ed7aad61.local20261128112131175` passed official Elgato validation, SHA-256 and full archive comparisons. All 117 Stream Deck package files match the previous build.
+
+On November 28, the maintainer confirmed normal operation after receiving the Chrome extension with the fix for three or more startup inputs. The report did not specify the exact press count, timing, or installed archive identity.
+
+### Repeat and Shuffle after Chrome exits
+
+Before `00698f6`, a Stream Deck queue command could not start Chrome and a request made with no current player was rejected. The command-service regression reproduced both paths and checked that a tab still present after a brief polling gap retains its track binding. An older extension can continue handling live inputs it supports.
+
+Chromium 158.0.8127.18 exited before both key events. The test runner reopened the paired profile after the bridge's two-second launch delay. The extension opened the music tab and waited for the fixture's delayed track title and controls. Repeat changed from Off to All and Shuffle from Off to On once each. The bridge saved both observed values, and playback remained paused. The site DOM and physical key events were modeled. Native Chrome startup on Windows and the live service remain outside this check.
+
+The development packages at `1.3.0-dev+g00698f685138.local20261127230132072` passed SHA-256 checks. The packaged extension modules and plugin bundle matched the verified files, and the official Stream Deck CLI validated the plugin.
+
+### November 28 native YouTube Music controls
+
+The installed `394b941` build played a public test track in Chrome 158.0.8127.37 and the registered YouTube Music app on Windows. The paired bridge classified the regular tab with `standalone: false` and the app with `standalone: true`. Bridge control cycled Repeat through all three modes and Shuffle off → on → off on each route. The bridge observed artwork ready in both. Account sign-in status was inconclusive.
+
+The initial attempt read Repeat immediately after command completion, before the bridge had observed the new snapshot. The follow-up checked the observed values before moving to the next command and restored the test's initial Repeat and Shuffle settings. After pausing and closing the test app, the bridge had no active player and `last-track.json` retained the test track, artwork, 31% volume, Repeat Off and Shuffle Off. This checks an already played song's retention. The imported, never-played selection remains covered by the automated player model.
+
+A separate Windows run paired the 1.2.0 packages on a custom port, then tested both upgrade orders with `394b941`. All 44 extension and 76 plugin files used for the 1.2.0 baseline matched fresh downloads from the [canonical release](releases.md#v120). Updating the plugin first retained the saved pairing and port and preserved paired Play/Pause. Updating the extension first used Chrome's extension manager Reload on the same profile, preserved paired Play/Pause and enabled Chrome-local Repeat and Shuffle alongside the 1.2.0 plugin. These upgrades used a local player model and a disposable profile and AppData directory. Physical profile migration and the Marketplace installer require separate verification.
+
+### November 28 Windows refactor verification
+
+The clean `1.3.0-dev+g394b941c5195.local20261127144842119` packages passed SHA-256 and full payload comparison against the checkout and installed Windows files (54 Chrome files and 115 Stream Deck files, with the plugin manifest compared as JSON). Windows build 26300 detected the Stream Deck Plus, and the installed Chrome 158.0.8127.37 process connected to the loopback listener of the plugin launched by Stream Deck 7.6.1.23033.
+
+In a disposable Windows Chrome profile and plugin AppData directory, the same packages paired on a separate port. The toolbar popup played and paused the local player model, rated a song using its title and artist when the video ID was invalid, and observed mute, Repeat All and Shuffle On. Both components saved the last track with those settings and 37% volume. Restarting both isolated processes retained the pairing and port. The plugin's single track record matched its pre-restart bytes, and the popup displayed the saved song and controls with no Music tab open. An injected first Chrome storage deletion failure produced a retry message in the toolbar. A second Unpair removed the remaining record after the pairing had already been revoked.
+
+Linux verification passed all 336 Node tests, three Chromium fixtures, two Python packaging tests and static checks. The changes have fixture coverage for late port responses, transient storage errors and complete dial output on retry. In a fresh Windows Chrome profile, the public YouTube Music watch URL redirected to `www.youtube.com/musicpremium` before playback. Signed-in Music playback, physical key/dial output and input, and PC restart were outside the measured outcomes.
+
+### November 27 Windows and YouTube Music
+
+The clean `1.3.0-dev+ge63327252fe8.local20261126200306409` build passed 315 Node tests, three Chromium fixtures, two Python packaging tests, static checks and Qt 6.10.2 key and dial pixel comparisons. Both local archives matched their staged files and recorded checksums.
+
+On Windows build 26300, Stream Deck 7.6.1.23033 recognized a connected Stream Deck + and the real property inspector showed a connected Music player. The installed plugin bundle matched the development installer by SHA-256. The paired unpacked extension matched all 47 runtime files in the Chrome ZIP and ran in Chrome 158.0.8127.36.
+
+A public test track played in a regular YouTube Music tab and delivered its artwork to the plugin. The actual Chrome toolbar popup cycled Repeat from Off to All to One to Off and switched Shuffle on and off. The live player snapshots confirmed each change. A separate launch through the registered YouTube Music app ID opened and played the same track. The paired bridge confirmed the same Repeat and Shuffle changes and reported `standalone: false` for that launch. The [follow-up](#november-27-windows-installed-app-priority) covers app classification and selection priority. YouTube Music sign-in state requires separate verification.
+
+Windows retained the test track and artwork in the single `last-track.json` record under the existing pairing after the test windows closed. Six linked-artwork key settings were present in the Windows profiles.
+
+After the maintainer authorized restarting both applications, Chrome exited through its menu and reached zero Chrome processes before relaunching with session restoration. Stream Deck then exited through its tray confirmation and relaunched with a new bridge process. The pairing and last-track file hashes matched across the Stream Deck restart. Chrome re-established its loopback connection and the bridge reported protocol compatibility with the existing pair. With no live YouTube Music player, the actual Stream Deck + software preview showed the saved cover across six linked keys and displayed the cover and title on the Current Track Dial.
+
+A follow-up run kept Windows Chrome at zero processes while Stream Deck and the bridge exited and restarted. The pairing and last-track file hashes still matched. The offline preview regions for the six linked keys and Current Track Dial were pixel-identical to the preceding no-player capture. Chrome then reopened and reconnected using the existing pair. Physical display and input behavior and PC reboot require separate observations.
+
+### November 27 Windows mixed-version upgrade
+
+The tests verified and unpacked the canonical [1.2.0 GitHub releases](releases.md#v120) and the `1.3.0-dev` build at `a512a7f`. Windows Chrome 158.0.8127.37 and Node 24.22.1 ran the two extension and plugin packages in a disposable Chrome profile and AppData directory with a custom loopback port. The fresh browser profile's public YouTube Music playback URL redirected to the Music Premium page. The playback checks used the repository's local player model.
+
+The original test PIN paired both 1.2.0 components. Upgrading the plugin alone preserved protocol 1, the Chrome extension's saved port and credentials, and the plugin's auth and port configuration bytes. The real Chrome toolbar popup continued to send Play/Pause through the bridge. The test then returned the plugin to 1.2.0, replaced the unpacked extension at the same path, and selected Reload in Chrome's extension manager. The new worker retained the extension identity, pairing, port and bridge Play/Pause control. Repeat cycled Off → All → One → Off and Shuffle switched Off → On → Off through the Chrome-local route. Separate testing is needed for physical Stream Deck profile migration and the Marketplace-processed installer.
+
+### November 27 Windows installed-app priority
+
+Windows Chrome 158.0.8127.37 retrieved the live YouTube Music manifest with `display: minimal-ui`. A regular tab reported `display-mode: browser`. The earlier reader omitted `minimal-ui`. The regression test reproduced the false app classification before the fix and passed with app windows classified correctly and regular and fullscreen tabs retaining normal priority.
+
+The Windows unpacked extension was updated in place and reloaded through Chrome's extension manager. All 47 runtime files matched `1.3.0-dev+ga512a7f992b9.local20261126211820291`. The existing pairing was preserved. A regular tab and the installed YouTube Music app played different tracks. The paired bridge selected the paused app while the regular tab kept playing and selected the regular tab after the test app closed. The local build passed 316 Node tests, three Chromium fixtures, two Python packaging tests and static checks.
+
+### November 27 1.3.0-dev measured gaps and popup layout
+
+An additional Qt 6.10.2 comparison used four 144-pixel tiles separated by a 36-pixel band on each axis. At 25% horizontal and vertical spacing, the four rendered tiles excluded the band and matched their source colors. The inspector fixture submitted independent horizontal and vertical percentages and kept the selected group's fit synchronized without echoing programmatic changes. The popup fixture verified the first and last control edges across all three rows.
+
+### November 27 revised 1.3.0-dev artwork and queue controls
+
+Node fixtures verified single-record retention by default, group-wide fit updates, four overlay positions and popup fallback on an older bridge. The Chromium fixture exercised Repeat and Shuffle from a Stream Deck action and from both paired and standalone toolbar popup routes. A modeled legacy shuffle reordered the queue without a persistent toggle. The real SDPI controls moved connection and port settings to the top while disconnected and restored their position after reconnecting without an active player. Qt compared 27 standalone key variants and four sparse crops under the two group fit modes. All 20 overlay images have transparent corners, and the Repeat off/all images differ only at the central marker.
+
+### November 27 1.3.0-dev Repeat, linked artwork and retention
+
+The full suite verified additive Repeat capability gating, mixed-version playback compatibility, dial scrolling across track IDs, group geometry and title/volume suppression in artwork-only mode. The SDK fixture booted the bundled plugin with a saved aligned title and cover on both plain and simulated opaque manifest paths. New pairing cleared the preceding saved track. Qt compared 27 standalone key variants, three sparse linked crops and 24 dial artwork outputs. The Chromium fixtures used real extension and inspector code with local inputs, including eight locale catalogs. An earlier local run also reproduced the intermittent startup-autoplay assertion previously documented below. The final full run passed that case.
 
 ### November 14 post-release popup opening fix
 
@@ -285,6 +455,14 @@ Separate Chromium checks load the real English/Korean popup with delayed mock ex
 ## Maintainer confirmation
 
 These are maintainer reports, separate from automated fixtures and independent observation. Missing artifact/environment metadata does not require repeating completed validation solely to fill it in.
+
+### 1.3.0-dev physical Stream Deck
+
+On November 28, after the Now Playing icon update, the maintainer reported that the requested physical Stream Deck check was complete. The requested pass covered the Now Playing display modes, dial displays, linked artwork and Repeat and Shuffle when Chrome is closed. The report did not itemize individual observations or include an artifact checksum.
+
+### 1.3.0-dev PC reboot
+
+The maintainer confirmed that the saved state returned after a PC reboot. They also observed that pressing Play to open a new browser did not resume at the previous timestamp. The plugin retains the last observed position for its dial displays. When playback starts, the new YouTube Music player supplies its current position.
 
 ### Official store components
 

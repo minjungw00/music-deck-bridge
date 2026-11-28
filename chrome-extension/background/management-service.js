@@ -1,6 +1,7 @@
 'use strict';
 (function (root) {
-  function createManagementService({ client, browserChannel, translate = () => '' }) {
+  const { isPopupCommand, isVolumeAdjustment } = root.MusicDeckCommandPolicy;
+  function createManagementService({ client, browserChannel, lastPlayer, translate = () => '' }) {
     const { post, pairedToken, configuredPort, setLocalPort, validPort } = client;
     let pending = Promise.resolve();
     function serialize(operation) {
@@ -42,14 +43,12 @@
           await setLocalPort(port);
           return { ok: true, port, localOnly: true };
         }
+        let result;
         try {
           // When the original server is reachable, change its listener AND this client together.
-          const result = await post('/configure-port', { token, port }, 6000);
-          await setLocalPort(result.port);
-          return { ok: true, port: result.port, localOnly: false };
+          result = await post('/configure-port', { token, port }, 6000);
         } catch (error) {
-          // A server rejected an occupied/invalid port: do not modify client settings.
-          if (error.httpStatus) throw error;
+          if (error.httpStatus || error.code === 'bridge-port-storage') throw error;
           // Bridge may already have moved in the Stream Deck inspector while Chrome slept.
           // Try the new address, retaining it even if the bridge isn't reachable yet.
           await setLocalPort(port);
@@ -60,6 +59,8 @@
             return { ok: true, port, localOnly: true };
           }
         }
+        await setLocalPort(result.port);
+        return { ok: true, port: result.port, localOnly: false };
       },
       async unpair() {
         const token = await pairedToken();
@@ -73,6 +74,8 @@
         }
         await client.removeToken();
         client.clearCompatibility();
+        try { await lastPlayer?.clear(); }
+        catch { throw new Error(translate('clearLastTrackFailed') || 'Could not delete the last track. Select Unpair again to retry.'); }
         return { ok: true };
       },
       async getPort() { return { ok: true, port: await configuredPort() }; },
@@ -84,9 +87,7 @@
     };
     const controlToken = serialize(() => pairedToken());
     async function control({ command, playerId, trackKey, amount }) {
-      if (!['toggle', 'prev', 'next', 'like', 'dislike', 'mute', 'volume_delta', 'volume_set'].includes(command) ||
-          (command === 'volume_delta' && (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > 100)) ||
-          (command === 'volume_set' && (!Number.isInteger(amount) || amount < 0 || amount > 100))) {
+      if (!isPopupCommand(command, amount)) {
         throw new Error(translate('controlFailed') || 'Could not control the player.');
       }
       // Wait for preceding credential/port writes, then release the management
@@ -94,7 +95,7 @@
       const token = await controlToken();
       if (!token) return { ok: false, reason: 'pairing-required' };
       return post('/control', { token, command, playerId, trackKey,
-        ...(['volume_delta', 'volume_set'].includes(command) ? { amount } : {}) }, 50000);
+        ...(isVolumeAdjustment(command) ? { amount } : {}) }, 50000);
     }
     // Include reads: status can update compatibility/port, and both reads must
     // see credentials and configuration after preceding writes have settled.

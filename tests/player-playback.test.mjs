@@ -2,13 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { playerHarness } from './helpers/player.mjs';
 
+// Use one epoch clock for test deadlines and the simulated browser. Its
+// elapsed time follows the timers even when the host wall clock is adjusted.
+const Date = class extends globalThis.Date {
+  static now() { return Math.floor(performance.timeOrigin + performance.now()); }
+};
+
 function harness({ ready = true, blocked = false, error = false, noEffect = false,
   restart = false, playBlocked = false, playNoEffect = false, initialState = 2,
   cueOnNavigation = false, ignoreUntilPlaying = false, seekEvent = true, ignoredTypes = [], playPromise,
   unloadedUntilPlay = false, rejectUncued = false, clearOnError = false, clickError,
-  ignoredPlayRequests = 0, blockedPlayRequest = 0, unstartedOnNavigation = false } = {}) {
-  const player = playerHarness();
-  let state = initialState, track = 'aaaaaaaaaaa', clicks = 0, time = 0, plays = 0, ignored = 0;
+  ignoredPlayRequests = 0, blockedPlayRequest = 0, unstartedOnNavigation = false, pause, ignoreToggle } = {}) {
+  const player = playerHarness({ date: Date });
+  let state = initialState, track = 'aaaaaaaaaaa', clicks = 0, time = 0, plays = 0, pauses = 0, ignored = 0;
+  let playButtonDisabled = false;
   let initialized = !unloadedUntilPlay;
   if (unloadedUntilPlay) { player.audio.readyState = 0; player.audio.currentSrc = ''; player.audio.paused = true; }
   const listeners = new Map();
@@ -30,10 +37,15 @@ function harness({ ready = true, blocked = false, error = false, noEffect = fals
       if (!playNoEffect) state = 1;
       return playPromise;
     },
+    ...(pause && { pauseVideo() {
+      pauses++;
+      return pause(() => { state = 2; player.audio.paused = true; });
+    } }),
     addEventListener: (name, fn) => add(listeners, name, fn),
     removeEventListener: (name, fn) => remove(listeners, name, fn),
   };
   const button = type => ({
+    get disabled() { return type === 'toggle' && playButtonDisabled; },
     getAttribute: () => null,
     click() {
       clicks++;
@@ -49,7 +61,7 @@ function harness({ ready = true, blocked = false, error = false, noEffect = fals
         emit(listeners, 'onError', { data: typeof error === 'number' ? error : undefined }); return;
       }
       if (noEffect) return;
-      if (ignoredTypes.includes(type)) return;
+      if (ignoredTypes.includes(type) || (type === 'toggle' && ignoreToggle?.(state))) return;
       if (type !== 'toggle' && ignoreUntilPlaying && state !== 1) { ignored++; return; }
       if (type === 'toggle') {
         state = state === 1 || state === 3 ? 2 : 1;
@@ -71,10 +83,12 @@ function harness({ ready = true, blocked = false, error = false, noEffect = fals
     querySelector: selector => selector === '#movie_player' ? api : buttons[selector.replace('ytmusic-player-bar ', '')] || null,
     querySelectorAll: selector => selector === 'video, audio' ? [player.audio] : [],
   });
-  return { player, listeners, mediaListeners, clicks: () => clicks, plays: () => plays,
+  return { player, listeners, mediaListeners, clicks: () => clicks, plays: () => plays, pauses: () => pauses,
     state: () => state, ignored: () => ignored, ready: value => { ready = value; },
+    disablePlayButton: value => { playButtonDisabled = value; },
     setState: value => { state = value; },
     setTrack: value => { track = value; },
+    identifyTrack: () => { initialized = true; },
     replaceApi: () => { api = { ...api }; },
     time: value => { time = value; },
     send: (command, expiresAt, dispatchOnly = false) => player.send({ type: 'player-playback', command, expiresAt, dispatchOnly }),
@@ -259,17 +273,148 @@ test('an autoplay block on a startup retry stops recovery without a toggle fallb
   assert.equal(h.clicks(), 0);
 });
 
-test('a later Pause stops startup recovery and cannot be undone by an old Play request', async () => {
+test('a later Pause waits for startup playback and cannot be undone by an old Play request', async () => {
   const h = harness({ initialState: -1, playNoEffect: true });
   h.player.audio.readyState = 0;
   const pending = await h.send('play', Date.now() + 1800, true);
   await until(() => h.plays() === 1);
   h.setState(1);
   assert.equal((await h.send('toggle')).ok, true);
-  assert.equal((await h.result(pending.pending)).reason, 'command-superseded');
+  assert.equal((await h.result(pending.pending)).ok, true);
   await new Promise(resolve => setTimeout(resolve, 1100));
   assert.equal(h.plays(), 1);
   assert.equal(h.state(), 2);
+});
+
+test('a second toggle returns a receipt and waits for the first playback result', async () => {
+  for (const firstType of ['play', 'toggle']) {
+    const h = harness({ initialState: -1, ignoredPlayRequests: 1 });
+    h.player.audio.readyState = 0;
+    const expires = Date.now() + 2500;
+    const first = await h.send(firstType, expires, true);
+    await until(() => h.plays() === 1);
+    const second = await h.send('toggle', expires, true);
+    assert.ok(second.pending);
+    await new Promise(resolve => setTimeout(resolve, 110));
+    assert.equal(h.plays(), 1);
+    assert.equal(h.clicks(), 0);
+    assert.equal((await h.result(first.pending)).ok, true);
+    assert.equal((await h.result(second.pending)).ok, true);
+    assert.equal(h.state(), 2);
+    assert.equal(h.plays(), 2, 'the initial request keeps its Play recovery while the next toggle is held');
+    assert.equal(h.clicks(), 1);
+  }
+});
+
+test('a held toggle after a failed Play cannot start playback', async () => {
+  const h = harness({ initialState: -1, playNoEffect: true });
+  h.player.audio.readyState = 0;
+  const first = await h.send('play', Date.now() + 240, true);
+  await until(() => h.plays() === 1);
+  const second = await h.send('toggle', Date.now() + 800, true);
+  assert.equal((await h.result(first.pending)).reason, 'playback-unconfirmed');
+  assert.equal((await h.result(second.pending)).reason, 'command-superseded');
+  assert.equal(h.plays(), 1);
+});
+
+test('a temporary disabled button keeps queued toggles behind the original Play', async () => {
+  const h = harness({ ready: false, initialState: -1 });
+  h.player.audio.readyState = 0;
+  h.disablePlayButton(true);
+  const expires = Date.now() + 1000;
+  const first = await h.send('play', expires, true);
+  const second = await h.send('toggle', expires, true);
+  h.ready(true);
+  await new Promise(resolve => setTimeout(resolve, 180));
+  assert.equal(h.plays(), 0);
+  assert.equal(h.clicks(), 0);
+  h.disablePlayButton(false);
+  const results = await Promise.all([h.result(first.pending), h.result(second.pending)]);
+  assert.deepEqual(results.map(result => result.ok), [true, true]);
+  assert.equal(h.plays(), 1);
+  assert.equal(h.clicks(), 1);
+  assert.equal(h.state(), 2);
+});
+
+test('navigation can supersede a playback input waiting for a disabled button', async () => {
+  const h = harness({ initialState: 1 });
+  h.disablePlayButton(true);
+  const pending = await h.send('toggle', Date.now() + 800, true);
+  const navigation = await h.send('next', Date.now() + 500, true);
+  assert.equal((await h.result(navigation.pending)).ok, true);
+  assert.equal((await h.result(pending.pending)).reason, 'command-superseded');
+  assert.equal(h.clicks(), 1);
+});
+
+test('queued toggles keep alternating when the site button ignores a Play immediately after Pause', async () => {
+  for (const count of [3, 4, 5]) {
+    const h = harness({ initialState: -1, ignoredPlayRequests: 1, pause: apply => apply(), ignoreToggle: state => state === 2 });
+    h.player.audio.readyState = 0;
+    const expires = Date.now() + 750;
+    const first = await h.send('play', expires, true);
+    await until(() => h.plays() === 1);
+    const receipts = [first];
+    for (let index = 1; index < count; index++) receipts.push(await h.send('toggle', expires, true));
+    h.player.audio.readyState = 4;
+    h.setState(1);
+    const results = await Promise.all(receipts.map(({ pending }) => h.result(pending)));
+    assert.deepEqual(results.map(result => result.ok), Array(count).fill(true));
+    assert.equal(h.plays(), Math.ceil(count / 2));
+    assert.equal(h.pauses(), Math.floor(count / 2));
+    assert.equal(h.clicks(), 0);
+    assert.equal(h.state(), count % 2 === 0 ? 2 : 1);
+  }
+});
+
+test('an expired held toggle leaves the first playback result available to a new toggle', async () => {
+  const h = harness({ initialState: -1, playNoEffect: true });
+  h.player.audio.readyState = 0;
+  const expires = Date.now() + 1500;
+  const first = await h.send('play', expires, true);
+  await until(() => h.plays() === 1);
+  const expired = await h.send('toggle', Date.now() + 100, true);
+  assert.equal((await h.result(expired.pending)).reason, 'command-timeout');
+  const next = await h.send('toggle', expires, true);
+  assert.equal(h.plays(), 1);
+  assert.equal(h.clicks(), 0);
+  h.setState(1);
+  assert.equal((await h.result(first.pending)).ok, true);
+  assert.equal((await h.result(next.pending)).ok, true);
+  assert.equal(h.state(), 2);
+  assert.equal(h.clicks(), 1);
+});
+
+test('a held toggle is cancelled if the selected track changes before Play is confirmed', async () => {
+  const h = harness({ initialState: -1, playNoEffect: true });
+  h.player.audio.readyState = 0;
+  const expires = Date.now() + 800;
+  const first = await h.send('play', expires, true);
+  await until(() => h.plays() === 1);
+  const second = await h.send('toggle', expires, true);
+  h.setTrack('bbbbbbbbbbb');
+  h.setState(1);
+  assert.equal((await h.result(first.pending)).reason, 'player-changed');
+  assert.equal((await h.result(second.pending)).reason, 'player-changed');
+  assert.equal(h.state(), 1);
+  assert.equal(h.plays(), 1);
+  assert.equal(h.clicks(), 0);
+});
+
+test('Play can confirm a video ID first observed on the original media source', async () => {
+  for (const replaceSource of [false, true]) {
+    const h = harness({ initialState: 5, unloadedUntilPlay: true, noEffect: true });
+    h.player.audio.currentSrc = 'blob:https://music.youtube.com/original';
+    const pending = await h.send('play', Date.now() + 700, true);
+    await until(() => h.clicks() === 1);
+    h.identifyTrack();
+    h.setState(1);
+    h.player.audio.readyState = 4;
+    if (replaceSource) h.player.audio.currentSrc = 'blob:https://music.youtube.com/replacement';
+    const result = await h.result(pending.pending);
+    assert.equal(result.ok, !replaceSource);
+    if (replaceSource) assert.equal(result.reason, 'player-changed');
+    assert.equal(h.clicks(), 1);
+  }
 });
 
 for (const change of ['track', 'buffering', 'pause', 'media', 'queue-index', 'api']) {
@@ -563,6 +708,82 @@ test('buffering playback settles before navigation without an extra Play request
     assert.equal(h.plays(), 0);
     assert.equal(h.clicks(), 1);
   } finally { clearTimeout(timer); }
+});
+
+test('an ignored buffering toggle recovers Pause once after the same player starts', async () => {
+  let pauses = 0;
+  const h = harness({ initialState: 3, pause(confirm) { if (++pauses === 2) confirm(); } });
+  const pending = await h.send('toggle', Date.now() + 700, true);
+  await until(() => pauses === 1);
+  assert.equal(h.state(), 3);
+  h.setState(1);
+  assert.equal((await h.result(pending.pending)).ok, true);
+  assert.equal(h.state(), 2);
+  assert.equal(pauses, 2);
+  assert.equal(h.clicks(), 0);
+});
+
+test('a buffering Pause that takes effect immediately sends a single explicit request', async () => {
+  let pauses = 0;
+  const h = harness({ initialState: 3, pause(confirm) { pauses++; confirm(); } });
+  assert.equal((await h.send('toggle')).ok, true);
+  assert.equal(h.state(), 2);
+  assert.equal(pauses, 1);
+  assert.equal(h.clicks(), 0);
+});
+
+test('buffering Pause recovery skips a different track, a replacement API and a later input', async () => {
+  for (const change of ['track', 'api', 'input']) {
+    let pauses = 0;
+    const h = harness({ initialState: 3, pause() { pauses++; } });
+    const pending = await h.send('toggle', Date.now() + 400, true);
+    await until(() => pauses === 1);
+    if (change === 'track') h.setTrack('bbbbbbbbbbb');
+    if (change === 'api') h.replaceApi();
+    if (change === 'input') await h.send('play', Date.now() + 500, true);
+    h.setState(1);
+    assert.equal((await h.result(pending.pending)).ok, false, change);
+    assert.equal(pauses, 1, change);
+    assert.equal(h.clicks(), 0, change);
+  }
+});
+
+test('buffering Pause recovery does not repeat and preserves an API/media disagreement', async () => {
+  let pauses = 0;
+  const h = harness({ initialState: 3, pause() {
+    if (++pauses === 2) h.player.audio.paused = true;
+  } });
+  const pending = await h.send('toggle', Date.now() + 500, true);
+  await until(() => pauses === 1);
+  h.setState(1);
+  const result = await h.result(pending.pending);
+  assert.equal(result.reason, 'playback-unconfirmed');
+  assert.equal(result.diagnostic.inputAction, 'pause-api');
+  assert.equal(result.diagnostic.inputMediaPaused, false);
+  assert.equal(result.diagnostic.mediaPaused, true);
+  assert.equal(result.diagnostic.state, 1);
+  assert.equal(pauses, 2);
+  assert.equal(h.clicks(), 0);
+});
+
+test('explicit Play in a buffering player waits for real playback without toggling', async () => {
+  const h = harness({ initialState: 3 });
+  const timer = setTimeout(() => h.setState(1), 30);
+  try {
+    assert.equal((await h.send('play', Date.now() + 500)).ok, true);
+    assert.equal(h.state(), 1);
+    assert.equal(h.clicks(), 0);
+    assert.equal(h.plays(), 0);
+  } finally { clearTimeout(timer); }
+});
+
+test('a missing playback result retains a distinct diagnostic without replaying', async () => {
+  const h = harness();
+  const result = await h.result(22);
+  assert.equal(result.reason, 'playback-unconfirmed');
+  assert.equal(result.diagnostic?.phase, 'result');
+  assert.equal(result.diagnostic?.source, 'missing-result');
+  assert.equal(h.clicks(), 0);
 });
 
 for (const [config, reason] of [[{ blocked: true }, 'autoplay-blocked'], [{ error: true }, 'player-error']]) {

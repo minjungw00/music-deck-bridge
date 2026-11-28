@@ -8,6 +8,9 @@
   "installPlugin": {
     "message": "Installer le plugin Stream Deck"
   },
+  "openStreamDeck": {
+    "message": "Ouvrir Stream Deck"
+  },
   "guide": {
     "message": "Générez un PIN dans les réglages de l’action Stream Deck, puis saisissez-le ici."
   },
@@ -116,6 +119,9 @@
   "subtitle": {
     "message": "Pour YouTube Music · Intégration Stream Deck"
   },
+  "clearLastTrackFailed": {
+    "message": "Le dernier titre n’a pas pu être effacé. Sélectionnez à nouveau Dissocier."
+  },
   "unpairFailed": {
     "message": "Impossible de supprimer l’association. Lancez Stream Deck, vérifiez le port et réessayez."
   },
@@ -142,6 +148,9 @@
   },
   "nowPlayingLabel": {
     "message": "Lecture en cours"
+  },
+  "lastTrackLabel": {
+    "message": "Dernier titre"
   },
   "playerWaiting": {
     "message": "En attente de YouTube Music"
@@ -196,5 +205,26 @@
   },
   "openPlayerFailed": {
     "message": "Impossible d’ouvrir YouTube Music. Réessayez."
+  },
+  "repeatLabel": {
+    "message": "Répéter"
+  },
+  "repeatOff": {
+    "message": "Répétition désactivée"
+  },
+  "repeatAll": {
+    "message": "Tout répéter"
+  },
+  "repeatOne": {
+    "message": "Répéter un titre"
+  },
+  "shuffleLabel": {
+    "message": "Aléatoire"
+  },
+  "shuffleOff": {
+    "message": "Lecture aléatoire désactivée"
+  },
+  "shuffleOn": {
+    "message": "Lecture aléatoire activée"
   }
 }

@@ -5,11 +5,16 @@ const { limit } = require('../domain/values.cjs');
 const { PLAYER_STALE_MS } = require('../domain/player-state.cjs');
 const { validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
 const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
+const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
+const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'set-linked-fit', 'set-linked-gap']);
 
 function createDeckController({ displayed, commands, session, ports, players, output, onChange,
   version, now = Date.now }) {
   function controlPlayer(context, type, amount = 0) {
-    void commands.request(type, amount).then(ok => { if (ok === false) output.send({ event: 'showAlert', context }); });
+    const item = displayed.get(context);
+    void commands.request(type, amount).then(ok => {
+      if (ok === false && displayed.get(context) === item) output.send({ event: 'showAlert', context });
+    });
   }
   function volumeStep(context) {
     const item = displayed.get(context);
@@ -33,13 +38,63 @@ function createDeckController({ displayed, commands, session, ports, players, ou
       onChange();
     });
   }
+  function handleConnectionRequest(context, request) {
+    const item = displayed.get(context);
+    const group = keyDisplay(item?.settings) === 'linked' ?
+      albumGroups(displayed).find(members => members.some(key => key.context === context)) ||
+        [{ context, settings: item.settings }] : [];
+    const fit = request.type === 'set-linked-fit' && ['width', 'height'].includes(request.fit) ? request.fit : null;
+    const gap = request.type === 'set-linked-gap' && validAlbumGap(request.gap) ? request.gap : null;
+    if ((fit || gap) && group.length) {
+      const update = fit ? { linkedArtworkFit: fit } : { linkedArtworkGap: { horizontal: gap.horizontal, vertical: gap.vertical } };
+      for (const key of group) {
+        const action = displayed.get(key.context);
+        // These fields are edited by the controller. Host settings can echo an
+        // older edit, including after the latest one has already been echoed.
+        Object.assign(action.linkedArtworkEdits ||= {}, update);
+        const currentGap = key.settings.linkedArtworkGap;
+        if (fit ? key.settings.linkedArtworkFit === fit :
+          currentGap?.horizontal === gap.horizontal && currentGap?.vertical === gap.vertical) continue;
+        const settings = { ...key.settings, ...update };
+        action.settings = key.settings = settings;
+        output.send({ event: 'setSettings', context: key.context, payload: { settings } });
+      }
+      onChange();
+    }
+    const linked = albumSettings(group);
+    const chosen = players.selected();
+    output.send({ event: 'sendToPropertyInspector', context,
+      payload: { type: 'connection', paired: session.paired,
+        extensionOnline: session.extensionOnline(), playerActive: Boolean(chosen),
+        playerStale: Boolean(chosen) && now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS,
+        pin: session.pin, expiresAt: session.expiresAt,
+        serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error, lastCommandError: commands.lastError,
+        repeatError: commands.repeatError, shuffleError: commands.shuffleError,
+        linkedArtworkFit: linked.fit, linkedArtworkGap: linked.gap,
+        pluginVersion: version, ...protocol.descriptor, compatibility: session.compatibility } });
+  }
   function handleDeckEvent(e) {
     if (!e || !e.event) return;
     if (e.event === 'willAppear') {
-      displayed.set(e.context, { action: e.action, lastImage: '', lastTitle: null, settings: e.payload?.settings || {} });
+      const { device, row, column } = e.position || {};
+      const validCoordinate = value => Number.isInteger(value) && value >= 0 && value < 64;
+      const position = typeof device === 'string' && device && validCoordinate(row) && validCoordinate(column) ?
+        { device, row, column } : null;
+      displayed.set(e.context, { action: e.action, position, lastImage: '', lastTitle: null, settings: e.payload?.settings || {} });
       onChange(); return;
     }
-    if (e.event === 'willDisappear') { displayed.delete(e.context); return; }
+    if (e.event === 'willDisappear') {
+      if (displayed.delete(e.context)) onChange();
+      return;
+    }
+    if (e.event === 'deviceDidDisconnect') {
+      let removed = false;
+      for (const [context, item] of displayed) {
+        if (item.position?.device === e.device) removed = displayed.delete(context) || removed;
+      }
+      if (removed) onChange();
+      return;
+    }
     if (e.event === 'didReceiveSettings') {
       const item = displayed.get(e.context);
       if (item) {
@@ -48,7 +103,7 @@ function createDeckController({ displayed, commands, session, ports, players, ou
           retainPreview(item, incoming, 'volumePreview', 'volumeStep');
           retainPreview(item, incoming, 'durationPreview', 'volumeFeedbackSeconds', validFeedbackSeconds);
         }
-        item.settings = incoming;
+        item.settings = item.linkedArtworkEdits ? { ...incoming, ...item.linkedArtworkEdits } : incoming;
         item.volumeFeedback?.configure(item.settings);
         onChange();
       }
@@ -89,17 +144,7 @@ function createDeckController({ displayed, commands, session, ports, players, ou
         });
         return;
       }
-      if (request === 'generate-pin' || request === 'get-connection') {
-        const chosen = players.selected();
-        output.send({ event: 'sendToPropertyInspector', context: e.context,
-          payload: { type: 'connection', paired: session.paired,
-            extensionOnline: session.extensionOnline(),
-            playerActive: !!chosen,
-            playerStale: Boolean(chosen) && now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS,
-            pin: session.pin, expiresAt: session.expiresAt,
-            serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error, lastCommandError: commands.lastError,
-            pluginVersion: version, ...protocol.descriptor, compatibility: session.compatibility } });
-      }
+      if (CONNECTION_REQUESTS.has(request)) handleConnectionRequest(e.context, e.payload);
       return;
     }
     if (e.event === 'keyDown') {
@@ -108,7 +153,7 @@ function createDeckController({ displayed, commands, session, ports, players, ou
         return;
       }
       const type = ({ nowplaying: 'toggle', toggle: 'toggle', open: 'open', prev: 'prev',
-        next: 'next', mute: 'mute', like: 'like', dislike: 'dislike' })[kind];
+        next: 'next', mute: 'mute', like: 'like', dislike: 'dislike', repeat: 'repeat', shuffle: 'shuffle' })[kind];
       if (type) controlPlayer(e.context, type);
     } else if (e.event === 'dialRotate') {
       const ticks = Number(e.payload?.ticks) || 0;

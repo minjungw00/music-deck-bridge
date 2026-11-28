@@ -8,6 +8,9 @@
   "installPlugin": {
     "message": "Instalar complemento de Stream Deck"
   },
+  "openStreamDeck": {
+    "message": "Abrir Stream Deck"
+  },
   "guide": {
     "message": "Genera un PIN en los ajustes de la acción de Stream Deck e introdúcelo aquí."
   },
@@ -116,6 +119,9 @@
   "subtitle": {
     "message": "Para YouTube Music · Integración con Stream Deck"
   },
+  "clearLastTrackFailed": {
+    "message": "No se pudo borrar la última canción. Selecciona Olvidar de nuevo."
+  },
   "unpairFailed": {
     "message": "No se pudo desvincular. Inicia Stream Deck, comprueba el puerto e inténtalo de nuevo."
   },
@@ -142,6 +148,9 @@
   },
   "nowPlayingLabel": {
     "message": "Reproduciendo"
+  },
+  "lastTrackLabel": {
+    "message": "Última canción"
   },
   "playerWaiting": {
     "message": "Esperando a YouTube Music"
@@ -196,5 +205,26 @@
   },
   "openPlayerFailed": {
     "message": "No se pudo abrir YouTube Music. Inténtalo de nuevo."
+  },
+  "repeatLabel": {
+    "message": "Repetir"
+  },
+  "repeatOff": {
+    "message": "Repetición desactivada"
+  },
+  "repeatAll": {
+    "message": "Repetir todo"
+  },
+  "repeatOne": {
+    "message": "Repetir una canción"
+  },
+  "shuffleLabel": {
+    "message": "Aleatorio"
+  },
+  "shuffleOff": {
+    "message": "Modo aleatorio desactivado"
+  },
+  "shuffleOn": {
+    "message": "Modo aleatorio activado"
   }
 }

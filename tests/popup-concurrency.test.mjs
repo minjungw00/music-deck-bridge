@@ -45,6 +45,26 @@ function harness({ local = { ok: true, active: false, mode: 'local' } } = {}) {
   } };
 }
 
+test('the popup shows the saved song and keeps playback and volume controls available', async () => {
+  const h = harness({ local: { ok: true, active: false, mode: 'local', popupControls: true, popupVolume: true,
+    popupQueueControls: true, savedPlayer: { title: 'Restored song', artist: 'Artist', key: 'aaaaaaaaaaa',
+      coverKey: 'https://i.ytimg.com/vi/a/cover.jpg', volume: 25, rating: 'LIKE', repeatMode: 'ALL', shuffleEnabled: false } } });
+  await h.ready();
+  assert.equal(h.element('nowPlayingLabel').textContent, 'lastTrackLabel');
+  assert.equal(h.element('trackTitle').textContent, 'Restored song');
+  assert.equal(h.element('playPause').disabled, false);
+  assert.equal(h.element('openPlayer').hidden, false);
+  assert.equal(h.element('volumeValue').textContent, '25%');
+  assert.equal(h.element('like').getAttribute('aria-pressed'), 'true');
+  assert.equal(h.element('repeat').disabled, false);
+  assert.equal(h.element('artwork').src, 'https://i.ytimg.com/vi/a/cover.jpg');
+  const playing = h.element('playPause').click();
+  const request = h.take('saved-control');
+  assert.equal(request.trackKey, 'aaaaaaaaaaa');
+  assert.equal(request.command, 'toggle');
+  request.resolve({ ok: true }); await playing;
+});
+
 test('a delayed pairing response cannot replace a newer unpair result or clear its input', async () => {
   const h = harness(); await h.ready();
   h.element('pin').value = '654321';
@@ -195,6 +215,49 @@ const playerState = (changes = {}) => ({ ok: true, active: true, popupControls: 
 async function showState(h, state = playerState()) {
   await h.tick(); h.take('check').resolve(state); await flush();
 }
+
+test('a local refresh keeps live legacy bridge metadata ahead of a saved track', async () => {
+  const h = harness({ local: { ok: true, active: false, mode: 'local', popupControls: true, popupVolume: true,
+    savedPlayer: { title: 'Saved song', key: 'saved-song', volume: 30 } } });
+  await h.ready();
+  const legacy = { ok: true, active: true, track: 'Legacy player song' };
+  await showState(h, legacy);
+  assert.equal(h.element('trackTitle').textContent, 'Legacy player song');
+  await h.tick();
+  assert.equal(h.element('trackTitle').textContent, 'Legacy player song', 'local polling cannot replace active bridge metadata');
+  h.take('check').resolve({ ...legacy, playerStale: true }); await flush();
+  assert.equal(h.element('trackTitle').textContent, 'Saved song');
+  assert.equal(h.element('nowPlayingLabel').textContent, 'lastTrackLabel');
+});
+
+test('popup queue controls select the bridge or the matching standalone player', async () => {
+  const local = { ...playerState({ repeatMode: 'ONE', shuffleEnabled: false }), mode: 'local', popupQueueControls: true };
+  const h = harness({ local }); await h.ready();
+  await showState(h, playerState());
+  assert.equal(h.element('repeat').attrs['aria-label'], 'repeatOne');
+  assert.equal(h.element('shuffle').disabled, false, 'Shuffle off remains available');
+  const shuffle = h.element('shuffle').click();
+  const standalone = h.take('local-control');
+  assert.equal(standalone.command, 'shuffle');
+  assert.equal(standalone.trackKey, local.player.key);
+  standalone.resolve({ ok: true }); await shuffle;
+  if (h.requests.some(request => request.type === 'check')) {
+    h.take('check').resolve(playerState()); await flush();
+  }
+  await showState(h, { ...playerState({ repeatMode: 'ALL', shuffleEnabled: true }), popupQueueControls: true });
+  assert.equal(h.element('repeat').attrs['aria-label'], 'repeatAll');
+  assert.equal(h.element('shuffle').attrs['aria-pressed'], 'true');
+  const repeat = h.element('repeat').click();
+  const paired = h.take('control');
+  assert.equal(paired.command, 'repeat');
+  paired.resolve({ ok: true }); await repeat;
+  if (h.requests.some(request => request.type === 'check')) {
+    h.take('check').resolve(playerState()); await flush();
+  }
+  h.setLocal({ ...local, player: { ...local.player, id: '13' } });
+  await showState(h, playerState());
+  assert.equal(h.element('shuffle').disabled, true, 'fallback cannot change a different selected tab');
+});
 
 test('unchanged status polls preserve icon sources while actual rating/mute changes replace them once', async () => {
   const h = harness(); await h.ready(); await showState(h);
@@ -380,7 +443,7 @@ test('a queued volume edit retains its captured route when the bridge recovers',
   h.close();
 });
 
-test('the empty popup opens Music without a player and suppresses duplicate clicks', async () => {
+test('the popup always offers Open Music and suppresses duplicate clicks', async () => {
   const h = harness(); await h.ready();
   assert.equal(h.element('openPlayer').hidden, false);
   assert.equal(h.element('openPlayer').disabled, false);
@@ -393,7 +456,10 @@ test('the empty popup opens Music without a player and suppresses duplicate clic
   assert.ok(!h.requests.some(request => request.type === 'open-player'));
   open.resolve({ ok: true }); await action;
   h.take('check').resolve(playerState()); await flush();
-  assert.equal(h.element('openPlayer').hidden, true);
+  assert.equal(h.element('openPlayer').hidden, false);
+  const focus = h.element('openPlayer').click();
+  h.take('open-player').resolve({ ok: true }); await focus;
+  h.take('check').resolve(playerState()); await flush();
   await showState(h, { ok: true, active: false });
   assert.equal(h.element('openPlayer').hidden, false);
 });

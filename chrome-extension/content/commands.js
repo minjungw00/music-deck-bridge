@@ -1,10 +1,20 @@
 'use strict';
 (function (root) {
+  const { normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
+  const isQueueControl = type => type === 'repeat' || type === 'shuffle';
+  const keyFor = state => trackKey(normalizeTrackIdentity(state));
   function createCommandExecutor({ chrome, document, metadata, isActive, scheduleSync }) {
     const { current, media, siteVolume, ratingButton } = metadata;
     let volumeCommands = Promise.resolve();
     async function command(message) {
       if (!message || typeof message.type !== 'string' || !isActive()) return { ok: false };
+      const queueStartup = message.queueStartup === true && isQueueControl(message.type);
+      const scopedTrack = message.playerKey || queueStartup ? current() : null;
+      if (queueStartup && !scopedTrack.trackConfirmed) return { ok: false, retry: true };
+      if (message.playerKey && keyFor(scopedTrack) !== message.playerKey) {
+        scheduleSync(60);
+        return { ok: false, reason: 'player-changed' };
+      }
       const el = media();
       let result = { ok: false };
       switch (message.type) {
@@ -12,8 +22,11 @@
         case 'toggle':
         case 'next':
         case 'prev':
+        case 'repeat':
+        case 'shuffle':
           result = await chrome.runtime.sendMessage({ type: 'player-playback', command: message.type,
-            expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true });
+            expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
+            ...(queueStartup ? { queueStartup: true } : {}), ...(message.trace === true ? { trace: true } : {}) });
           result = result || { ok: false, reason: 'playback-unconfirmed' };
           break;
         case 'playback-result':
@@ -22,11 +35,9 @@
           break;
         case 'like':
         case 'dislike': {
-          const state = current();
-          const clean = value => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
-          const key = /^[\w-]{11}$/.test(state.trackId) ? state.trackId : JSON.stringify([clean(state.title), clean(state.artist)]);
+          const state = scopedTrack || current();
           if (!state.title) { result = { ok: false, retry: true }; break; }
-          if (message.trackKey ? message.trackKey !== key : !message.allowCurrentTrack) break;
+          if (message.trackKey ? message.trackKey !== keyFor(state) : !message.allowCurrentTrack) break;
           const button = ratingButton(message.type);
           if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true' ||
               button.closest?.('[disabled], [aria-disabled="true"]')) {

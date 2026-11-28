@@ -8,6 +8,9 @@
   "installPlugin": {
     "message": "安装 Stream Deck 插件"
   },
+  "openStreamDeck": {
+    "message": "打开 Stream Deck"
+  },
   "guide": {
     "message": "在 Stream Deck 操作设置中生成 PIN，然后在此输入。"
   },
@@ -116,6 +119,9 @@
   "subtitle": {
     "message": "适用于 YouTube Music · 集成 Stream Deck"
   },
+  "clearLastTrackFailed": {
+    "message": "无法删除上次的歌曲记录。请再次选择取消配对。"
+  },
   "unpairFailed": {
     "message": "无法取消配对。请启动 Stream Deck，检查端口后重试。"
   },
@@ -142,6 +148,9 @@
   },
   "nowPlayingLabel": {
     "message": "正在播放"
+  },
+  "lastTrackLabel": {
+    "message": "上次的歌曲"
   },
   "playerWaiting": {
     "message": "正在等待 YouTube Music"
@@ -196,5 +205,26 @@
   },
   "openPlayerFailed": {
     "message": "无法打开 YouTube Music，请重试。"
+  },
+  "repeatLabel": {
+    "message": "循环播放"
+  },
+  "repeatOff": {
+    "message": "循环播放已关闭"
+  },
+  "repeatAll": {
+    "message": "全部循环"
+  },
+  "repeatOne": {
+    "message": "单曲循环"
+  },
+  "shuffleLabel": {
+    "message": "随机播放"
+  },
+  "shuffleOff": {
+    "message": "随机播放已关闭"
+  },
+  "shuffleOn": {
+    "message": "随机播放已开启"
   }
 }

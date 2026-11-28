@@ -1,116 +1,12 @@
 'use strict';
 (function (root) {
-  function createBrowserChannel({ chrome, client, contentScripts }) {
+  const { MUSIC_URL } = root.MusicDeckTabCommands;
+  function createBrowserChannel({ chrome, client, tabCommands }) {
     const { post, pairedToken } = client;
-    const MUSIC_URL = 'https://music.youtube.com/';
     let browserListening = false;
     let browserRetryTimer = null;
     let browserChannelAvailable = null;
-    let lastFailure = null;
-    const phases = ['prepare', 'subscribe', 'play-button', 'play-api', 'navigate-button', 'confirm'];
-    const faultSources = ['observation', 'site-event', 'media', 'play-rejection', 'exception'];
-    const exceptions = ['Error', 'TypeError', 'ReferenceError', 'NotAllowedError', 'InvalidStateError',
-      'SecurityError', 'AbortError', 'NotSupportedError', 'Other'];
-    function recordFailure(type, result) {
-      if (!['player-error', 'player-not-ready', 'playback-unconfirmed', 'autoplay-blocked'].includes(result?.reason)) return;
-      const data = result.diagnostic || {};
-      // Retain only bounded enums/numbers/booleans, never page text, IDs,
-      // exception messages, URLs, playback metadata or credentials.
-      lastFailure = Object.freeze({ command: type, reason: result.reason,
-        phase: phases.includes(data.phase) ? data.phase : null,
-        source: faultSources.includes(data.source) ? data.source : null,
-        errorPhase: phases.includes(data.errorPhase) ? data.errorPhase : null,
-        code: Number.isInteger(data.code) && data.code >= 0 && data.code <= 999 ? data.code : null,
-        exception: exceptions.includes(data.exception) ? data.exception : null,
-        state: [-1, 0, 1, 2, 3, 5].includes(data.state) ? data.state : null,
-        apiReady: typeof data.apiReady === 'boolean' ? data.apiReady : null,
-        mediaReady: [0, 1, 2, 3, 4].includes(data.mediaReady) ? data.mediaReady : null,
-        hasTrack: typeof data.hasTrack === 'boolean' ? data.hasTrack : null,
-        playable: typeof data.playable === 'boolean' ? data.playable : null,
-        inputState: [-1, 0, 1, 2, 3, 5].includes(data.inputState) ? data.inputState : null,
-        inputApiReady: typeof data.inputApiReady === 'boolean' ? data.inputApiReady : null,
-        inputMediaReady: [0, 1, 2, 3, 4].includes(data.inputMediaReady) ? data.inputMediaReady : null,
-        inputHasTrack: typeof data.inputHasTrack === 'boolean' ? data.inputHasTrack : null,
-        inputAction: ['play-button', 'play-api', 'navigate-button'].includes(data.inputAction) ? data.inputAction : null,
-        inputApi: ['none', 'player-bar', 'movie-player'].includes(data.inputApi) ? data.inputApi : null,
-        inputUserActive: typeof data.inputUserActive === 'boolean' ? data.inputUserActive : null,
-        inputUserEverActive: typeof data.inputUserEverActive === 'boolean' ? data.inputUserEverActive : null,
-        startupAttempts: Number.isInteger(data.startupAttempts) && data.startupAttempts >= 0 && data.startupAttempts <= 4
-          ? data.startupAttempts : null });
-      console.warn('Music Deck Bridge playback diagnostic:', JSON.stringify(lastFailure));
-    }
-    const PLAYER_COMMANDS = ['toggle', 'prev', 'next', 'mute', 'volume_delta', 'volume_set', 'like', 'dislike'];
-    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-    async function performBrowserCommand(command, stillPaired = async () => true, diagnostic = {}, onAccepted = () => {}) {
-      const failed = reason => { diagnostic.reason = reason; return false; };
-      if (!['open', ...PLAYER_COMMANDS].includes(command?.type)) return false;
-      const deadline = Math.min(Number(command.expiresAt) || Date.now() + 30000, Date.now() + 30000);
-      const allowed = async (confirm = false) => !client.blocked() && Date.now() < deadline && await stillPaired(confirm) && !client.blocked() && Date.now() < deadline;
-      const denied = () => failed(client.blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed'].includes(diagnostic.reason) ? diagnostic.reason :
-        Date.now() >= deadline ? 'command-timeout' : 'authorization-lost');
-      if (!await allowed()) return denied();
-      const query = () => chrome.tabs.query({ url: MUSIC_URL + '*' });
-      const select = tabs => tabs.find(tab => tab.id === command.preferredTabId) || tabs.find(tab => tab.active) || tabs[0];
-      let tab = select(await query());
-      if (command.playerKey && (!tab || tab.id !== command.preferredTabId)) return failed('player-changed');
-      let opened = command.nativeLaunched === true;
-      if (!tab) {
-        if (!await allowed(true)) return denied();
-        tab = await chrome.tabs.create({ url: MUSIC_URL, active: true });
-        opened = true;
-      }
-      const resuming = tab.discarded || tab.frozen || tab.status === 'loading';
-      if (command.type === 'open' || resuming) {
-        if (!await allowed(true)) return denied();
-        await chrome.tabs.update(tab.id, { active: true });
-        if (Number.isInteger(tab.windowId)) await chrome.windows.update(tab.windowId, { focused: true });
-        if (command.type === 'open') return true;
-      }
-      while (await allowed()) {
-        // Injection can fail harmlessly while a tab is loading. Do not retry an
-        // ambiguously delivered input. Missing receivers and explicit not-ready
-        // replies are safe to retry because neither has performed the input.
-        try {
-          await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] },
-            files: contentScripts, world: 'ISOLATED' });
-        } catch { diagnostic.reason = 'injection-unavailable'; await wait(200); continue; }
-        if (!await allowed(true)) return denied();
-        let result;
-        let accepted = false;
-        try {
-          const trackKey = !opened && !resuming ? command.trackKey : undefined;
-          result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id,
-            expiresAt: deadline, dispatchOnly: true, command: {
-              type: command.type === 'toggle' && opened ? 'play' : command.type,
-              amount: command.amount, trackKey, allowCurrentTrack: !trackKey,
-            } }, { frameId: 0 });
-          if (result?.pending) {
-            // Receipt starts an ordered MAIN-world dispatch operation. Keep its
-            // final ACK separate so the listener can receive later controls.
-            accepted = true;
-            onAccepted();
-            result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command-result',
-              id: command.id, expiresAt: deadline }, { frameId: 0 });
-          }
-        } catch (error) {
-          // A new tab can navigate between injection and messaging. Chrome's
-          // missing-receiver error guarantees that this input was not delivered.
-          // A closed/lost reply after delivery remains ambiguous and is not retried.
-          if (!accepted && String(error?.message).includes('Receiving end does not exist')) {
-            diagnostic.reason = 'receiver-unavailable';
-            await wait(200);
-            continue;
-          }
-          return failed('delivery-uncertain');
-        }
-        if (result?.ok) return true;
-        recordFailure(command.type, result);
-        if (result?.retry !== true) return failed(result?.reason || 'player-rejected');
-        diagnostic.reason = 'player-not-ready';
-        await wait(200);
-      }
-      return failed(diagnostic.reason || 'command-timeout');
-    }
+
     async function startBrowserListener() {
       if (browserListening || !chrome.tabs?.query) return;
       if (browserRetryTimer) clearTimeout(browserRetryTimer);
@@ -135,7 +31,8 @@
           let result;
           try {
             const tabs = await chrome.tabs.query({ url: MUSIC_URL + '*' });
-            result = await post('/browser-listen', { token, clientIds: tabs.map(tab => tab.id), concurrent: true }, 15500);
+            result = await post('/browser-listen', { token, clientIds: tabs.map(tab => tab.id),
+              concurrent: true, repeat: true, shuffle: true, queueStartup: true }, 15500);
           }
           catch (error) {
             if (error.httpStatus === 404) browserChannelAvailable = false;
@@ -152,7 +49,7 @@
               let ok = false;
               const diagnostic = {};
               try {
-                ok = await performBrowserCommand(command, async confirm => {
+                ok = await tabCommands.perform(command, async confirm => {
                   if (await pairedToken() !== token) return false;
                   // Recheck server-side authorization before each dispatch.
                   if (confirm) {
@@ -201,8 +98,9 @@
       }
     }
 
-    return { start: startBrowserListener, perform: performBrowserCommand,
-      get lastFailure() { return lastFailure; },
+    return { start: startBrowserListener,
+      get lastFailure() { return tabCommands.lastFailure; },
+      get playbackTrace() { return tabCommands.playbackTrace; },
       get available() { return browserChannelAvailable; } };
   }
   root.MusicDeckBrowserChannel = Object.freeze({ create: createBrowserChannel });

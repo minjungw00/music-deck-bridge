@@ -3,7 +3,7 @@
   "Description": "Chrome 및 YouTube Music 앱을 Stream Deck에서 직접 제어합니다.",
   "io.github.minjungw00.musicdeckbridge.nowplaying": {
     "Name": "현재 곡",
-    "Tooltip": "앨범 아트·곡 정보 표시 및 재생/일시정지. 창이 없으면 YouTube Music을 실행합니다."
+    "Tooltip": "곡 제목과 가수명을 표시합니다. 누르면 재생 또는 일시정지합니다."
   },
   "io.github.minjungw00.musicdeckbridge.toggle": {
     "Name": "재생 / 일시정지",
@@ -62,5 +62,13 @@
   "io.github.minjungw00.musicdeckbridge.dislike": {
     "Name": "싫어요",
     "Tooltip": "현재 곡에 싫어요를 표시합니다. 다시 누르면 취소합니다."
+  },
+  "io.github.minjungw00.musicdeckbridge.repeat": {
+    "Name": "반복",
+    "Tooltip": "YouTube Music에서 사용 가능한 반복 모드를 순서대로 전환합니다."
+  },
+  "io.github.minjungw00.musicdeckbridge.shuffle": {
+    "Name": "셔플",
+    "Tooltip": "현재 YouTube Music 재생 대기열을 섞습니다."
   }
 }

@@ -1,12 +1,12 @@
 'use strict';
 (function (root) {
-  function createLocalPlayer({ chrome, pageControls, contentScripts }) {
+  const { isStandaloneCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
+  const { mergePlaybackObservation } = root.MusicDeckTrackIdentity;
+  function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
+    now = Date.now, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
-    const native = MusicDeckBrowserChannel.create({ chrome, client: { blocked: () => false }, contentScripts });
     let sequence = 0;
-    let opening = null;
-    const clean = value => String(value || '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
-    const cover = source => root.MusicDeckArtworkPolicy.parse(source)?.href || '';
+    let opening = null, resuming = null;
     async function snapshot(tab) {
       if (!Number.isInteger(tab.id) || tab.discarded || tab.frozen) return null;
       const target = { tabId: tab.id, frameIds: [0] };
@@ -20,14 +20,11 @@
       if (!data?.title) return null;
       const observed = await chrome.scripting.executeScript({ target, world: 'MAIN',
         func: pageControls.playerPlayback, args: ['state'] });
-      const state = { ...data, ...observed[0]?.result };
-      const title = clean(state.title), artist = clean(state.artist);
-      const trackId = /^[\w-]{11}$/.test(state.trackId || '') ? state.trackId : '';
-      return { id: String(tab.id), key: trackId || JSON.stringify([title, artist]), title, artist,
-        playing: state.playing === true, muted: state.muted === true,
-        volume: Number.isFinite(state.volume) ? Math.max(0, Math.min(100, Math.round(state.volume))) : null,
-        rating: ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(state.rating) ? state.rating : null,
-        coverKey: cover(state.cover), standalone: state.standalone === true, activeTab: tab.active === true };
+      const state = mergePlaybackObservation(data, observed[0]?.result);
+      if (!state) return null;
+      const record = root.MusicDeckLastPlayer.normalize(state);
+      return record && { ...record, id: String(tab.id), playing: state.playing === true,
+        standalone: state.standalone === true, activeTab: tab.active === true };
     }
     async function check() {
       if (!chrome.tabs?.query || !chrome.scripting?.executeScript) return { ok: true, active: false, mode: 'local' };
@@ -37,37 +34,42 @@
       players.sort((a, b) => Number(b.standalone) - Number(a.standalone) || Number(b.playing) - Number(a.playing) ||
         Number(b.activeTab) - Number(a.activeTab));
       const player = players[0] || null;
-      return { ok: true, active: !!player, mode: 'local', popupControls: true, popupVolume: true,
-        player, standalone: player?.standalone === true, coverStatus: player?.coverKey ? 'ready' : 'missing' };
+      return { ok: true, active: !!player, mode: 'local', popupControls: true, popupVolume: true, popupQueueControls: true,
+        player, savedPlayer: player ? null : await lastPlayer?.get(),
+        standalone: player?.standalone === true, coverStatus: player?.coverKey ? 'ready' : 'missing' };
     }
     function open() {
       // Coalesce simultaneous clicks across popups; Open never dispatches playback.
       if (!opening) opening = (async () => {
         const selected = await check();
-        const ok = await native.perform({ type: 'open',
+        const ok = await tabCommands.perform({ type: 'open',
           preferredTabId: selected.player ? Number(selected.player.id) : undefined });
         return { ok };
       })().finally(() => { opening = null; });
       return opening;
     }
-    async function control({ command, amount, playerId, trackKey }) {
-      if (!['toggle', 'prev', 'next', 'like', 'dislike', 'mute', 'volume_set'].includes(command) ||
-          (command === 'volume_set' && (!Number.isInteger(amount) || amount < 0 || amount > 100))) {
-        return { ok: false, reason: 'invalid-command' };
-      }
+    function unavailable(command, player) {
+      if (isRatingCommand(command) && player.rating === null) return 'player-not-ready';
+      if (command === 'repeat' && player.repeatMode === null) return 'repeat-unavailable';
+      if (command === 'shuffle' && player.shuffleEnabled === null) return 'shuffle-unavailable';
+      return '';
+    }
+    async function control({ command, amount, playerId, trackKey }, playFromSaved = false) {
+      if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
       const matches = result => result.player?.id === String(playerId) && result.player?.key === trackKey;
       const selected = await check();
       if (!matches(selected)) return { ok: false, reason: 'player-changed' };
-      if (['like', 'dislike'].includes(command) && selected.player.rating === null) return { ok: false, reason: 'player-not-ready' };
+      const reason = unavailable(command, selected.player);
+      if (reason) return { ok: false, reason };
       const tabId = Number(playerId);
       leases.set(tabId, (leases.get(tabId) || 0) + 1);
       const diagnostic = {};
       try {
         // No listener, token, HTTP request or extra server is used for local controls.
         // Reuse the exact same bounded dispatch/confirmation engine as bridge inputs.
-        const ok = await native.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
-          amount, preferredTabId: tabId, playerKey: trackKey,
-          ...(['like', 'dislike'].includes(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
+        const ok = await tabCommands.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
+          amount, preferredTabId: tabId, playerKey: trackKey, nativeLaunched: playFromSaved && command === 'toggle',
+          ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
         async () => {
           if (matches(await check())) return true;
           diagnostic.reason = 'player-changed'; return false;
@@ -78,7 +80,30 @@
         if (remaining) leases.set(tabId, remaining); else leases.delete(tabId);
       }
     }
-    return { check, open, control, controlling: tabId => leases.has(tabId) };
+    async function savedControl({ command, amount, trackKey }) {
+      if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
+      const saved = await lastPlayer?.get();
+      if (!saved || saved.key !== trackKey) return { ok: false, reason: 'player-changed' };
+      let { player } = await check();
+      if (player && player.key !== trackKey) return { ok: false, reason: 'player-changed' };
+      if (!player) {
+        resuming ??= tabCommands.perform({ type: 'open', videoId: saved.trackId }).finally(() => { resuming = null; });
+        if (!await resuming) return { ok: false, reason: 'player-unavailable' };
+      }
+      const deadline = now() + 10000;
+      let reason = 'player-changed';
+      while (now() < deadline) {
+        if ((await lastPlayer.get())?.key !== trackKey) return { ok: false, reason: 'player-changed' };
+        if (player?.key === trackKey) {
+          reason = unavailable(command, player);
+          if (!reason) return control({ command, amount, playerId: player.id, trackKey }, true);
+        }
+        await wait(150);
+        ({ player } = await check());
+      }
+      return { ok: false, reason };
+    }
+    return { check, open, control, savedControl, controlling: tabId => leases.has(tabId) };
   }
   root.MusicDeckLocalPlayer = Object.freeze({ create: createLocalPlayer });
 })(globalThis);

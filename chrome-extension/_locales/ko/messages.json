@@ -8,6 +8,9 @@
   "installPlugin": {
     "message": "Stream Deck 플러그인 설치"
   },
+  "openStreamDeck": {
+    "message": "Stream Deck 열기"
+  },
   "guide": {
     "message": "Stream Deck 설정에서 PIN을 발급한 후 여기 입력하세요."
   },
@@ -116,6 +119,9 @@
   "subtitle": {
     "message": "YouTube Music · Stream Deck 연동"
   },
+  "clearLastTrackFailed": {
+    "message": "마지막 곡 기록을 삭제하지 못했습니다. 해제를 다시 눌러 재시도하세요."
+  },
   "unpairFailed": {
     "message": "연결을 해제하지 못했습니다. Stream Deck을 실행하고 포트를 확인한 뒤 다시 시도하세요."
   },
@@ -142,6 +148,9 @@
   },
   "nowPlayingLabel": {
     "message": "현재 곡"
+  },
+  "lastTrackLabel": {
+    "message": "마지막 곡"
   },
   "playerWaiting": {
     "message": "YouTube Music 재생 대기 중"
@@ -196,5 +205,26 @@
   },
   "openPlayerFailed": {
     "message": "YouTube Music을 열지 못했습니다. 다시 시도하세요."
+  },
+  "repeatLabel": {
+    "message": "반복"
+  },
+  "repeatOff": {
+    "message": "반복 끄기"
+  },
+  "repeatAll": {
+    "message": "모두 반복"
+  },
+  "repeatOne": {
+    "message": "한 곡 반복"
+  },
+  "shuffleLabel": {
+    "message": "셔플"
+  },
+  "shuffleOff": {
+    "message": "셔플 꺼짐"
+  },
+  "shuffleOn": {
+    "message": "셔플 켜짐"
   }
 }
