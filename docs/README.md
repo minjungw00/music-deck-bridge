@@ -2,8 +2,6 @@
 
 Start with the [English installation guide](installation.en.md) or [한국어 설치 안내](installation.ko.md). Both begin with the recommended official-store installation.
 
-For version and evidence status, use [release readiness](release-readiness.md). The [runtime summary](verification/runtime.md#current-evidence) distinguishes full automated runs, targeted later checks and maintainer confirmation.
-
 ## Guides
 
 ### Using Music Deck Bridge
@@ -39,10 +37,4 @@ For version and evidence status, use [release readiness](release-readiness.md). 
 | Processed-package identity and detailed execution coverage | [Marketplace DRM](verification/marketplace-drm.md) |
 | Repository settings and inspection limits | [Security verification](security-readiness.md) |
 
-## Maintaining documentation
-
-Keep guides focused on repeatable procedures. Put dated outcomes, package identities and machine-specific investigations in the relevant verification record. Consolidate evidence by topic; Git history retains superseded detail.
-
-Update both installation languages when a procedure changes, and check incoming section links. Keep automated fixtures, maintainer confirmation and independent observation distinct, with each result's original scope.
-
-Preserve released packages and actual submitted copy under `store-assets/submitted/<version>/`. Record later revisions separately and distinguish preparation guidance from actual submissions.
+See [contributing](../CONTRIBUTING.md#making-changes) for documentation conventions.

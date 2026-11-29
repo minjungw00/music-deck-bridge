@@ -35,9 +35,9 @@ The 288px Marketplace export uses the same renderer; its size follows the [Marke
 
 ### Store exports
 
-The Chrome listing icon is a separate size-normalized export of the same main mark. The [Chrome media renderer](../scripts/render-chrome-store.mjs) prepares it alongside the store screenshots and promotional tile; see the [Chrome upload guide](../store-assets/chrome/README.md#upload-files).
+The Chrome listing icon is a separate size-normalized export of the same main mark. The [Chrome media renderer](../scripts/render-chrome-store.mjs) prepares it alongside the promotional tile and earlier popup exports. [Chrome upload guide](../store-assets/chrome/README.md#upload-files)
 
-The [Marketplace media renderer](../scripts/render-elgato-store.mjs) copies the canonical 288px app icon and composes a separate 1920×960 thumbnail plus three gallery images. It preserves the approved actual device capture and uses English explanatory text; see the [Marketplace upload guide](../store-assets/elgato/README.md#upload-files).
+The [Marketplace media renderer](../scripts/render-elgato-store.mjs) copies the 288px app icon and reproduces the 1920×960 thumbnail and earlier gallery. The [Marketplace upload guide](../store-assets/elgato/README.md#upload-files) links to the current gallery.
 
 ## Action icons
 

@@ -20,7 +20,7 @@ Music Deck Bridge connects the YouTube Music web player in Chrome to a Stream De
 | Legacy per-tab playback/rating commands | Deliver input to older peers; bind ratings to the intended current track | Plugin memory; consumed on delivery or discarded after five seconds |
 | Last command failure code | Explain pairing, delivery or player readiness failures | Plugin memory until successful execution, pairing reset or process exit; bounded codes are also written to the SDK log |
 | Browser launch/playback request and acknowledgment | Open or focus YouTube Music, including when no player tab exists | Plugin memory; ordered inputs expire after 45 seconds or clear on completion/pairing reset; repeated Open requests coalesce |
-| Development playback diagnostics, when included | Distinguish dispatched controls, player readiness, site/media errors and user-activation conditions | Latest bounded failures in the bridge and standalone control engines in extension-worker memory and a Chrome console warning; memory record clears on worker restart and survives later successful commands |
+| Playback failure diagnostics | Distinguish dispatched controls, player readiness, site/media errors and user-activation conditions | Latest bounded failure in extension-worker memory and a Chrome console warning. The memory record survives successful commands until the worker restarts. |
 
 On Windows, pairing credentials (`auth.json`, containing the token and extension origin), bridge port configuration (`config.json`) and last-track data (`last-track.json`) are stored under `%APPDATA%\MusicDeckBridge\`. The installed plugin program and resources are stored separately under `%APPDATA%\Elgato\StreamDeck\Plugins\io.github.minjungw00.musicdeckbridge.sdPlugin\`.
 
@@ -44,11 +44,11 @@ The plugin fetches album artwork over HTTPS from `i.ytimg.com`, `img.youtube.com
 
 No listening data is sent to the project maintainer or sold. Diagnostic logs may contain connection details, artwork URLs or errors; review logs before sharing them. The project does not define a retention policy for logs maintained by Stream Deck or Chrome.
 
-The development playback record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. It excludes account/track identifiers, titles, URLs, PINs/tokens and raw exception messages/stacks. It is not automatically sent to the maintainer; sharing a copied record is a user action. See [diagnostic instructions](docs/troubleshooting.md#development-playback-diagnostics--개발-빌드-재생-진단).
+The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Users can share a copied record when reporting a problem. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
 
 ## Permissions
 
-- `storage`: save the pairing token and port locally.
+- `storage`: save the pairing token, port and one last-track record locally.
 - `scripting`: restore content scripts after updates/startup, read player state and operate playback, navigation, volume, mute, repeat and shuffle in the page's JavaScript environment. Pairing tokens remain in the extension service worker.
 - `alarms`: periodically restore player scripts and the browser command connection.
 - `https://music.youtube.com/*`: read player metadata/rating state, locate its tabs and operate playback/rating controls on that site.

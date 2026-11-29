@@ -6,7 +6,7 @@ Control YouTube Music from Elgato Stream Deck using a Chrome extension.
 
 [한국어 설치 안내](docs/installation.ko.md) · [Installation](docs/installation.en.md) · [Troubleshooting](docs/troubleshooting.md)
 
-Stream Deck control uses two components installed together: a Stream Deck plugin that runs a local bridge, and a Chrome extension that reads and controls the YouTube Music web player. It works with a normal Chrome tab or the YouTube Music app installed through Chrome (PWA).
+The Chrome extension controls YouTube Music in a regular Chrome tab or in the app installed through Chrome (PWA). Pair it with the Stream Deck plugin to control playback from Stream Deck. The extension also works on its own from the Chrome toolbar.
 
 ## Installation
 
@@ -19,11 +19,7 @@ Stream Deck control uses two components installed together: a Stream Deck plugin
 | GitHub Actions | Testers; latest development packages, stability not guaranteed; GitHub sign-in required | [English](docs/installation.en.md#method-3-github-actions) / [한국어](docs/installation.ko.md#method-3-github-actions) |
 | Build from source | Developers; requires Node.js 24 and npm, plus Python 3.10+ for packaging | [English](docs/installation.en.md#method-4-build-from-source) / [한국어](docs/installation.ko.md#method-4-build-from-source) |
 
-See the guides for [PIN pairing](docs/installation.en.md#pairing), [updates](docs/installation.en.md#updating), switching installation methods and removal. If using a Chrome ZIP, extract it to a permanent folder and load it unpacked in Developer mode.
-
-**1.2.0** is available from both official stores. Elgato Marketplace displays it as **1.2**. See [release readiness](docs/release-readiness.md) for the distribution record and use build metadata to identify development revisions. The extension offers popup playback controls on its own. Stream Deck hardware control requires the paired plugin.
-
-**1.3.0** adds Repeat and Shuffle to Stream Deck and the Chrome popup, a Song name mode and text scrolling for the Current Track Dial, individual and linked key artwork, and last-track display after a restart. [Changelog](CHANGELOG.md#v130--2026-11-29) · [Key artwork and last-track display](docs/installation.en.md#key-artwork-and-last-track)
+Find the version available through each installation method in [release readiness](docs/release-readiness.md). See the [changelog](CHANGELOG.md) for version-specific features and fixes.
 
 ## Requirements
 
@@ -35,33 +31,21 @@ See the guides for [PIN pairing](docs/installation.en.md#pairing), [updates](doc
 | Device | Key actions target Stream Deck key models; encoder actions require Stream Deck + |
 | UI languages | English / 한국어 / 简体中文 / 繁體中文 / 日本語 / Español / Français / Deutsch |
 
-UI translations cover the Stream Deck plugin and Chrome extension. Customer-support and legal-notice language coverage is not committed by this list. Installation guides and previously submitted store descriptions retain their existing scope.
-
 ## Features
 
-- Current song, artist and album artwork on a key; choose text visibility, artist placement, background and scrolling. Press to play or pause.
-- Play/pause, previous track, next track and mute keys.
-- Open YouTube Music from a dedicated key; other controls open a missing player and continue their requested action when ready.
-- Like/dislike the current song, with selected-state icons; press again to remove the rating.
-- Volume dial with 1–5 percentage points per tick; push or touch to mute.
-- Volume Up / Down keys with independently configurable 1–5 percentage points per press (default: 4); briefly show the reported volume after each successful input. Each key has number/percent settings and a 0–3 second duration slider (default: numbers on, percent sign off, 2 seconds).
-- Current Track Dial: turn for previous/next track (up to five per event), push or touch to play/pause, and choose song info or fitted album artwork with optional song/artist text.
-- UI translations for all eight Stream Deck languages; truncated or scrolling track titles.
-- Six-digit PIN pairing, an authenticated loopback bridge, a configurable shared port and protocol compatibility checks with targeted update guidance.
-- Preference for an installed Chrome app when both an app and browser tab are open.
+- Open YouTube Music and control playback, track navigation, ratings, volume, mute, Repeat and Shuffle from Stream Deck and the Chrome popup when the player provides those controls.
+- Show album artwork on individual keys or across linked keys, with optional action icons. The Now Playing key can also show the song title and artist.
+- Use the Stream Deck + Volume Dial for volume and mute. The Current Track Dial handles track navigation and playback. Its touch strip can show the song name, the playback icon with the song name, or album artwork.
+- Keep the last confirmed song and control state visible after Chrome closes or the PC restarts.
+- Pair the two components with a six-digit PIN over a configurable local port.
+
+See [controls and display settings](docs/installation.en.md#controls-and-display) for details.
 
 ## Product images
 
-Stream Deck + capture:
+![Music Deck Bridge 1.3.0 with a Stream Deck profile and sample YouTube Music playback](store-assets/drafts/v1.3.0/elgato-gallery-01-overview-1920x960.png)
 
-![Music Deck Bridge on Stream Deck +](store-assets/elgato/screenshots/stream-deck-plus.png)
-
-English and Korean Chrome extension popup previews with sample playback data:
-
-<p>
-  <img src="store-assets/chrome/screenshots/popup-en.png" width="280" alt="Music Deck Bridge extension popup in English" />
-  <img src="store-assets/chrome/screenshots/popup-ko.png" width="280" alt="Music Deck Bridge extension popup in Korean" />
-</p>
+Chrome popup previews with sample playback. [English](store-assets/drafts/v1.3.0/chrome-screenshot-en-1280x800.png) · [한국어](store-assets/drafts/v1.3.0/chrome-screenshot-ko-1280x800.png)
 
 ## Development
 

@@ -1,44 +1,23 @@
-# Store listing copy — English
+# Store listing permissions and privacy
 
-## Submitted descriptions
-
-The maintainer supplied these descriptions as the actual **v1.1.1** submissions. Preserve their wording; record later revisions separately. [Submission status and provenance](../docs/verification/stores.md) distinguishes these snapshots from package and media evidence.
-
-| Store | Submitted text |
-| --- | --- |
-| Elgato Marketplace | [English](submitted/v1.1.1/elgato-en.md) |
-| Chrome Web Store | [English](submitted/v1.1.1/chrome-en.md) · [Korean](submitted/v1.1.1/chrome-ko.md) |
-
-## Prepared 1.2.0 revision
-
-The [1.2.0 reference drafts](drafts/v1.2.0/README.md) include eight Chrome descriptions, the English Elgato description with seven reference translations and separate [Elgato release notes](drafts/v1.2.0/elgato-whats-new.en.txt). The [publication record](../docs/verification/stores.md#november-27-publication-verification) documents the public versions. Exact 1.2.0 Console text was unavailable.
-
-## Metadata suggestions
-
-| Field | Suggested value |
-| --- | --- |
-| Name | **Music Deck Bridge** |
-| Chrome short description in the 1.2.0 package | Control YouTube Music from Elgato Stream Deck using a Chrome extension. |
-| Marketplace summary | Control the YouTube Music web player from Stream Deck keys and Stream Deck + dials. |
-
-The Chrome short description matches the released 1.2.0 catalog and the current English public listing. The other short-field suggestions and permission explanations are preparation guidance; exact submitted Console values were not supplied.
+[한국어](listing.ko.md) · [1.3.0 descriptions and assets](drafts/v1.3.0/README.md) · [Submitted descriptions](../docs/verification/stores.md#submitted-description-history)
 
 ## Permission explanations
 
-| Permission / host | User-facing reason |
+| Permission or host | Purpose |
 | --- | --- |
-| storage | Save the local pairing token and bridge port. Content scripts cannot read this storage. |
-| scripting | Restore scripts after extension updates/startup, read player state, and execute and confirm playback, track-navigation and volume/mute controls in the page. |
-| alarms | Periodically restore player scripts and the browser command connection. |
-| https://music.youtube.com/* | Read current-track/rating information, locate its tabs and operate playback and rating controls on YouTube Music. |
-| http://127.0.0.1/* | Connect to the companion plugin on the same computer using its configurable port. |
+| `storage` | Store the pairing token, bridge port and one last-track record locally in the Chrome profile. |
+| `scripting` | Restore player scripts after Chrome starts or updates the extension. Read player state and perform and confirm controls in the YouTube Music page. |
+| `alarms` | Periodically restore the player scripts and browser command connection. |
+| `https://music.youtube.com/*` | Find YouTube Music tabs, read track and player state, and control playback and ratings. |
+| `http://127.0.0.1/*` | Connect to the companion Stream Deck plugin on the configured port on the same computer. |
 
 ## Submission links and privacy review
+
+Use the project, support and privacy URLs provided below. The versioned submission copy provides the companion links.
 
 - [Project and installation](https://github.com/minjungw00/music-deck-bridge)
 - [Support](https://github.com/minjungw00/music-deck-bridge/issues)
 - [Privacy policy](https://github.com/minjungw00/music-deck-bridge/blob/main/PRIVACY.md)
-- Companion downloads: [Elgato Marketplace](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) / [Chrome Web Store](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca)
-- License/notices: repository LICENSE and THIRD_PARTY_NOTICES.md, also included in packages.
 
-Before submitting or revising a listing, ensure the public privacy URL matches the uploaded build and review store data-use declarations against PRIVACY.md. The extension handles song metadata, tab IDs and local authentication; the plugin makes external artwork requests. Do not describe all traffic as local. Fill the store's actual privacy form after reviewing its then-current categories.
+Match the privacy declarations to the uploaded build. Include local last-track retention and requests to approved external artwork hosts in the data review. [Project privacy policy](../PRIVACY.md) · [Chrome privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy)

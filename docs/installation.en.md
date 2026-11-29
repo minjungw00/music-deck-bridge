@@ -139,6 +139,8 @@ The default port is `17864`. Set an unused integer from `1024` to `65535` in any
 
 ## Controls and display
 
+This section describes 1.3.0. Check [release readiness](release-readiness.md) for the version offered by each installation method.
+
 ### Launch and song ratings
 
 Add **Open YouTube Music**, **Like** and **Dislike** from the Music Deck Bridge action list.
@@ -164,7 +166,7 @@ Press the **Now Playing** key to play or pause. Enable the song title and artist
 
 **Icon** uses the same Now Playing symbol as the action list. The icon keeps its size and position when you enable text. Enable **Show background** for more contrast behind the text.
 
-From 1.1.3, non-square album art is fitted proportionally in the key with black margins, including when the text backdrop is enabled. GitHub and store versions may differ; see [version status](release-readiness.md).
+Individual album artwork keeps its aspect ratio and uses black margins as needed, including with the text backdrop enabled.
 
 Configure each key independently in its action settings:
 
@@ -191,9 +193,9 @@ Under **Touch strip display**, choose **Song name**, **Icon + song name** (defau
 
 Both fit modes preserve the original proportions and crop content outside the screen. Enable **Show song name** to use the text options, and **Show artist name** to select artist placement. Unavailable/loading artwork falls back to the playback icon.
 
-### Key artwork and last track
+In **Song name** and **Icon + song name** modes, **Text display** offers **Truncate** (default) and **Scroll left**.
 
-In **1.3.0-dev**, **Text display → Truncate** or **Scroll left** is available in both **Song name** and **Icon + song name** modes. The default is Truncate.
+### Key artwork and last track
 
 1. In a key's action settings, choose **Key display → Album artwork** or **Linked album artwork**. The default is the cover alone. Enable **Show small icon** and choose a position in the 3×3 grid, including the center.
 2. For linked artwork, leave **Artwork group** empty to join neighboring linked keys, including diagonals. To join separated keys, give them the same group name on the same device and page. Select **Fit height** (default) or **Fit width** on any member to change the whole group. The source is centered and scaled on the selected axis with its proportions intact. The keys show their part of that image, preserving interior gaps, and any overflow is cropped. A single key or a key inside a multi-action uses the individual display.

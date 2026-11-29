@@ -1,8 +1,10 @@
 # Product image verification
 
-Source/store evidence: October 18, 2026; development key-background evidence: November 13, 2026 (Asia/Seoul). The maintainer selected the actual Stream Deck capture and two popup renderings as official source images. Store upload inventories and regeneration commands are in the [Chrome](../../store-assets/chrome/README.md) and [Marketplace](../../store-assets/elgato/README.md) guides.
+The [1.3.0 submission index](../../store-assets/drafts/v1.3.0/README.md) lists the current gallery and popup files. This record traces their sources and the earlier media preserved in the repository.
 
 ## Source provenance
+
+The maintainer selected these sources for the October 18, 2026 media set.
 
 | Source | Dimensions | SHA-256 |
 | --- | --- | --- |
@@ -17,6 +19,8 @@ The popup images render the actual stable **1.1.1** HTML/JavaScript/catalogs wit
 The displayed recording is *Prelude No. 1 in C major, BWV 846 — Kimiko Ishizaka*. The recording's [Bandcamp page](https://kimikoishizaka.bandcamp.com/album/bach-well-tempered-clavier-book-1) identifies a CC0 release; this does not independently establish the cover artwork's license. The maintainer selected the supplied capture for publication.
 
 ## Export checks
+
+These are the October 18 exports from the sources above. The corresponding files and render commands are documented in the [Chrome](../../store-assets/chrome/README.md#regenerate-exports) and [Marketplace](../../store-assets/elgato/README.md#regenerate-exports) guides.
 
 | Destination | Prepared formats |
 | --- | --- |

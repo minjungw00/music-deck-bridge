@@ -14,9 +14,11 @@ Publication evidence updated November 29, 2026 (Asia/Seoul). The [latest-release
 | `music-deck-bridge-chrome-1.3.0.zip` | 210622 | `244a5940b7906c6aebe5bb770a631af411e09e662ed1dd1591105ceb3c5bffdc` |
 | `SHA256SUMS.txt` | 221 | `aabc98651148e31c05e1d239a8c25e07edf34dadf40996d9e9effca26e9d54fa` |
 
-The stable packages are ready for store submission. Both store submissions and Windows execution of the Maker Console processed package remain pending. [Store submission materials](../../store-assets/drafts/v1.3.0/README.md) · [DRM verification](marketplace-drm.md)
+The [store submission index](../../store-assets/drafts/v1.3.0/README.md) links these packages. [Store verification](stores.md) and [DRM verification](marketplace-drm.md) track the other distribution paths.
 
 ## v1.3.0 preparation
+
+The November 29 pre-release review at `a0810f5ae310400154ddfeadad73c95bf7c85897` passed 367 local Node tests, three Chromium fixtures, two Python packaging tests and static checks. A temporary stable build passed a locked install, both packaging paths, official Elgato validation and checksum verification. Its payloads contained 57 Chrome and 118 plugin files. Chrome permissions, host permissions and minimum Chrome version matched 1.2.0. [Security observations](../security-readiness.md)
 
 On November 29, 2026 (Asia/Seoul), source and Chrome were promoted to `1.3.0` and the plugin manifest reports `1.3.0.0`. The initial annotated tag `v1.3.0` (`acb6a8f0e787571c54cd0fde371a81d8a8783810`) was pushed and resolves to `a397f232938d22b188399ff269c551db0897d91b`. Its [first CI run](https://github.com/minjungw00/music-deck-bridge/actions/runs/46170471390) passed on Windows and stopped during Ubuntu Chromium checks. The same local timeout identified a fixture waiting for development-only playback traces after stable promotion disabled them.
 

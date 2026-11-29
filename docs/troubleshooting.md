@@ -74,21 +74,22 @@ For Previous, compare track identity and playback position separately. The site'
 
 이전 곡은 곡 변경과 현재 곡 재시작을 구분해서 확인하세요. 사이트의 이전 곡 버튼이 다른 곡으로 이동하지 않고 현재 곡 처음으로 돌아갈 수 있습니다. 복원된 곡의 시작 지점에서는 곡·위치가 그대로여서 동작을 관찰하지 못할 수 있으며, 이때 `playback-unconfirmed`만으로 입력 누락이나 재생 중단을 단정할 수 없습니다. 사이트 버튼의 동작도 비교하세요. 재생목록의 첫 위치라는 사실만으로 재생 가능한 이전 기록이 없거나 반복 재생이 꺼졌다고 확정하지는 않습니다.
 
-### Development playback diagnostics / 개발 빌드 재생 진단
+<a id="development-playback-diagnostics--개발-빌드-재생-진단"></a>
 
-For a Play/Pause issue after fully closing Chrome, reproduce first and open the extension worker inspector after Chrome reopens. Run `JSON.stringify(browserChannel.playbackTrace, null, 2)` in **Console**. Match those records by `id` with the `Playback trace` lines in the Stream Deck plugin log. The worker keeps the latest 48 entries. The trace records queueing, receipt, input and final player states, and the outcome under a random request ID.
+### Playback diagnostics / 재생 진단
 
-Chrome을 완전히 닫아야 재현되는 재생·일시정지 문제는 먼저 재현하고, Chrome이 다시 열리면 확장의 서비스 워커 검사 창에서 **Console**을 엽니다. `JSON.stringify(browserChannel.playbackTrace, null, 2)`의 `id`를 Stream Deck 플러그인 로그의 `Playback trace` 항목과 비교합니다. 워커에 남는 최근 48개 항목으로 입력 대기, 전달, 실행 시점과 결과 시점의 플레이어 상태를 확인할 수 있습니다.
+Both stable and development builds retain the latest supported playback failure in the extension worker. The record survives successful commands until the worker restarts.
 
-Development builds with this instrumentation retain the most recent playback failure in the extension worker's memory. Reproduce after opening the inspector so the worker remains available; a worker restart clears it. A successful later command does not clear this diagnostic record.
-
-이 진단 기능이 포함된 개발 빌드는 마지막 재생 실패를 확장 프로그램 워커 메모리에 보관합니다. 검사 창을 먼저 연 뒤 문제를 확인하세요. 워커가 재시작되면 기록이 사라지며, 이후 명령이 성공해도 마지막 진단 기록은 남습니다.
+정식 빌드와 개발 빌드 모두 지원하는 재생 실패의 마지막 진단 기록을 확장 프로그램 워커에 보관합니다. 명령이 나중에 성공해도 워커가 재시작되기 전까지 기록이 남습니다.
 
 | Step | English | 한국어 |
 | --- | --- | --- |
-| 1 | Update the diagnostic extension in its existing folder and reload it at `chrome://extensions`. | 기존 확장 폴더를 진단 빌드로 갱신하고 `chrome://extensions`에서 새로고침하세요. |
-| 2 | With Developer mode enabled, open Music Deck Bridge's **service worker** inspector and select **Console**. | 개발자 모드에서 Music Deck Bridge의 **서비스 워커** 검사를 열고 **Console**을 선택하세요. |
-| 3 | Perform the failing action and copy the line starting with `Music Deck Bridge playback diagnostic:`. | 문제가 발생하는 동작을 수행하고 `Music Deck Bridge playback diagnostic:`로 시작하는 줄을 복사하세요. |
+| 1 | Open `chrome://extensions`, enable Developer mode and open Music Deck Bridge's **service worker** inspector. | `chrome://extensions`에서 개발자 모드를 켜고 Music Deck Bridge의 **서비스 워커** 검사를 엽니다. |
+| 2 | Reproduce the action and copy the `Music Deck Bridge playback diagnostic:` line from **Console**. If reproducing requires Chrome to close, open the inspector after Chrome reopens. | 동작을 재현하고 **Console**에서 `Music Deck Bridge playback diagnostic:` 줄을 복사합니다. Chrome을 닫아야 재현된다면 다시 열린 뒤 검사 창을 엽니다. |
+
+With both components on a development build, run `JSON.stringify(browserChannel.playbackTrace, null, 2)` in **Console** for Play/Pause tracing. Match each `id` to the `Playback trace` entries in the plugin log. The worker keeps up to 48 entries.
+
+두 구성요소가 모두 개발 빌드라면 **Console**에서 `JSON.stringify(browserChannel.playbackTrace, null, 2)`를 실행해 재생·일시정지 입력을 추적합니다. 각 `id`를 플러그인 로그의 `Playback trace`와 비교합니다. 워커에는 최대 48개 항목이 남습니다.
 
 If the line is no longer visible, the read-only console expression `JSON.stringify(browserChannel.lastFailure, null, 2)` displays the retained record. `null` means no retained failure in this worker. Only fixed phase/source names, bounded numbers and booleans are recorded; account/track data, URLs, PINs/tokens and raw exception messages/stacks are excluded. `source` identifies the numeric code's namespace: `site-event` is a player event, `media` an HTML media error, and `exception` a script exception. These are evidence for diagnosis, not a cause or repair by themselves.
 
