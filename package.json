@@ -37,7 +37,7 @@
     "@elgato/cli": "1.10.5",
     "esbuild": "0.28.2",
     "playwright": "1.65.1",
-    "ws": "8.23.0"
+    "ws": "8.23.1"
   },
   "overrides": {
     "@elgato/utils": {
