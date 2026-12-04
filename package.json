@@ -30,7 +30,7 @@
     "prebuild:dev": "npm run build:plugin"
   },
   "dependencies": {
-    "@elgato/streamdeck": "3.0.6",
+    "@elgato/streamdeck": "3.0.7",
     "image-size": "2.1.0"
   },
   "devDependencies": {
