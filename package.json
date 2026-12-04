@@ -34,7 +34,7 @@
     "image-size": "2.1.0"
   },
   "devDependencies": {
-    "@elgato/cli": "1.10.5",
+    "@elgato/cli": "1.10.6",
     "esbuild": "0.28.2",
     "playwright": "1.65.1",
     "ws": "8.23.0"
