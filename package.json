@@ -36,7 +36,7 @@
   "devDependencies": {
     "@elgato/cli": "1.10.5",
     "esbuild": "0.28.2",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "ws": "8.23.0"
   },
   "overrides": {
