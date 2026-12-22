@@ -18,17 +18,21 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
         getAttribute(key) { return this.attrs[key] ?? null; },
         setAttribute(key, value) { this.attrs[key] = value; }, removeAttribute(key) { delete this.attrs[key]; },
         addEventListener(event, handler) { this.handlers[event] = handler; },
-        click() { return this.handlers.click(); },
+        click() { return this.handlers.click(); }, select() { this.selected = true; },
       });
       return nodes.get(id);
     }
     const calls = [];
+    const report = { extension: '1.3.1-dev', bridge: { command: 'toggle', button: 'hidden' }, standalone: null };
+    let copied;
+    const navigator = { userAgent: 'Chrome/159.0 Edg/159.0', clipboard: { writeText(value) { copied = value; } } };
     let unpairFailed = false;
     let status = { ok: true, active: false };
     const chrome = {
       i18n: { getUILanguage: () => locale, getMessage: key => (catalog[key] || english[key])?.message || '' },
       runtime: { async sendMessage(message) {
         calls.push(message);
+        if (message.type === 'diagnostics') return { ok: true, report };
         if (message.type === 'player-status') return { ok: true, active: false, mode: 'local' };
         if (message.type === 'get-port') return { ok: true, port: 17864 };
         if (message.type === 'unpair') return unpairFailed ? { ok: false, error: catalog.unpairFailed.message } : { ok: true };
@@ -37,7 +41,7 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
       } },
     };
     const document = { documentElement: {}, getElementById: element };
-    loadPopup({ chrome, document, setInterval: () => 1, clearInterval() {},
+    loadPopup({ chrome, document, navigator, setInterval: () => 1, clearInterval() {},
       window: { addEventListener() {} } });
     // Drain startup status/port promises before exercising user input.
     await new Promise(resolve => setImmediate(resolve));
@@ -72,9 +76,20 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
     await element('connect').click();
     assert.equal(element('feedback').textContent, catalog.invalid.message);
     assert.ok(!calls.some(call => call.type === 'pair'));
+    assert.equal(element('launchBrowser').value, 'edge');
+    element('launchBrowser').value = 'vivaldi';
+    element('launchBrowser').handlers.change();
     element('pin').value = '123456';
     await element('connect').click();
     assert.equal(element('pin').value, '');
+    assert.equal(calls.find(call => call.type === 'pair').browser, 'vivaldi');
+    await element('copyDiagnostics').click();
+    assert.deepEqual(JSON.parse(copied), report);
+    assert.equal(element('copyStatus').textContent, catalog.diagnosticsCopied.message);
+    navigator.clipboard = undefined;
+    await element('copyDiagnostics').click();
+    assert.equal(element('diagnosticText').selected, true);
+    assert.equal(element('diagnosticText').value, copied);
     assert.equal(element('feedback').textContent, catalog.connected.message);
     unpairFailed = true;
     await element('forget').click();
