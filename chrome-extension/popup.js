@@ -292,3 +292,24 @@ window.addEventListener('pagehide', () => {
   volume.close();
   clearInterval(statusTimer);
 }, { once: true });
+
+$('copyDiagnostics').textContent = chrome.i18n.getMessage('copyDiagnostics');
+$('copyDiagnostics').addEventListener('click', async () => {
+  const status = $('copyStatus'), fallback = $('diagnosticText');
+  fallback.hidden = true;
+  status.textContent = '';
+  try {
+    const result = await chrome.runtime.sendMessage({ type: 'diagnostics' });
+    if (!result?.ok || !result.report) throw Error();
+    const report = JSON.stringify(result.report, null, 2);
+    try {
+      await navigator.clipboard.writeText(report);
+      status.textContent = chrome.i18n.getMessage('diagnosticsCopied');
+    } catch {
+      fallback.value = report;
+      fallback.hidden = false;
+      fallback.select();
+      status.textContent = chrome.i18n.getMessage('copyManually');
+    }
+  } catch { status.textContent = text.fail; }
+});

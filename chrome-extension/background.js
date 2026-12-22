@@ -11,14 +11,25 @@ const contentScripts = chrome.runtime.getManifest().content_scripts[0].js;
 const tabCommands = MusicDeckTabCommands.create({ chrome, contentScripts, blocked: bridgeClient.blocked });
 const browserChannel = MusicDeckBrowserChannel.create({ chrome, client: bridgeClient, tabCommands });
 const lastPlayer = MusicDeckLastPlayer.create({ storage: chrome.storage.local, ready: bridgeClient.storageReady });
+const localCommands = MusicDeckTabCommands.create({ chrome, contentScripts });
 const localPlayer = MusicDeckLocalPlayer.create({ chrome, pageControls: MusicDeckPageControls, lastPlayer,
-  tabCommands: MusicDeckTabCommands.create({ chrome, contentScripts }) });
+  tabCommands: localCommands });
 const management = MusicDeckManagementService.create({ client: bridgeClient, browserChannel, lastPlayer,
   translate: key => chrome.i18n?.getMessage?.(key) || '' });
 const players = MusicDeckPlayerSyncService.create({ chrome, client: bridgeClient,
   browserChannel, pageControls: MusicDeckPageControls, lastPlayer });
 const router = MusicDeckMessageRouter.create({ chrome, client: bridgeClient,
-  pageControls: MusicDeckPageControls, management, players, localPlayer });
+  pageControls: MusicDeckPageControls, management, players, localPlayer,
+  diagnostics: () => {
+    const manifest = chrome.runtime.getManifest();
+    const report = failure => {
+      if (!failure) return null;
+      const { observedAt, ...fields } = failure;
+      return { ...fields, ageSeconds: Math.max(0, Math.floor((Date.now() - observedAt) / 1000)) };
+    };
+    return { extension: manifest.version_name || manifest.version,
+      bridge: report(tabCommands.lastFailure), standalone: report(localCommands.lastFailure) };
+  } });
 chrome.runtime.onMessage.addListener(router.onMessage);
 chrome.tabs?.onRemoved?.addListener(router.onRemoved);
 

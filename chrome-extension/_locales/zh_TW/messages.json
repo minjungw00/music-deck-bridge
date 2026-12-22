@@ -226,5 +226,14 @@
   },
   "shuffleOn": {
     "message": "隨機播放已開啟"
+  },
+  "copyDiagnostics": {
+    "message": "複製診斷資訊"
+  },
+  "diagnosticsCopied": {
+    "message": "已複製診斷資訊。"
+  },
+  "copyManually": {
+    "message": "請手動複製以下內容。"
   }
 }

@@ -226,5 +226,14 @@
   },
   "shuffleOn": {
     "message": "셔플 켜짐"
+  },
+  "copyDiagnostics": {
+    "message": "진단 정보 복사"
+  },
+  "diagnosticsCopied": {
+    "message": "진단 정보를 복사했습니다."
+  },
+  "copyManually": {
+    "message": "아래 내용을 직접 복사하세요."
   }
 }

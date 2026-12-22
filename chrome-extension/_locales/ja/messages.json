@@ -226,5 +226,14 @@
   },
   "shuffleOn": {
     "message": "シャッフル オン"
+  },
+  "copyDiagnostics": {
+    "message": "診断情報をコピー"
+  },
+  "diagnosticsCopied": {
+    "message": "診断情報をコピーしました。"
+  },
+  "copyManually": {
+    "message": "以下の内容を手動でコピーしてください。"
   }
 }

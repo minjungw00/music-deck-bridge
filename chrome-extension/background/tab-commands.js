@@ -24,11 +24,12 @@
       console.info?.('Music Deck Bridge playback trace:', JSON.stringify(entry));
     }
     function recordFailure(type, result) {
-      if (!['player-error', 'player-not-ready', 'playback-unconfirmed', 'autoplay-blocked', 'delivery-uncertain'].includes(result?.reason)) return;
+      if (!['player-error', 'player-not-ready', 'playback-unconfirmed', 'autoplay-blocked', 'delivery-uncertain',
+        'repeat-unavailable', 'shuffle-unavailable', 'receiver-unavailable', 'injection-unavailable', 'command-timeout'].includes(result?.reason)) return;
       const data = result.diagnostic || {};
       // Retain only bounded enums/numbers/booleans, never page text, IDs,
       // exception messages, URLs, playback metadata or credentials.
-      lastFailure = Object.freeze({ command: type, reason: result.reason,
+      lastFailure = Object.freeze({ command: type, reason: result.reason, observedAt: Date.now(),
         phase: phases.includes(data.phase) ? data.phase : null,
         source: faultSources.includes(data.source) ? data.source : null,
         errorPhase: phases.includes(data.errorPhase) ? data.errorPhase : null,
@@ -49,7 +50,9 @@
         inputApi: ['none', 'player-bar', 'movie-player'].includes(data.inputApi) ? data.inputApi : null,
         inputUserActive: typeof data.inputUserActive === 'boolean' ? data.inputUserActive : null,
         inputUserEverActive: typeof data.inputUserEverActive === 'boolean' ? data.inputUserEverActive : null,
-        button: ['missing', 'disabled', 'enabled'].includes(data.button) ? data.button : null,
+        buttonCount: Number.isInteger(data.buttonCount) && data.buttonCount >= 0 ? Math.min(100, data.buttonCount) : null,
+        queue: ['ready', 'empty', 'error', 'unknown'].includes(data.queue) ? data.queue : null,
+        button: ['missing', 'hidden', 'disabled', 'enabled'].includes(data.button) ? data.button : null,
         queueReady: typeof data.queueReady === 'boolean' ? data.queueReady : null,
         readinessRetries: Number.isInteger(data.readinessRetries) && data.readinessRetries >= 0 && data.readinessRetries <= 1000
           ? data.readinessRetries : null,
@@ -161,7 +164,9 @@
         await wait(200);
       }
       if (diagnostic.reason === 'player-not-ready') return notReady();
-      return failed(diagnostic.reason || 'command-timeout');
+      const reason = diagnostic.reason || 'command-timeout';
+      recordFailure(command.type, { reason });
+      return failed(reason);
     }
 
     return { perform: performBrowserCommand,

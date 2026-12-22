@@ -226,5 +226,14 @@
   },
   "shuffleOn": {
     "message": "Zufallswiedergabe an"
+  },
+  "copyDiagnostics": {
+    "message": "Diagnosedaten kopieren"
+  },
+  "diagnosticsCopied": {
+    "message": "Diagnosedaten kopiert."
+  },
+  "copyManually": {
+    "message": "Kopiere den folgenden Text manuell."
   }
 }

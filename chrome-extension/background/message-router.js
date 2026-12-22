@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  function createMessageRouter({ chrome, client, pageControls, management, players, localPlayer }) {
+  function createMessageRouter({ chrome, client, pageControls, management, players, localPlayer, diagnostics }) {
     const { playerPlayback, controlPlayerVolume } = pageControls;
     const managementMethods = Object.freeze({ __proto__: null, pair: 'pair', check: 'check',
       'get-port': 'getPort', 'set-port': 'setPort', unpair: 'unpair', control: 'control', artwork: 'artwork' });
@@ -44,6 +44,10 @@
         }).then(results => respond({ ok: results[0]?.result === true }))
           .catch(() => respond({ ok: false }));
         return true;
+      }
+      if (msg?.type === 'diagnostics' && !sender.tab) {
+        respond({ ok: true, report: diagnostics() });
+        return false;
       }
       const managementMethod = managementMethods[msg?.type];
       if (localPlayer && !sender.tab && ['player-status', 'local-control', 'saved-control', 'open-player'].includes(msg?.type)) {

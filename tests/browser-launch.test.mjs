@@ -413,3 +413,17 @@ test('readiness expiry retains one bounded diagnostic with no raw DOM fields', a
   assert.equal(JSON.stringify(failure).includes('PRIVATE'), false);
   assert.equal(h.warnings.length, 1);
 });
+
+test('popup diagnostics separate local and bridge failures and discard untrusted page data', async () => {
+  const h = harness({ tabs: [{ id: 7 }], response: () => ({ ok: false, reason: 'shuffle-unavailable',
+    diagnostic: { button: 'hidden', buttonCount: 100000, queue: 'error', title: 'PRIVATE', url: 'PRIVATE' } }) });
+  assert.equal(await h.api.performBrowserCommand({ id: 'PRIVATE', type: 'shuffle' }), false);
+  const { report } = await h.send({ type: 'diagnostics' }, {});
+  assert.equal(report.bridge.command, 'shuffle');
+  assert.equal(report.bridge.button, 'hidden');
+  assert.equal(report.bridge.buttonCount, 100);
+  assert.equal(report.bridge.queue, 'error');
+  assert.equal(report.standalone, null);
+  assert.equal(JSON.stringify(report).includes('PRIVATE'), false);
+  assert.equal((await h.send({ type: 'diagnostics' }, { tab: { id: 7 } })).ok, false);
+});

@@ -226,5 +226,14 @@
   },
   "shuffleOn": {
     "message": "Lecture aléatoire activée"
+  },
+  "copyDiagnostics": {
+    "message": "Copier le diagnostic"
+  },
+  "diagnosticsCopied": {
+    "message": "Diagnostic copié."
+  },
+  "copyManually": {
+    "message": "Copiez le texte ci-dessous."
   }
 }

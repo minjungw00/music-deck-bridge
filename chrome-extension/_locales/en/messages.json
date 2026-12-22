@@ -226,5 +226,14 @@
   },
   "shuffleOn": {
     "message": "Shuffle on"
+  },
+  "copyDiagnostics": {
+    "message": "Copy diagnostics"
+  },
+  "diagnosticsCopied": {
+    "message": "Diagnostics copied."
+  },
+  "copyManually": {
+    "message": "Select and copy the text below."
   }
 }
