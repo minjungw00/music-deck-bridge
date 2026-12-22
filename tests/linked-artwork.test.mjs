@@ -81,7 +81,8 @@ test('artwork-only leaves controls active, removes feedback and repaints remaini
   controller.handle({ event: 'keyDown', context: 'track', action: PLUGIN_ID + '.nowplaying' });
   controller.handle({ event: 'keyDown', context: 'volume', action: PLUGIN_ID + '.volumeup' });
   await Promise.resolve();
-  assert.deepEqual(commands, [['toggle', 0], ['volume_delta', 4]]);
+  assert.deepEqual(commands, [['toggle', 0, { action: displayed.get('track') }],
+    ['volume_delta', 4, { action: displayed.get('volume') }]]);
   renderer.paint();
   assert.deepEqual([...titles.values()], ['', '']);
   for (const value of images.values()) assert.equal([...decode(value).matchAll(/<image /g)].length, 1);
@@ -177,7 +178,7 @@ test('older host settings cannot undo newer linked artwork edits', () => {
   };
   const displayed = new Map([['left', position(0)], ['right', position(1)]]);
   const messages = [];
-  const controller = createDeckController({ displayed, players: { selected: () => null }, commands: {},
+  const controller = createDeckController({ displayed, players: { selected: () => null }, commands: { errorFor: () => '' },
     session: { extensionOnline: () => false }, ports: {}, onChange() {}, output: { send: message => messages.push(message) } });
   const send = (event, context, payload) => controller.handle({ event, context, action: PLUGIN_ID + '.next', payload });
   const newGap = { horizontal: 18, vertical: 5 };
@@ -200,7 +201,7 @@ test('shared artwork settings persist from any member and the optional icon supp
   ]);
   displayed.get('top').settings.albumGroup = 'joined';
   const calls = [];
-  const controller = createDeckController({ displayed, players: { selected: () => null }, commands: {},
+  const controller = createDeckController({ displayed, players: { selected: () => null }, commands: { errorFor: () => '' },
     session: { extensionOnline: () => false }, ports: {}, onChange() {}, output: { send: value => calls.push(value) } });
   controller.handle({ event: 'sendToPlugin', action: PLUGIN_ID + '.next', context: 'bottom',
     payload: { type: 'set-linked-fit', fit: 'width' } });

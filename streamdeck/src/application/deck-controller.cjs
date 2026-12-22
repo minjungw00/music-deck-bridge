@@ -12,7 +12,7 @@ function createDeckController({ displayed, commands, session, ports, players, ou
   version, now = Date.now }) {
   function controlPlayer(context, type, amount = 0) {
     const item = displayed.get(context);
-    void commands.request(type, amount).then(ok => {
+    void commands.request(type, amount, { action: item }).then(ok => {
       if (ok === false && displayed.get(context) === item) output.send({ event: 'showAlert', context });
     });
   }
@@ -32,7 +32,7 @@ function createDeckController({ displayed, commands, session, ports, players, ou
     const item = displayed.get(context);
     const feedback = item && (item.volumeFeedback ||= createVolumeKeyFeedback());
     const token = feedback?.begin(players?.selected(), item.settings);
-    void commands.request('volume_delta', amount).then(ok => {
+    void commands.request('volume_delta', amount, { action: item }).then(ok => {
       if (!item || displayed.get(context) !== item || !feedback.complete(token, ok, now())) return;
       if (ok === false) output.send({ event: 'showAlert', context });
       onChange();
@@ -68,7 +68,8 @@ function createDeckController({ displayed, commands, session, ports, players, ou
         extensionOnline: session.extensionOnline(), playerActive: Boolean(chosen),
         playerStale: Boolean(chosen) && now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS,
         pin: session.pin, expiresAt: session.expiresAt,
-        serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error, lastCommandError: commands.lastError,
+        serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error,
+        lastCommandError: commands.errorFor(displayed.get(context)),
         repeatError: commands.repeatError, shuffleError: commands.shuffleError,
         linkedArtworkFit: linked.fit, linkedArtworkGap: linked.gap,
         pluginVersion: version, ...protocol.descriptor, compatibility: session.compatibility } });

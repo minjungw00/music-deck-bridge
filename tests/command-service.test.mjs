@@ -211,3 +211,26 @@ test('session replacement rejects polls, clears pending inputs and prevents stal
   assert.deepEqual(h.launches, []);
   assert.equal(h.timers.size, 0);
 });
+
+test('independent instances retain only their own latest failure until success or reset', async () => {
+  const h = harness(), left = {}, right = {};
+  function send(action, type = 'prev') {
+    const result = h.commands.request(type, 0, { action });
+    const id = h.channel(true).replies[0].data.commands[0].id;
+    return reason => { h.commands.acknowledge(id, !reason, reason); return result; };
+  }
+  const first = send(left), second = send(right);
+  await second('player-error');
+  await first('player-not-ready');
+  assert.equal(h.commands.errorFor(left), 'player-not-ready');
+  assert.equal(h.commands.errorFor(right), 'player-error');
+  const older = send(left);
+  await send(left)();
+  await older('playback-unconfirmed');
+  assert.equal(h.commands.errorFor(left), '');
+  assert.equal(h.commands.errorFor(right), 'player-error');
+  await send(undefined, 'toggle')();
+  assert.equal(h.commands.errorFor(right), 'player-error');
+  h.commands.reset();
+  assert.equal(h.commands.errorFor(right), '');
+});

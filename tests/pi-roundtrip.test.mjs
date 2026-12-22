@@ -397,9 +397,10 @@ for (const protectedManifest of [false, true]) {
     assert.equal(launch.commands[0].type, 'toggle');
     assert.equal(launch.commands[0].preferredTabId, null);
     await post('/browser-result', { token: pair.token, id: launch.commands[0].id, ok: true });
-    async function connection() {
+    async function connection(name = 'nowplaying') {
       const start = messages.length;
-      send('sendToPlugin', 'nowplaying', { type: 'get-connection' });
+      send('propertyInspectorDidAppear', name);
+      send('sendToPlugin', name, { type: 'get-connection' });
       return (await waitFor(() => messages.slice(start).find(m => m.event === 'sendToPropertyInspector'))).payload;
     }
     assert.equal((await connection()).extensionOnline, true);
@@ -431,7 +432,8 @@ for (const protectedManifest of [false, true]) {
     const active = await activePoll;
     await post('/browser-result', { token: pair.token, id: active.commands[0].id,
       ok: false, reason: 'receiver-unavailable' });
-    assert.equal((await connection()).lastCommandError, 'receiver-unavailable');
+    assert.equal((await connection('next')).lastCommandError, 'receiver-unavailable');
+    assert.equal((await connection()).lastCommandError, '', 'Next failure is not a Now Playing error');
     await post('/status', { token: pair.token, protocolVersion: 1, minProtocolVersion: 1, extensionVersion: '9.1.0' });
     assert.equal((await connection()).compatibility.extensionVersion, '9.1.0');
     assert.equal((await connection()).extensionOnline, true, 'different application versions share protocol 1');
