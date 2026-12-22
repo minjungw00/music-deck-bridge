@@ -1,6 +1,6 @@
 {
   "Name": "Music Deck Bridge",
-  "Description": "Control YouTube Music directly in Chrome.",
+  "Description": "Control YouTube Music directly in the browser.",
   "io.github.minjungw00.musicdeckbridge.nowplaying": {
     "Name": "Now Playing",
     "Tooltip": "Show the song title and artist. Press to play or pause."
@@ -53,7 +53,7 @@
   },
   "io.github.minjungw00.musicdeckbridge.open": {
     "Name": "Open YouTube Music",
-    "Tooltip": "Open or focus YouTube Music in Chrome."
+    "Tooltip": "Open or focus YouTube Music in the browser."
   },
   "io.github.minjungw00.musicdeckbridge.like": {
     "Name": "Like",

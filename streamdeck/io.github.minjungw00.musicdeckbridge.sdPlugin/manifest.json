@@ -183,7 +183,7 @@
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Open or focus YouTube Music in Chrome."
+      "Tooltip": "Open or focus YouTube Music in the browser."
     },
     {
       "Name": "Like",
@@ -254,7 +254,7 @@
   "Category": "Music Deck Bridge",
   "CategoryIcon": "imgs/plugin/category",
   "CodePath": "bin/plugin.js",
-  "Description": "Control YouTube Music directly from Chrome or its installed app. Independent, unofficial integration.",
+  "Description": "Control YouTube Music directly from your browser or its installed app. Independent, unofficial integration.",
   "Icon": "imgs/plugin/icon",
   "Name": "Music Deck Bridge",
   "Nodejs": {

@@ -1,6 +1,6 @@
 {
   "Name": "Music Deck Bridge",
-  "Description": "YouTube Music über eine Chrome-Erweiterung mit Elgato Stream Deck steuern.",
+  "Description": "YouTube Music über eine Browser-Erweiterung mit Elgato Stream Deck steuern.",
   "io.github.minjungw00.musicdeckbridge.nowplaying": {
     "Name": "Aktuelle Wiedergabe",
     "Tooltip": "Zeigt den Songtitel und den Interpreten an. Drücken, um die Wiedergabe zu starten oder zu pausieren."

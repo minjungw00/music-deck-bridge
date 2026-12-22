@@ -1,6 +1,6 @@
 {
   "Name": "Music Deck Bridge",
-  "Description": "Chrome 및 YouTube Music 앱을 Stream Deck에서 직접 제어합니다.",
+  "Description": "브라우저 또는 설치된 앱에서 재생 중인 YouTube Music을 Stream Deck으로 제어합니다.",
   "io.github.minjungw00.musicdeckbridge.nowplaying": {
     "Name": "현재 곡",
     "Tooltip": "곡 제목과 가수명을 표시합니다. 누르면 재생 또는 일시정지합니다."

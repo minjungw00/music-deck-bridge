@@ -1,6 +1,6 @@
 {
   "Name": "Music Deck Bridge",
-  "Description": "透過 Chrome 擴充功能，使用 Elgato Stream Deck 控制 YouTube Music。",
+  "Description": "透過 瀏覽器 擴充功能，使用 Elgato Stream Deck 控制 YouTube Music。",
   "io.github.minjungw00.musicdeckbridge.nowplaying": {
     "Name": "正在播放",
     "Tooltip": "顯示歌曲名稱和歌手。按下可播放或暫停。"

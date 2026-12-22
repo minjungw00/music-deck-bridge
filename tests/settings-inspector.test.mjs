@@ -255,7 +255,7 @@ test('new PIN instructions take priority over a recently connected old extension
   pi.subscribers.connection({payload:{type:'connection',pin:'123456',expiresAt:Date.now()+600000,
     paired:true,extensionOnline:true,playerActive:true}});
   assert.equal(pi.elems.pinOutput.textContent,'123456');
-  assert.equal(pi.elems.pairState.textContent,'PIN 발급됨 · Chrome 확장 프로그램에 입력하세요.');
+  assert.equal(pi.elems.pairState.textContent,'PIN 발급됨 · 브라우저 확장 프로그램에 입력하세요.');
 });
 
 test('protocol incompatibility has precise update guidance and compatible app-version differences stay connected', async () => {
@@ -266,7 +266,7 @@ test('protocol incompatibility has precise update guidance and compatible app-ve
   assert.equal(pi.elems.pairState.textContent, '연결됨 · YouTube Music 제어 가능');
   assert.match(pi.elems.versionInfo.textContent, /1\.0\.2-dev.*9\.0\.0.*1/);
   for (const [updateRequired, pattern] of [['plugin', /Stream Deck 플러그인을 업데이트/],
-    ['extension', /Chrome 확장 프로그램을 업데이트/], [null, /호환성 정보가 올바르지/]]) {
+    ['extension', /브라우저 확장 프로그램을 업데이트/], [null, /호환성 정보가 올바르지/]]) {
     pi.subscribers.connection({ payload: { ...payload, compatibility: { compatible: false, updateRequired } } });
     assert.match(pi.elems.pairState.textContent, pattern);
     assert.doesNotMatch(pi.elems.pairState.textContent, /PIN|제어 가능/);
