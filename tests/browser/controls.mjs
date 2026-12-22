@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { resolve, join } from 'node:path';
+import { createBridgeFixture } from '../helpers/bridge.mjs';
+import { fixture } from '../helpers/music-page.mjs';
+
+test('paired controls survive partial player state and ignore inactive duplicate controls', { timeout: 60000 }, async t => {
+  const bridge = await createBridgeFixture(t);
+  const extension = resolve(process.env.MDB_TEST_EXTENSION || 'chrome-extension');
+  const browser = process.env.MDB_TEST_BROWSER || 'chrome';
+  const context = await chromium.launchPersistentContext(join(bridge.directory, 'profile'), {
+    channel: browser === 'edge' ? 'msedge' : 'chromium', headless: true,
+    executablePath: process.env.MDB_TEST_EXECUTABLE || undefined,
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+  });
+  try {
+    t.diagnostic(`${browser} engine ${context.browser().version()}`);
+    const match = worker => worker.url().endsWith('/background.js');
+    const worker = context.serviceWorkers().find(match) ||
+      await context.waitForEvent('serviceworker', { predicate: match, timeout: 8000 });
+    assert.ok(await worker.evaluate(async ({ port, browser }) => {
+      await setLocalPort(port);
+      return (await management.pair({ pin: '654321', browser })).ok;
+    }, { port: bridge.port, browser }));
+    const music = await context.newPage();
+    await music.route('**/*', route => route.request().url() === 'https://music.youtube.com/' ?
+      route.fulfill({ status: 200, contentType: 'text/html', body: fixture() }) : route.abort());
+    await music.goto('https://music.youtube.com/');
+    await music.waitForFunction(() => ready && cued);
+    await music.evaluate(() => { initialized = true; });
+    const control = async command => {
+      const result = await worker.evaluate(async command => {
+        const status = await management.check();
+        const player = status.player;
+        if (!player) return { ok: false, reason: 'missing-player' };
+        return management.control({ command, playerId: player.id, trackKey: player.key, amount: 60 });
+      }, command);
+      assert.ok(result.ok, `${command} failed (${result.reason})`);
+    };
+    const deadline = Date.now() + 5000;
+    while (!await worker.evaluate(async () => Boolean((await management.check()).player?.key))) {
+      assert.ok(Date.now() < deadline, 'player did not synchronize');
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    await music.evaluate(() => {
+      for (const selector of ['.volume', '.repeat', '.shuffle', '#button-shape-like button']) {
+        const real = document.querySelector(selector);
+        const duplicate = real.cloneNode();
+        duplicate.hidden = true;
+        duplicate.disabled = true;
+        real.before(duplicate);
+      }
+    });
+    assert.equal(await worker.evaluate(async () => (await management.check()).browser), browser);
+    await control('toggle');
+    await control('next');
+    assert.equal(await music.evaluate(() => index), 3);
+    await control('prev');
+    assert.equal(await music.evaluate(() => index), 2);
+    for (const command of ['like', 'like', 'dislike', 'dislike', 'repeat', 'shuffle', 'mute', 'volume_set']) {
+      await control(command);
+    }
+    assert.deepEqual(await music.evaluate(() => [playerBar.repeatMode, playerBar.shuffleOn, muted, slider.value,
+      document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status')]), ['ALL', true, true, 60, 'INDIFFERENT']);
+    await music.evaluate(() => {
+      playerBar.queue.getItems = () => [];
+      api.isMuted = () => { throw Error('optional observation'); };
+      const real = document.querySelector('.play-pause-button');
+      const duplicate = real.cloneNode();
+      duplicate.hidden = true;
+      duplicate.disabled = true;
+      real.before(duplicate);
+    });
+    await control('toggle');
+    assert.equal(await music.evaluate(() => playing), false);
+    await music.evaluate(() => {
+      api.isMuted = () => muted;
+      playerBar.queue.getItems = () => shuffleOrder;
+      playerBar.setAttribute('aria-disabled', 'true');
+    });
+    const failure = await worker.evaluate(async () => {
+      await performBrowserCommand({ type: 'next', id: 'disabled', expiresAt: Date.now() + 600 });
+      return browserChannel.lastFailure;
+    });
+    assert.equal(failure.reason, 'player-not-ready');
+    assert.equal(failure.button, 'disabled');
+    assert.deepEqual(await music.evaluate(() => [playing, index]), [false, 2]);
+    assert.ok(await worker.evaluate(async () => (await management.unpair()).ok));
+  } finally {
+    await context.close();
+  }
+});
