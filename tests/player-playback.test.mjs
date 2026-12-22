@@ -15,7 +15,7 @@ function harness({ ready = true, blocked = false, error = false, noEffect = fals
   ignoredPlayRequests = 0, blockedPlayRequest = 0, unstartedOnNavigation = false, pause, ignoreToggle } = {}) {
   const player = playerHarness({ date: Date });
   let state = initialState, track = 'aaaaaaaaaaa', clicks = 0, time = 0, plays = 0, pauses = 0, ignored = 0;
-  let playButtonDisabled = false;
+  let playButtonDisabled = false, navigationDisabled = false;
   let initialized = !unloadedUntilPlay;
   if (unloadedUntilPlay) { player.audio.readyState = 0; player.audio.currentSrc = ''; player.audio.paused = true; }
   const listeners = new Map();
@@ -45,7 +45,7 @@ function harness({ ready = true, blocked = false, error = false, noEffect = fals
     removeEventListener: (name, fn) => remove(listeners, name, fn),
   };
   const button = type => ({
-    get disabled() { return type === 'toggle' && playButtonDisabled; },
+    get disabled() { return type === 'toggle' ? playButtonDisabled : navigationDisabled; },
     getAttribute: () => null,
     click() {
       clicks++;
@@ -85,6 +85,7 @@ function harness({ ready = true, blocked = false, error = false, noEffect = fals
   });
   return { player, listeners, mediaListeners, clicks: () => clicks, plays: () => plays, pauses: () => pauses,
     state: () => state, ignored: () => ignored, ready: value => { ready = value; },
+    disableNavigation: value => { navigationDisabled = value; },
     disablePlayButton: value => { playButtonDisabled = value; },
     setState: value => { state = value; },
     setTrack: value => { track = value; },
@@ -805,4 +806,71 @@ test('untrusted senders cannot execute playback code', async () => {
     assert.equal((await h.player.send({ type: 'player-playback', command: 'play' }, sender)).ok, false);
   }
   assert.equal(h.player.scriptCalls.length, 0);
+});
+
+test('direct site Pause after an unconfirmed Previous at zero stays paused', async () => {
+  const h = harness({ restart: true, seekEvent: false });
+  const receipt = await h.send('prev', Date.now() + 650, true);
+  await until(() => h.clicks() === 1);
+  h.time(2);
+  h.setState(2);
+  const result = await h.result(receipt.pending);
+  assert.equal(h.state(), 2);
+  assert.equal(h.plays(), 1, 'only the initial Play before Previous');
+  assert.equal(result.reason, 'command-superseded');
+  assert.equal(h.listeners.size, 0);
+});
+
+for (const type of ['prev', 'next']) {
+  test(type + ' waits for its own button without starting music or releasing a retry', async () => {
+    const h = harness();
+    h.disableNavigation(true);
+    const receipt = await h.send(type, Date.now() + 200, true);
+    const result = await h.result(receipt.pending);
+    assert.equal(h.plays(), 0);
+    assert.equal(result.reason, 'player-not-ready');
+    assert.equal(result.retry, undefined);
+    assert.equal(result.diagnostic.queueReady, true);
+    assert.equal(result.diagnostic.button, 'disabled');
+    assert.ok(result.diagnostic.readinessRetries > 0);
+    assert.equal(result.diagnostic.inputAction, null);
+  });
+}
+
+test('late navigation readiness retains one input and yields to a newer Deck pause', async () => {
+  for (const pause of [false, true]) {
+    const h = harness({ initialState: 1 });
+    h.disableNavigation(true);
+    const receipt = await h.send('next', Date.now() + 850, true);
+    await new Promise(resolve => setTimeout(resolve, 110));
+    if (pause) assert.ok((await h.send('toggle')).ok);
+    h.disableNavigation(false);
+    const result = await h.result(receipt.pending);
+    if (pause) assert.equal(result.reason, 'command-superseded');
+    else assert.ok(result.ok);
+    assert.equal(h.clicks(), 1);
+    assert.equal(h.plays(), 0);
+  }
+});
+
+test('a disabled navigation button cannot outlive a site Pause during readiness', async () => {
+  const h = harness({ initialState: 1 });
+  h.disableNavigation(true);
+  const receipt = await h.send('prev', Date.now() + 600, true);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  h.setState(2);
+  h.disableNavigation(false);
+  assert.equal((await h.result(receipt.pending)).reason, 'command-superseded');
+  assert.equal(h.plays(), 0);
+  assert.equal(h.clicks(), 0);
+});
+
+test('a delayed cued destination still starts after observing the old song play', async () => {
+  const h = harness({ initialState: 1, ignoredTypes: ['next'] });
+  const receipt = await h.send('next', Date.now() + 800, true);
+  await until(() => h.clicks() === 1);
+  h.setTrack('bbbbbbbbbbb');
+  h.setState(5);
+  assert.ok((await h.result(receipt.pending)).ok);
+  assert.equal(h.plays(), 1);
 });

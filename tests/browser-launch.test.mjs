@@ -391,3 +391,25 @@ test('a failed popup Open releases the pending operation for an explicit retry',
   assert.equal((await h.send({ type: 'open-player' }, {})).ok, true);
   assert.equal(h.calls.filter(call => call[0] === 'create').length, 1);
 });
+
+test('an accepted navigation never returns to tab dispatch on an old receiver retry', async () => {
+  const h = harness({ tabs: [{ id: 5 }], response: m => m.type === 'bridge-command' ?
+    { ok: true, pending: 8 } : { ok: false, retry: true } });
+  assert.equal(await h.api.performBrowserCommand({ id: 'once', type: 'prev' }), false);
+  assert.equal(h.calls.filter(c => c[0] === 'message' && c[2].type === 'bridge-command').length, 1);
+  assert.equal(h.api.failure().reason, 'player-not-ready');
+});
+
+test('readiness expiry retains one bounded diagnostic with no raw DOM fields', async () => {
+  const h = harness({ tabs: [{ id: 7 }], response: () => ({ ok: false, retry: true,
+    diagnostic: { button: 'missing', queueReady: false, title: 'PRIVATE' } }) });
+  assert.equal(await h.api.performBrowserCommand({ id: 'rating', type: 'like' }), false);
+  const failure = h.api.failure();
+  assert.equal(failure.reason, 'player-not-ready');
+  assert.equal(failure.command, 'like');
+  assert.equal(failure.button, 'missing');
+  assert.equal(failure.queueReady, false);
+  assert.ok(failure.readinessRetries > 0);
+  assert.equal(JSON.stringify(failure).includes('PRIVATE'), false);
+  assert.equal(h.warnings.length, 1);
+});

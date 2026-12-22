@@ -238,3 +238,12 @@ test('untrusted and expired browser messages do not operate the player', async (
   ] });
   assert.equal(result.nextClicks, 0);
 });
+
+test('rating readiness identifies unavailable controls without exposing metadata', async () => {
+  for (const available of [false, true]) {
+    const result = await scenario(false, { commands: [], ratingsAvailable: available, ratingsDisabled: true,
+      browserInputs: [{ message: { type: 'bridge-command', id: 'rating', command: { type: 'like', allowCurrentTrack: true } } }] });
+    assert.equal(result.browserResponses[0].diagnostic.button, available ? 'disabled' : 'missing');
+    assert.equal(result.ratingClicks.length, 0);
+  }
+});

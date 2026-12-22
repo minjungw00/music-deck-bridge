@@ -424,6 +424,21 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   // Previous can leave the same item/position and omit seek events. Its result
   // must not hold subsequent controls or let an old monitor undo a later Pause.
   const controlled = browser.pages().find(page => page.url().startsWith(musicURL));
+  // No Deck input supersedes this monitor. A site-only Pause must still win.
+  await controlled.evaluate(() => {
+    index=0;time=0;playing=false;initialized=true;stallPrevious=true;seekSignal=false;
+  });
+  const beforeSitePause = await worker.evaluate(() => acknowledgments.length);
+  const previousClicks = await controlled.evaluate(() => Number(document.body.dataset.previousAttempt || 0));
+  await postEvent('prev');
+  await until(() => controlled.evaluate(n => playing && Number(document.body.dataset.previousAttempt) === n + 1,
+    previousClicks), 'unconfirmed Previous playing at zero');
+  await controlled.locator('.play-pause-button').click();
+  const interrupted = await until(async () => (await worker.evaluate(() => acknowledgments))[beforeSitePause],
+    'site Pause stops Previous recovery');
+  assert.equal(interrupted.reason, 'command-superseded');
+  assert.equal(await controlled.evaluate(() => playing), false);
+
   const pauseDelays = [];
   for (const stall of [true, false]) {
     await controlled.evaluate(stall => {
@@ -454,6 +469,26 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   }
   t.diagnostic(`Modeled stalled/no-seek Previous: Pause observed after ${pauseDelays.join('/')} ms; older monitors did not resume playback.`);
   assert.equal(await worker.evaluate(() => legacyPollsStarted), 0, 'modern controls must not consume connections with per-tab long polls');
+  // Contrast a received request with the pre-delivery race below. A disabled
+  // Next must never start playback, even when reloading makes Next available.
+  await controlled.evaluate(() => {
+    playing=false;
+    document.querySelector('.next-button').disabled=true;
+  });
+  const beforeReload = await worker.evaluate(() => acknowledgments.length);
+  const sequence = await controlled.evaluate(() => globalThis[Symbol.for('music-deck-bridge.playback')].sequence);
+  await postEvent('next');
+  await until(() => controlled.evaluate(n => globalThis[Symbol.for('music-deck-bridge.playback')].sequence > n, sequence),
+    'Next accepted by the old document');
+  await controlled.waitForTimeout(300);
+  assert.equal(await controlled.evaluate(() => playing), false);
+  await controlled.reload();
+  const lost = await until(async () => (await worker.evaluate(() => acknowledgments))[beforeReload], 'reload outcome');
+  assert.equal(lost.ok, false);
+  await until(() => controlled.evaluate(() => ready && cued), 'replacement document ready');
+  assert.deepEqual(await controlled.evaluate(() => [playing, !!document.body.dataset.next, !!document.body.dataset.playRequest]),
+    [false, false, false]);
+
   // Force a genuine missing receiver by removing it from the actual isolated
   // world once. This is a pre-delivery failure, unlike a lost execution reply.
   const navigation = await worker.evaluate(async () => {

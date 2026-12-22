@@ -49,6 +49,10 @@
         inputApi: ['none', 'player-bar', 'movie-player'].includes(data.inputApi) ? data.inputApi : null,
         inputUserActive: typeof data.inputUserActive === 'boolean' ? data.inputUserActive : null,
         inputUserEverActive: typeof data.inputUserEverActive === 'boolean' ? data.inputUserEverActive : null,
+        button: ['missing', 'disabled', 'enabled'].includes(data.button) ? data.button : null,
+        queueReady: typeof data.queueReady === 'boolean' ? data.queueReady : null,
+        readinessRetries: Number.isInteger(data.readinessRetries) && data.readinessRetries >= 0 && data.readinessRetries <= 1000
+          ? data.readinessRetries : null,
         startupAttempts: Number.isInteger(data.startupAttempts) && data.startupAttempts >= 0 && data.startupAttempts <= 4
           ? data.startupAttempts : null });
       console.warn('Music Deck Bridge playback diagnostic:', JSON.stringify(lastFailure));
@@ -85,6 +89,12 @@
         if (command.type === 'open') return true;
       }
       const type = command.type === 'toggle' && opened ? 'play' : command.type;
+      let retries = 0, lastRetry;
+      function notReady() {
+        recordFailure(command.type, { reason: 'player-not-ready', diagnostic: {
+          phase: 'prepare', source: 'observation', ...lastRetry, readinessRetries: retries } });
+        return failed('player-not-ready');
+      }
       while (await allowed()) {
         // Injection can fail harmlessly while a tab is loading. Do not retry an
         // ambiguously delivered input. Missing receivers and explicit not-ready
@@ -138,11 +148,19 @@
             inputAction: actions.includes(observation?.inputAction) ? observation.inputAction : null });
         }
         if (result?.ok) return true;
-        recordFailure(command.type, result);
-        if (result?.retry !== true) return failed(result?.reason || 'player-rejected');
+        if (result?.retry !== true) {
+          recordFailure(command.type, result);
+          return failed(result?.reason || 'player-rejected');
+        }
+        lastRetry = result.diagnostic;
+        // Older content may ask us to retry even after accepting navigation.
+        // Its preparatory Play may have run. Never send it to a new document.
+        if (accepted) return notReady();
+        retries++;
         diagnostic.reason = 'player-not-ready';
         await wait(200);
       }
+      if (diagnostic.reason === 'player-not-ready') return notReady();
       return failed(diagnostic.reason || 'command-timeout');
     }
 

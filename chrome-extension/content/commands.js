@@ -41,7 +41,7 @@
           const button = ratingButton(message.type);
           if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true' ||
               button.closest?.('[disabled], [aria-disabled="true"]')) {
-            result = { ok: false, retry: true }; break;
+            result = { ok: false, retry: true, diagnostic: { button: button ? 'disabled' : 'missing' } }; break;
           }
           button.click(); result = { ok: true }; break;
         }
@@ -54,7 +54,7 @@
           if (message.type === 'mute') {
             const button = document.querySelector('ytmusic-player-bar .volume, ytmusic-player-bar #expand-volume');
             if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') {
-              result = { ok: false, retry: true }; break;
+              result = { ok: false, retry: true, diagnostic: { button: button ? 'disabled' : 'missing' } }; break;
             }
           }
           const operation = volumeCommands.then(async () => {

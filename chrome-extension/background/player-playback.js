@@ -19,6 +19,9 @@
     if (!['play', 'toggle', 'next', 'prev'].includes(type)) return { ok: false };
 
     const navigation = type === 'next' || type === 'prev';
+    const selector = type === 'next' ? '.next-button' : type === 'prev' ? '.previous-button' : '.play-pause-button';
+    const actionButton = () => document.querySelector('ytmusic-player-bar ' + selector);
+    let readinessRetries = 0, waitingPlayer = null;
     const request = registerRequest();
     const { preceding, epoch } = request;
     let sequence;
@@ -136,6 +139,14 @@
       state.api.pauseVideo()?.catch?.(error => events.reject(error, 'pause-api'));
     }
 
+    function waitForButton(state, primed = false) {
+      // Stay in this document with the original sequence. Never return a
+      // re-dispatchable request after a preparatory Play.
+      if (navigation && started(state)) waitingPlayer = state;
+      if (primed && !dispatchOnly) return { result: failure('player-not-ready') };
+      return { result: { ok: false, retry: true } };
+    }
+
     async function prepareAndDispatch() {
       let before = read();
       const initialScopeError = playbackScopeError(before);
@@ -143,6 +154,10 @@
       if (error(before)) return { result: failure(error(before)) };
       if (Date.now() >= deadline) return { result: failure('command-timeout') };
       if (!before.ready && !dispatchOnly && !canStart(before)) return { result: { ok: false, retry: true } };
+      if (waitingPlayer) {
+        if (!samePlayer(waitingPlayer, before)) return { result: failure('player-changed') };
+        if (!before.playing) return { result: failure('command-superseded') };
+      }
       // Only initialization occupies the queue. Later Play/Pause interrupts
       // undispatched navigation at the next bounded observation tick.
       let primed = false;
@@ -151,6 +166,7 @@
         if (Date.now() >= deadline) return { result: failure('player-not-ready') };
         if (!navigation && canStart(before)) break;
         if ((before.ready || canStart(before)) && navigation && !before.playing && !primed) {
+          if (!usable(actionButton())) return waitForButton(before);
           events.subscribe(before);
           if (!await requestPlay(before, true) && !dispatchOnly) return { result: { ok: false, retry: true } };
           diagnostic.phase = 'prepare';
@@ -161,6 +177,7 @@
         if (before.ready && (!navigation || started(before))) break;
         await recovery.step(before);
         diagnostic.phase = 'prepare';
+        readinessRetries++;
         await wait(); before = read();
       }
       const scopeError = playbackScopeError(before);
@@ -178,10 +195,8 @@
         diagnostic.phase = 'confirm';
         return { before };
       }
-      const selector = ({ play: '.play-pause-button', toggle: '.play-pause-button',
-        next: '.next-button', prev: '.previous-button' })[type];
-      const button = document.querySelector('ytmusic-player-bar ' + selector);
-      if (!usable(button)) return { result: { ok: false, retry: true } };
+      const button = actionButton();
+      if (!usable(button)) return waitForButton(before, primed);
       if (!events.subscribed) events.subscribe(before);
       events.watchSeek(before.media);
       control.latest = sequence;
@@ -238,13 +253,17 @@
     }
 
     function observeNavigation(before) {
-      let navigated = false, destinationRecoveryStarted = false;
+      let navigated = false, destinationRecoveryStarted = false, observedPlaying = false;
       const played = new Set();
       return async after => {
         navigated ||= Boolean((before.key && after.key && before.key !== after.key) ||
           (Number.isInteger(before.index) && Number.isInteger(after.index) && before.index !== after.index) ||
           (before.key === after.key && type === 'prev' && after.time < 2 && (after.time < before.time || events.seeked)));
         if (navigated && started(after)) return { ok: true };
+        // An unconfirmed same-track restart can leave us observing a playing
+        // track for seconds. A later site Pause is not a failed startup.
+        observedPlaying ||= started(after);
+        if (observedPlaying && !after.playing && samePlayer(before, after)) return failure('command-superseded');
         // A same-item restart can omit a seek event. Recovery and navigation
         // confirmation use separate evidence.
         const target = JSON.stringify([after.key, after.index]);
@@ -315,7 +334,8 @@
         let dispatched = await enqueueDispatch();
         // A disabled button is a safe pre-dispatch retry. Keep the same receipt
         // and let other operations use the dispatch queue while it becomes ready.
-        while (!navigation && dispatchOnly && dispatched.result?.retry === true) {
+        while (dispatchOnly && dispatched.result?.retry === true) {
+          readinessRetries++;
           await wait();
           if (Date.now() >= deadline) return failure('player-not-ready');
           dispatched = await enqueueDispatch();
@@ -432,6 +452,11 @@
         trace() { return { held: Boolean(preceding), state: snapshot?.state ?? null,
           inputState: input?.state ?? null, inputAction: input?.action ?? null }; },
         failure(reason, startupAttempts) {
+          let buttonState = null;
+          try {
+            const button = actionButton();
+            buttonState = !button ? 'missing' : usable(button) ? 'enabled' : 'disabled';
+          } catch { /* A site exception must not prevent reporting the original fault. */ }
           return { ok: false, reason, diagnostic: {
             phase: info.phase, source: fault?.source || 'observation', errorPhase: fault?.phase || info.phase,
             code: fault?.code ?? null, exception: fault?.exception ?? null,
@@ -447,7 +472,9 @@
             inputHasTrack: input?.hasTrack ?? null,
             inputAction: input?.action ?? null, inputApi: input?.api ?? null,
             inputUserActive: input?.userActive ?? null, inputUserEverActive: input?.userEverActive ?? null,
-            startupAttempts,
+            startupAttempts, readinessRetries,
+            button: buttonState,
+            queueReady: snapshot?.queueReady ?? null,
           } };
         },
       };
