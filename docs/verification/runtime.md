@@ -1,11 +1,12 @@
 # Runtime verification
 
-Evidence through November 29, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Virtual Stream Deck](#december-23-virtual-stream-deck-and-site-pause) | On 1.3.1-dev a direct site Pause held through the confirmation window after Previous at zero. | Live Windows app and a separate Windows Chromium player fixture. |
 | [1.3.0 tagged release CI](releases.md#v130) | Windows and Ubuntu passed. Both package payloads and the public downloads matched the release source. | Automated fixtures and package verification. |
 | [Physical Stream Deck](#130-dev-physical-stream-deck) and [PC reboot](#130-dev-pc-reboot) | The maintainer completed the requested hardware check and confirmed that saved state returned after reboot. | The reboot report covers display restoration. YouTube Music supplies the position when a new player opens. |
 | [Startup Play/Pause](#three-or-more-presses-during-startup) and [track handoff](#live-youtube-music-checks-for-130-dev) | The maintainer confirmed normal operation after the fix for three or more startup presses and saw a track imported from another device become the saved track. | Separate reports during development. |
@@ -14,6 +15,17 @@ Evidence through November 29, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 23 Virtual Stream Deck and site Pause
+
+Windows Stream Deck 8.0.0.24582 and the installed YouTube Music app in Chrome 159.0.8154.59 ran both components at 1.3.0 and then at `1.3.1-dev+g40e1115d2c1a.local20261222174854539`. Windows UI Automation clicked the virtual keys and observed the site controls and playback time.
+
+- On 1.3.0, Previous from a paused track at zero began playback without changing tracks. After about two seconds, a direct site Pause changed the button to Play at 23 ms and back to Pause at 589 ms. The plugin logged `playback-unconfirmed`. Site-only playback and Previous followed by site Pause stayed paused. A subsequent Deck Pause also held. Reloading the site caused playback even 52 seconds after the last Deck input, so a pending retry alone does not explain all reloads.
+- On 1.3.1-dev, the same direct Pause showed Play at 32 ms and remained paused at 0:02 more than ten seconds later. Play/Pause, Next, Previous, all three Repeat states and Like on/off worked. The original track was paused at 2:38 with both ratings off and Repeat off. The live queue was not shuffled. Page reloads can change the upcoming songs.
+- A separate Windows Chromium 159.0.8154.6 profile used the packaged extension with the local player model and real Virtual Stream Deck input. All 12 key actions were exercised. Shuffle, ratings, Repeat, mute and volume returned to baseline. Open left playback paused. A disabled Next timed out with `player-not-ready`, `button=disabled`, 324 readiness waits, no input and zero startup attempts. Only Next showed the error, and successful Next cleared it. Reload during another blocked Next returned `delivery-uncertain` with no playback or navigation in the replacement document.
+- The store components reconnected at 1.3.0 after restoring the original plugin, authentication and port settings. File comparisons matched all seven Stream Deck profiles. The reported widespread control failure and the cause of the reporter’s `player-not-ready` remain unconfirmed. Physical keys and dials were not exercised in this run.
+
+All 377 Node tests, three Chromium fixtures, two Python packaging tests, static checks and official Elgato validation and packaging passed. The development checksums matched. All 57 extension and 118 plugin files matched the source or rebuilt bundle, comparing the normalized manifest as JSON.
 
 ## Automated and rendering checks
 
