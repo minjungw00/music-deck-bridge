@@ -81,9 +81,10 @@ function harness({ ready = true, blocked = false, error = false, noEffect = fals
   const buttons = { '.play-pause-button': button('toggle'), '.next-button': button('next'), '.previous-button': button('prev') };
   player.setDocument({
     querySelector: selector => selector === '#movie_player' ? api : buttons[selector.replace('ytmusic-player-bar ', '')] || null,
-    querySelectorAll: selector => selector === 'video, audio' ? [player.audio] : [],
+    querySelectorAll: selector => selector === 'video, audio' ? [player.audio] :
+      [buttons[selector.replace('ytmusic-player-bar ', '')]].filter(Boolean),
   });
-  return { player, listeners, mediaListeners, clicks: () => clicks, plays: () => plays, pauses: () => pauses,
+  return { player, api, buttons, listeners, mediaListeners, clicks: () => clicks, plays: () => plays, pauses: () => pauses,
     state: () => state, ignored: () => ignored, ready: value => { ready = value; },
     disableNavigation: value => { navigationDisabled = value; },
     disablePlayButton: value => { playButtonDisabled = value; },
@@ -873,4 +874,34 @@ test('a delayed cued destination still starts after observing the old song play'
   h.setState(5);
   assert.ok((await h.result(receipt.pending)).ok);
   assert.equal(h.plays(), 1);
+});
+
+test('current track playback survives missing optional observations without enabling navigation on a known bad queue', async () => {
+  const broken = () => { throw new Error('unavailable'); };
+  for (const getItems of [() => [], broken]) {
+    const h = harness({ initialState: 1 });
+    h.player.setQueue({ getItems, getCurrentItemIndex: broken });
+    h.api.isMuted = h.api.getCurrentTime = broken;
+    assert.ok((await h.send('toggle')).ok);
+    assert.equal(h.state(), 2);
+    assert.equal((await h.send('next')).retry, true);
+    assert.equal(h.plays(), 0);
+    assert.ok((await h.send('toggle')).ok);
+    assert.equal(h.state(), 1);
+  }
+});
+
+test('a hidden duplicate cannot mask a usable button or receive input', async () => {
+  const h = harness();
+  const real = h.buttons['.play-pause-button'];
+  const decoy = { hidden: true, click: assert.fail };
+  h.player.setDocument({ querySelector: selector => selector === '#movie_player' ? h.api : null,
+    querySelectorAll: selector => selector === 'video, audio' ? [h.player.audio] : [decoy, real] });
+  assert.ok((await h.send('toggle')).ok);
+  real.hidden = true;
+  const receipt = await h.send('toggle', Date.now() + 160, true);
+  const result = await h.result(receipt.pending);
+  assert.equal(result.diagnostic.button, 'hidden');
+  assert.equal(result.diagnostic.buttonCount, 2);
+  assert.equal(h.clicks(), 1);
 });

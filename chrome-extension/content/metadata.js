@@ -96,20 +96,32 @@
       return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
         ? Math.max(0, Math.min(100, Number(value))) : null;
     }
-    function ratingButton(kind) {
-      const renderer = document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer');
-      if (!renderer || renderer.disabled || renderer.getAttribute('aria-disabled') === 'true') return null;
-      return renderer.querySelector(`#button-shape-${kind} button, #${kind}-button button, .${kind} button`) ||
-        renderer.querySelector(`#${kind}-button, .${kind}`);
+    function ratingControl(kind) {
+      const renderers = document.querySelectorAll('ytmusic-player-bar ytmusic-like-button-renderer');
+      const candidates = [];
+      let count = 0;
+      for (const renderer of renderers) {
+        const buttons = renderer.querySelectorAll(`#button-shape-${kind} button, #${kind}-button button, .${kind} button`);
+        for (const button of buttons.length ? buttons : renderer.querySelectorAll(`#${kind}-button, .${kind}`)) {
+          count++;
+          if (button.hidden || button.closest?.('[hidden], [inert], [aria-hidden="true"]') ||
+              button.checkVisibility?.({ visibilityProperty: true }) === false) continue;
+          const disabled = renderer.disabled || renderer.getAttribute('aria-disabled') === 'true' ||
+            button.disabled || button.getAttribute('aria-disabled') === 'true' ||
+            button.closest?.('[disabled], [aria-disabled="true"]');
+          candidates.push({ button, renderer, disabled });
+        }
+      }
+      const match = candidates.find(item => !item.disabled) || candidates[0];
+      return { ...match, diagnostic: { button: !match ? (count ? 'hidden' : 'missing') : match.disabled ? 'disabled' : 'enabled',
+        buttonCount: count } };
     }
     function ratingState() {
-      const renderer = document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer');
-      const value = renderer?.getAttribute('like-status');
+      const like = ratingControl('like');
+      const value = like.renderer?.getAttribute('like-status');
       if (['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(value)) return value;
-      const liked = ratingButton('like')?.getAttribute('aria-pressed');
-      const disliked = ratingButton('dislike')?.getAttribute('aria-pressed');
-      if (liked === 'true') return 'LIKE';
-      if (disliked === 'true') return 'DISLIKE';
+      const liked = like.button?.getAttribute('aria-pressed');
+      const disliked = ratingControl('dislike').button?.getAttribute('aria-pressed');
       return liked === 'false' && disliked === 'false' ? 'INDIFFERENT' : null;
     }
     function current() {
@@ -135,7 +147,7 @@
           window.matchMedia('(display-mode: window-controls-overlay)').matches,
       };
     }
-    return { current, media, siteVolume, ratingButton };
+    return { current, media, siteVolume, ratingControl };
   }
   root.MusicDeckContentMetadata = Object.freeze({ create: createMetadataReader });
 })(globalThis);

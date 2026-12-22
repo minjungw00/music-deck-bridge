@@ -25,7 +25,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
   }]));
   const renderer = {
     getAttribute(name) { return name === 'like-status' ? rating : null; },
-    querySelector(selector) { return selector.includes('#button-shape-dislike') ? ratingButtons.dislike : ratingButtons.like; },
+    querySelectorAll(selector) { return [selector.includes('#button-shape-dislike') ? ratingButtons.dislike : ratingButtons.like]; },
   };
   let gotCommands=false;
   let interval;
@@ -38,6 +38,9 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
       addEventListener(event,handler){eventHandlers[event]=handler;},
       querySelectorAll(selector){
         if(selector==='video, audio') return [audio];
+        if(selector==='ytmusic-player-bar ytmusic-like-button-renderer') return ratingsAvailable ? [renderer] : [];
+        if(selector==='ytmusic-player-bar .play-pause-button') return [playBtn];
+        if(selector==='ytmusic-player-bar .next-button') return [nextBtn];
         if(selector==='ytmusic-player-bar .byline a') return [{textContent:'Artist'}];
         if(selector==='ytmusic-player-bar #volume-slider, ytmusic-player-bar #expand-volume-slider') return player.contentSliders;
         return [];
@@ -79,7 +82,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
   }
   const browserResponses = [];
   for (const input of browserInputs) {
-    input.before?.({ audio, playBtn, nextBtn, ratingButtons, location: sandbox.location });
+    input.before?.({ audio, playBtn, nextBtn, renderer, ratingButtons, location: sandbox.location });
     browserResponses.push(await new Promise(resolve => {
       const keep = eventHandlers.runtimeMessage(input.message, input.sender || { id: 'this-extension' }, resolve);
       if (keep !== true) resolve({ ignored: true });
@@ -246,4 +249,24 @@ test('rating readiness identifies unavailable controls without exposing metadata
     assert.equal(result.browserResponses[0].diagnostic.button, available ? 'disabled' : 'missing');
     assert.equal(result.ratingClicks.length, 0);
   }
+});
+
+test('a disabled rating container is distinguished from a missing or hidden button', async () => {
+  const message = { type: 'bridge-command', command: { type: 'like', allowCurrentTrack: true } };
+  const result = await scenario(false, { commands: [], browserInputs: [
+    { message, before: ({ renderer }) => { renderer.disabled = true; } },
+    { message, before: ({ ratingButtons }) => { ratingButtons.like.hidden = true; } },
+  ] });
+  assert.deepEqual(result.browserResponses.map(item => item.diagnostic.button), ['disabled', 'hidden']);
+  assert.equal(result.ratingClicks.length, 0);
+});
+
+test('an ignored rating click fails without re-toggling', async () => {
+  let clicks = 0;
+  const message = { type: 'bridge-command', command: { type: 'like', allowCurrentTrack: true } };
+  const result = await scenario(false, { commands: [], browserInputs: [{ message,
+    before: ({ ratingButtons }) => { message.expiresAt = Date.now() + 150; ratingButtons.like.click = () => clicks++; } }] });
+  assert.equal(result.browserResponses[0].reason, 'playback-unconfirmed');
+  assert.equal(result.browserResponses[0].retry, undefined);
+  assert.equal(clicks, 1);
 });

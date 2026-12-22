@@ -4,7 +4,7 @@
   const isQueueControl = type => type === 'repeat' || type === 'shuffle';
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   function createCommandExecutor({ chrome, document, metadata, isActive, scheduleSync }) {
-    const { current, media, siteVolume, ratingButton } = metadata;
+    const { current, media, siteVolume, ratingControl } = metadata;
     let volumeCommands = Promise.resolve();
     async function command(message) {
       if (!message || typeof message.type !== 'string' || !isActive()) return { ok: false };
@@ -38,12 +38,22 @@
           const state = scopedTrack || current();
           if (!state.title) { result = { ok: false, retry: true }; break; }
           if (message.trackKey ? message.trackKey !== keyFor(state) : !message.allowCurrentTrack) break;
-          const button = ratingButton(message.type);
-          if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true' ||
-              button.closest?.('[disabled], [aria-disabled="true"]')) {
-            result = { ok: false, retry: true, diagnostic: { button: button ? 'disabled' : 'missing' } }; break;
+          const { button, disabled, diagnostic } = ratingControl(message.type);
+          if (!button || disabled) { result = { ok: false, retry: true, diagnostic }; break; }
+          const target = message.type.toUpperCase();
+          const expected = state.rating === target ? 'INDIFFERENT' : target;
+          const until = Math.min(message.expiresAt || Infinity, Date.now() + 1200);
+          // A second click could reverse the user's choice. Only observe after dispatch.
+          button.click();
+          result = { ok: false, reason: 'playback-unconfirmed', diagnostic };
+          while (isActive()) {
+            const after = current();
+            if (keyFor(after) !== keyFor(state)) { result = { ok: false, reason: 'player-changed' }; break; }
+            if (after.rating === expected && after.rating !== state.rating) { result = { ok: true }; break; }
+            if (Date.now() >= until) break;
+            await new Promise(resolve => setTimeout(resolve, 60));
           }
-          button.click(); result = { ok: true }; break;
+          break;
         }
         case 'mute':
         case 'volume_set':

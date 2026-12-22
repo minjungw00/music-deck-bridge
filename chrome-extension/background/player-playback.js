@@ -20,7 +20,7 @@
 
     const navigation = type === 'next' || type === 'prev';
     const selector = type === 'next' ? '.next-button' : type === 'prev' ? '.previous-button' : '.play-pause-button';
-    const actionButton = () => document.querySelector('ytmusic-player-bar ' + selector);
+    const actionButton = () => findButton(selector).button;
     let readinessRetries = 0, waitingPlayer = null;
     const request = registerRequest();
     const { preceding, epoch } = request;
@@ -54,22 +54,44 @@
     function started(state) {
       return Number.isFinite(state.state) ? state.state === 1 : state.playing && state.media?.readyState >= 2;
     }
-    function usable(button) {
-      return button && !button.disabled && button.getAttribute('aria-disabled') !== 'true' &&
-        !button.closest?.('[disabled], [aria-disabled="true"]');
+    function hidden(element) {
+      return element.hidden || element.closest?.('[hidden], [inert], [aria-hidden="true"]') ||
+        (element.checkVisibility ? !element.checkVisibility({ visibilityProperty: true }) :
+          element.getClientRects?.().length === 0);
     }
-    function readQueueControl(command) {
+    function disabled(element) {
+      return element.disabled || element.getAttribute('aria-disabled') === 'true' ||
+        element.closest?.('[disabled], [aria-disabled="true"]');
+    }
+    function usable(button) { return button && !hidden(button) && !disabled(button); }
+    function findButton(selector) {
+      const path = 'ytmusic-player-bar ' + selector;
+      const matches = [...document.querySelectorAll(path)];
+      const visible = matches.filter(item => !hidden(item));
+      const button = visible.find(item => !disabled(item));
+      return { button, count: matches.length,
+        status: button ? 'enabled' : visible.length ? 'disabled' : matches.length ? 'hidden' : 'missing' };
+    }
+    function readQueueControl(command, details = {}) {
       const repeat = command === 'repeat';
       const owners = document.querySelectorAll('ytmusic-player-bar, ytmusic-player-controls');
+      details.button = 'missing';
+      details.buttonCount = 0;
       for (const owner of owners) {
-        if (repeat ? owner.isRepeatButtonDisabled === true :
-          owner.isShuffleDisabled === true || owner.isShuffleButtonDisabled === true) continue;
+        const buttons = [...owner.querySelectorAll(`yt-icon-button.${command}`)];
+        details.buttonCount += buttons.length;
+        const locked = repeat ? owner.isRepeatButtonDisabled === true :
+          owner.isShuffleDisabled === true || owner.isShuffleButtonDisabled === true;
         const mode = repeat ? owner.repeatMode : owner.shuffleOn;
-        if (repeat ? !['NONE', 'ALL', 'ONE'].includes(mode) : typeof mode !== 'boolean') continue;
-        const buttons = [...owner.querySelectorAll(`yt-icon-button.${command}`)].filter(candidate =>
-          usable(candidate) && !candidate.hidden);
-        const button = buttons.find(candidate => candidate.getClientRects().length > 0) || buttons[0];
-        if (button) return { owner, button, mode };
+        for (const button of buttons) {
+          if (hidden(button)) {
+            if (details.button === 'missing') details.button = 'hidden';
+            continue;
+          }
+          if (locked || disabled(button)) { details.button = 'disabled'; continue; }
+          details.button = 'enabled';
+          if (repeat ? ['NONE', 'ALL', 'ONE'].includes(mode) : typeof mode === 'boolean') return { owner, button, mode };
+        }
       }
       return null;
     }
@@ -81,9 +103,10 @@
     }
     async function changeQueueControl() {
       const deadline = Math.min(Number(expiresAt) || Infinity, Date.now() + 1200);
-      const before = readQueueControl(type);
+      const diagnostic = {};
+      const before = readQueueControl(type, diagnostic);
       if (Date.now() >= deadline) return { ok: false, reason: `${type}-unavailable` };
-      if (!before) return { ok: false, reason: `${type}-unavailable`, ...(queueStartup ? { retry: true } : {}) };
+      if (!before) return { ok: false, reason: `${type}-unavailable`, diagnostic, ...(queueStartup ? { retry: true } : {}) };
       // Some player variants shuffle locally without retaining an on/off mode.
       const order = type === 'shuffle' && !before.mode ? queueItems(before.owner) : null;
       before.button.click();
@@ -98,7 +121,7 @@
       }
       return { ok: false, reason: 'playback-unconfirmed' };
     }
-    function playButton() { return document.querySelector('ytmusic-player-bar .play-pause-button'); }
+    function playButton() { return findButton('.play-pause-button').button; }
     function canStart(state) {
       // CUED can precede loaded media/metadata; an initialized API alone cannot.
       return state.playable && state.queueReady && state.apiReady && state.state === 5 && usable(playButton());
@@ -452,10 +475,11 @@
         trace() { return { held: Boolean(preceding), state: snapshot?.state ?? null,
           inputState: input?.state ?? null, inputAction: input?.action ?? null }; },
         failure(reason, startupAttempts) {
-          let buttonState = null;
+          let buttonState = null, buttonCount = null;
           try {
-            const button = actionButton();
-            buttonState = !button ? 'missing' : usable(button) ? 'enabled' : 'disabled';
+            const match = findButton(selector);
+            buttonState = match.status;
+            buttonCount = match.count;
           } catch { /* A site exception must not prevent reporting the original fault. */ }
           return { ok: false, reason, diagnostic: {
             phase: info.phase, source: fault?.source || 'observation', errorPhase: fault?.phase || info.phase,
@@ -473,7 +497,7 @@
             inputAction: input?.action ?? null, inputApi: input?.api ?? null,
             inputUserActive: input?.userActive ?? null, inputUserEverActive: input?.userEverActive ?? null,
             startupAttempts, readinessRetries,
-            button: buttonState,
+            button: buttonState, buttonCount, queue: snapshot?.queue ?? null,
             queueReady: snapshot?.queueReady ?? null,
           } };
         },
@@ -498,28 +522,36 @@
       const all = [...document.querySelectorAll('video, audio')];
       const media = all.find(item => item.readyState > 0 && !item.paused) ||
         all.find(item => item.readyState > 0 && Number.isFinite(item.duration)) || all[0];
-      let state, videoId = '', ready = false, apiReady = false, playable = true, muted, time;
-      try {
-        state = api?.getPlayerState();
-        videoId = api?.getVideoData?.()?.video_id || '';
-        muted = api?.isMuted?.();
-        time = api?.getCurrentTime?.();
-        apiReady = Boolean(api && (typeof api.isReady !== 'function' || api.isReady()) && Number.isFinite(state));
-        ready = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
-        const status = api?.getPlayerResponse?.()?.playabilityStatus?.status;
-        if (status && status !== 'OK') { playable = false; ready = false; }
-      } catch { ready = false; }
-      let index, queueReady = true;
-      try {
-        if (typeof bar?.queue?.getItems === 'function') queueReady = Boolean(bar.queue.getItems()?.length);
-        index = bar?.queue?.getCurrentItemIndex?.();
-      } catch { queueReady = false; }
-      ready &&= queueReady;
+      // Optional observations must not invalidate unrelated controls. A failed
+      // readiness or playability check still blocks input.
+      function observe(read, fallback) {
+        try { return read(); } catch { return fallback; }
+      }
+      const state = observe(() => api?.getPlayerState());
+      const videoId = observe(() => api?.getVideoData?.()?.video_id) || '';
+      const muted = observe(() => api?.isMuted?.());
+      const time = observe(() => api?.getCurrentTime?.());
+      const apiReady = Boolean(api && Number.isFinite(state) &&
+        observe(() => typeof api.isReady !== 'function' || api.isReady(), false));
+      const status = observe(() => api?.getPlayerResponse?.()?.playabilityStatus?.status, 'ERROR');
+      const playable = !status || status === 'OK';
       const playing = Number.isFinite(state) ? state === 1 || state === 3 :
         Boolean(media && !media.paused && !media.ended);
+      let queue = 'unknown';
+      try {
+        if (typeof bar?.queue?.getItems === 'function') queue = bar.queue.getItems()?.length ? 'ready' : 'empty';
+      } catch { queue = 'error'; }
+      const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
+      const queueReady = queue === 'ready' || queue === 'unknown';
+      const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
+      // A known, loaded track can be paused or resumed without a queue.
+      // Navigation and initial cueing still require a usable queue.
+      const currentTrack = (type === 'toggle' || type === 'play') &&
+        (playing || (media?.readyState >= 2 && (!api || state === 2)));
+      const ready = Boolean(playable && loaded && (queueReady || currentTrack));
       const position = Number.isFinite(time) ? time : media?.currentTime;
       const mediaSource = media?.currentSrc || media?.src || '';
-      return { api, apiSource, media, mediaSource, ready, apiReady, queueReady, playable, playing, state, index,
+      return { api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
         videoId: typeof videoId === 'string' && /^[\w-]{11}$/.test(videoId) ? videoId : '',
         muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted),
         key: videoId || mediaSource,
