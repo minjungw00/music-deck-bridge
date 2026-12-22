@@ -8,6 +8,8 @@ Control YouTube Music from Elgato Stream Deck using a Chrome extension.
 
 The Chrome extension controls YouTube Music in a regular Chrome tab or in the app installed through Chrome (PWA). Pair it with the Stream Deck plugin to control playback from Stream Deck. The extension also works on its own from the Chrome toolbar.
 
+**1.3.1-dev** adds browser selection for Edge, Brave, Vivaldi and Opera, plus an unsigned Firefox test package. See [development setup](docs/development.md#browser-development-builds) and [verification limits](docs/verification/runtime.md#december-23-browser-compatibility). The store instructions below apply to the released Chrome integration.
+
 ## Installation
 
 **Install the Stream Deck plugin from [Elgato Marketplace](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) and the Chrome extension from [Chrome Web Store](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca).** Add both components, then complete PIN pairing. No separate Node.js, npm or Python installation is needed: Stream Deck provides the plugin runtime. Prebuilt packages are also available from [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest).

@@ -2,6 +2,9 @@
 
 ## 1.3.1-dev
 
+- Allow Pause and Resume on loaded tracks when queue or optional player reads fail. Skip inactive duplicates and verify the resulting Like or Dislike state without a second click.
+- Add localized diagnostic copying with separate bridge and standalone failures.
+- Remember one browser choice per pairing. Add Windows launch paths for Edge, Brave, Vivaldi, Opera and Firefox and an unsigned Firefox development package.
 - Respect a pause in YouTube Music while confirming an ambiguous Previous or Next. Wait for an available navigation button before starting playback and keep accepted retries in the original document.
 - Record button availability, queue readiness and retry counts for playback failures when available. Keep command errors on the Stream Deck action that sent them.
 

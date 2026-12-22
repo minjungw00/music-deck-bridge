@@ -3,7 +3,7 @@
 ```mermaid
 flowchart LR
   SD[Stream Deck device and software] <-->|Local WebSocket events| P[Node.js plugin]
-  P <-->|HTTP on 127.0.0.1| B[Chrome extension service worker]
+  P <-->|HTTP on 127.0.0.1| B[Extension background context]
   B <-->|Extension messages| C[YouTube Music content script]
   C <-->|DOM and Media Session| Y[YouTube Music tab or Chrome app]
   P -->|HTTPS artwork download| CDN[Google and YouTube image servers]
@@ -38,7 +38,7 @@ The plugin uses ports and adapters with explicit factories. [plugin.cjs](../stre
 
 The command service owns `queued → delivered → succeeded/failed/expired/cancelled` transitions for browser-wide inputs. The [legacy command channel](../streamdeck/src/application/legacy-command-channel.cjs) owns the per-tab queue and polls used by older extensions. Both use `reply` and `onClose` from the HTTP adapter. Missing results leave a delivered input unreplayed. A superseded outcome cancels the request and preserves the current diagnostic state.
 
-A session coordinator cancels polls/inputs and resets player/artwork state through explicit service methods. The session service publishes only pairing/access flags and a generation number to command delivery; it does not expose the stored token or assign command error fields.
+A session coordinator cancels polls/inputs and resets player/artwork state through explicit service methods. The session service publishes pairing/access flags, a browser choice and a generation number to command delivery; it does not expose the stored token or assign command error fields.
 
 Credential writes/deletion must succeed before the active pairing is replaced/revoked. A compatible pairing candidate's protocol information is calculated without changing the active session and committed only after its credentials are saved; failed storage preserves the existing compatibility/blocking state, diagnostics and pending inputs. Player selection and command deadlines accept an injected clock for deterministic tests.
 
@@ -83,8 +83,8 @@ Rendering tests and the offline preview import the presentation API directly. Th
 ## Pairing and requests
 
 1. A Stream Deck action's settings generates a six-digit PIN valid for ten minutes.
-2. The extension popup asks its service worker to POST `/pair` with that PIN. The plugin requires an origin matching `chrome-extension://[a-p]{32}` and limits failed PIN attempts to five per minute.
-3. A successful pairing creates a random 32-byte token. The plugin persists the token and extension origin; the extension stores the token locally. A new pairing replaces the old pair, rejects existing command polls with HTTP 401, and clears player state and queued commands. The new auth file is written through an atomic replacement.
+2. The extension background context posts the PIN and browser choice to `/pair`. The plugin requires a Chromium extension origin matching `chrome-extension://[a-p]{32}` or a `moz-extension://` origin with a canonical lowercase UUID and limits failed PIN attempts to five per minute.
+3. A successful pairing creates a random 32-byte token. The plugin persists the token, extension origin and launch choice. The extension stores the token locally. A new pairing replaces the old pair, rejects existing command polls with HTTP 401, and clears player state and queued commands. The new auth file is written through an atomic replacement.
 4. All subsequent routes require both the saved origin and token to access data or controls. A credential-free `/status` request still receives HTTP 401; from the saved origin, it can mark an absent extension credential record and cancel undelivered inputs when no authenticated browser poll is active. It cannot delete credentials, read state, execute commands or displace a live authenticated browser poll. Normal website origins are rejected. This boundary does not protect against malicious software already running as the same OS user.
 
 ### Compatibility
@@ -119,6 +119,8 @@ A relative Play/Pause toggle waits for the preceding playback result in the same
 
 The player can confirm an initially unknown video ID if the API, queue position when known, and original media source match. The worker compares known video IDs when combining isolated metadata with MAIN playback state. A mismatched read is skipped for the live bridge and popup. If the tab closes before the IDs agree, the bridge receives the latest confirmed visible track metadata before the close notification. That update includes the track identity and artwork metadata. Playback time and control state wait for a matching observation.
 
+Controls skip hidden or disabled duplicates. Missing timing, mute and queue-index observations do not veto playback. An empty or unreadable queue blocks startup and navigation but permits pausing and resuming loaded tracks. Rating commands click once and check the expected state on the same track for up to 1.2 seconds.
+
 A usable Play control can precede loaded media or a track ID in a cued player. This startup path requires a ready API in CUED state (`5`) and no known empty/unreadable queue. API readiness, UNSTARTED (`-1`) or an enabled button alone do not authorize it. Play/Toggle may start a cued player directly; Previous/Next first start it through the site's Play control, then wait for actual readiness before navigating. Loaded-track/media readiness continues to permit ordinary controls, including Play in UNSTARTED. Disabled controls and explicit unplayable responses still block startup. Initialization expiry reports `player-not-ready`; a dispatched control whose outcome is not observed reports `playback-unconfirmed`.
 
 For Play/Toggle in UNSTARTED with an available track ID but no ready media, dispatch an explicit `playVideo()` request when the selected API supports it. A restored ID can precede media initialization, and the first request can be ineffective there. If the same ready API, valid track ID and queue position remain UNSTARTED with no ready media, allow at most three additional explicit Play requests, spaced by one, two and three seconds, within the original deadline. The same recovery applies while initializing Previous/Next before their one navigation click. Any observed progress, selection/API change, disabled control, error or superseding playback input permanently stops this recovery. Confirmation still requires observed playback; Toggle/navigation are never replayed.
@@ -129,9 +131,9 @@ After observed navigation, its first eligible UNSTARTED destination can start on
 
 ### Extension credentials and page access
 
-The content script reads player DOM/Media Session metadata and current-song rating state and exchanges messages with the service worker, which adds the token to loopback requests. The service worker restricts local storage to `TRUSTED_CONTEXTS` on every start and waits for that restriction before reading tokens or making authenticated requests. The content script does not receive the bearer token.
+The background context adds the token to loopback requests. Firefox uses extension-origin IndexedDB for the token, port and last track. The Chromium service worker restricts local storage to `TRUSTED_CONTEXTS` on every start and waits for that restriction before reading tokens or making authenticated requests. The content script does not receive the bearer token.
 
-Unpair removes the Chrome token only after server revocation or an HTTP 401 indicating it is already invalid; a network/server failure retains credentials for retry. The extension operates only on `music.youtube.com`; no Google login credentials or remote debugging port are needed.
+Unpair removes the browser token only after server revocation or an HTTP 401 indicating it is already invalid; a network/server failure retains credentials for retry. The extension operates only on `music.youtube.com`; no Google login credentials or remote debugging port are needed.
 
 ### Volume and mute
 
@@ -213,7 +215,7 @@ The extension service worker maintains one authenticated browser-wide long poll 
 
 Open requests focus the selected tab/window or create a music tab. Functional requests open a missing player, wait up to 30 seconds for controls, then execute their input. A newly opened playback request means Play, keeping an already resumed track playing. Existing selected players retain their normal toggle/control behavior. The existing host permission allows querying matching tabs without a broader `tabs` permission; see the [Chrome Tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#permissions).
 
-Browser inputs remain in an ordered, bounded queue for at most 45 seconds, including while native Chrome starts. Only duplicate Open requests coalesce. An undelivered queue triggers standard-path Windows Chrome after two seconds without a shell. With stored pairing credentials, native startup passes no URL: the extension selects an existing player or creates the missing music tab after authentication. Without stored credentials, native opening uses the fixed music URL and cannot execute functional inputs. A reported missing extension credential record suppresses automatic launching until authenticated communication resumes.
+Browser inputs remain in an ordered, bounded queue for at most 45 seconds, including browser startup. Only duplicate Open requests coalesce. After two seconds, an undelivered paired request can launch the selected browser from a fixed Windows installation path without a shell. Legacy credentials and unpaired Open use Chrome. With stored pairing credentials, native startup passes no URL: the extension selects an existing player or creates the missing music tab after authentication. Without stored credentials, native opening uses the fixed music URL and cannot execute functional inputs. A reported missing extension credential record suppresses automatic launching until authenticated communication resumes.
 
 Delivered requests never trigger native fallback. The content script acknowledges execution by request ID, caches completed IDs and explicitly distinguishes not-ready from failed/ambiguous execution. Not-ready responses and Chrome's definite missing-receiver errors are retried; the latter can occur when navigation replaces the document after script injection. Ambiguous lost execution replies are never replayed. Pairing changes clear the queue; the worker rechecks credentials before executing after a wait. Old extensions retain their player-queue controls. Without paired extension credentials, native opening cannot complete functional inputs.
 

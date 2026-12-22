@@ -5,6 +5,7 @@ Use the [installation guides](installation.en.md) for normal use. This guide cov
 - [Developer requirements](#developer-requirements)
 - [Local checks](#local-checks)
 - [Source files](#source-files)
+- [Browser development builds](#browser-development-builds)
 - [Browser integration regression](#browser-integration-regression)
 - [Packaging](#packaging)
 - [Release checklist](#release-checklist)
@@ -66,6 +67,16 @@ See [code boundaries](architecture.md#code-boundaries) for module ownership, [pl
 
 `MUSIC_DECK_BRIDGE_DEV_TEST=1` exposes deterministic test controls. Use it only in fixtures.
 
+## Browser development builds
+
+Use matching development builds of both components for browser selection. The Windows plugin keeps one pairing. Pairing a new browser or profile replaces the previous connection and clears the saved track. Use an isolated test profile and bridge for comparisons.
+
+- Chrome, Edge, Brave, Vivaldi and Opera use the extracted Chromium ZIP or the `chrome-extension/` directory. Load it from the browser's extensions page. Before entering a PIN, verify **Browser to launch after pairing**. Some browsers identify themselves as Chrome. Changing the launch target requires pairing again.
+- Firefox 128+ uses the separate unsigned Firefox ZIP. Extract it and load its `manifest.json` through `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on**. Grant access to the Music site and loopback bridge. Temporary loading ends on browser restart. Use this build for development only.
+- The launcher checks standard Windows installation paths. Start the paired profile manually for a custom installation or a non-default profile. Check [runtime verification](verification/runtime.md#december-23-browser-compatibility) for tested configurations.
+
+**한국어** 개발 빌드에서는 한 번에 브라우저 프로필 하나만 연결합니다. 새 PIN으로 연결하면 기존 연결과 저장된 곡이 초기화됩니다. Chromium 계열은 Chrome ZIP을 풀어 로드하고 PIN 입력 전에 **연결 후 실행할 브라우저**를 확인하세요. Firefox는 별도 ZIP을 풀고 `about:debugging#/runtime/this-firefox`에서 `manifest.json`을 임시로 로드하세요. 브라우저를 다시 시작하면 임시 설치가 종료됩니다.
+
 ## Browser integration regression
 
 On Linux, install Chromium once, then run the MV3 and property-inspector fixtures:
@@ -74,6 +85,8 @@ On Linux, install Chromium once, then run the MV3 and property-inspector fixture
 npx playwright install --with-deps chromium
 npm run test:browser
 ```
+
+To run the focused control fixture, build the plugin and run `node tests/browser/controls.mjs`. Set `MDB_TEST_BROWSER=edge` for installed Edge. For other Chromium builds set `MDB_TEST_BROWSER` to `brave`, `opera` or `vivaldi` and `MDB_TEST_EXECUTABLE` to the browser binary. `MDB_TEST_EXTENSION` selects an unpacked directory. Some vendor builds may require a different automation driver.
 
 OpenSSL generates an ephemeral test certificate. Ubuntu CI runs this check automatically.
 
@@ -93,7 +106,7 @@ Playback cases also cover ignored initial/destination Play requests, one navigat
 npm run build:dev
 ```
 
-Both components, source metadata and checksums go into a distinct `dist/development/<build-id>/` folder. Versions remain fixed during the development cycle; see [build identity and replacement](versioning.md#build-and-test-development-packages).
+The Stream Deck plugin, Chromium ZIP, unsigned Firefox ZIP, source metadata and checksums go into a distinct `dist/development/<build-id>/` folder. Versions remain fixed during the development cycle; see [build identity and replacement](versioning.md#build-and-test-development-packages).
 
 ### Individual packages
 
@@ -101,15 +114,17 @@ These commands default to `dist/` and also run in clean CI checkouts:
 
 ```sh
 npm run build:chrome
+npm run build:firefox
 npm run build:streamdeck
 ```
 
 | Output | Packaging behavior |
 | --- | --- |
+| `music-deck-bridge-firefox-<version>.zip` | Packages an unsigned Firefox event page for development only |
 | `music-deck-bridge-chrome-<version>.zip` | Stages the source allowlist with `manifest.json` at the ZIP root |
 | `io.github.minjungw00.musicdeckbridge.streamDeckPlugin` | Bundles the SDK/bridge, stages under `dist/staging/`, then runs the pinned CLI 1.10.5 validator and packager |
 
-Both packages include LICENSE, NOTICE, THIRD_PARTY_NOTICES.md and PRIVACY.md. Review validation warnings before distribution. See the [official CLI packaging reference](https://docs.elgato.com/streamdeck/cli/commands/pack/).
+All packages include LICENSE, NOTICE, THIRD_PARTY_NOTICES.md and PRIVACY.md. Review validation warnings before distribution. See the [official CLI packaging reference](https://docs.elgato.com/streamdeck/cli/commands/pack/).
 
 ### CI development artifacts
 
@@ -118,7 +133,7 @@ Artifacts are named `music-deck-bridge-dev-<windows|ubuntu>-<full-commit-sha>`. 
 After packaging, `node scripts/artifacts.mjs development` uses GitHub Actions environment variables to create:
 
 - `BUILD-INFO.json`: channel, source/numeric versions, build ID, SHA/ref, platform/architecture, run URL and attempt. Pull-request artifacts retain their merge ref/SHA.
-- `SHA256SUMS.txt`: hashes of both packages and the metadata file.
+- `SHA256SUMS.txt`: hashes of the plugin, both extension ZIPs and the metadata file.
 
 Metadata stays alongside the packages and is not injected into either component.
 

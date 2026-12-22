@@ -55,9 +55,9 @@ Update the plugin or extension named in an incompatibility message. Existing cre
 
 ## Command warnings / 버튼 경고
 
-When a control shows the warning triangle, select that action in the Stream Deck app. In its lower settings panel, look in **Chrome connection**, below the PIN button and connection/version lines, for the failure explanation ending in `(error-code)`. There is no separate “last command error” setting. In 1.3.1-dev, each displayed action has its own command error. A successful input on that action clears it. Pairing and protocol warnings apply to all actions. Earlier versions can show another button’s last error.
+When a control shows the warning triangle, select that action in the Stream Deck app. In its lower settings panel, look in **Browser connection** (**Chrome connection** on earlier versions), below the PIN button and connection/version lines, for the failure explanation ending in `(error-code)`. There is no separate “last command error” setting. In 1.3.1-dev, each displayed action has its own command error. A successful input on that action clears it. Pairing and protocol warnings apply to all actions. Earlier versions can show another button’s last error.
 
-버튼에 노란 삼각형이 표시되면 Stream Deck 앱에서 해당 버튼을 선택하세요. 하단 설정 패널의 **Chrome 연결** 영역에서 PIN 발급 버튼 및 연결 상태·버전 표시 아래에 있는 `(오류 코드)`로 끝나는 실패 안내를 확인하세요. ‘마지막 명령 오류’라는 별도 설정 항목은 없습니다. 1.3.1-dev에서는 표시 중인 버튼별로 오류를 구분하며 해당 버튼의 명령이 성공하면 안내가 지워집니다. 연결 및 규약 문제는 모든 버튼에 표시됩니다. 이전 버전에서는 다른 버튼의 마지막 오류가 표시될 수 있습니다.
+버튼에 노란 삼각형이 표시되면 Stream Deck 앱에서 해당 버튼을 선택하세요. 하단 설정 패널의 **브라우저 연결**(이전 버전은 **Chrome 연결**) 영역에서 PIN 발급 버튼 및 연결 상태·버전 표시 아래에 있는 `(오류 코드)`로 끝나는 실패 안내를 확인하세요. ‘마지막 명령 오류’라는 별도 설정 항목은 없습니다. 1.3.1-dev에서는 표시 중인 버튼별로 오류를 구분하며 해당 버튼의 명령이 성공하면 안내가 지워집니다. 연결 및 규약 문제는 모든 버튼에 표시됩니다. 이전 버전에서는 다른 버튼의 마지막 오류가 표시될 수 있습니다.
 
 | Code | English | 한국어 |
 | --- | --- | --- |
@@ -77,6 +77,11 @@ For Previous, compare track identity and playback position separately. The site'
 <a id="development-playback-diagnostics--개발-빌드-재생-진단"></a>
 
 ### Playback diagnostics / 재생 진단
+
+On 1.3.1-dev, reproduce one failed action, then choose **Copy diagnostics** in the extension popup. If clipboard access fails, copy the selected text. Share it with the action name and browser version. `bridge` and `standalone` show the last retained failure on each path. Check `ageSeconds` and `command` before drawing conclusions. A null entry can mean that the error occurred before dispatch or that the background context restarted.
+
+1.3.1-dev에서 실패하는 버튼을 한 번 누른 뒤 확장 프로그램 팝업의 **진단 정보 복사**를 선택하세요. 자동 복사가 차단되면 표시된 내용을 직접 복사하세요. 해당 버튼 이름과 브라우저 버전을 함께 알려 주세요. `bridge`는 플러그인 경유, `standalone`은 확장 단독 경로의 마지막 실패입니다. `ageSeconds`와 `command`로 방금 발생한 오류인지 확인하세요. 명령이 전달되기 전에 실패했거나 백그라운드가 재시작되면 기록이 없을 수 있습니다.
+
 
 Both stable and development builds retain the latest supported playback failure in the extension worker. The record survives successful commands until the worker restarts.
 
@@ -109,9 +114,9 @@ The `inputState`, `inputApiReady`, `inputMediaReady` and `inputHasTrack` fields 
 
 `startupAttempts`는 가장 최근 미시작 상태 재생 복구의 API 요청 횟수(0~4)입니다. 곡 이동 전 초기화나 이동이 확인된 곡의 재생 복구에 적용됩니다. `0`은 해당 복구가 시작되지 않았다는 뜻이며, 일반적인 1회 재생 요청은 보냈을 수 있습니다. 곡 이동 클릭이나 일반 재생 요청은 횟수에 포함하지 않습니다. 상태 진행, 곡·플레이어 변경, 오류, 후속 재생 제어가 확인되면 복구를 중단하며 토글·곡 이동 클릭은 반복하지 않습니다.
 
-From 1.3.1-dev, `button` reports `missing`, `disabled` or `enabled` when observed. `queueReady` reflects the player’s queue check. `readinessRetries` counts waits for readiness in the player or retries of an undelivered input in the worker. These counts are separate from `startupAttempts`. A null field means no observation was available.
+From 1.3.1-dev, `button` reports `missing`, `hidden`, `disabled` or `enabled`. `buttonCount` counts candidates up to 100. `queue` distinguishes `ready`, `empty`, `error` and `unknown`. An absent queue API yields `unknown` and does not block startup by itself. `readinessRetries` counts waits for readiness in the player or retries of an undelivered input in the worker. These counts are separate from `startupAttempts`. A null field means no observation was available.
 
-1.3.1-dev부터 `button`은 관측한 버튼 상태(없음·비활성·활성), `queueReady`는 재생목록 준비 판정, `readinessRetries`는 플레이어 준비를 다시 기다린 횟수 또는 워커에서 입력 전달을 재시도한 횟수입니다. 재생 요청 횟수인 `startupAttempts`와 구분하세요. 관측 정보가 없으면 `null`입니다.
+1.3.1-dev부터 `button`은 관측한 버튼 상태(없음·숨김·비활성·활성), `buttonCount`는 찾은 버튼 수(최대 100), `queue`는 재생목록 상태(준비·비어 있음·조회 오류·확인 불가), `readinessRetries`는 플레이어 준비를 다시 기다린 횟수 또는 워커에서 입력 전달을 재시도한 횟수입니다. 재생 요청 횟수인 `startupAttempts`와 구분하세요. 관측 정보가 없으면 `null`입니다.
 
 The plugin leaves Chrome's autoplay and security settings unchanged. See Chrome's [autoplay policy](https://developer.chrome.com/blog/autoplay/).
 

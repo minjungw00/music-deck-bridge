@@ -6,6 +6,7 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Browser compatibility](#december-23-browser-compatibility) | Chromium, Edge, Brave, Opera, Vivaldi and Firefox ran paired controls on a modeled player. | Temporary profiles. Firefox was instrumented and Vivaldi required a second tab navigation. |
 | [Virtual Stream Deck](#december-23-virtual-stream-deck-and-site-pause) | On 1.3.1-dev a direct site Pause held through the confirmation window after Previous at zero. | Live Windows app and a separate Windows Chromium player fixture. |
 | [1.3.0 tagged release CI](releases.md#v130) | Windows and Ubuntu passed. Both package payloads and the public downloads matched the release source. | Automated fixtures and package verification. |
 | [Physical Stream Deck](#130-dev-physical-stream-deck) and [PC reboot](#130-dev-pc-reboot) | The maintainer completed the requested hardware check and confirmed that saved state returned after reboot. | The reboot report covers display restoration. YouTube Music supplies the position when a new player opens. |
@@ -15,6 +16,16 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 23 browser compatibility
+
+Isolated tests used local Music pages, temporary pairing credentials and the real loopback bridge. The signed-in site and existing Stream Deck profiles were untouched. Operating systems below describe test hosts. The plugin targets Windows.
+
+- On Chromium 159.0.8154.6, a disabled player-bar ancestor retained the title while blocking controls. With 1.3.0 and simulated Stream Deck key events, Next started the same track. Two page pauses were undone within 650 ms. Reload during the active request also started playback. A pause after expiry held. The earlier 1.3.1-dev build issued no Play in this sequence. The reporter's page state remains unknown.
+- With the updated development extension, Windows Edge 159.0.4402.72 and Linux Chromium 159.0.8154.6, Brave 1.101.68 and Opera 142.0.6098.63 passed the paired-control fixture. It covered Play/Pause, navigation, ratings, Repeat, Shuffle, mute and volume, inactive duplicates, an empty queue, a throwing mute getter and blocked navigation without startup.
+- Linux Vivaldi 8.3.4191.64 paired. The standard automation driver stalled creating a tab. With a local browser debugging connection, the initial tab remained blank until the test explicitly navigated it again. Playback, navigation, ratings, Repeat, Shuffle, mute and volume then passed. Cold opening remains unconfirmed.
+- Linux Playwright Firefox 159 loaded the temporary unsigned extension. A test-only background script exercised pairing, status, Play/Pause, Next, Previous, Like on/off, Repeat, Shuffle, mute, volume and unpairing. The extension reported its development version and ran without the storage permission. The popup loaded in an extension frame and offered selectable diagnostics when clipboard access was unavailable. Native toolbar opening, signed installation and persistence across browser restarts remain unverified.
+- 385 Node tests, four Chromium fixtures and three Python packaging tests passed. Windows browser selection was tested with simulated process launch. This run did not exercise signed-in playback, physical hardware or installed browsers starting from a closed state.
 
 ### December 23 Virtual Stream Deck and site Pause
 

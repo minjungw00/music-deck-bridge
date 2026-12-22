@@ -4,7 +4,9 @@
 
 ## Wire contract
 
-The packaged `chrome-extension/protocol.js` is the single negotiation implementation. The classic MV3 worker loads it with a local `importScripts`; esbuild includes the same code in the standalone plugin.
+Protocol 1 accepts an optional `browser` on `/pair`. Chromium clients can select `chrome` (legacy default), `edge`, `brave`, `vivaldi` or `opera`. Firefox extension origins select `firefox`. The authenticated `/status` response includes the saved choice. Older plugins ignore this field and retain Chrome startup behavior. The field never accepts paths, flags or URLs.
+
+The packaged `chrome-extension/protocol.js` is the single negotiation implementation. The classic MV3 worker uses `importScripts`. The Firefox event page loads the same modules in order. The plugin bundles the code through esbuild.
 
 Each extension HTTP request adds these fields. The application version below is illustrative; the extension reports its installed version.
 
@@ -74,6 +76,6 @@ The popup and action inspector show both application versions and negotiated pro
 
 ### Identity and storage
 
-Plugin identity comes from its bundled source package version, so opaque/DRM manifests are not read for it. Extension identity comes from `chrome.runtime.getManifest().version_name` or `.version`. Compatibility metadata is held in memory and exchanged only over the existing loopback connection; authentication tokens are not exposed in either UI.
+Plugin identity comes from its bundled source package version, so opaque/DRM manifests are not read for it. The Firefox background page reads a packaged build label. Chromium extension identity comes from `chrome.runtime.getManifest().version_name` or `.version`. Compatibility metadata is held in memory and exchanged only over the existing loopback connection; authentication tokens are not exposed in either UI.
 
 See the [verification record](verification/runtime.md#protocol-compatibility) for coverage and remaining release/device checks.
