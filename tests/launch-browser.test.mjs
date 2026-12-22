@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-const { launchChrome } = createRequire(import.meta.url)('../streamdeck/src/launch-chrome.cjs');
+const { launchBrowser } = createRequire(import.meta.url)('../streamdeck/src/launch-browser.cjs');
 
 for (const root of ['LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432']) {
   test(`launches Chrome from ${root} with only the fixed music URL and no shell`, async () => {
     const executable = join('/Chrome installation with spaces', 'Google', 'Chrome', 'Application', 'chrome.exe');
     let launched, unref = false;
-    await launchChrome({ platform: 'win32', env: { [root]: '/Chrome installation with spaces' },
+    await launchBrowser({ platform: 'win32', env: { [root]: '/Chrome installation with spaces' },
       exists: path => path === executable,
       spawnProcess: (...args) => {
         launched = args;
@@ -25,9 +25,9 @@ for (const root of ['LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRA
 }
 
 test('missing Chrome and process launch errors are reported without a default-browser fallback', async () => {
-  await assert.rejects(launchChrome({ platform: 'win32', env: {}, exists: () => false }), /not found/);
-  await assert.rejects(launchChrome({ platform: 'linux' }), /Windows/);
-  await assert.rejects(launchChrome({ platform: 'win32', env: { PROGRAMFILES: '/programs' }, exists: () => true,
+  await assert.rejects(launchBrowser({ platform: 'win32', env: {}, exists: () => false }), /not found/);
+  await assert.rejects(launchBrowser({ platform: 'linux' }), /Windows/);
+  await assert.rejects(launchBrowser({ platform: 'win32', env: { PROGRAMFILES: '/programs' }, exists: () => true,
     spawnProcess: () => {
       const child = new EventEmitter();
       queueMicrotask(() => child.emit('error', Error('Permission denied')));
@@ -37,11 +37,31 @@ test('missing Chrome and process launch errors are reported without a default-br
 
 test('paired startup wakes Chrome without racing the extension to create a music tab', async () => {
   let args;
-  await launchChrome({ openMusic: false, platform: 'win32', env: { PROGRAMFILES: '/programs' },
+  await launchBrowser({ openMusic: false, platform: 'win32', env: { PROGRAMFILES: '/programs' },
     exists: () => true, spawnProcess: (_executable, argv) => {
       args = argv;
       const child = new EventEmitter(); child.unref = () => {};
       queueMicrotask(() => child.emit('spawn')); return child;
     } });
   assert.deepEqual(args, []);
+});
+
+test('browser selection uses fixed executables and never falls back to Chrome or a caller path', async () => {
+  for (const [browser, path] of [
+    ['edge', 'Microsoft/Edge/Application/msedge.exe'], ['opera', 'Programs/Opera/opera.exe'],
+    ['brave', 'BraveSoftware/Brave-Browser/Application/brave.exe'],
+    ['vivaldi', 'Vivaldi/Application/vivaldi.exe'], ['firefox', 'Mozilla Firefox/firefox.exe'],
+  ]) {
+    const target = join('Apps', path);
+    await launchBrowser({ browser, platform: 'win32', env: { LOCALAPPDATA: 'Apps' }, openMusic: false,
+      exists: file => file === target || file.endsWith('chrome.exe'),
+      spawnProcess: (file, args, options) => {
+        assert.equal(file, target);
+        assert.deepEqual(args, []);
+        assert.equal(options.shell, false);
+        const child = new EventEmitter(); child.unref = () => {};
+        queueMicrotask(() => child.emit('spawn')); return child;
+      } });
+  }
+  await assert.rejects(launchBrowser({ browser: '../example.exe', platform: 'win32', exists: () => true }), /Unsupported/);
 });

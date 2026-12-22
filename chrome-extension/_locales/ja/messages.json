@@ -42,7 +42,7 @@
     "message": "ローカルサーバーポートを変更しました："
   },
   "portLocal": {
-    "message": "Chrome のポートのみ保存しました。Stream Deck の設定も同じポートにしてください。"
+    "message": "ブラウザー のポートのみ保存しました。Stream Deck の設定も同じポートにしてください。"
   },
   "invalid": {
     "message": "6桁の PIN を入力してください。"
@@ -96,7 +96,7 @@
     "message": "画像のダウンロードに失敗しました"
   },
   "stale": {
-    "message": "プレーヤーの応答が遅れています。Chrome のメモリセーバー設定を確認してください。"
+    "message": "プレーヤーの応答が遅れています。ブラウザー のメモリセーバー設定を確認してください。"
   },
   "paired": {
     "message": "接続済み · YouTube Music のウィンドウを開くか再読み込みしてください。"
@@ -111,7 +111,7 @@
     "message": "Music Deck Bridge"
   },
   "extensionDescription": {
-    "message": "Chrome 拡張機能を使い、Elgato Stream Deck から YouTube Music を操作できます。"
+    "message": "ブラウザー 拡張機能を使い、Elgato Stream Deck から YouTube Music を操作できます。"
   },
   "notPaired": {
     "message": "接続用の認証情報がありません。拡張機能を再インストールした場合は、Stream Deck のアクション設定で新しい PIN を発行して再接続してください。カスタムポートは両側で合わせてください。"
@@ -129,7 +129,7 @@
     "message": "通信プロトコルに互換性がありません。Stream Deck プラグインを更新してください。"
   },
   "updateExtension": {
-    "message": "通信プロトコルに互換性がありません。Chrome 拡張機能を更新してください。"
+    "message": "通信プロトコルに互換性がありません。ブラウザー 拡張機能を更新してください。"
   },
   "protocolInvalid": {
     "message": "互換性情報が無効です。両方のコンポーネントを更新して再確認してください。"
@@ -235,5 +235,8 @@
   },
   "copyManually": {
     "message": "以下の内容を手動でコピーしてください。"
+  },
+  "launchBrowser": {
+    "message": "接続後に起動するブラウザー"
   }
 }

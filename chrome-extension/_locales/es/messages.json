@@ -42,7 +42,7 @@
     "message": "Puerto del servidor local cambiado a:"
   },
   "portLocal": {
-    "message": "Solo se guardó el puerto de Chrome. Usa el mismo puerto en los ajustes de Stream Deck."
+    "message": "Solo se guardó el puerto del navegador. Usa el mismo puerto en los ajustes de Stream Deck."
   },
   "invalid": {
     "message": "Introduce un PIN de seis dígitos."
@@ -96,7 +96,7 @@
     "message": "Error al descargar la imagen"
   },
   "stale": {
-    "message": "El reproductor tarda en responder. Comprueba el ahorro de memoria de Chrome."
+    "message": "El reproductor tarda en responder. Comprueba el ahorro de memoria del navegador."
   },
   "paired": {
     "message": "Vinculado · Abre o recarga una ventana de YouTube Music."
@@ -111,7 +111,7 @@
     "message": "Music Deck Bridge"
   },
   "extensionDescription": {
-    "message": "Controla YouTube Music desde Elgato Stream Deck con una extensión de Chrome."
+    "message": "Controla YouTube Music desde Elgato Stream Deck con una extensión del navegador."
   },
   "notPaired": {
     "message": "No hay credenciales de vinculación. Si reinstalaste la extensión, genera un PIN nuevo en los ajustes de la acción de Stream Deck y vuelve a vincularla. Si usas un puerto personalizado, debe coincidir en ambos lados."
@@ -129,7 +129,7 @@
     "message": "Los protocolos de conexión son incompatibles. Actualiza el complemento de Stream Deck."
   },
   "updateExtension": {
-    "message": "Los protocolos de conexión son incompatibles. Actualiza la extensión de Chrome."
+    "message": "Los protocolos de conexión son incompatibles. Actualiza la extensión del navegador."
   },
   "protocolInvalid": {
     "message": "Información de compatibilidad no válida. Actualiza ambos componentes y vuelve a comprobarlo."
@@ -235,5 +235,8 @@
   },
   "copyManually": {
     "message": "Copia el texto de abajo manualmente."
+  },
+  "launchBrowser": {
+    "message": "Navegador al vincular"
   }
 }

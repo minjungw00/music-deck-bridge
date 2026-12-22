@@ -96,7 +96,7 @@
     "message": "이미지 다운로드 실패"
   },
   "stale": {
-    "message": "플레이어 응답이 지연되고 있습니다. Chrome 메모리 절약 설정을 확인하세요."
+    "message": "플레이어 응답이 지연되고 있습니다. 브라우저 메모리 절약 설정을 확인하세요."
   },
   "paired": {
     "message": "인증됨 · YouTube Music 창을 열거나 새로고침하세요."
@@ -111,7 +111,7 @@
     "message": "Music Deck Bridge"
   },
   "extensionDescription": {
-    "message": "Chrome 확장 프로그램을 통해 Elgato Stream Deck에서 YouTube Music을 조작합니다."
+    "message": "브라우저 확장 프로그램을 통해 Elgato Stream Deck에서 YouTube Music을 조작합니다."
   },
   "notPaired": {
     "message": "연결 정보가 없습니다. 확장 프로그램을 재설치했다면 Stream Deck 액션 설정에서 새 PIN을 발급하여 연결하세요. 사용자 지정 포트도 양쪽에서 맞추세요."
@@ -129,7 +129,7 @@
     "message": "통신 규약이 호환되지 않습니다. Stream Deck 플러그인을 업데이트하세요."
   },
   "updateExtension": {
-    "message": "통신 규약이 호환되지 않습니다. Chrome 확장 프로그램을 업데이트하세요."
+    "message": "통신 규약이 호환되지 않습니다. 브라우저 확장 프로그램을 업데이트하세요."
   },
   "protocolInvalid": {
     "message": "호환성 정보가 올바르지 않습니다. 플러그인과 확장 프로그램을 업데이트하고 다시 확인하세요."
@@ -235,5 +235,8 @@
   },
   "copyManually": {
     "message": "아래 내용을 직접 복사하세요."
+  },
+  "launchBrowser": {
+    "message": "연결 후 실행할 브라우저"
   }
 }

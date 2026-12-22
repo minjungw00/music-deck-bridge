@@ -164,12 +164,22 @@ function onAction(id, handler) {
 function showVersions(value) {
   $('versions').textContent = value ? `${chrome.i18n.getMessage('pluginLabel')} ${value.pluginVersion || '—'} · ${chrome.i18n.getMessage('extensionLabel')} ${value.extensionVersion || '—'}\n${chrome.i18n.getMessage('protocolLabel')}: ${value.negotiatedProtocolVersion || '—'}${value.legacy ? ` (${chrome.i18n.getMessage('legacyProtocol')})` : ''}` : '';
 }
+const launcher = $('launchBrowser');
+$('launchLabel').textContent = chrome.i18n.getMessage('launchBrowser');
+const agent = globalThis.navigator?.userAgent || '';
+const firefox = globalThis.location?.protocol === 'moz-extension:';
+launcher.value = firefox ? 'firefox' : agent.includes('Edg/') ? 'edge' : agent.includes('OPR/') ? 'opera' :
+  agent.includes('Vivaldi/') ? 'vivaldi' : globalThis.navigator?.brave ? 'brave' : 'chrome';
+launcher.disabled = firefox;
+if (firefox) launcher.selectedOptions[0].hidden = false;
+let launcherTouched = false;
+launcher.addEventListener('change', () => { launcherTouched = true; });
 onAction('connect', async request => {
   const pin = $('pin').value.trim();
   if (!/^\d{6}$/.test(pin)) return info(text.invalid);
   info(text.checking);
   try {
-    const response = await chrome.runtime.sendMessage({ type:'pair', pin });
+    const response = await chrome.runtime.sendMessage({ type:'pair', pin, browser: launcher.value });
     if (request !== latestRequest) return;
     showVersions(response?.compatibility);
     if (!response?.ok) return info(response?.error || text.fail);
@@ -187,6 +197,7 @@ async function refreshStatus(automatic = false) {
     const r = await chrome.runtime.sendMessage({ type:'check' });
     if (closed || request !== latestRequest) return;
     showVersions(r?.compatibility);
+    if (!launcherTouched && r?.browser && !firefox) launcher.value = r.browser;
     bridgeStatus = r;
     applyPlayback();
     if (!settingsInitialized) {

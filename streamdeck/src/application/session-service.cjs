@@ -1,4 +1,5 @@
 'use strict';
+const { supportedBrowser } = require('../launch-browser.cjs');
 const crypto = require('node:crypto');
 const protocol = require('../../../chrome-extension/protocol.js');
 const { safeEqual } = require('../domain/credentials.cjs');
@@ -52,7 +53,7 @@ function createSessionService({ storage, activity, transitions, onChange, versio
     checkProtocol: body => applyCompatibility(protocolInfo(body)),
     get compatibility() { return compatibility; },
     get paired() { return Boolean(auth); },
-    get access() { return { paired: Boolean(auth), generation, pairingRequired, blocked: protocolBlocked(), errorCode: compatibility?.errorCode }; },
+    get access() { return { paired: Boolean(auth), browser: auth?.browser || 'chrome', generation, pairingRequired, blocked: protocolBlocked(), errorCode: compatibility?.errorCode }; },
     get pin() { return currentPin && now() < pinExpiresAt ? currentPin : ''; },
     get expiresAt() { return currentPin && now() < pinExpiresAt ? pinExpiresAt : 0; },
     contact() { pairingRequired = false; lastExtensionContactAt = now(); },
@@ -69,6 +70,11 @@ function createSessionService({ storage, activity, transitions, onChange, versio
         failures.push(now());
         return { status: 403, data: { error: 'Incorrect or expired PIN' } };
       }
+      const firefox = origin.startsWith('moz-extension://');
+      const browser = body.browser === undefined ? (firefox ? 'firefox' : 'chrome') : body.browser;
+      if (!supportedBrowser(browser) || firefox !== (browser === 'firefox')) {
+        return { status: 400, data: { error: 'Invalid browser selection' } };
+      }
       const pairedCompatibility = protocolInfo(body);
       if (!pairedCompatibility.compatible) {
         applyCompatibility(pairedCompatibility);
@@ -76,7 +82,7 @@ function createSessionService({ storage, activity, transitions, onChange, versio
           error: 'Incompatible bridge protocol', errorCode: compatibility.errorCode, compatibility } };
       }
       const token = crypto.randomBytes(32).toString('hex');
-      const credentials = { token, origin };
+      const credentials = { token, origin, browser };
       // A compatible candidate cannot change the active session until persisted.
       storage.saveAuth(credentials);
       resetSession();

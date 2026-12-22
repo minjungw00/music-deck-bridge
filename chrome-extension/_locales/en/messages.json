@@ -42,7 +42,7 @@
     "message": "Local server port changed to:"
   },
   "portLocal": {
-    "message": "Only the Chrome port was saved. Match the port in your Stream Deck settings."
+    "message": "Only the browser port was saved. Match the port in your Stream Deck settings."
   },
   "invalid": {
     "message": "Enter a six-digit PIN."
@@ -96,7 +96,7 @@
     "message": "Image download failed"
   },
   "stale": {
-    "message": "The player is slow to respond. Check Chrome Memory Saver settings."
+    "message": "The player is slow to respond. Check browser Memory Saver settings."
   },
   "paired": {
     "message": "Paired · Open or refresh a YouTube Music window."
@@ -111,7 +111,7 @@
     "message": "Music Deck Bridge"
   },
   "extensionDescription": {
-    "message": "Control YouTube Music from Elgato Stream Deck using a Chrome extension."
+    "message": "Control YouTube Music from Elgato Stream Deck using a browser extension."
   },
   "notPaired": {
     "message": "No pairing credentials. If you reinstalled the extension, generate a new PIN in the Stream Deck action settings and pair again. Match any custom port on both sides."
@@ -129,7 +129,7 @@
     "message": "Bridge protocols are incompatible. Update the Stream Deck plugin."
   },
   "updateExtension": {
-    "message": "Bridge protocols are incompatible. Update the Chrome extension."
+    "message": "Bridge protocols are incompatible. Update the browser extension."
   },
   "protocolInvalid": {
     "message": "Invalid compatibility information. Update both components and check again."
@@ -235,5 +235,8 @@
   },
   "copyManually": {
     "message": "Select and copy the text below."
+  },
+  "launchBrowser": {
+    "message": "Browser to launch after pairing"
   }
 }

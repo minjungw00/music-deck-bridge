@@ -67,7 +67,7 @@ function createHttpBridge({ session, players, commands, covers, getPorts, onDeck
     }
     if (req.url === '/status') {
       const chosen = players.selected();
-      return sendHttp(res, 200, { paired: true, compatibility: session.compatibility, active: !!chosen,
+      return sendHttp(res, 200, { paired: true, browser: session.access.browser, compatibility: session.compatibility, active: !!chosen,
         popupControls: true, popupVolume: true, popupQueueControls: true, player: chosen ? playerInfo(chosen) : null,
         track: chosen ? chosen[1].title : '', standalone: chosen ? chosen[1].standalone : false,
         extensionOnline: session.extensionOnline(),

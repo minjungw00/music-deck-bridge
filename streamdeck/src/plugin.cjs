@@ -12,7 +12,7 @@ const { createDeckController } = require('./application/deck-controller.cjs');
 const { createLastTrack } = require('./application/last-track.cjs');
 const { createRenderer, needsMarquee, translate, MARQUEE_STEP_MS } = require('./presentation/renderer.cjs');
 const { actionName } = require('./domain/actions.cjs');
-const { launchChrome } = require('./launch-chrome.cjs');
+const { launchBrowser } = require('./launch-browser.cjs');
 const { fitDialArtwork } = require('./dial-artwork.cjs');
 const { keyTextBackground } = require('./key-background.cjs');
 const { volumeKeyImage } = require('./volume-key-image.cjs');
@@ -46,7 +46,7 @@ const players = createPlayerRegistry({ onChange: drawSoon, onObserved: entry => 
 } });
 const commands = createCommandService({ selectedEntry: players.selected, log,
   tracePlayback: version.endsWith('-dev'),
-  getSession: () => session.access, launch: isTest ? async () => {} : launchChrome });
+  getSession: () => session.access, launch: isTest ? async () => {} : launchBrowser });
 const covers = createCoverStore({ selectedSource: () => players.selected()?.[1].cover,
   onChange: drawSoon, onLoaded: lastTrack.observeArtwork });
 const session = createSessionCoordinator({ storage, commands, players, covers, lastTrack, version, onChange: drawSoon,

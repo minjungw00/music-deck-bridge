@@ -42,7 +42,7 @@
     "message": "本地服务器端口已更改为："
   },
   "portLocal": {
-    "message": "仅保存了 Chrome 端口。请将 Stream Deck 设置中的端口调整为相同值。"
+    "message": "仅保存了 浏览器 端口。请将 Stream Deck 设置中的端口调整为相同值。"
   },
   "invalid": {
     "message": "请输入六位数字 PIN。"
@@ -96,7 +96,7 @@
     "message": "图片下载失败"
   },
   "stale": {
-    "message": "播放器响应缓慢，请检查 Chrome 的内存节省设置。"
+    "message": "播放器响应缓慢，请检查 浏览器 的内存节省设置。"
   },
   "paired": {
     "message": "已配对 · 请打开或刷新 YouTube Music 窗口。"
@@ -111,7 +111,7 @@
     "message": "Music Deck Bridge"
   },
   "extensionDescription": {
-    "message": "通过 Chrome 扩展，使用 Elgato Stream Deck 控制 YouTube Music。"
+    "message": "通过 浏览器 扩展，使用 Elgato Stream Deck 控制 YouTube Music。"
   },
   "notPaired": {
     "message": "没有配对凭据。重新安装扩展后，请在 Stream Deck 操作设置中生成新 PIN 并重新配对。若使用自定义端口，请确保两端一致。"
@@ -129,7 +129,7 @@
     "message": "通信协议不兼容，请更新 Stream Deck 插件。"
   },
   "updateExtension": {
-    "message": "通信协议不兼容，请更新 Chrome 扩展。"
+    "message": "通信协议不兼容，请更新 浏览器 扩展。"
   },
   "protocolInvalid": {
     "message": "兼容性信息无效，请更新两个组件后重新检查。"
@@ -235,5 +235,8 @@
   },
   "copyManually": {
     "message": "请手动复制以下内容。"
+  },
+  "launchBrowser": {
+    "message": "配对后启动的浏览器"
   }
 }

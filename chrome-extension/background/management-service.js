@@ -12,9 +12,9 @@
       };
     }
     const operations = {
-      async pair({ pin }) {
+      async pair({ pin, browser }) {
         if (!/^\d{6}$/.test(pin)) throw new Error((translate('invalid') || 'Enter a six-digit PIN.'));
-        const result = await post('/pair', { pin });
+        const result = await post('/pair', { pin, browser });
         await client.saveToken(result.token);
         void browserChannel.start();
         return { ok: true, compatibility: client.compatibility };

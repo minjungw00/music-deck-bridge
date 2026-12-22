@@ -48,11 +48,11 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
       const session = getSession();
       const requests = [...browserRequests.values()];
       try {
-        await launch({ openMusic: !session.paired });
+        await launch({ openMusic: !session.paired, ...(session.browser && { browser: session.browser }) });
         // Without credentials only opening is possible; never bypass PIN pairing.
         if (!session.paired && getSession().generation === session.generation) for (const request of requests) request.finish(request.type === 'open');
       } catch (error) {
-        log(`Chrome launch failed: ${error.message}`);
+        log(`Browser launch failed: ${error.message}`);
         for (const request of requests) request.finish(false);
       }
     }, getSession().paired ? 2000 : 0);

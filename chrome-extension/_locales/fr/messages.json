@@ -42,7 +42,7 @@
     "message": "Port du serveur local modifié :"
   },
   "portLocal": {
-    "message": "Seul le port Chrome a été enregistré. Utilisez le même port dans les réglages Stream Deck."
+    "message": "Seul le port du navigateur a été enregistré. Utilisez le même port dans les réglages Stream Deck."
   },
   "invalid": {
     "message": "Saisissez un PIN à six chiffres."
@@ -96,7 +96,7 @@
     "message": "Échec du téléchargement de l’image"
   },
   "stale": {
-    "message": "Le lecteur répond lentement. Vérifiez l’économiseur de mémoire de Chrome."
+    "message": "Le lecteur répond lentement. Vérifiez l’économiseur de mémoire du navigateur."
   },
   "paired": {
     "message": "Associé · Ouvrez ou actualisez une fenêtre YouTube Music."
@@ -111,7 +111,7 @@
     "message": "Music Deck Bridge"
   },
   "extensionDescription": {
-    "message": "Contrôlez YouTube Music depuis Elgato Stream Deck à l’aide d’une extension Chrome."
+    "message": "Contrôlez YouTube Music depuis Elgato Stream Deck à l’aide d’une extension du navigateur."
   },
   "notPaired": {
     "message": "Aucun identifiant d’association. Si vous avez réinstallé l’extension, générez un nouveau PIN dans les réglages de l’action Stream Deck et associez-la à nouveau. Les ports personnalisés doivent correspondre des deux côtés."
@@ -129,7 +129,7 @@
     "message": "Les protocoles de connexion sont incompatibles. Mettez à jour le plugin Stream Deck."
   },
   "updateExtension": {
-    "message": "Les protocoles de connexion sont incompatibles. Mettez à jour l’extension Chrome."
+    "message": "Les protocoles de connexion sont incompatibles. Mettez à jour l’extension du navigateur."
   },
   "protocolInvalid": {
     "message": "Informations de compatibilité non valides. Mettez à jour les deux composants, puis vérifiez à nouveau."
@@ -235,5 +235,8 @@
   },
   "copyManually": {
     "message": "Copiez le texte ci-dessous."
+  },
+  "launchBrowser": {
+    "message": "Navigateur à ouvrir après association"
   }
 }

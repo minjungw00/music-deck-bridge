@@ -46,3 +46,21 @@ test('re-pairing and unpairing revoke old polls, commands and persisted authenti
     assert.equal((await post('/status', { token: second })).status, 401, 'revoked token must remain invalid after restart');
   } finally { await bridge.stop(); }
 });
+
+test('browser choice persists for the exact paired extension and never permits web origins or paths', async t => {
+  const bridge = await createBridgeFixture(t);
+  const firefox = 'moz-extension://01234567-89ab-4def-9123-123456789abc';
+  for (const invalid of ['null', 'moz-extension://example', firefox + '/path', firefox + '.example.com', 'https://music.youtube.com']) {
+    assert.equal((await bridge.post('/pair', { pin: '654321' }, { origin: invalid })).status, 403);
+  }
+  for (const browser of ['edge', '../app.exe', '__proto__']) {
+    assert.equal((await bridge.post('/pair', { pin: '654321', browser }, { origin: firefox })).status, 400);
+  }
+  const { body: { token } } = await bridge.post('/pair', { pin: '654321', browser: 'firefox' }, { origin: firefox });
+  assert.ok(token);
+  await bridge.stop();
+  await bridge.start();
+  assert.equal((await bridge.post('/status', { token }, { origin: firefox })).body.browser, 'firefox');
+  assert.equal((await bridge.post('/status', { token })).status, 401);
+  assert.equal((await bridge.post('/status', { token }, { origin: firefox.replace('0123', '1123') })).status, 401);
+});

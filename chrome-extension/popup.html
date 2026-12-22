@@ -23,7 +23,8 @@
     button.secondary { background: #414759; }
     button:disabled { opacity: .4; cursor: default; }
     button[aria-pressed="true"] { background: #653054; color: #ffb9ec; }
-    input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #f72575; outline-offset: 2px; }
+    select { width: 100%; padding: 6px; color: inherit; background: #252b3a; border: 1px solid #555; border-radius: 6px; }
+    select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #f72575; outline-offset: 2px; }
     .port-row { display: flex; gap: 8px; }
     .port-row input { flex: 1; min-width: 0; font-size: 13px; letter-spacing: 0; padding: 8px; }
     .small-hint { font-size: 11px; line-height: 1.45; color: #abb3c5; margin: 4px 0 10px; }
@@ -132,6 +133,15 @@
         <span id="openStreamDeckLabel">Open Stream Deck</span>
       </a>
     </div>
+    <label id="launchLabel" for="launchBrowser">Browser to launch after pairing</label>
+    <select id="launchBrowser">
+      <option value="chrome">Google Chrome</option>
+      <option value="edge">Microsoft Edge</option>
+      <option value="brave">Brave</option>
+      <option value="vivaldi">Vivaldi</option>
+      <option value="opera">Opera</option>
+      <option value="firefox" hidden>Firefox</option>
+    </select>
     <label id="pinLabel" for="pin">Connection PIN</label>
     <p id="guide" class="small-hint">Generate a PIN in Stream Deck action settings and enter it here.</p>
     <input id="pin" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="000000" aria-describedby="guide" />
