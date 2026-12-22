@@ -1,8 +1,8 @@
 'use strict';
 (function (root) {
-  function createBridgeClient({ chrome, protocol, fetch }) {
+  function createBridgeClient({ chrome, protocol, fetch, privateStorage }) {
     const extensionManifest = chrome.runtime.getManifest?.() || {};
-    const EXTENSION_VERSION = extensionManifest.version_name || extensionManifest.version || 'unknown';
+    const EXTENSION_VERSION = globalThis.MusicDeckBuildVersion || extensionManifest.version_name || extensionManifest.version || 'unknown';
     let bridgeCompatibility = null;
     let connectionRevision = 0;
     let portWrites = Promise.resolve();
@@ -21,7 +21,8 @@
       return { ok: false, error: error.message, ...(error.compatibility ? { compatibility: error.compatibility } : {}) };
     }
     // Service worker; bearer token never leaves the extension background context.
-    const storageReady = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+    const storage = privateStorage || chrome.storage.local;
+    const storageReady = privateStorage ? privateStorage.ready : storage.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
     // Requests await this same promise and fail closed if the access restriction fails.
     void storageReady.catch(() => {});
     const DEFAULT_PORT = 17864;
@@ -33,7 +34,7 @@
         await writes;
         if (writes !== portWrites) continue;
         const revision = connectionRevision;
-        const data = await chrome.storage.local.get('bridgePort');
+        const data = await storage.get('bridgePort');
         if (revision === connectionRevision && writes === portWrites) {
           return { port: validPort(data.bridgePort) ? Number(data.bridgePort) : DEFAULT_PORT, revision };
         }
@@ -48,7 +49,7 @@
           if (fromRevision !== connectionRevision) return;
           connectionRevision++;
         }
-        await chrome.storage.local.set({ bridgePort: port });
+        await storage.set({ bridgePort: port });
       });
       portWrites = operation.catch(() => {});
       return operation;
@@ -96,13 +97,13 @@
     }
     async function pairedToken() {
       await storageReady;
-      const data = await chrome.storage.local.get('bridgeToken');
+      const data = await storage.get('bridgeToken');
       return data.bridgeToken || '';
     }
 
     return { post, pairedToken, configuredPort, setLocalPort, validPort, failure, storageReady,
-      async saveToken(token) { connectionRevision++; await storageReady; await chrome.storage.local.set({ bridgeToken: token }); },
-      async removeToken() { connectionRevision++; await storageReady; await chrome.storage.local.remove('bridgeToken'); },
+      async saveToken(token) { connectionRevision++; await storageReady; await storage.set({ bridgeToken: token }); },
+      async removeToken() { connectionRevision++; await storageReady; await storage.remove('bridgeToken'); },
       blocked: protocolBlocked, get compatibility() { return bridgeCompatibility; },
       clearCompatibility() { connectionRevision++; bridgeCompatibility = null; } };
   }

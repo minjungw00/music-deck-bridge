@@ -5,33 +5,38 @@ if (typeof importScripts === 'function') importScripts('protocol.js', 'artwork-p
   'background/player-playback.js', 'background/page-controls.js', 'background/last-player.js', 'background/local-player.js', 'background/management-service.js',
   'background/player-sync-service.js', 'background/message-router.js');
 
-const bridgeClient = MusicDeckBridgeClient.create({ chrome, protocol: MusicDeckProtocol,
+const isFirefox = globalThis.location?.protocol === 'moz-extension:';
+const extensionApi = isFirefox ? globalThis.browser : chrome;
+const privateStorage = isFirefox ? MusicDeckFirefoxStorage.create(indexedDB) : null;
+const bridgeClient = MusicDeckBridgeClient.create({ chrome: extensionApi, protocol: MusicDeckProtocol, privateStorage,
   fetch: (...args) => fetch(...args) });
-const contentScripts = chrome.runtime.getManifest().content_scripts[0].js;
-const tabCommands = MusicDeckTabCommands.create({ chrome, contentScripts, blocked: bridgeClient.blocked });
-const browserChannel = MusicDeckBrowserChannel.create({ chrome, client: bridgeClient, tabCommands });
-const lastPlayer = MusicDeckLastPlayer.create({ storage: chrome.storage.local, ready: bridgeClient.storageReady });
-const localCommands = MusicDeckTabCommands.create({ chrome, contentScripts });
-const localPlayer = MusicDeckLocalPlayer.create({ chrome, pageControls: MusicDeckPageControls, lastPlayer,
+const contentScripts = extensionApi.runtime.getManifest().content_scripts[0].js;
+const tabCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts, blocked: bridgeClient.blocked });
+const browserChannel = MusicDeckBrowserChannel.create({ chrome: extensionApi, client: bridgeClient, tabCommands });
+const lastPlayer = MusicDeckLastPlayer.create({ storage: privateStorage || extensionApi.storage.local, ready: bridgeClient.storageReady });
+const localCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts });
+const localPlayer = MusicDeckLocalPlayer.create({ chrome: extensionApi, pageControls: MusicDeckPageControls, lastPlayer,
   tabCommands: localCommands });
 const management = MusicDeckManagementService.create({ client: bridgeClient, browserChannel, lastPlayer,
-  translate: key => chrome.i18n?.getMessage?.(key) || '' });
-const players = MusicDeckPlayerSyncService.create({ chrome, client: bridgeClient,
+  translate: key => extensionApi.i18n?.getMessage?.(key) || '' });
+const players = MusicDeckPlayerSyncService.create({ chrome: extensionApi, client: bridgeClient,
   browserChannel, pageControls: MusicDeckPageControls, lastPlayer });
-const router = MusicDeckMessageRouter.create({ chrome, client: bridgeClient,
+const router = MusicDeckMessageRouter.create({ chrome: extensionApi, client: bridgeClient,
   pageControls: MusicDeckPageControls, management, players, localPlayer,
   diagnostics: () => {
-    const manifest = chrome.runtime.getManifest();
+    const manifest = extensionApi.runtime.getManifest();
     const report = failure => {
       if (!failure) return null;
       const { observedAt, ...fields } = failure;
       return { ...fields, ageSeconds: Math.max(0, Math.floor((Date.now() - observedAt) / 1000)) };
     };
-    return { extension: manifest.version_name || manifest.version,
+    const agent = globalThis.navigator?.userAgent || '';
+    return { extension: globalThis.MusicDeckBuildVersion || manifest.version_name || manifest.version,
+      engine: isFirefox ? 'Firefox' : 'Chromium', engineMajor: Number(agent.match(/(?:Chrome|Firefox)\/(\d+)/)?.[1]) || null,
       bridge: report(tabCommands.lastFailure), standalone: report(localCommands.lastFailure) };
   } });
-chrome.runtime.onMessage.addListener(router.onMessage);
-chrome.tabs?.onRemoved?.addListener(router.onRemoved);
+extensionApi.runtime.onMessage.addListener(router.onMessage);
+extensionApi.tabs?.onRemoved?.addListener(router.onRemoved);
 
 // Named operations are also used by the real MV3 integration fixture.
 const { post, pairedToken, configuredPort, setLocalPort } = bridgeClient;
@@ -43,23 +48,23 @@ const performBrowserCommand = tabCommands.perform;
 // otherwise keep an invalidated extension context until manually refreshed.
 async function ensureMusicScripts() {
   try {
-    const tabs = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+    const tabs = await extensionApi.tabs.query({ url: 'https://music.youtube.com/*' });
     for (const tab of tabs) {
       if (!Number.isInteger(tab.id) || tab.discarded) continue;
       try {
-        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: contentScripts, world: 'ISOLATED' });
+        await extensionApi.scripting.executeScript({ target: { tabId: tab.id }, files: contentScripts, world: 'ISOLATED' });
       } catch { /* Permissions, navigation or a sleeping PWA can prevent reinjection. */ }
     }
   } catch { /* Chrome restarting or the extension host unavailable. */ }
 }
 function maintainConnection() {
-  void chrome.alarms.create('pwa-check', { periodInMinutes: 1 });
+  void extensionApi.alarms.create('pwa-check', { periodInMinutes: 1 });
   void ensureMusicScripts();
   void browserChannel.start();
 }
-chrome.runtime.onInstalled.addListener(maintainConnection);
-chrome.runtime.onStartup.addListener(maintainConnection);
-chrome.alarms.onAlarm.addListener(alarm => {
+extensionApi.runtime.onInstalled.addListener(maintainConnection);
+extensionApi.runtime.onStartup.addListener(maintainConnection);
+extensionApi.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === 'pwa-check') {
     void ensureMusicScripts();
     void browserChannel.start();

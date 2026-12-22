@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import zipfile
@@ -37,12 +38,15 @@ STREAMDECK_FILES = (
 
 
 def stage(component, output):
-    source = ROOT / ("chrome-extension" if component == "chrome" else f"streamdeck/{PLUGIN}")
+    extension = component in ("chrome", "firefox")
+    source = ROOT / ("chrome-extension" if extension else f"streamdeck/{PLUGIN}")
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
     # Explicit allowlists keep personal files, keys and runtime data out of artifacts.
-    files = ["manifest.json", *(CHROME_FILES if component == "chrome" else STREAMDECK_FILES)]
+    files = ["manifest.json", *(CHROME_FILES if extension else STREAMDECK_FILES)]
+    if component == "firefox":
+        files.append("background/firefox-storage.js")
     if component == "streamdeck":
         files.extend(str(p.relative_to(source)) for p in sorted((source / "imgs").rglob("*.png")))
     for name in files:
@@ -52,21 +56,40 @@ def stage(component, output):
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, target)
+    if component == "firefox":
+        # Keep script order identical to the classic worker without duplicating its module graph.
+        worker = (output / "background.js").read_text(encoding="utf-8")
+        imports = re.findall(r"importScripts\((.*?)\)", worker, re.S)
+        modules = [path for group in imports for path in re.findall(r"""['"]([^'"]+)['"]""", group)]
+        if not modules or not all(path in CHROME_FILES for path in modules):
+            raise ValueError("Missing Firefox background dependency")
+        manifest_path = output / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        del manifest["minimum_chrome_version"]
+        version = manifest.pop("version_name", manifest["version"])
+        # Firefox rejects version_name. Preserve the display label on the wire.
+        (output / "build-version.js").write_text(
+            f"globalThis.MusicDeckBuildVersion = {json.dumps(version)};\n", encoding="utf-8")
+        manifest["background"] = {"scripts": ["build-version.js", *modules, "background/firefox-storage.js", "background.js"]}
+        manifest["browser_specific_settings"] = {"gecko": {
+            "id": "music-deck-bridge@minjungw00.github.io", "strict_min_version": "128.0",
+        }}
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     for name in LEGAL:
         shutil.copyfile(ROOT / name, output / name)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("component", choices=("chrome", "streamdeck"))
+    parser.add_argument("component", choices=("chrome", "firefox", "streamdeck"))
     parser.add_argument("--output", type=Path, help="Separate output directory for a development build")
     args = parser.parse_args()
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     output = args.output.resolve() if args.output else ROOT / "dist"
-    staged = output / "staging" / ("chrome-extension" if args.component == "chrome" else PLUGIN)
+    staged = output / "staging" / (PLUGIN if args.component == "streamdeck" else f"{args.component}-extension")
     stage(args.component, staged)
-    if args.component == "chrome":
-        archive = output / f"music-deck-bridge-chrome-{version}.zip"
+    if args.component != "streamdeck":
+        archive = output / f"music-deck-bridge-{args.component}-{version}.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
             for src in sorted(staged.rglob("*")):
                 if src.is_file():

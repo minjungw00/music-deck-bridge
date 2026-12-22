@@ -1,19 +1,20 @@
 'use strict';
+const extensionApi = globalThis.browser ?? globalThis.chrome;
 const { selectStatus, describePlayer, commandPlayer } = MusicDeckPopupPlayer;
 const $ = id => document.getElementById(id);
-const asset = path => chrome.runtime.getURL?.(path) || path;
-const language = chrome.i18n.getMessage('uiLanguageCode') || 'en';
+const asset = path => extensionApi.runtime.getURL?.(path) || path;
+const language = extensionApi.i18n.getMessage('uiLanguageCode') || 'en';
 const text = Object.fromEntries(
   ["heading","subtitle","companionHint","installPlugin","guide","pin","connect","refresh","forget","portLabel","savePort","portHint","portInvalid","portSaved","portLocal","invalid","checking","fail","connected","unknown","player","app","tab","current","waiting","artwork","stale","paired","removed","nowPlayingLabel","playerWaiting","settingsSummary","connectionStatusLabel","previous","next","play","pause","likeLabel","dislikeLabel","controlFailed","controlChanged","controlUpdate","volumeLabel","mute","unmute","openPlayer","openPlayerFailed",
     "repeatLabel","repeatOff","repeatAll","repeatOne","shuffleLabel","shuffleOff","shuffleOn","lastTrackLabel","openStreamDeck"]
-    .map(key => [key, chrome.i18n.getMessage(key)])
+    .map(key => [key, extensionApi.i18n.getMessage(key)])
 );
 const coverMessages = new Map([
   ['missing', 'coverMissing'], ['blocked', 'coverBlocked'], ['ready', 'coverReady'],
   ['downloading', 'coverDownloading'], ['waiting', 'coverWaiting'], ['failed', 'coverFailed'],
-].map(([code, key]) => [code, chrome.i18n.getMessage(key)]));
+].map(([code, key]) => [code, extensionApi.i18n.getMessage(key)]));
 document.documentElement.lang = language;
-document.title = chrome.i18n.getMessage('extensionName');
+document.title = extensionApi.i18n.getMessage('extensionName');
 for (const [id, key] of [['heading','heading'],['subtitle','subtitle'],['companionHint','companionHint'],['installPluginLabel','installPlugin'],['openStreamDeckLabel','openStreamDeck'],['guide','guide'],['pinLabel','pin'],['connect','connect'],['refresh','refresh'],['forget','forget'],['portLabel','portLabel'],['savePort','savePort'],['portHint','portHint'],['nowPlayingLabel','nowPlayingLabel'],['settingsSummary','settingsSummary'],['connectionStatusLabel','connectionStatusLabel'],['likeLabel','likeLabel'],['dislikeLabel','dislikeLabel'],['openPlayer','openPlayer']]) {
   $(id).textContent = text[key];
 }
@@ -101,7 +102,7 @@ async function loadArtwork(player, key, revision) {
       $('coverFallback').hidden = true;
       return;
     }
-    const result = await chrome.runtime.sendMessage({ type: 'artwork', playerId: player.id,
+    const result = await extensionApi.runtime.sendMessage({ type: 'artwork', playerId: player.id,
       trackKey: player.key, coverKey: player.coverKey });
     if (closed || key !== artworkKey || revision !== artworkRevision) return;
     const image = result?.image;
@@ -138,7 +139,7 @@ async function refreshLocalPlayer() {
   if (closed || localRequests || document.hidden) return;
   localRequests++;
   try {
-    const result = await chrome.runtime.sendMessage({ type: 'player-status' });
+    const result = await extensionApi.runtime.sendMessage({ type: 'player-status' });
     if (!closed) { localStatus = result; applyPlayback(); }
   } catch {
     if (!closed) { localStatus = null; applyPlayback(); }
@@ -162,10 +163,10 @@ function onAction(id, handler) {
   });
 }
 function showVersions(value) {
-  $('versions').textContent = value ? `${chrome.i18n.getMessage('pluginLabel')} ${value.pluginVersion || '—'} · ${chrome.i18n.getMessage('extensionLabel')} ${value.extensionVersion || '—'}\n${chrome.i18n.getMessage('protocolLabel')}: ${value.negotiatedProtocolVersion || '—'}${value.legacy ? ` (${chrome.i18n.getMessage('legacyProtocol')})` : ''}` : '';
+  $('versions').textContent = value ? `${extensionApi.i18n.getMessage('pluginLabel')} ${value.pluginVersion || '—'} · ${extensionApi.i18n.getMessage('extensionLabel')} ${value.extensionVersion || '—'}\n${extensionApi.i18n.getMessage('protocolLabel')}: ${value.negotiatedProtocolVersion || '—'}${value.legacy ? ` (${extensionApi.i18n.getMessage('legacyProtocol')})` : ''}` : '';
 }
 const launcher = $('launchBrowser');
-$('launchLabel').textContent = chrome.i18n.getMessage('launchBrowser');
+$('launchLabel').textContent = extensionApi.i18n.getMessage('launchBrowser');
 const agent = globalThis.navigator?.userAgent || '';
 const firefox = globalThis.location?.protocol === 'moz-extension:';
 launcher.value = firefox ? 'firefox' : agent.includes('Edg/') ? 'edge' : agent.includes('OPR/') ? 'opera' :
@@ -179,7 +180,7 @@ onAction('connect', async request => {
   if (!/^\d{6}$/.test(pin)) return info(text.invalid);
   info(text.checking);
   try {
-    const response = await chrome.runtime.sendMessage({ type:'pair', pin, browser: launcher.value });
+    const response = await extensionApi.runtime.sendMessage({ type:'pair', pin, browser: launcher.value });
     if (request !== latestRequest) return;
     showVersions(response?.compatibility);
     if (!response?.ok) return info(response?.error || text.fail);
@@ -194,7 +195,7 @@ async function refreshStatus(automatic = false) {
   if (!automatic) info('');
   statusRequests++;
   try {
-    const r = await chrome.runtime.sendMessage({ type:'check' });
+    const r = await extensionApi.runtime.sendMessage({ type:'check' });
     if (closed || request !== latestRequest) return;
     showVersions(r?.compatibility);
     if (!launcherTouched && r?.browser && !firefox) launcher.value = r.browser;
@@ -219,7 +220,7 @@ async function refreshStatus(automatic = false) {
 $('refresh').addEventListener('click', () => refreshStatus());
 onAction('forget', async request => {
   try {
-    const result = await chrome.runtime.sendMessage({ type:'unpair' });
+    const result = await extensionApi.runtime.sendMessage({ type:'unpair' });
     if (request !== latestRequest) return;
     if (!result?.ok) return info(result?.error || text.fail);
     showVersions(null);
@@ -236,7 +237,7 @@ onAction('savePort', async request => {
   const port = Number($('port').value);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return info(text.portInvalid);
   try {
-    const result = await chrome.runtime.sendMessage({ type: 'set-port', port });
+    const result = await extensionApi.runtime.sendMessage({ type: 'set-port', port });
     if (request !== latestRequest) return;
     if (!result?.ok) return info(result?.error || text.fail);
     if (revision === portRevision) $('port').value = String(result.port);
@@ -246,7 +247,7 @@ onAction('savePort', async request => {
 (async () => {
   const revision = portRevision;
   try {
-    const saved = await chrome.runtime.sendMessage({ type: 'get-port' });
+    const saved = await extensionApi.runtime.sendMessage({ type: 'get-port' });
     if (saved?.ok && revision === portRevision) $('port').value = String(saved.port);
   } catch {}
 })();
@@ -257,7 +258,7 @@ async function executeControl(command, player, extra = {}) {
     updateControls();
     try {
       const type = { local: 'local-control', saved: 'saved-control', bridge: 'control' }[player.mode];
-      const result = await chrome.runtime.sendMessage({ type, command,
+      const result = await extensionApi.runtime.sendMessage({ type, command,
         playerId: player.id, trackKey: player.key, ...extra });
       if (closed || request !== latestControl) return result;
       if (!result?.ok) display('controlFeedback', result?.reason === 'player-changed' ? text.controlChanged : text.controlFailed);
@@ -284,7 +285,7 @@ $('openPlayer').addEventListener('click', async () => {
   display('controlFeedback', '');
   updateControls();
   try {
-    const result = await chrome.runtime.sendMessage({ type: 'open-player' });
+    const result = await extensionApi.runtime.sendMessage({ type: 'open-player' });
     if (!closed && request === latestControl && !result?.ok) display('controlFeedback', text.openPlayerFailed);
   } catch {
     if (!closed && request === latestControl) display('controlFeedback', text.openPlayerFailed);
@@ -304,23 +305,23 @@ window.addEventListener('pagehide', () => {
   clearInterval(statusTimer);
 }, { once: true });
 
-$('copyDiagnostics').textContent = chrome.i18n.getMessage('copyDiagnostics');
+$('copyDiagnostics').textContent = extensionApi.i18n.getMessage('copyDiagnostics');
 $('copyDiagnostics').addEventListener('click', async () => {
   const status = $('copyStatus'), fallback = $('diagnosticText');
   fallback.hidden = true;
   status.textContent = '';
   try {
-    const result = await chrome.runtime.sendMessage({ type: 'diagnostics' });
+    const result = await extensionApi.runtime.sendMessage({ type: 'diagnostics' });
     if (!result?.ok || !result.report) throw Error();
     const report = JSON.stringify(result.report, null, 2);
     try {
       await navigator.clipboard.writeText(report);
-      status.textContent = chrome.i18n.getMessage('diagnosticsCopied');
+      status.textContent = extensionApi.i18n.getMessage('diagnosticsCopied');
     } catch {
       fallback.value = report;
       fallback.hidden = false;
       fallback.select();
-      status.textContent = chrome.i18n.getMessage('copyManually');
+      status.textContent = extensionApi.i18n.getMessage('copyManually');
     }
   } catch { status.textContent = text.fail; }
 });

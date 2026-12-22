@@ -72,6 +72,21 @@ class PackagingTests(unittest.TestCase):
                 self.assertEqual(bundle.read(name), image.read_bytes())
             self.assertFalse(any(name.endswith("last-track.json") for name in names))
 
+    def test_firefox_package_uses_an_event_page_and_private_storage(self):
+        staging = self.root / "firefox"
+        packaging_tool.stage("firefox", staging)
+        manifest = json.loads((staging / "manifest.json").read_text())
+        self.assertNotIn("version_name", manifest)
+        self.assertNotIn("service_worker", manifest["background"])
+        self.assertIn("gecko", manifest["browser_specific_settings"])
+        scripts = manifest["background"]["scripts"]
+        self.assertEqual(scripts[-2:], ["background/firefox-storage.js", "background.js"])
+        self.assertIn("background/bridge-client.js", scripts)
+        self.assertIn(json.loads((ROOT / "package.json").read_text())["version"],
+                      (staging / "build-version.js").read_text())
+        for name in scripts:
+            self.assertTrue((staging / name).is_file(), name)
+
     def test_streamdeck_staging_preserves_runtime_resources_and_licenses(self):
         plugin = self.root / "streamdeck" / packaging_tool.PLUGIN
         (plugin / "auth.json").write_text("DO NOT DISTRIBUTE")
