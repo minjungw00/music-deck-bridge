@@ -4,7 +4,7 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { buildInfo, localBuildInfo, packageNames, prepareDevelopment, prepareLocal, prepareRelease, verifyRelease } from '../scripts/artifacts.mjs';
+import { buildInfo, localBuildInfo, developmentPackageNames, packageNames, prepareDevelopment, prepareLocal, prepareRelease, verifyRelease } from '../scripts/artifacts.mjs';
 
 const version = '0.5.1';
 const env = {
@@ -14,15 +14,15 @@ const env = {
   GITHUB_EVENT_NAME: 'push', RUNNER_OS: 'Windows', RUNNER_ARCH: 'X64',
 };
 
-async function fixture(t) {
+async function fixture(t, names = packageNames(version)) {
   const directory = await mkdtemp(join(tmpdir(), 'music-deck-artifacts-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  for (const name of packageNames(version)) await writeFile(join(directory, name), `payload: ${name}`);
+  for (const name of names) await writeFile(join(directory, name), `payload: ${name}`);
   return directory;
 }
 
 test('development artifact records exact source and hashes the delivered files', async t => {
-  const directory = await fixture(t);
+  const directory = await fixture(t, developmentPackageNames(version));
   const summary = join(tmpdir(), `music-deck-summary-${directory.split(/[\\/]/).at(-1)}.md`);
   t.after(() => rm(summary, { force: true }));
   await prepareDevelopment(directory, version, { ...env, GITHUB_STEP_SUMMARY: summary });
@@ -35,7 +35,8 @@ test('development artifact records exact source and hashes the delivered files',
     runUrl: 'https://github.com/owner/repo/actions/runs/123', runAttempt: '2',
   });
   const lines = (await readFile(join(directory, 'SHA256SUMS.txt'), 'utf8')).trim().split('\n');
-  assert.equal(lines.length, 3);
+  assert.equal(lines.length, 4);
+  assert.ok(lines.some(line => line.includes('music-deck-bridge-firefox-')));
   for (const line of lines) {
     const [digest, name] = line.split('  ');
     assert.equal(digest, createHash('sha256').update(await readFile(join(directory, name))).digest('hex'));
@@ -55,7 +56,7 @@ test('PR build metadata keeps the merge ref distinct from main', () => {
 });
 
 test('artifact generation fails for a missing or empty package and unexpected files', async t => {
-  const directory = await fixture(t);
+  const directory = await fixture(t, developmentPackageNames(version));
   const plugin = join(directory, packageNames(version)[0]);
   await rm(plugin);
   await assert.rejects(prepareDevelopment(directory, version, env), /ENOENT/);
@@ -98,7 +99,11 @@ test('release verification rejects missing assets and malformed checksum invento
 test('release preparation refuses stale versions, development metadata and empty packages', async t => {
   const directory = await fixture(t);
   await assert.rejects(prepareRelease(directory, '0.5.2'), /Unexpected artifact/);
+  const firefox = join(directory, `music-deck-bridge-firefox-${version}.zip`);
+  await writeFile(firefox, 'temporary extension');
+  await assert.rejects(prepareRelease(directory, version), /Unexpected artifact: music-deck-bridge-firefox/);
   await prepareDevelopment(directory, version, env);
+  await rm(firefox);
   await assert.rejects(prepareRelease(directory, version), /Unexpected artifact: BUILD-INFO/);
   await rm(join(directory, 'BUILD-INFO.json'));
   await writeFile(join(directory, packageNames(version)[1]), '');
@@ -109,7 +114,7 @@ test('development package identity changes by source/build while its version sta
   const dev = '1.0.2-dev';
   const directory = await mkdtemp(join(tmpdir(), 'music-deck-dev-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  for (const name of packageNames(dev)) await writeFile(join(directory, name), 'development payload');
+  for (const name of developmentPackageNames(dev)) await writeFile(join(directory, name), 'development payload');
   const first = buildInfo(dev, env);
   const next = buildInfo(dev, { ...env, GITHUB_SHA: 'b'.repeat(40), GITHUB_RUN_ID: '124' });
   assert.equal(first.version, next.version);
@@ -125,7 +130,7 @@ test('local development metadata records dirty source and does not change packag
   const dev = '1.0.2-dev';
   const directory = await mkdtemp(join(tmpdir(), 'music-deck-local-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  for (const name of packageNames(dev)) await writeFile(join(directory, name), 'local payload');
+  for (const name of developmentPackageNames(dev)) await writeFile(join(directory, name), 'local payload');
   const source = { commit: 'c'.repeat(40), ref: 'refs/heads/feature', dirty: true,
     platform: 'linux', architecture: 'x64', builtAt: '2026-10-18T00:00:00Z' };
   const info = await prepareLocal(directory, dev, source);
@@ -136,7 +141,8 @@ test('local development metadata records dirty source and does not change packag
   assert.match(info.buildId, /\.dirty$/);
   assert.throws(() => localBuildInfo('1.0.2', source), /require an X.Y.Z-dev/);
   const lines = (await readFile(join(directory, 'SHA256SUMS.txt'), 'utf8')).trim().split('\n');
-  assert.equal(lines.length, 3);
+  assert.equal(lines.length, 4);
+  assert.ok(lines.some(line => line.includes('music-deck-bridge-firefox-')));
   for (const line of lines) {
     const [digest, name] = line.split('  ');
     assert.equal(digest, createHash('sha256').update(await readFile(join(directory, name))).digest('hex'));

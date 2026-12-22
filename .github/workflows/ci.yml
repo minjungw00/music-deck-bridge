@@ -39,6 +39,7 @@ jobs:
       - run: npm audit
       - run: python -m unittest discover -s tests -p "test_*.py"
       - run: npm run build:chrome
+      - run: npm run build:firefox
       - run: npm run build:streamdeck
       - name: Record build source and package checksums
         run: node scripts/artifacts.mjs development

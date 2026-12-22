@@ -13,7 +13,11 @@ export function packageNames(version) {
   ];
 }
 
-// Only the two packages and known metadata may leave the staging directory.
+// Firefox is an unsigned development artifact. Keep the release inventory separate.
+export function developmentPackageNames(version) {
+  return [...packageNames(version), `music-deck-bridge-firefox-${version}.zip`];
+}
+
 async function inspect(directory, names) {
   const allowed = new Set([...names, 'SHA256SUMS.txt']);
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -50,9 +54,9 @@ export function buildInfo(version, env) {
 }
 
 async function prepareBuild(directory, version, info) {
-  const names = packageNames(version);
+  const names = developmentPackageNames(version);
   await inspect(directory, [...names, 'BUILD-INFO.json']);
-  // Check both packages before writing metadata or checksums.
+  // Check all development packages before writing metadata or checksums.
   const sums = await Promise.all(names.map(name => checksum(directory, name)));
   await writeFile(join(directory, 'BUILD-INFO.json'), JSON.stringify(info, null, 2) + '\n');
   sums.push(await checksum(directory, 'BUILD-INFO.json'));
@@ -89,8 +93,8 @@ export async function prepareDevelopment(directory, version, env) {
       `Source run: ${info.runUrl} (attempt ${info.runAttempt}).`,
       '',
       'Windows users: choose the Windows artifact from a successful main CI run with both OS jobs passed.',
-      'Development packages may be unstable and expire. Extract the artifact ZIP and then the inner Chrome ZIP.',
-      'BUILD-INFO.json records the source; SHA256SUMS.txt covers both packages and that metadata.',
+      'Development packages may be unstable and expire. Extract the artifact ZIP and then the ZIP for your browser. The Firefox build is unsigned.',
+      'BUILD-INFO.json records the source; SHA256SUMS.txt covers all packages and that metadata.',
       '',
     ].join('\n'));
   }
