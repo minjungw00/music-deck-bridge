@@ -55,9 +55,9 @@ Update the plugin or extension named in an incompatibility message. Existing cre
 
 ## Command warnings / 버튼 경고
 
-When a control shows the warning triangle, select that action in the Stream Deck app. In its lower settings panel, look in **Chrome connection**, below the PIN button and connection/version lines, for the failure explanation ending in `(error-code)`. There is no separate “last command error” setting. Successful browser input clears the explanation.
+When a control shows the warning triangle, select that action in the Stream Deck app. In its lower settings panel, look in **Chrome connection**, below the PIN button and connection/version lines, for the failure explanation ending in `(error-code)`. There is no separate “last command error” setting. In 1.3.1-dev, each displayed action has its own command error. A successful input on that action clears it. Pairing and protocol warnings apply to all actions. Earlier versions can show another button’s last error.
 
-버튼에 노란 삼각형이 표시되면 Stream Deck 앱에서 해당 버튼을 선택하세요. 하단 설정 패널의 **Chrome 연결** 영역에서 PIN 발급 버튼 및 연결 상태·버전 표시 아래에 있는 `(오류 코드)`로 끝나는 실패 안내를 확인하세요. ‘마지막 명령 오류’라는 별도 설정 항목은 없습니다. 이후 명령이 성공하면 안내가 지워집니다.
+버튼에 노란 삼각형이 표시되면 Stream Deck 앱에서 해당 버튼을 선택하세요. 하단 설정 패널의 **Chrome 연결** 영역에서 PIN 발급 버튼 및 연결 상태·버전 표시 아래에 있는 `(오류 코드)`로 끝나는 실패 안내를 확인하세요. ‘마지막 명령 오류’라는 별도 설정 항목은 없습니다. 1.3.1-dev에서는 표시 중인 버튼별로 오류를 구분하며 해당 버튼의 명령이 성공하면 안내가 지워집니다. 연결 및 규약 문제는 모든 버튼에 표시됩니다. 이전 버전에서는 다른 버튼의 마지막 오류가 표시될 수 있습니다.
 
 | Code | English | 한국어 |
 | --- | --- | --- |
@@ -108,6 +108,10 @@ The `inputState`, `inputApiReady`, `inputMediaReady` and `inputHasTrack` fields 
 `inputAction`은 재생 API·재생 버튼·곡 이동 버튼을, `inputApi`는 사용한 플레이어 객체를 구분합니다. `inputUserActive`, `inputUserEverActive`는 호출 시점의 일시적·누적 사용자 활성화 상태이며, 확인할 수 없거나 호출이 없으면 `null`입니다. 활성화가 없다는 사실만으로 자동 재생 차단을 확정하지 않습니다. Console에서 비교할 때는 **Treat code evaluation as user action** 설정도 통제해야 합니다. 이 설정으로 수동 API 실행과 확장 프로그램의 자동 실행 조건이 달라질 수 있습니다.
 
 `startupAttempts`는 가장 최근 미시작 상태 재생 복구의 API 요청 횟수(0~4)입니다. 곡 이동 전 초기화나 이동이 확인된 곡의 재생 복구에 적용됩니다. `0`은 해당 복구가 시작되지 않았다는 뜻이며, 일반적인 1회 재생 요청은 보냈을 수 있습니다. 곡 이동 클릭이나 일반 재생 요청은 횟수에 포함하지 않습니다. 상태 진행, 곡·플레이어 변경, 오류, 후속 재생 제어가 확인되면 복구를 중단하며 토글·곡 이동 클릭은 반복하지 않습니다.
+
+From 1.3.1-dev, `button` reports `missing`, `disabled` or `enabled` when observed. `queueReady` reflects the player’s queue check. `readinessRetries` counts waits for readiness in the player or retries of an undelivered input in the worker. These counts are separate from `startupAttempts`. A null field means no observation was available.
+
+1.3.1-dev부터 `button`은 관측한 버튼 상태(없음·비활성·활성), `queueReady`는 재생목록 준비 판정, `readinessRetries`는 플레이어 준비를 다시 기다린 횟수 또는 워커에서 입력 전달을 재시도한 횟수입니다. 재생 요청 횟수인 `startupAttempts`와 구분하세요. 관측 정보가 없으면 `null`입니다.
 
 The plugin leaves Chrome's autoplay and security settings unchanged. See Chrome's [autoplay policy](https://developer.chrome.com/blog/autoplay/).
 

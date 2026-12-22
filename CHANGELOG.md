@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1-dev
+
+- Respect a pause in YouTube Music while confirming an ambiguous Previous or Next. Wait for an available navigation button before starting playback and keep accepted retries in the original document.
+- Record button availability, queue readiness and retry counts for playback failures when available. Keep command errors on the Stream Deck action that sent them.
+
 ## v1.3.0 — 2026-11-29
 
 - Add Repeat and Shuffle to Stream Deck and the Chrome popup. The popup supports both paired and standalone control, and the buttons reflect the player's confirmed modes.
