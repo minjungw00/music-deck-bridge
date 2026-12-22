@@ -5,7 +5,7 @@ import { playerHarness } from './helpers/player.mjs';
 
 
 async function scenario(useMediaSession=false, { commands, manualVolume, compact = false,
-  rating = 'INDIFFERENT', ratingsAvailable = true, ratingsDisabled = false,
+  rating = 'INDIFFERENT', ariaOnly = false, ratingsAvailable = true, ratingsDisabled = false,
   browserInputs = [], initiallyPaused = false, displayMode = 'standalone', titleOnClose } = {}) {
   let playClicks = 0, nextClicks = 0, syncCount = 0, lastState;
   let title = 'Sample song';
@@ -24,7 +24,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
     click() { ratingClicks.push(kind); rating = rating === kind.toUpperCase() ? 'INDIFFERENT' : kind.toUpperCase(); },
   }]));
   const renderer = {
-    getAttribute(name) { return name === 'like-status' ? rating : null; },
+    getAttribute(name) { return !ariaOnly && name === 'like-status' ? rating : null; },
     querySelectorAll(selector) { return [selector.includes('#button-shape-dislike') ? ratingButtons.dislike : ratingButtons.like]; },
   };
   let gotCommands=false;
@@ -269,4 +269,13 @@ test('an ignored rating click fails without re-toggling', async () => {
   assert.equal(result.browserResponses[0].reason, 'playback-unconfirmed');
   assert.equal(result.browserResponses[0].retry, undefined);
   assert.equal(clicks, 1);
+});
+
+test('rating confirmation reads aria-pressed when the renderer omits like-status', async () => {
+  const result = await scenario(false, { ariaOnly: true, commands: [],
+    browserInputs: ['like', 'dislike', 'dislike'].map(type => ({
+      message: { type: 'bridge-command', command: { type, allowCurrentTrack: true } },
+    })) });
+  assert.ok(result.browserResponses.every(response => response.ok));
+  assert.deepEqual(result.ratingClicks, ['like', 'dislike', 'dislike']);
 });

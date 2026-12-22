@@ -62,10 +62,8 @@
           if (!el) { result = { ok: false, retry: true }; break; }
           if (message.type !== 'mute' && siteVolume() === null) { result = { ok: false, retry: true }; break; }
           if (message.type === 'mute') {
-            const button = document.querySelector('ytmusic-player-bar .volume, ytmusic-player-bar #expand-volume');
-            if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') {
-              result = { ok: false, retry: true, diagnostic: { button: button ? 'disabled' : 'missing' } }; break;
-            }
+            const { disabled, diagnostic } = metadata.muteControl();
+            if (disabled) { result = { ok: false, retry: true, diagnostic }; break; }
           }
           const operation = volumeCommands.then(async () => {
             if (!isActive()) return { ok: false };

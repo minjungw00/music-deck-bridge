@@ -36,8 +36,8 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
     },
   };
   const bar = {
-    querySelector: selector => selector === '.volume, #expand-volume' ? button : null,
-    querySelectorAll: selector => available && selector === '#volume-slider, #expand-volume-slider' ? sliders : [],
+    querySelectorAll: selector => selector === '.volume, #expand-volume' ? [button] :
+      available && selector === '#volume-slider, #expand-volume-slider' ? sliders : [],
   };
   const page = { document: { querySelector: selector => available && selector === 'ytmusic-player-bar' ? bar : null }, Event,
     setTimeout, clearTimeout, Date: date };
