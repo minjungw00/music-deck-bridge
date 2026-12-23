@@ -228,19 +228,14 @@ targetBrowser.addEventListener('change', async () => {
   }
 });
 function showPairHint() {
-  const switching = pairedBrowser(currentStatus) && currentStatus.browser !== guideBrowser.value;
-  const known = currentStatus?.targets?.some(target => target.browser === guideBrowser.value);
-  const hints = [];
-  if (!currentStatus?.paired || currentStatus.pin || (switching ? !known : currentStatus.pairingRequired)) {
-    hints.push(t('pairHint').replace('{browser}', browsers.get(guideBrowser.value)));
-  }
-  if (currentStatus?.paired && (currentStatus.pin || (switching && !known))) hints.push(t('switchHint'));
+  const hints = [t('pairHint').replace('{browser}', browsers.get(guideBrowser.value))];
+  if (currentStatus?.paired && currentStatus.pin) hints.push(t('switchHint'));
   const text = hints.join(' ');
   if ($('pairHint').textContent !== text) $('pairHint').textContent = text;
 }
 function showGuide() {
   const browser = guideBrowser.value;
-  $('installExtension').classList.toggle('hidden', browser === 'firefox');
+  $('installExtension').inert = browser === 'firefox';
   const note = browser === 'edge' ? t('edgeInstall') : browser === 'vivaldi' ? t('vivaldiInstall') : '';
   $('companionHint').textContent = browser === 'firefox' ? t('firefoxInstall') :
     [t('companionHint').replace('{browser}', browsers.get(browser)), note].filter(Boolean).join(' ');

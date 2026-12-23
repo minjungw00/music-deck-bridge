@@ -147,9 +147,20 @@ test('real SDPI components localize their first rendered labels without changing
       }
       if (action === 'nowplaying' && settings !== saved && settings !== legacyTrack) {
         const guide = page.locator('#guideBrowser');
+        await page.setViewportSize({ width: 320, height: 900 });
+        const narrow = (await guide.boundingBox()).width;
+        const store = await page.locator('#installExtension').boundingBox();
+        assert.ok(store.x + store.width <= 320, language + ': narrow store button');
+        await guide.selectOption('firefox');
+        assert.equal((await guide.boundingBox()).width, narrow);
+        await guide.selectOption('chrome');
+        await page.setViewportSize({ width: 380, height: 900 });
+        const width = (await guide.boundingBox()).width;
         for (const name of ['firefox', 'edge', 'brave', 'opera', 'vivaldi', 'chrome']) {
           await guide.selectOption(name);
+          assert.equal((await guide.boundingBox()).width, width, `${language}/${name}: stable guide width`);
           assert.equal(await page.locator('#installExtension').isVisible(), name !== 'firefox');
+          assert.equal(await page.locator('#installExtension').evaluate(button => button.inert), name === 'firefox');
           const hint = await page.locator('#companionHint').textContent();
           assert.ok(hint.includes(name === 'firefox' ? 'about:addons' : await guide.locator('option:checked').textContent()));
           assert.ok((await page.locator('#pairHint').textContent()).includes(await guide.locator('option:checked').textContent()));

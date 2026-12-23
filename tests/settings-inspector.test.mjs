@@ -97,10 +97,10 @@ test('installation guide is local to the inspector and follows successful browse
   }});
   report('firefox', {extensionOnline:false});
   assert.match(pairState.textContent, /Firefox.*응답 대기.*저장/);
-  assert.equal(pairHint.textContent, '');
+  assert.match(pairHint.textContent, /PIN 발급.*10분.*Firefox/);
   assert.equal(guideBrowser.value, 'firefox');
   assert.match(companionHint.textContent, /about:addons.*XPI/i);
-  assert.ok(installExtension.classList.hidden);
+  assert.ok(installExtension.inert);
   const before = pi.calls.length;
   await installExtension.listeners.click();
   assert.equal(pi.calls.length, before);
@@ -112,10 +112,11 @@ test('installation guide is local to the inspector and follows successful browse
     assert.equal(guideBrowser.value, name);
     assert.ok(companionHint.textContent.includes(guideBrowser.options.find(o => o.value === name).textContent));
     assert.doesNotMatch(companionHint.textContent, /ZIP|개발자 모드/);
-    assert.equal(installExtension.classList.hidden, false);
+    assert.equal(installExtension.inert, false);
     assert.match(pairState.textContent, /Firefox/);
     assert.doesNotMatch(pairState.textContent, /제어 가능/);
-    assert.match(pairHint.textContent, /기존 연결.*저장.*곡/);
+    assert.match(pairHint.textContent, /PIN 발급.*10분/);
+    assert.ok(pairHint.textContent.includes(guideBrowser.options.find(o => o.value === name).textContent));
     assert.match(commandStatus.textContent, /Firefox.*music\.youtube\.com.*오디오.*비디오/);
     assert.match(commandStatus.textContent, /autoplay-blocked/);
     assert.equal(pi.calls.length, start, 'selecting a browser must not launch it');
@@ -133,7 +134,9 @@ test('installation guide is local to the inspector and follows successful browse
   assert.equal(commandStatus.textContent, '');
   report('chrome');
   assert.equal(guideBrowser.value, 'chrome');
-  assert.equal(installExtension.classList.hidden, false);
+  assert.equal(installExtension.inert, false);
+  report('chrome', {pin:'123456'});
+  assert.match(pairHint.textContent, /기존 연결.*저장.*곡/);
   await installExtension.listeners.click();
   assert.equal(pi.calls.at(-1).event, 'sendToPlugin');
   assert.equal(pi.calls.at(-1).payload.browser, 'chrome');
@@ -154,7 +157,7 @@ test('the target selector lists paired browsers only, including offline targets,
   assert.match(targetBrowser.options[1].textContent, /Firefox.*대기/);
   guideBrowser.value = 'firefox';
   guideBrowser.listeners.change();
-  assert.equal(pairHint.textContent, '');
+  assert.match(pairHint.textContent, /PIN 발급.*10분.*Firefox/);
   assert.equal(targetBrowser.value, 'chrome');
   targetBrowser.value = 'firefox';
   await targetBrowser.listeners.change();

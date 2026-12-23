@@ -116,7 +116,7 @@ The files are written to `dist/` with the same names as release packages. Stream
 **Multiple browsers in 1.4.0-dev**
 
 - Generate a separate PIN for each browser. Check **Browser to launch after pairing** in each Chromium extension before entering the PIN. Re-pairing the same browser replaces only that browser’s credentials and saved track.
-- Select **Control browser** in any action’s settings. The choice applies to every key and dial and persists across restarts. **Setup guide** only controls installation.
+- Use **Control browser** in any action’s settings to switch paired browsers without a new PIN. The choice applies to every key and dial and persists across restarts. Selecting a browser under **Setup guide** shows installation and PIN instructions for a new pairing without changing the control target.
 - Adding a browser or closing the selected browser leaves the target unchanged. A Deck command can start the selected browser. Each popup controls its own browser. Unpairing the selected browser selects the first remaining pairing.
 
 1. Drag a Music Deck Bridge key or dial action onto your Stream Deck.
