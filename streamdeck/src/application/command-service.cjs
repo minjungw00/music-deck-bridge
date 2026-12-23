@@ -75,7 +75,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     if (browserWaiter.concurrent && pending.filter(item => item.state === 'delivered').length >= 8) return;
     // A browser launch may have been triggered with a stale last tab. Treat
     // the entire batch queued before the first empty poll as startup inputs.
-    if (browserWaiter.clientIds?.length === 0) {
+    if (nativeTabPending && browserWaiter.clientIds?.length === 0) {
       for (const item of pending) {
         if (item.state === 'queued' && !item.popup) item.startup = true;
       }

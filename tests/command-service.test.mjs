@@ -247,6 +247,22 @@ test('queued live input retains its original document even when the tab updates 
   assert.equal(await input, false);
 });
 
+test('an empty poll cannot detach a live input or revive a backlog behind another control', async () => {
+  const h = harness();
+  const first = h.channel(true, true, true, []);
+  h.select(['12', { title: 'Song', lastMediaSyncAt: 1000, playing: true, pageId: 'original' }]);
+  const input = h.commands.request('next');
+  const [sent] = first.replies[0].data.commands;
+  assert.equal(sent.pageId, 'original');
+  const stale = h.commands.request('prev');
+  await h.advance(2100);
+  const second = h.channel(true, true, true, []);
+  assert.equal(second.replies.length, 0);
+  assert.equal(await stale, false);
+  h.commands.acknowledge(sent.id, true);
+  assert.equal(await input, true);
+});
+
 test('late live requests expire before a browser poll can dispatch them', async () => {
   const track = { title: 'Song', lastMediaSyncAt: 1000, playing: true, pageId: 'test' };
   const h = harness({ selected: ['12', track] });
