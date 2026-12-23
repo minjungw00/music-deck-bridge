@@ -6,6 +6,7 @@ Evidence through December 24, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Windows Virtual Stream Deck](#december-24-windows-virtual-stream-deck) | Switching between Chrome and Firefox isolated playback. A Firefox autoplay warning cleared after recovery on a different key. | Signed-in Music tabs, real toolbar popups and virtual keys. Firefox used a temporary build and a signed baseline. |
 | [Multiple browsers](#december-24-multiple-browsers) | Switching the Deck target isolated playback, mute, navigation and shuffle. | Temporary Chromium and Firefox profiles, local player fixtures and simulated Deck events. |
 | [Windows Chrome and Firefox](#december-23-signed-in-chrome-and-firefox) | The popup explained Firefox's autoplay block. Dislike, undo, Shuffle and track navigation passed on both browsers. | Signed-in site, actual toolbar popups and simulated Deck key events. |
 | [Delayed controls and reloads](#december-23-delayed-controls-and-reloads) | A blocked Like no longer delayed Next or applied to the replacement page. | Development packages, simulated Deck input and a local player. |
@@ -19,6 +20,16 @@ Evidence through December 24, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 24 Windows Virtual Stream Deck
+
+The installed plugin and Chrome extension matched the local 1.4.0-dev build `4c71d50`. Windows UI automation operated Stream Deck 8.0.0.24582, Chrome 159.0.8154.59 and Firefox 162.0.2 with signed-in YouTube Music tabs. The target switched from Chrome to Firefox and back. The other player stayed paused. Both browsers handled virtual Play/Pause, Next, Previous and Repeat, plus popup playback and Like/undo.
+
+- **Chrome.** A virtual Repeat worked on a stale background player. In a separate stale interval, a direct popup-equivalent `/control` request for the existing 27% volume succeeded in 25 ms and refreshed the same track. Previous at zero started the same song. A direct site Pause held for over ten seconds. The reporter's persistent restart was not reproduced.
+- **Firefox.** Three quick Play/Pause pairs succeeded with signed 1.3.0.1. With the temporary development ZIP, all four muted attempts stopped at 905–932 ms between plugin inputs. Both builds passed this sample. The cause of the earlier intermittent failure remains open.
+- **Error recovery.** After a Firefox page reload, the Current Track key returned `autoplay-blocked`. Muting on the site and pressing a separate Play/Pause key started playback. The original warning cleared, the record showed recovery after switching to Chrome, and Clear removed it.
+- **Volume.** Chrome returned from 27% to 25% after mute/unmute with both a virtual key and the site's own button. Firefox returned from 26% to 25% using the virtual key. The underlying rounding mechanism was not established.
+- **Restoration.** Removing the temporary Firefox extension restored signed 1.3.0.1. Its popup reported missing credentials. A new PIN reconnected Firefox and disappeared after use. A volume request succeeded. Chrome and Edge credentials, port settings and all 26 profile manifests matched their initial values. Both original songs were paused at their initial displayed positions and volumes. Shuffle and Dislike were left untouched. This run did not cover physical controls, a full browser restart or a PC reboot.
 
 ### December 24 multiple browsers
 
