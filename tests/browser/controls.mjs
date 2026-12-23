@@ -39,11 +39,14 @@ test('paired controls survive partial player state and ignore inactive duplicate
       assert.ok(result.ok, `${command} failed (${result.reason})`);
       return result;
     };
-    const deadline = Date.now() + 5000;
-    while (!await worker.evaluate(async () => Boolean((await management.check()).player?.key))) {
-      assert.ok(Date.now() < deadline, 'player did not synchronize');
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
+    const waitForPlayer = async matches => {
+      const deadline = Date.now() + 5000;
+      while (!matches(await worker.evaluate(async () => (await management.check()).player))) {
+        assert.ok(Date.now() < deadline, 'player did not synchronize');
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    };
+    await waitForPlayer(player => player?.key);
     await music.evaluate(() => {
       for (const selector of ['.volume', '.repeat', '.shuffle', '#button-shape-like button']) {
         const real = document.querySelector(selector);
@@ -159,9 +162,26 @@ test('paired controls survive partial player state and ignore inactive duplicate
     });
     assert.equal((await control('shuffle')).queueReordered, undefined);
     assert.equal(await music.evaluate(() => playerBar.shuffleOn), false);
-    await music.waitForTimeout(300);
-    assert.equal(await worker.evaluate(async () => (await management.check()).player.shuffleEnabled), true);
+    await waitForPlayer(player => player?.shuffleEnabled === true);
 
+    // The live site changes the original rating and the title in one DOM
+    // batch. By the time an observer runs the title already belongs to Next.
+    await music.evaluate(() => {
+      const renderer = document.querySelector('ytmusic-like-button-renderer');
+      renderer.querySelector('#button-shape-dislike button').onclick = () => {
+        rate('DISLIKE');
+        document.querySelector('ytmusic-player-bar .title').textContent = 'Next in the same batch';
+        setTimeout(() => renderer.setAttribute('like-status', 'INDIFFERENT'), 150);
+      };
+    });
+    await control('dislike');
+    await music.waitForFunction(() => document.querySelector('ytmusic-like-button-renderer')
+      .getAttribute('like-status') === 'INDIFFERENT');
+    await music.evaluate(() => {
+      document.querySelector('ytmusic-player-bar .title').textContent = 'Fixture song';
+      delete document.body.dataset.dislike;
+    });
+    await waitForPlayer(player => player?.title === 'Fixture song' && player.rating === 'INDIFFERENT');
     // Music can acknowledge Dislike and advance before the next polling tick.
     await music.evaluate(() => {
       const renderer = document.querySelector('ytmusic-like-button-renderer');

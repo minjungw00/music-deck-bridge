@@ -3,6 +3,19 @@
   const { normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
   const isQueueControl = type => type === 'repeat' || type === 'shuffle';
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
+  // MutationObserver delivers a whole batch after the site has already
+  // selected Next. Only count a Dislike transition before the first title
+  // or byline mutation, never a rating copied from the destination song.
+  function dislikedBeforeSkip(records, renderer, previous) {
+    const change = records.findIndex(record => record.type !== 'attributes');
+    if (change < 1) return false;
+    const ratings = records.filter(record => record.target === renderer && record.attributeName === 'like-status');
+    const first = ratings[0];
+    if (!first || first.oldValue !== previous || records.indexOf(first) >= change) return false;
+    const value = ratings.length > 1 ? ratings[1].oldValue : renderer.getAttribute('like-status');
+    return value === 'DISLIKE';
+  }
+
   function createCommandExecutor({ chrome, document, metadata, isActive, scheduleSync }) {
     const { current, media, siteVolume, ratingControl } = metadata;
     let volumeCommands = Promise.resolve();
@@ -47,17 +60,25 @@
           // first result on the original song before the next polling tick.
           const key = keyFor(state);
           let outcome;
-          function observe() {
+          function observe(records = []) {
             if (outcome || !isActive()) return;
             const after = current();
-            if (keyFor(after) !== key) outcome = { ok: false, reason: 'player-changed' };
-            else if (after.rating === expected && after.rating !== state.rating) outcome = { ok: true };
+            if (keyFor(after) !== key) {
+              outcome = expected === 'DISLIKE' && dislikedBeforeSkip(records, renderer, state.rating)
+                ? { ok: true } : { ok: false, reason: 'player-changed' };
+            } else if (after.rating === expected && after.rating !== state.rating) outcome = { ok: true };
           }
           const observer = renderer && typeof MutationObserver !== 'undefined' ? new MutationObserver(observe) : null;
           try {
-            observer?.observe(renderer, { subtree: true, attributes: true, attributeFilter: ['like-status', 'aria-pressed'] });
+            observer?.observe(renderer, { subtree: true, attributeOldValue: true, attributeFilter: ['like-status', 'aria-pressed'] });
+            if (observer && expected === 'DISLIKE') {
+              const bar = renderer.closest('ytmusic-player-bar');
+              for (const label of bar.querySelectorAll('.title, .byline')) {
+                observer.observe(label, { subtree: true, childList: true, characterData: true });
+              }
+            }
             button.click();
-            observe();
+            observe(observer?.takeRecords());
             while (!outcome && isActive() && Date.now() < until) {
               await new Promise(resolve => setTimeout(resolve, 60));
               observe();
