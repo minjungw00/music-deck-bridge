@@ -39,7 +39,9 @@ def stage_candidate(folder, source, version):
     # (142) without opting into Android listing. Temporary ZIPs retain 128.
     manifest["browser_specific_settings"]["gecko"]["strict_min_version"] = "142.0"
     manifest["version"] = version
-    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    # AMO returned the 1.3.0.1 manifest without a trailing newline. Generate those
+    # exact bytes so the comparison remains strict for every file, including JSON.
+    path.write_bytes(json.dumps(manifest, indent=2).encode("utf-8"))
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
 
@@ -54,8 +56,13 @@ def verify_payload(archive, expected, *, signed):
             if not {"META-INF/manifest.mf", "META-INF/mozilla.sf", "META-INF/mozilla.rsa"} <= extra:
                 raise ValueError("Missing Mozilla signature files")
             extra -= {f"META-INF/{name}" for name in ("manifest.mf", "mozilla.sf", "mozilla.rsa", "cose.sig", "cose.manifest")}
-        if extra or not expected.keys() <= set(names) or any(bundle.read(k) != v for k, v in expected.items()):
-            raise ValueError("Archive contents differ from the checked Firefox package")
+        missing = expected.keys() - set(names)
+        changed = [name for name, data in expected.items()
+                   if name not in missing and bundle.read(name) != data]
+        if extra or missing or changed:
+            differences = [f"{label} {sorted(files)!r}" for label, files in
+                           (("extra", extra), ("missing", missing), ("changed", changed)) if files]
+            raise ValueError("Archive contents differ from the checked Firefox package: " + ", ".join(differences))
 
 
 def credentials():
@@ -90,11 +97,13 @@ def one_archive(folder, suffix):
     return files[0]
 
 
-def run(action, requested):
+def run(action, requested, archive=None):
+    if archive is not None and action != "recover":
+        raise ValueError("An existing XPI can only be used with recover")
     source = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
-    submit = action == "sign"
-    version = submission_version(source, requested) if submit or requested else source.removesuffix("-dev")
+    version = source.removesuffix("-dev") if action == "check" and not requested else submission_version(source, requested)
     target = ROOT / "dist/firefox-unlisted" / version
+    pending = ROOT / "dist/firefox-pending" / version
     with tempfile.TemporaryDirectory(prefix="mdb-firefox-") as tmp:
         folder, output = Path(tmp) / "extension", Path(tmp) / "artifacts"
         expected = stage_candidate(folder, source, version)
@@ -103,14 +112,22 @@ def run(action, requested):
         web_ext("build", folder, output)
         verify_payload(one_archive(output, ".zip"), expected, signed=False)
         print(f"Local check passed for {len(expected)} files.", flush=True)
-        if not submit:
+        if action == "check":
             return
         if target.exists():
             raise ValueError(f"Already signed locally: {target}")
-        auth = credentials()
-        print("Submitting to Mozilla for unlisted signing.", flush=True)
-        web_ext("sign", folder, output, auth=auth)
-        xpi = one_archive(output, ".xpi")
+        if action == "sign":
+            if pending.exists():
+                raise ValueError(f"Previous signing attempt at {pending}. Check AMO and use recover:firefox.")
+            auth = credentials()
+            # Keep the download even if web-ext exits late or local verification fails.
+            pending.mkdir(parents=True, exist_ok=False)
+            print(f"Submitting to Mozilla for unlisted signing. Download directory: {pending}", flush=True)
+            web_ext("sign", folder, pending, auth=auth)
+        original = archive if archive is not None else one_archive(pending, ".xpi")
+        # Check the exact snapshot that will be saved, without modifying the signed archive.
+        xpi = output / "candidate.xpi"
+        shutil.copyfile(original, xpi)
         verify_payload(xpi, expected, signed=True)
         target.mkdir(parents=True, exist_ok=False)
         package = target / f"music-deck-bridge-firefox-{version}.xpi"
@@ -120,15 +137,20 @@ def run(action, requested):
                                    "channel": "unlisted", "files": len(expected)}, indent=2) + "\n", encoding="utf-8")
         sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in (package, info))
         (target / "SHA256SUMS.txt").write_text(sums, encoding="utf-8")
+        if archive is None:
+            original.unlink()
+            if not any(pending.iterdir()):
+                pending.rmdir()
         print(package)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["check", "sign"])
+    parser.add_argument("action", choices=["check", "sign", "recover"])
     parser.add_argument("amo_version", nargs="?")
+    parser.add_argument("xpi", nargs="?", type=Path)
     args = parser.parse_args()
     try:
-        run(args.action, args.amo_version)
+        run(args.action, args.amo_version, args.xpi)
     except (ValueError, OSError, EOFError, getpass.GetPassWarning, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
         sys.exit(str(exc))

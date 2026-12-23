@@ -20,6 +20,7 @@
     "build:firefox": "node scripts/package.mjs firefox",
     "check:firefox": "node scripts/package.mjs firefox-signing check",
     "sign:firefox": "node scripts/package.mjs firefox-signing sign",
+    "recover:firefox": "node scripts/package.mjs firefox-signing recover",
     "build:chrome": "node scripts/package.mjs chrome",
     "build:streamdeck": "node scripts/package.mjs streamdeck",
     "build:plugin": "node scripts/build-plugin.mjs",

@@ -25,6 +25,12 @@ For 1.4.0-dev, web-ext 10.10.0 reported zero errors, warnings and notices on the
 
 Windows Firefox 162.0.2 accepted the test candidate as a temporary extension in an isolated profile and reloaded it with ID `music-deck-bridge@minjungw00.github.io`. The signing tests used a simulated download and synthetic signature files. No AMO submission, signed installation or restart persistence was tested.
 
+#### Signed Firefox 1.3.0.1 follow-up
+
+The maintainer submitted the unlisted 1.4.0-dev build as Firefox 1.3.0.1. The downloaded manifest lacked the final LF from the original candidate. All 58 other payload files matched. After generating the manifest without that LF, all 59 files matched byte for byte. Local recovery preserved the downloaded XPI (SHA-256 `73bcbce4b99c83b59fedef669aca2440aa0cb13a9b9f3c1ca55c448a8dabd126`).
+
+Windows Firefox 162.0.2 installed this XPI through Marionette with temporary mode off and signature enforcement on in an isolated profile. After installation and again after a full restart, the profile reported version 1.3.0.1, signed state 2, active and enabled. The installed XPI matched the download. This check covered installation and persistence only.
+
 ### December 23 toolbar popup width
 
 On Windows, the unpaired Korean Firefox 162.0.2 popup measured 1,412 physical pixels wide with 30px left and 877px right of Open YouTube Music. The extensions menu and pinned button gave the same result. Moving the fixed 320 CSS px width from the root to the body removed the excess. Restoring the original CSS brought it back.

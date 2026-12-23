@@ -51,17 +51,21 @@ class FirefoxSigningTests(unittest.TestCase):
         with zipfile.ZipFile(output / ("test.xpi" if command == "sign" else "test.zip"), "w") as bundle:
             for file in source.rglob("*"):
                 if file.is_file():
-                    bundle.write(file, file.relative_to(source).as_posix())
+                    data = file.read_bytes()
+                    if command == "sign" and file.name == "manifest.json":
+                        # Observed in the real 1.3.0.1 XPI returned by AMO.
+                        data = data.rstrip(b"\r\n")
+                    bundle.writestr(file.relative_to(source).as_posix(), data)
             if command == "sign":
                 for name in ("mozilla.rsa", "manifest.mf", "mozilla.sf"):
                     bundle.writestr("META-INF/" + name, "synthetic marker")
 
-    def exercise(self, action):
+    def exercise(self, action, archive=None):
         env = {"WEB_EXT_API_KEY": "mock-issuer", "WEB_EXT_API_SECRET": "mock-secret",
                "WEB_EXT_AMO_BASE_URL": "https://invalid.example/", "WEB_EXT_VERBOSE": "1"}
         with patch.object(signing, "ROOT", self.root), patch.dict(os.environ, env), \
                 patch.object(signing.subprocess, "run", self.fake_web_ext), redirect_stdout(StringIO()):
-            signing.run(action, self.version)
+            signing.run(action, self.version, archive)
 
     def test_local_check_never_signs_even_with_credentials(self):
         with patch.object(signing, "credentials", side_effect=AssertionError):
@@ -103,6 +107,49 @@ class FirefoxSigningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Already signed"):
             self.exercise("sign")
         self.assertEqual(self.calls.count("sign"), 1)
+
+    def test_failed_verification_keeps_download_and_recovery_never_submits(self):
+        verify = signing.verify_payload
+
+        def fail_after_download(file, expected, *, signed):
+            if signed:
+                raise ValueError("verification failed")
+            verify(file, expected, signed=False)
+
+        with patch.object(signing, "verify_payload", fail_after_download):
+            with self.assertRaisesRegex(ValueError, "verification failed"):
+                self.exercise("sign")
+        pending = self.root / "dist/firefox-pending" / self.version / "test.xpi"
+        original = pending.read_bytes()
+        target = self.root / "dist/firefox-unlisted" / self.version
+        self.assertFalse(target.exists())
+        with patch.object(signing, "credentials", side_effect=AssertionError):
+            with self.assertRaisesRegex(ValueError, "Previous signing attempt"):
+                self.exercise("sign")
+            self.exercise("recover")
+        self.assertEqual(next(target.glob("*.xpi")).read_bytes(), original)
+        self.assertEqual(self.calls.count("sign"), 1)
+
+    def test_existing_download_is_never_edited_and_manifest_comparison_is_strict(self):
+        source = self.root / "source"
+        expected = signing.stage_candidate(source, self.source, self.version)
+        xpi = self.root / "download.xpi"
+        for change in (b" ", b""):
+            with zipfile.ZipFile(xpi, "w") as bundle:
+                for name, data in expected.items():
+                    bundle.writestr(name, data + change if name == "manifest.json" else data)
+                for name in ("mozilla.rsa", "manifest.mf", "mozilla.sf"):
+                    bundle.writestr("META-INF/" + name, "synthetic marker")
+            original = xpi.read_bytes()
+            if change:
+                with self.assertRaisesRegex(ValueError, r"changed .*manifest\.json"):
+                    self.exercise("recover", xpi)
+            else:
+                self.exercise("recover", xpi)
+                folder = self.root / "dist/firefox-unlisted" / self.version
+                self.assertEqual(next(folder.glob("*.xpi")).read_bytes(), original)
+            self.assertEqual(xpi.read_bytes(), original)
+        self.assertNotIn("sign", self.calls)
 
     def test_rejects_missing_or_modified_payload_and_unsigned_downloads(self):
         file = self.root / "test.xpi"
