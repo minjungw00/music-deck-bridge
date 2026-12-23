@@ -6,6 +6,7 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Windows Chrome and Firefox](#december-23-signed-in-chrome-and-firefox) | First Play worked in Chrome. Firefox blocked audible playback until interaction with Music. Direct Pause held in both browsers. | Signed-in site, actual toolbar popups and simulated Deck key events. |
 | [Delayed controls and reloads](#december-23-delayed-controls-and-reloads) | A blocked Like no longer delayed Next or applied to the replacement page. | Development packages, simulated Deck input and a local player. |
 | [Browser compatibility](#december-23-browser-compatibility) | Chromium, Edge, Brave, Opera, Vivaldi and Firefox ran paired controls on a modeled player. | Temporary profiles. Firefox was instrumented and Vivaldi required a second tab navigation. |
 | [Virtual Stream Deck](#december-23-virtual-stream-deck-and-site-pause) | On 1.3.1-dev a direct site Pause held through the confirmation window after Previous at zero. | Live Windows app and a separate Windows Chromium player fixture. |
@@ -17,6 +18,17 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 23 signed-in Chrome and Firefox
+
+On Windows, Chrome 159.0.8154.59 and Firefox 162.0.2 ran the unpacked and temporary extensions from `1.3.1-dev+gcaaafa17b66c.local20261223112144195` on signed-in YouTube Music tabs. Windows UI Automation operated the toolbar popups and site controls. Each extension paired by PIN to its own packaged plugin process in test mode. Deck inputs used the test event endpoint. This run did not exercise a physical or Virtual Stream Deck.
+
+- Chrome's first popup Play advanced the site clock from 2 to 4 seconds and Pause stopped it. Firefox's first popup and Deck attempts left the clock at zero. After reload a Deck attempt returned `playback-unconfirmed` after 10.06 seconds. The enabled button had received `play-button`, with `inputUserEverActive=false`, state −1 and media ready state 4. Firefox displayed its audible autoplay block. After a direct site mute and unmute, the same Deck input started playback. Direct site Play also allowed later popup Play/Pause. The reporter's Chrome failure occurred earlier in preparation without a recorded input.
+- Both bridges reported ready artwork. Both popups focused Music and controlled Play/Pause and track navigation after activation. Chrome initially reported a changed selection and stayed on the same track on Next. Retrying moved forward and Previous returned. Volume, mute, Like and Repeat changes were observed. Shuffle stayed off after the request. Queue order was not independently measured.
+- Dislike advanced the track in both browsers and the bridge reported `player-changed`. The Firefox undo attempt returned `playback-unconfirmed`. After returning to the original track and clearing the rating, both tabs showed `INDIFFERENT` after reload.
+- Previous at about one second started the same song. Direct site Pause held at three seconds. None of 150 samples per browser showed playback over 70 seconds in Chrome and 66 seconds in Firefox. Both were paused at zero at the final check 16 seconds after reloading.
+
+The original track, paused state, rating, repeat and shuffle indicators, mute and site volumes (Chrome 27, Firefox 100) were verified after restoration. Both test pairings, temporary extensions and isolated profiles were removed and the Chrome store extension was re-enabled.
 
 ### December 23 delayed controls and reloads
 
