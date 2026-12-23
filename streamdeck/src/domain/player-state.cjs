@@ -22,6 +22,7 @@ function normalizeState(data, timestamp = Date.now()) {
   const identity = normalizeTrackIdentity({ title: String(s.title ?? ''), artist: String(s.artist ?? ''), trackId: s.trackId });
   return {
     ...identity,
+    ...(typeof s.pageId === 'string' && /^[a-f0-9-]{36}$/.test(s.pageId) ? { pageId: s.pageId } : {}),
     cover: typeof s.cover === 'string' ? s.cover.slice(0, 4096) : '',
     coverFallback: typeof s.coverFallback === 'string' ? s.coverFallback.slice(0, 4096) : '',
     playing: s.playing === true,

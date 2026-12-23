@@ -390,8 +390,10 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     try { return { ok: await performBrowserCommand({ id: 'replaced-document', type: 'next' }), calls }; }
     finally { chrome.tabs.sendMessage = original; }
   });
-  assert.equal(navigation.ok, true);
-  assert.ok(navigation.calls >= 2);
+  assert.equal(navigation.ok, false, 'a command for the old page cannot cross a navigation');
+  assert.equal(navigation.calls, 1);
+  assert.equal(await controlled.evaluate(() => document.body.dataset.next), undefined);
+  assert.ok(await worker.evaluate(() => performBrowserCommand({ id: 'fresh-document', type: 'next' })));
   const music = browser.pages().find(page => page.url().startsWith(musicURL));
   assert.equal(await music.evaluate(() => document.body.dataset.next), '1', 'no duplicate effect after navigation');
   // Keep the real extension popup open while content metadata changes. No

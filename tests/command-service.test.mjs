@@ -234,3 +234,15 @@ test('independent instances retain only their own latest failure until success o
   h.commands.reset();
   assert.equal(h.commands.errorFor(right), '');
 });
+
+test('queued live input retains its original document even when the tab updates before polling', async () => {
+  const state = { title: 'Song', pageId: 'first', lastMediaSyncAt: 1000, playing: true };
+  const h = harness({ selected: ['12', state] });
+  h.channel(true).close();
+  const input = h.commands.request('next');
+  h.select(['12', { ...state, pageId: 'second' }]);
+  const [request] = h.channel(true).replies[0].data.commands;
+  assert.equal(request.pageId, 'first');
+  h.commands.acknowledge(request.id, false, 'player-changed');
+  assert.equal(await input, false);
+});

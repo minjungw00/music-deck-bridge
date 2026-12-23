@@ -59,3 +59,12 @@ test('absolute volume accepts zero and endpoints without accumulating deltas', a
     assert.equal((await player.send({ type: 'player-volume', command: 'volume_set', amount })).ok, false);
   }
 });
+
+test('MAIN playback and volume target the sending document when Chrome identifies it', async () => {
+  const player = playerHarness();
+  const sender = { tab: { id: 55 }, frameId: 0, url: 'https://music.youtube.com/', documentId: 'original' };
+  await player.send({ type: 'player-volume', command: 'mute' }, sender);
+  await player.send({ type: 'player-playback', command: 'toggle' }, sender);
+  assert.equal(player.scriptCalls.length, 2);
+  for (const call of player.scriptCalls) assert.deepEqual([...call.target.documentIds], ['original']);
+});

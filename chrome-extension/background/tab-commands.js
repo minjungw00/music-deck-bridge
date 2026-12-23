@@ -25,11 +25,12 @@
     }
     function recordFailure(type, result) {
       if (!['player-error', 'player-not-ready', 'playback-unconfirmed', 'autoplay-blocked', 'delivery-uncertain',
-        'repeat-unavailable', 'shuffle-unavailable', 'receiver-unavailable', 'injection-unavailable', 'command-timeout'].includes(result?.reason)) return;
+        'player-changed', 'repeat-unavailable', 'shuffle-unavailable', 'receiver-unavailable', 'injection-unavailable', 'command-timeout'].includes(result?.reason)) return;
       const data = result.diagnostic || {};
       // Retain only bounded enums/numbers/booleans, never page text, IDs,
       // exception messages, URLs, playback metadata or credentials.
       lastFailure = Object.freeze({ command: type, reason: result.reason, observedAt: Date.now(),
+        documentChanged: data.documentChanged === true,
         phase: phases.includes(data.phase) ? data.phase : null,
         source: faultSources.includes(data.source) ? data.source : null,
         errorPhase: phases.includes(data.errorPhase) ? data.errorPhase : null,
@@ -75,6 +76,14 @@
       const query = () => chrome.tabs.query({ url: MUSIC_URL + '*' });
       const select = tabs => tabs.find(tab => tab.id === command.preferredTabId) || tabs.find(tab => tab.active) || tabs[0];
       let tab = select(await query());
+      // A closed tab can still be in the bridge snapshot when a new Deck
+      // input intentionally opens Music. Pin the newly created page on injection.
+      let pageId = tab ? command.pageId : undefined;
+      function changedDocument() {
+        recordFailure(command.type, { reason: 'player-changed', diagnostic: { documentChanged: true } });
+        return failed('player-changed');
+      }
+      if (pageId && tab?.id !== command.preferredTabId) return changedDocument();
       if (command.playerKey && (!tab || tab.id !== command.preferredTabId)) return failed('player-changed');
       let opened = command.nativeLaunched === true;
       if (!tab) {
@@ -103,15 +112,18 @@
         // ambiguously delivered input. Missing receivers and explicit not-ready
         // replies are safe to retry because neither has performed the input.
         try {
-          await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] },
+          const injected = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] },
             files: contentScripts, world: 'ISOLATED' });
+          const currentPage = injected?.[0]?.result;
+          if (pageId && currentPage !== pageId) return changedDocument();
+          if (typeof currentPage === 'string') pageId = currentPage;
         } catch { diagnostic.reason = 'injection-unavailable'; await wait(200); continue; }
         if (!await allowed(true)) return denied();
         let result;
         let accepted = false;
         try {
-          const trackKey = !opened && !resuming ? command.trackKey : undefined;
-          result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id,
+          const trackKey = !opened && (!resuming || command.pageId) ? command.trackKey : undefined;
+          result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
             expiresAt: deadline, dispatchOnly: true, command: {
               type,
               amount: command.amount, trackKey, allowCurrentTrack: !trackKey,
@@ -125,7 +137,7 @@
             accepted = true;
             recordTrace(traceId, 'player-received', { type });
             onAccepted();
-            result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command-result',
+            result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command-result', pageId,
               id: command.id, expiresAt: deadline }, { frameId: 0 });
           }
         } catch (error) {

@@ -4,16 +4,18 @@
     const { playerPlayback, controlPlayerVolume } = pageControls;
     const managementMethods = Object.freeze({ __proto__: null, pair: 'pair', check: 'check',
       'get-port': 'getPort', 'set-port': 'setPort', unpair: 'unpair', control: 'control', artwork: 'artwork' });
-    function runPlayback(tabId, args, respond) {
+    function runPlayback(target, args, respond) {
       const phase = args[0] === 'result' ? 'result' : 'dispatch';
       const failed = source => ({ ok: false, reason: 'playback-unconfirmed', diagnostic: { phase, source } });
-      chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, world: 'MAIN', func: playerPlayback, args })
+      chrome.scripting.executeScript({ target, world: 'MAIN', func: playerPlayback, args })
         .then(results => respond(results[0]?.result || failed('missing-result')),
           () => respond(failed('script-execution')));
       return true;
     }
     function onMessage(msg, sender, respond) {
       const tabId = sender.tab?.id;
+      const target = sender.documentId && globalThis.location?.protocol !== 'moz-extension:' ?
+        { tabId, documentIds: [sender.documentId] } : { tabId, frameIds: [0] };
       const musicTab = sender.tab && sender.url?.startsWith('https://music.youtube.com/');
       const mainFrame = musicTab && Number.isInteger(tabId) && sender.frameId === 0;
       if (client.blocked() && !localPlayer?.controlling(tabId) && ['player-playback', 'player-playback-result', 'player-volume'].includes(msg?.type)) {
@@ -24,10 +26,10 @@
         const args = [msg.command, msg.expiresAt, msg.dispatchOnly === true];
         if (msg.trace === true) args.push(msg.queueStartup === true, true);
         else if (msg.queueStartup === true) args.push(true);
-        return runPlayback(tabId, args, respond);
+        return runPlayback(target, args, respond);
       }
       if (msg?.type === 'player-playback-result' && mainFrame && Number.isSafeInteger(msg.pending) && msg.pending > 0) {
-        return runPlayback(tabId, ['result', msg.pending], respond);
+        return runPlayback(target, ['result', msg.pending], respond);
       }
       if (msg?.type === 'player-volume' && mainFrame) {
         if (!['volume_delta', 'volume_set', 'mute'].includes(msg.command) ||
@@ -37,7 +39,7 @@
           return false;
         }
         chrome.scripting.executeScript({
-          target: { tabId, frameIds: [0] },
+          target,
           world: 'MAIN',
           func: controlPlayerVolume,
           args: [msg.command, msg.command === 'mute' ? 0 : msg.amount],

@@ -80,6 +80,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     clearTimeout(nativeLaunchTimer); nativeLaunchTimer = null;
     browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount,
       expiresAt: request.expiresAt, nativeLaunched: nativeTabPending,
+      ...(request.pageId && !queueStartup && !nativeTabPending ? { pageId: request.pageId } : {}),
       preferredTabId, ...(request.trackKey ? { trackKey: request.trackKey } : {}),
       ...(playerKey ? { playerKey } : {}), ...(queueStartup ? { queueStartup: true } : {}) }] });
     nativeTabPending = false;
@@ -144,6 +145,8 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     const request = {
       id: newId(), type, amount, promise, result, state: 'queued', order: ++latestRequest,
       expiresAt: now() + timeout, preferredTabId: entry ? Number(entry[0]) : null,
+      // Capture the page on input, never from a later poll after a reload.
+      pageId: type !== 'open' && state?.title ? state.pageId : undefined,
       playerKey, queueStartup,
       trackKey: isRatingCommand(type) && state?.title ? trackKey(state) : null,
       finish(ok, reason = 'command-failed') {

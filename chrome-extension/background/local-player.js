@@ -23,7 +23,7 @@
       const state = mergePlaybackObservation(data, observed[0]?.result);
       if (!state) return null;
       const record = root.MusicDeckLastPlayer.normalize(state);
-      return record && { ...record, id: String(tab.id), playing: state.playing === true,
+      return record && { ...record, pageId: data.pageId, id: String(tab.id), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }
     async function check() {
@@ -68,7 +68,7 @@
         // No listener, token, HTTP request or extra server is used for local controls.
         // Reuse the exact same bounded dispatch/confirmation engine as bridge inputs.
         const ok = await tabCommands.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
-          amount, preferredTabId: tabId, playerKey: trackKey, nativeLaunched: playFromSaved && command === 'toggle',
+          amount, preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: playFromSaved && command === 'toggle',
           ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
         async () => {
           if (matches(await check())) return true;

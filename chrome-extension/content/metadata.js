@@ -141,6 +141,7 @@
         .map(a => a.textContent?.trim()).filter(Boolean).join(', ') ||
         text('ytmusic-player-bar .byline').split(' • ')[0] || meta?.artist || '';
       return {
+        pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,
         title, artist, ...getCoverWithFallback(), rating: ratingState(),
         trackConfirmed: Boolean(playerTitle),
         trackId: new URL(location.href).searchParams.get('v') || '',

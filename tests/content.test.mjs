@@ -279,3 +279,11 @@ test('rating confirmation reads aria-pressed when the renderer omits like-status
   assert.ok(result.browserResponses.every(response => response.ok));
   assert.deepEqual(result.ratingClicks, ['like', 'dislike', 'dislike']);
 });
+
+test('the receiving document rejects input addressed to a previous page', async () => {
+  const r = await scenario(false, { commands: [], browserInputs: [
+    { message: { type: 'bridge-command', pageId: 'previous', command: { type: 'next' } } },
+  ] });
+  assert.equal(r.browserResponses[0].reason, 'player-changed');
+  assert.equal(r.nextClicks, 0);
+});

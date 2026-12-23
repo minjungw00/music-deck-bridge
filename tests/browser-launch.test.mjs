@@ -427,3 +427,22 @@ test('popup diagnostics separate local and bridge failures and discard untrusted
   assert.equal(JSON.stringify(report).includes('PRIVATE'), false);
   assert.equal((await h.send({ type: 'diagnostics' }, { tab: { id: 7 } })).ok, false);
 });
+
+test('a retry or queued command cannot move to another document in the same tab', async () => {
+  for (const queued of [false, true]) {
+    let page = queued ? 'replacement' : 'original';
+    const h = harness({ tabs: [{ id: 7 }], response: () => {
+      page = 'replacement';
+      return { retry: true };
+    } });
+    h.context.chrome.scripting.executeScript = async () => [{ result: page }];
+    const diagnostic = {};
+    const ok = await h.api.performBrowserCommand({ type: 'like', preferredTabId: 7,
+      ...(queued && { pageId: 'original' }) }, undefined, diagnostic);
+    assert.equal(ok, false);
+    assert.equal(diagnostic.reason, 'player-changed');
+    assert.equal(h.calls.filter(c => c[0] === 'message').length, queued ? 0 : 1);
+    assert.equal(h.api.failure().documentChanged, true);
+    assert.ok(!JSON.stringify(h.api.failure()).includes('original'));
+  }
+});

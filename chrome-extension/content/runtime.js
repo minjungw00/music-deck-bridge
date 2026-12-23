@@ -1,12 +1,16 @@
 'use strict';
 (function (root) {
-  function startContentRuntime({ chrome, document, events, current, createCommands }) {
+  function startContentRuntime({ chrome, document, events, current, createCommands, pageId }) {
     let active = true;
     const command = createCommands({ isActive: () => active, scheduleSync });
     const browserRequests = new Map();
     chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!['bridge-command', 'bridge-toggle', 'bridge-command-result'].includes(message?.type) ||
           sender.id !== chrome.runtime.id || sender.tab || !active) return;
+      if (message.pageId && message.pageId !== pageId) {
+        respond({ ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } });
+        return false;
+      }
       if (Number.isFinite(message.expiresAt) && Date.now() >= message.expiresAt) {
         respond({ ok: false }); return false;
       }
