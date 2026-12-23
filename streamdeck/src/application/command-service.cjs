@@ -22,7 +22,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   let nativeLaunchStarted = false;
   let nativeTabPending = false;
   let nativeLaunchTimer = null;
-  let browserCapable = false;
+  let browserChannel = 'unknown';
   let browserRepeat = false;
   let browserShuffle = false;
   let browserRefresh = false;
@@ -108,7 +108,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   }
   function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, refreshPlayer = false, clientIds } = {}) {
     // One paired extension profile owns the browser-wide channel, even with no tabs.
-    browserCapable = true;
+    browserChannel = 'negotiated';
     browserRepeat = repeat;
     browserShuffle = shuffle;
     browserRefresh = refreshPlayer;
@@ -131,7 +131,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     flushBrowserRequest();
   }
   function queueError(type, state) {
-    if (browserCapable && !supports(type)) return `${type}-update-required`;
+    if (browserChannel === 'negotiated' && !supports(type)) return `${type}-update-required`;
     const available = type === 'repeat' ? Boolean(state?.repeatMode) : typeof state?.shuffleEnabled === 'boolean';
     return supports(type) && (stale(state) ? canRefresh(state) : available) ? '' : `${type}-unavailable`;
   }
@@ -170,7 +170,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       if (state?.title) playerKey = trackKey(state);
     }
     // Keep existing controls available when paired with a legacy extension.
-    if (type !== 'open' && !isQueue && !browserCapable && entry && !playerKey) {
+    if (type !== 'open' && !isQueue && browserChannel === 'unknown' && entry && !playerKey) {
       const accepted = legacy.add(type, amount);
       if (!accepted) result.error = recordFailure('command-failed');
       return accepted;
@@ -236,7 +236,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     for (const request of pending) request.finish(false, reason);
     nativeLaunchStarted = false;
     nativeTabPending = false;
-    browserCapable = false;
+    browserChannel = 'unknown';
     browserRepeat = false;
     browserShuffle = false;
     browserRefresh = false;
@@ -246,7 +246,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     request: requestPlayerCommand, addLegacy: legacy.add, dispatch: legacy.dispatch,
     listen: legacy.listen, listenBrowser: listenForBrowser,
     // A modern extension can publish its first player before opening its poll.
-    expectBrowserChannel() { browserCapable = true; },
+    expectBrowserChannel() { if (browserChannel === 'unknown') browserChannel = 'announced'; },
     errorFor(action) {
       const session = getSession();
       if (session.blocked) return session.errorCode;

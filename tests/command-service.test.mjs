@@ -109,6 +109,17 @@ test('switching cancels pending Deck launches without disconnecting the old brow
   assert.equal(await next, true);
 });
 
+test('first sync does not imply unsupported queue controls or override a negotiated poll', () => {
+  const h = harness();
+  h.commands.expectBrowserChannel();
+  assert.equal(h.commands.repeatError, 'repeat-unavailable');
+  h.channel(true, false);
+  h.commands.expectBrowserChannel();
+  assert.equal(h.commands.repeatError, 'repeat-update-required');
+  h.commands.reset();
+  assert.equal(h.commands.repeatError, 'repeat-unavailable');
+});
+
 test('repeat requires an eligible player and an advertised capability on the paired channel', async () => {
   const track = { title: 'Song', trackId: 'aaaaaaaaaaa', repeatMode: 'NONE', lastMediaSyncAt: 1000 };
   const h = harness({ selected: ['12', track] });
