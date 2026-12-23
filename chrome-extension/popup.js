@@ -33,6 +33,9 @@ let latestControl = 0;
 let localStatus = null;
 let bridgeStatus = null;
 let localRequests = 0;
+// A read started before a track change can finish after the command. Keep
+// polling single-flight and replace such a read as soon as it finishes.
+let selectionRevision = 0;
 const pendingControls = new Map();
 const controlButtons = { previous: 'prev', playPause: 'toggle', next: 'next', like: 'like', dislike: 'dislike',
   repeat: 'repeat', shuffle: 'shuffle', mute: 'mute' };
@@ -143,13 +146,17 @@ function applyPlayback() {
 }
 async function refreshLocalPlayer() {
   if (closed || localRequests || document.hidden) return;
+  const revision = selectionRevision;
   localRequests++;
   try {
     const result = await extensionApi.runtime.sendMessage({ type: 'player-status' });
-    if (!closed) { localStatus = result; applyPlayback(); }
+    if (!closed && revision === selectionRevision) { localStatus = result; applyPlayback(); }
   } catch {
-    if (!closed) { localStatus = null; applyPlayback(); }
-  } finally { localRequests--; }
+    if (!closed && revision === selectionRevision) { localStatus = null; applyPlayback(); }
+  } finally {
+    localRequests--;
+    if (revision !== selectionRevision) void refreshLocalPlayer();
+  }
 }
 $('artwork').addEventListener('error', clearArtwork);
 $('settingsSummary').addEventListener('click', () => { settingsTouched = true; });
@@ -199,10 +206,11 @@ async function refreshStatus(automatic = false) {
   // Background reads cannot supersede a user action, including a pending write.
   const request = automatic ? latestRequest : ++latestRequest;
   if (!automatic) info('');
+  const revision = selectionRevision;
   statusRequests++;
   try {
     const r = await extensionApi.runtime.sendMessage({ type:'check' });
-    if (closed || request !== latestRequest) return;
+    if (closed || request !== latestRequest || revision !== selectionRevision) return;
     showVersions(r?.compatibility);
     if (!launcherTouched && r?.browser && !firefox) launcher.value = r.browser;
     bridgeStatus = r;
@@ -219,9 +227,12 @@ async function refreshStatus(automatic = false) {
       (r.popupControls === true || localStatus?.active ? '' : `\n${text.controlUpdate}`);
     display('status', r.playerStale ? `${data}\n${text.stale}` : data, !r.playerStale);
   } catch (e) {
-    if (!closed && request === latestRequest) { bridgeStatus = null; applyPlayback(); display('status', e.message); }
+    if (!closed && request === latestRequest && revision === selectionRevision) { bridgeStatus = null; applyPlayback(); display('status', e.message); }
   }
-  finally { statusRequests--; }
+  finally {
+    statusRequests--;
+    if (request === latestRequest && revision !== selectionRevision) void refreshStatus(true);
+  }
 }
 $('refresh').addEventListener('click', () => refreshStatus());
 onAction('forget', async request => {
@@ -278,6 +289,7 @@ async function executeControl(command, player, extra = {}) {
     } catch {
       if (!closed && request === latestControl) display('controlFeedback', text.controlFailed);
     } finally {
+      if (['prev', 'next', 'dislike'].includes(command)) selectionRevision++;
       pendingControls.delete(request);
       updateControls();
       if (!closed) { void refreshStatus(true); void refreshLocalPlayer(); }

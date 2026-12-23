@@ -340,6 +340,23 @@ test('waiting for a rating leaves navigation available and suppresses conflictin
   h.take('check').resolve(playerState()); await flush();
 });
 
+test('a status read started before navigation cannot replace its follow-up or target the old song', async () => {
+  const h = harness(); await h.ready(); await showState(h);
+  await h.tick();
+  const stale = h.take('check');
+  const next = h.element('next').click();
+  h.take('control').resolve({ ok: true });
+  await next;
+  stale.resolve(playerState({ title: 'Stale track' })); await flush();
+  assert.notEqual(h.element('trackTitle').textContent, 'Stale track');
+  h.take('check').resolve(playerState({ title: 'New track', key: 'bbbbbbbbbbb' }));
+  await flush();
+  const previous = h.element('previous').click();
+  const command = h.take('control');
+  assert.equal(command.trackKey, 'bbbbbbbbbbb');
+  command.resolve({ ok: true }); await previous; h.close();
+});
+
 test('the popup explains a blocked Play without retrying it', async () => {
   const h = harness(); await h.ready(); await showState(h);
   const operation = h.element('playPause').click();
