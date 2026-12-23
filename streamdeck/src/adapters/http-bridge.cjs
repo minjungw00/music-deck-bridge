@@ -6,7 +6,7 @@ const { validOrigin } = require('../domain/credentials.cjs');
 const { PLAYER_STALE_MS, trackKey } = require('../domain/player-state.cjs');
 const LOCALHOST = '127.0.0.1';
 
-function createHttpBridge({ session, players, commands, covers, getPorts, onDeckEvent, version, isTest = false }) {
+function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = false }) {
   function sendHttp(res, status, data, origin) {
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
     if (validOrigin(origin)) {
@@ -45,18 +45,20 @@ function createHttpBridge({ session, players, commands, covers, getPorts, onDeck
     try { body = await getBody(req); } catch { return sendHttp(res, 400, { error: 'Bad request' }, origin); }
     if (!body || typeof body !== 'object') return sendHttp(res, 400, { error: 'Bad JSON' }, origin);
     if (req.url === '/pair') {
-      const result = session.pair(body, origin);
+      const result = browsers.pair(body, origin);
       return sendHttp(res, result.status, result.data, origin);
     }
-    if (!session.authorized(body, origin)) {
+    const target = browsers.authenticate(body, origin);
+    if (!target) {
       // A reinstalled extension can report absent credentials, but cannot revoke
       // the stored pair or displace a live authenticated browser channel.
-      if (req.url === '/status' && body.token === '') session.missingCredentials(origin);
+      if (req.url === '/status' && body.token === '') browsers.missingCredentials(origin);
       return sendHttp(res, 401, { error: 'Not paired, or extension ID changed' }, origin);
     }
+    const { session, players, commands, covers } = target;
     session.contact();
     if (req.url === '/unpair') {
-      session.unpair();
+      browsers.unpair(target);
       return sendHttp(res, 200, { ok: true }, origin);
     }
     if (!session.checkProtocol(body)) return sendHttp(res, 409, { error: 'Incompatible bridge protocol',

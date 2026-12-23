@@ -1,11 +1,12 @@
 # Runtime verification
 
-Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 24, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Multiple browsers](#december-24-multiple-browsers) | Switching the Deck target isolated playback, mute, navigation and shuffle. | Temporary Chromium and Firefox profiles, local player fixtures and simulated Deck events. |
 | [Windows Chrome and Firefox](#december-23-signed-in-chrome-and-firefox) | The popup explained Firefox's autoplay block. Dislike, undo, Shuffle and track navigation passed on both browsers. | Signed-in site, actual toolbar popups and simulated Deck key events. |
 | [Delayed controls and reloads](#december-23-delayed-controls-and-reloads) | A blocked Like no longer delayed Next or applied to the replacement page. | Development packages, simulated Deck input and a local player. |
 | [Browser compatibility](#december-23-browser-compatibility) | Chromium, Edge, Brave, Opera, Vivaldi and Firefox ran paired controls on a modeled player. | Temporary profiles. Firefox was instrumented and Vivaldi required a second tab navigation. |
@@ -18,6 +19,14 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 24 multiple browsers
+
+The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.
+
+A separate run paired Playwright Firefox 159.0 and Chromium 159.0.8154.6 against one temporary bridge. A test script in the temporary Firefox extension initiated pairing. Deck events played Firefox, muted and advanced Chromium, then shuffled only Firefox. Both runs used local player pages. These checks did not change the installed extensions, use signed-in playback or operate a physical Deck.
+
+The SDK host fixture switched the title and volume between clients sharing a tab number. The port test now waits for both listeners to reconcile their tabs before requesting a move. One cold-start navigation check returned `player-not-ready` during concurrent suite execution. The full browser suite passed on a separate run. The transient failure's cause remains unconfirmed.
 
 ### December 23 local Firefox signing checks
 

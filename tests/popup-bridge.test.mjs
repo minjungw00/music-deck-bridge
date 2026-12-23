@@ -79,9 +79,11 @@ test('artwork endpoint returns only the currently selected cached image and cove
   let selected = ['12', { ...state, cover: 'https://i.ytimg.com/vi/a/cover.jpg', lastMediaSyncAt: Date.now() }];
   const cached = 'data:image/png;base64,AQID';
   const server = await createHttpBridge({
-    session: { authorized: () => true, contact() {}, checkProtocol: () => true },
-    players: { selected: () => selected }, commands: {},
-    covers: { image: source => source === selected[1].cover ? cached : '', status: () => 'ready' },
+    browsers: { authenticate: () => ({
+      session: { contact() {}, checkProtocol: () => true },
+      players: { selected: () => selected }, commands: {},
+      covers: { image: source => source === selected[1].cover ? cached : '', status: () => 'ready' },
+    }) },
     getPorts: () => ({ port: server.address().port }), version: '1.2.0-dev',
   }).bind(0);
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));

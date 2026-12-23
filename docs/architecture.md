@@ -38,6 +38,8 @@ The plugin uses ports and adapters with explicit factories. [plugin.cjs](../stre
 
 The command service owns `queued → delivered → succeeded/failed/expired/cancelled` transitions for browser-wide inputs. The [legacy command channel](../streamdeck/src/application/legacy-command-channel.cjs) owns the per-tab queue and polls used by older extensions. Both use `reply` and `onClose` from the HTTP adapter. Missing results leave a delivered input unreplayed. A superseded outcome cancels the request and preserves the current diagnostic state.
 
+[Browser sessions](../streamdeck/src/application/browser-sessions.cjs) routes authenticated requests by origin and token. Browsers may share the same Chromium extension ID and tab numbers. Each pairing owns a command service, player registry, artwork cache, protocol state and last-track record. The PIN, rate limit, port and persisted Deck selection are shared. Selecting another browser cancels pending Deck commands and launch timers on the old channel. Commands already delivered may finish there. The extension popup continues to address its own browser.
+
 A session coordinator cancels polls/inputs and resets player/artwork state through explicit service methods. The session service publishes pairing/access flags, a browser choice and a generation number to command delivery; it does not expose the stored token or assign command error fields.
 
 Credential writes/deletion must succeed before the active pairing is replaced/revoked. A compatible pairing candidate's protocol information is calculated without changing the active session and committed only after its credentials are saved; failed storage preserves the existing compatibility/blocking state, diagnostics and pending inputs. Player selection and command deadlines accept an injected clock for deterministic tests.
@@ -84,19 +86,19 @@ Rendering tests and the offline preview import the presentation API directly. Th
 
 1. A Stream Deck action's settings generates a six-digit PIN valid for ten minutes.
 2. The extension background context posts the PIN and browser choice to `/pair`. The plugin requires a Chromium extension origin matching `chrome-extension://[a-p]{32}` or a `moz-extension://` origin with a canonical lowercase UUID and limits failed PIN attempts to five per minute.
-3. A successful pairing creates a random 32-byte token. The plugin persists the token, extension origin and launch choice. The extension stores the token locally. A new pairing replaces the old pair, rejects existing command polls with HTTP 401, and clears player state and queued commands. The new auth file is written through an atomic replacement.
-4. All subsequent routes require both the saved origin and token to access data or controls. A credential-free `/status` request still receives HTTP 401; from the saved origin, it can mark an absent extension credential record and cancel undelivered inputs when no authenticated browser poll is active. It cannot delete credentials, read state, execute commands or displace a live authenticated browser poll. Normal website origins are rejected. This boundary does not protect against malicious software already running as the same OS user.
+3. A successful pairing creates a random 32-byte token. The plugin persists the token, extension origin and launch choice. The extension stores the token locally. Re-pairing the same browser revokes only its previous token, rejects its command polls with HTTP 401 and clears its state and queued commands. The new auth file is written through an atomic replacement.
+4. All subsequent routes require both the saved origin and token to access data or controls. A credential-free `/status` request still receives HTTP 401; when the origin matches exactly one paired browser, it can mark an absent extension credential record and cancel undelivered inputs when no authenticated browser poll is active. It cannot delete credentials, read state, execute commands or displace a live authenticated browser poll. Normal website origins are rejected. This boundary does not protect against malicious software already running as the same OS user.
 
 ### Compatibility
 
-The [shared protocol contract](protocol.md) reports `pluginVersion` and `extensionVersion` separately from the wire range (`minProtocolVersion` through `protocolVersion`, currently 1–1). Application-version differences are allowed. Missing negotiation fields mean the known legacy-v1 contract; malformed explicit fields are rejected. After authentication/PIN validation, incompatibility returns HTTP 409, blocks launch/control delivery and discards pending inputs while retaining auth/port/settings. Compatible replacement restores communication without a new PIN; explicit unpair remains available. Both UIs identify the component that needs updating.
+The [shared protocol contract](protocol.md) reports `pluginVersion` and `extensionVersion` separately from the wire range (`minProtocolVersion` through `protocolVersion`, currently 1–1). Application-version differences are allowed. Missing negotiation fields mean the known legacy-v1 contract; malformed explicit fields are rejected. An incompatible candidate gets HTTP 409 without disrupting existing sessions. An authenticated protocol mismatch blocks delivery and discards pending inputs for the affected browser while retaining its credentials and settings. Compatible replacement restores communication without a new PIN; explicit unpair remains available. Both UIs identify the component that needs updating.
 
 ### HTTP routes
 
 | Route | Purpose |
 | --- | --- |
 | `/pair` | Exchange a PIN for a token |
-| `/unpair` | Revoke the authenticated pair, delete auth.json and reject pending polls |
+| `/unpair` | Revoke only the authenticated browser and reject its polls. Delete `auth.json` when no pairings remain. |
 | `/status` | Show connection/player/artwork status |
 | `/sync` | Submit a tab's current state and receive queued commands |
 | `/listen` | Wait up to 12 seconds for player commands |

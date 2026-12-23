@@ -6,16 +6,43 @@ const { safeEqual } = require('../domain/credentials.cjs');
 const EXTENSION_ONLINE_MS = 3000;
 const PIN_LIFETIME_MS = 10 * 60 * 1000;
 
-function createSessionService({ storage, activity, transitions, onChange, version,
-  testPin, now = Date.now }) {
-  let auth = storage.readAuth(), currentPin = '', pinExpiresAt = 0, failures = [];
-  let generation = 0;
-  let lastExtensionContactAt = 0, pairingRequired = false, compatibility = null;
+// All browser slots share one single-use PIN and one failed-attempt budget.
+function createPairing({ testPin, now = Date.now } = {}) {
+  let currentPin = '', pinExpiresAt = 0, failures = [];
   function generatePin() {
     currentPin = testPin ? testPin : String(crypto.randomInt(100000, 1000000));
     pinExpiresAt = now() + PIN_LIFETIME_MS;
     return currentPin;
   }
+  function clear() { currentPin = ''; pinExpiresAt = 0; }
+  return {
+    generatePin, clear,
+    get pin() { return currentPin && now() < pinExpiresAt ? currentPin : ''; },
+    get expiresAt() { return currentPin && now() < pinExpiresAt ? pinExpiresAt : 0; },
+    redeem(body, origin, accept) {
+      failures = failures.filter(t => now() - t < 60000);
+      if (failures.length >= 5) return { status: 429, data: { error: 'Too many attempts; retry in a minute' } };
+      if (now() > pinExpiresAt || !safeEqual(body.pin, currentPin) || !currentPin) {
+        failures.push(now());
+        return { status: 403, data: { error: 'Incorrect or expired PIN' } };
+      }
+      const firefox = origin.startsWith('moz-extension://');
+      const browser = body.browser === undefined ? (firefox ? 'firefox' : 'chrome') : body.browser;
+      if (!supportedBrowser(browser) || firefox !== (browser === 'firefox')) {
+        return { status: 400, data: { error: 'Invalid browser selection' } };
+      }
+      const result = accept(browser);
+      if (result.status === 200) { clear(); failures = []; }
+      return result;
+    },
+  };
+}
+
+function createSessionService({ storage, activity, transitions, onChange, version,
+  testPin, now = Date.now, pairing = createPairing({ testPin, now }) }) {
+  let auth = storage.readAuth();
+  let generation = 0;
+  let lastExtensionContactAt = 0, pairingRequired = false, compatibility = null;
   function resetSession() {
     generation++;
     transitions.reset();
@@ -49,14 +76,15 @@ function createSessionService({ storage, activity, transitions, onChange, versio
     return true;
   }
   return {
-    generatePin, authorized, extensionOnline,
+    generatePin: pairing.generatePin, authorized, extensionOnline,
     checkProtocol: body => applyCompatibility(protocolInfo(body)),
     get compatibility() { return compatibility; },
     get paired() { return Boolean(auth); },
     get access() { return { paired: Boolean(auth), browser: auth?.browser || 'chrome', generation, pairingRequired, blocked: protocolBlocked(), errorCode: compatibility?.errorCode }; },
-    get pin() { return currentPin && now() < pinExpiresAt ? currentPin : ''; },
-    get expiresAt() { return currentPin && now() < pinExpiresAt ? pinExpiresAt : 0; },
+    get pin() { return pairing.pin; },
+    get expiresAt() { return pairing.expiresAt; },
     contact() { pairingRequired = false; lastExtensionContactAt = now(); },
+    clearMissingCredentials() { pairingRequired = false; },
     missingCredentials(origin) {
       if (auth?.origin !== origin || activity.browserPolling()) return;
       pairingRequired = true;
@@ -64,22 +92,14 @@ function createSessionService({ storage, activity, transitions, onChange, versio
       transitions.missingCredentials();
     },
     pair(body, origin) {
-      failures = failures.filter(t => now() - t < 60000);
-      if (failures.length >= 5) return { status: 429, data: { error: 'Too many attempts; retry in a minute' } };
-      if (now() > pinExpiresAt || !safeEqual(body.pin, currentPin) || !currentPin) {
-        failures.push(now());
-        return { status: 403, data: { error: 'Incorrect or expired PIN' } };
-      }
-      const firefox = origin.startsWith('moz-extension://');
-      const browser = body.browser === undefined ? (firefox ? 'firefox' : 'chrome') : body.browser;
-      if (!supportedBrowser(browser) || firefox !== (browser === 'firefox')) {
-        return { status: 400, data: { error: 'Invalid browser selection' } };
-      }
+      return pairing.redeem(body, origin, browser => this.acceptPair(body, origin, browser));
+    },
+    acceptPair(body, origin, browser) {
       const pairedCompatibility = protocolInfo(body);
       if (!pairedCompatibility.compatible) {
-        applyCompatibility(pairedCompatibility);
+        if (!auth) applyCompatibility(pairedCompatibility);
         return { status: 409, data: {
-          error: 'Incompatible bridge protocol', errorCode: compatibility.errorCode, compatibility } };
+          error: 'Incompatible bridge protocol', errorCode: pairedCompatibility.errorCode, compatibility: pairedCompatibility } };
       }
       const token = crypto.randomBytes(32).toString('hex');
       const credentials = { token, origin, browser };
@@ -89,7 +109,6 @@ function createSessionService({ storage, activity, transitions, onChange, versio
       auth = credentials;
       compatibility = pairedCompatibility;
       lastExtensionContactAt = now();
-      currentPin = ''; pinExpiresAt = 0; failures = [];
       onChange();
       return { status: 200, data: { token, compatibility } };
     },
@@ -97,9 +116,9 @@ function createSessionService({ storage, activity, transitions, onChange, versio
       // Persist revocation first; failed deletion leaves the active pair intact.
       storage.removeAuth();
       auth = null;
-      currentPin = ''; pinExpiresAt = 0;
+      pairing.clear();
       resetSession();
     },
   };
 }
-module.exports = { createSessionService };
+module.exports = { createSessionService, createPairing };

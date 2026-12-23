@@ -26,6 +26,29 @@ function harness({ selected = null } = {}) {
   } };
 }
 
+test('switching cancels pending Deck launches without disconnecting the old browser or its popup', async () => {
+  const old = harness(), selected = harness();
+  old.session.browser = 'chrome';
+  selected.session.browser = 'firefox';
+  const pending = old.commands.request('toggle');
+  const popup = old.commands.request('mute', 0, { playerKey: 'existing-song' });
+  old.commands.cancelDeck();
+  assert.equal(await pending, null);
+  const next = selected.commands.request('next');
+  await old.advance(2100);
+  await selected.advance(2100);
+  assert.deepEqual(old.launches, []);
+  assert.deepEqual(selected.launches, [{ browser: 'firefox', openMusic: false }]);
+  const previous = old.channel().replies[0].data.commands[0];
+  assert.equal(previous.source, 'popup');
+  old.commands.acknowledge(previous.id, true);
+  assert.equal(await popup, true);
+  const active = selected.channel().replies[0].data.commands[0];
+  assert.equal(active.type, 'next');
+  selected.commands.acknowledge(active.id, true);
+  assert.equal(await next, true);
+});
+
 test('repeat requires an eligible player and an advertised capability on the paired channel', async () => {
   const track = { title: 'Song', trackId: 'aaaaaaaaaaa', repeatMode: 'NONE', lastMediaSyncAt: 1000 };
   const h = harness({ selected: ['12', track] });

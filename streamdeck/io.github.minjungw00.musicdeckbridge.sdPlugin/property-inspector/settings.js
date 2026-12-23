@@ -18,6 +18,7 @@ let queueKey = '';
 const connectionSection = $('connectionSection');
 const connectionEnd = connectionSection.nextElementSibling;
 const guideBrowser = $('guideBrowser');
+const targetBrowser = $('targetBrowser');
 const browsers = new Map(Array.from(guideBrowser.options, option => [option.value, option.textContent]));
 const { validVolume, validDuration, createVolumeEditor } = MusicDeckVolumeEditor;
 const editor = createVolumeEditor({
@@ -113,6 +114,9 @@ function localize() {
   $('feedbackDurationMax').textContent = `3${t('feedbackDurationUnit')}`;
   $('feedbackDurationHint').textContent = t('feedbackDurationHint');
   setLabel('guideRow', t('guideRow'));
+  setLabel('targetRow', t('targetRow'));
+  targetBrowser.setAttribute('aria-label', t('targetRow'));
+  $('targetHint').textContent = t('targetHint');
   guideBrowser.setAttribute('aria-label', t('guideRow'));
   $('installExtension').textContent = t('installExtension');
   showGuide();
@@ -195,13 +199,42 @@ function prioritizeConnection(connected) {
 function pairedBrowser(status) {
   return status?.paired && browsers.has(status.browser) ? status.browser : null;
 }
+function showTargets(payload, browser) {
+  const targets = (payload.targets || []).filter(target => browsers.has(target.browser));
+  $('targetSection').classList.toggle('hidden', !browser || !targets.length);
+  const signature = JSON.stringify(targets);
+  // Polling must not close a dropdown while the user is making a selection.
+  if (targetBrowser.dataset.targets !== signature) {
+    targetBrowser.replaceChildren(...targets.map(target => {
+      const option = document.createElement('option');
+      option.value = target.browser;
+      option.textContent = browsers.get(target.browser) + ' · ' + t(target.online ? 'targetOnline' : 'targetWaiting');
+      return option;
+    }));
+    targetBrowser.dataset.targets = signature;
+  }
+  if (browser && targetBrowser.value !== browser) targetBrowser.value = browser;
+  if (payload.selectionFailed !== undefined) {
+    $('targetHint').textContent = t(payload.selectionFailed ? 'selectionFailed' : 'targetHint');
+  }
+}
+targetBrowser.addEventListener('change', async () => {
+  const browser = targetBrowser.value;
+  if (!currentStatus?.targets?.some(target => target.browser === browser)) return;
+  try { await client.send('sendToPlugin', { type: 'select-browser', browser }); }
+  catch {
+    targetBrowser.value = pairedBrowser(currentStatus);
+    $('targetHint').textContent = t('selectionFailed');
+  }
+});
 function showPairHint() {
   const switching = pairedBrowser(currentStatus) && currentStatus.browser !== guideBrowser.value;
+  const known = currentStatus?.targets?.some(target => target.browser === guideBrowser.value);
   const hints = [];
-  if (!currentStatus?.paired || currentStatus.pin || currentStatus.pairingRequired || switching) {
+  if (!currentStatus?.paired || currentStatus.pin || (switching ? !known : currentStatus.pairingRequired)) {
     hints.push(t('pairHint').replace('{browser}', browsers.get(guideBrowser.value)));
   }
-  if (currentStatus?.paired && (currentStatus.pin || switching)) hints.push(t('switchHint'));
+  if (currentStatus?.paired && (currentStatus.pin || (switching && !known))) hints.push(t('switchHint'));
   const text = hints.join(' ');
   if ($('pairHint').textContent !== text) $('pairHint').textContent = text;
 }
@@ -218,12 +251,13 @@ function storeFailed(browser) {
     $('companionHint').textContent = t('storeOpenFailed').replace('{browser}', browsers.get(browser));
   }
 }
-// Only redeeming a PIN changes the pairing. Store launches use the guide selection.
+// Store launches use the guide selection independently of the Deck target.
 guideBrowser.addEventListener('change', showGuide);
 function showConnection(payload) {
   const browser = pairedBrowser(payload);
   const switched = browser && browser !== pairedBrowser(currentStatus);
   currentStatus = payload;
+  showTargets(payload, browser);
   if (switched) {
     guideBrowser.value = browser;
     showGuide();
@@ -275,7 +309,7 @@ function showConnection(payload) {
   } else {
     status = t(error === 'autoplay-blocked' ? 'extensionConnected' : 'connected');
   }
-  if (browser) status = browsers.get(browser) + ' · ' + status;
+  if (browser && !payload.pin) status = browsers.get(browser) + ' · ' + status;
   if ($('pairState').textContent !== status) $('pairState').textContent = status;
   if (responseTimer) { clearTimeout(responseTimer); responseTimer = null; }
 }

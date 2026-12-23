@@ -18,9 +18,9 @@ In 1.4.0-dev, closing the browser stops extension contact. **Waiting for the bro
 
 1.4.0-dev에서 브라우저를 닫으면 확장 프로그램의 응답이 끊깁니다. **응답 대기 중**이면 플러그인에 연결 정보가 남아 있으므로 새 PIN이 필요 없습니다. **YouTube Music 실행** 버튼으로 다시 여세요. 이미 열려 있다면 연결한 프로필, 확장 프로그램 활성화 여부와 포트를 확인하세요.
 
-Selecting a browser in **Setup guide** does not change the pairing. To switch, generate a PIN and enter it in the target browser's extension within ten minutes. Successful pairing replaces the previous connection and clears the plugin's last-track record.
+Use **Control browser** to switch between paired browsers without a PIN. **Setup guide** opens the store. If a browser is missing, pair it with its own PIN. Check the browser name in the extension before pairing, as reusing an existing name replaces that pairing and clears its saved track.
 
-**설치·전환 안내**에서 브라우저를 선택해도 기존 연결은 유지됩니다. 전환하려면 새 PIN을 발급하고 10분 안에 원하는 브라우저의 확장 팝업에 입력하세요. 연결이 완료되면 이전 연결이 해제되고 플러그인에 저장된 마지막 곡 기록이 지워집니다.
+**제어 대상**에서 연결한 브라우저를 PIN 없이 전환하세요. **설치 안내**는 스토어를 열 때 사용합니다. 목록에 없는 브라우저는 별도 PIN으로 연결하세요. 같은 브라우저 이름으로 다시 연결하면 해당 연결과 저장된 곡이 초기화되므로 PIN 입력 전에 확장 팝업의 브라우저 이름을 확인하세요.
 
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Selecting a browser in **Setup guide** does not change the pairing. To switch, g
 | Failed to fetch after an update attempt / 설치 시도 후 Failed to fetch | Check whether Stream Deck rejected the installation and stopped the local bridge; restart and compare both ports before resetting pairing. The message alone does not identify a PIN error or new-code defect. | 설치 거부로 브리지가 중단됐는지 확인하고 재실행·포트 일치 여부부터 점검하세요. 이 메시지만으로 PIN 오류나 새 코드 결함을 확정할 수 없습니다. |
 | Invalid or expired PIN / PIN 오류 | Generate a new PIN in any action's settings and enter it within ten minutes. After repeated failures wait a minute. | 새 PIN을 발급하고 10분 안에 입력하세요. 연속 실패 시 1분 후 재시도하세요. |
 | Not paired or extension ID changed / 인증 해제 | Reloading from a different unpacked folder/profile can change the extension ID. Pair again. | 확장 프로그램 경로·프로필 변경 시 다시 연결하세요. |
-| Connection alternates between installations / 설치본 간 연결 충돌 | Unpair and remove the old Chrome extension before switching sources. Keep only one active copy, including other Chrome profiles; pair the replacement with a new PIN. | 출처 전환 전 기존 확장을 해제·제거하세요. 다른 Chrome 프로필도 확인하여 하나만 활성화하고 새 PIN으로 연결하세요. |
+| Connection alternates between installations / 설치본 간 연결 충돌 | Unpair and remove the old Chrome extension before switching sources. Use one active profile per browser and pair the replacement with a new PIN. | 출처 전환 전 기존 확장을 해제·제거하세요. 다른 Chrome 프로필도 확인하여 하나만 활성화하고 새 PIN으로 연결하세요. |
 
 ## Player controls and display / 재생과 화면
 

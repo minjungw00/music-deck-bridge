@@ -8,12 +8,14 @@ const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
 const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'set-linked-fit', 'set-linked-gap']);
 
-function createDeckController({ displayed, commands, session, ports, players, output, onChange, openStore,
+function createDeckController({ displayed, commands, session, ports, players, browsers, output, onChange, openStore,
   version, now = Date.now }) {
+  const current = () => browsers?.current ?? { commands, session, players };
   function controlPlayer(context, type, amount = 0) {
+    const { commands } = current();
     const item = displayed.get(context);
     void commands.request(type, amount, { action: item }).then(ok => {
-      if (ok === false && displayed.get(context) === item) output.send({ event: 'showAlert', context });
+      if (ok === false && commands === current().commands && displayed.get(context) === item) output.send({ event: 'showAlert', context });
     });
   }
   function volumeStep(context) {
@@ -29,16 +31,18 @@ function createDeckController({ displayed, commands, session, ports, players, ou
     else item[previewName] = null;
   }
   function changeVolume(context, amount) {
+    const { commands, players } = current();
     const item = displayed.get(context);
     const feedback = item && (item.volumeFeedback ||= createVolumeKeyFeedback());
     const token = feedback?.begin(players?.selected(), item.settings);
     void commands.request('volume_delta', amount, { action: item }).then(ok => {
-      if (!item || displayed.get(context) !== item || !feedback.complete(token, ok, now())) return;
+      if (!item || displayed.get(context) !== item || feedback !== item.volumeFeedback || !feedback.complete(token, ok, now())) return;
       if (ok === false) output.send({ event: 'showAlert', context });
       onChange();
     });
   }
   function handleConnectionRequest(context, request) {
+    const { session, players, commands } = current();
     const item = displayed.get(context);
     const group = keyDisplay(item?.settings) === 'linked' ?
       albumGroups(displayed).find(members => members.some(key => key.context === context)) ||
@@ -66,6 +70,7 @@ function createDeckController({ displayed, commands, session, ports, players, ou
     const access = session.access;
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,
+        targets: browsers?.targets, selectionFailed: request.selectionFailed,
         browser: session.paired ? access.browser : null, pairingRequired: access?.pairingRequired === true,
         extensionOnline: session.extensionOnline(), playerActive: Boolean(chosen),
         playerStale: Boolean(chosen) && now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS,
@@ -131,7 +136,14 @@ function createDeckController({ displayed, commands, session, ports, players, ou
         if (typeof e.payload.browser === 'string') void handleStoreRequest(e.context, e.payload.browser);
         return;
       }
-      if (request === 'generate-pin') session.generatePin();
+      if (request === 'select-browser') {
+        let selected = false;
+        try { selected = browsers.select(e.payload.browser); }
+        catch { /* Keep the committed target when storage is unavailable. */ }
+        handleConnectionRequest(e.context, { type: request, selectionFailed: !selected });
+        return;
+      }
+      if (request === 'generate-pin') current().session.generatePin();
       if (request === 'volume-preview') {
         // Saved settings can arrive after the next key press or dial rotation.
         // Update the active action immediately, even while the inspector is being dragged.

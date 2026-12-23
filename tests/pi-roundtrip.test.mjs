@@ -473,6 +473,27 @@ for (const protectedManifest of [false, true]) {
       return result.commands.length ? result : null;
     });
     assert.deepEqual(legacyRecovery.commands, [{ type: 'next', amount: 0 }], 'legacy recovery must not retain modern-browser-only routing');
+    // Two profiles can use the same tab ID without sharing a display or queue.
+    const firefoxOrigin = origin;
+    Object.assign(state, { title: 'FF song', volume: 50, muted: false });
+    await post('/sync', { token: pair.token, clientId: 1, state });
+    send('sendToPlugin', 'nowplaying', { type: 'generate-pin' });
+    await waitFor(() => messages.findLast(m => m.event === 'sendToPropertyInspector')?.payload.pin === '654321');
+    origin = 'chrome-extension://' + 'a'.repeat(32);
+    const edge = await post('/pair', { pin: '654321', browser: 'edge' });
+    await post('/sync', { token: edge.token, clientId: 1, state: { ...state, title: 'Edge song', volume: 22 } });
+    const targets = await connection();
+    assert.equal(targets.browser, 'firefox');
+    assert.deepEqual(targets.targets, [{ browser: 'firefox', online: true }, { browser: 'edge', online: true }]);
+    assert.ok(!JSON.stringify(targets).includes(edge.token));
+    await waitFor(() => dialFeedback()?.value?.value === state.title && volumeFeedback()?.value === '50%');
+    send('sendToPlugin', 'nowplaying', { type: 'select-browser', browser: 'edge' });
+    await waitFor(() => dialFeedback()?.value?.value === 'Edge song' && volumeFeedback()?.value === '22%');
+    assert.equal((await connection('toggle')).browser, 'edge');
+    origin = firefoxOrigin;
+    await post('/sync', { token: pair.token, clientId: 1, state: { ...state, title: 'Firefox song', volume: 67 } });
+    send('sendToPlugin', 'toggle', { type: 'select-browser', browser: 'firefox' });
+    await waitFor(() => dialFeedback()?.value?.value === 'Firefox song' && volumeFeedback()?.value === '67%');
     await closePeer(peer);
     assert.equal(peerClose?.code, 1000, diagnostics());
     assert.deepEqual(errors, [], diagnostics());

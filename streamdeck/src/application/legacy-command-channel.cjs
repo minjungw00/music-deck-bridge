@@ -81,6 +81,7 @@ function createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout
   return {
     add: addCommand, dispatch, listen: listenForCommands,
     get polling() { return listenWaiters.size > 0; },
+    clearQueue() { queue.length = 0; },
     cancel(message, status) {
       replyToAll(message, status);
       queue.length = 0;

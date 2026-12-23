@@ -2,6 +2,7 @@
 
 ## 1.4.0-dev
 
+- Keep one pairing and last track per browser. Switch the control target for all Stream Deck keys and dials without entering another PIN.
 - Start browsers in their own installation directories so they do not hold the Stream Deck plugin folder open during removal or updates.
 - Open the Chrome Web Store listing in the Chromium browser selected in Stream Deck's setup guide, independently of the paired browser.
 - Show the paired browser in Stream Deck, distinguish an idle connection from lost credentials, and explain installation, browser switching and Firefox autoplay permissions.
@@ -9,7 +10,7 @@
 - Remove the large empty space on the right side of the Firefox toolbar popup.
 - Allow Pause and Resume on loaded tracks when queue or optional player reads fail. Skip inactive duplicates and verify the resulting Like or Dislike state without a second click.
 - Add localized diagnostic copying with separate bridge and standalone failures.
-- Remember one browser choice per pairing. Add Windows launch paths for Edge, Brave, Vivaldi, Opera and Firefox and an unsigned Firefox development package.
+- Add Windows launch paths for Edge, Brave, Vivaldi, Opera and Firefox and an unsigned Firefox development package.
 - Respect a pause in YouTube Music while confirming an ambiguous Previous or Next. Wait for an available navigation button before starting playback and keep accepted retries in the original document.
 - Record button availability, queue readiness and retry counts for playback failures when available. Keep command errors on the Stream Deck action that sent them.
 

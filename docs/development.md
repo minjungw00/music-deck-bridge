@@ -88,13 +88,13 @@ Signing candidates require Firefox 142+ so the manifest can use [Firefox's built
 
 ## Browser development builds
 
-Use matching development builds of both components for browser selection. The Windows plugin keeps one pairing. Pairing a new browser or profile replaces the previous connection and clears the saved track. Use an isolated test profile and bridge for comparisons.
+Use matching development builds of both components for browser selection. The Windows plugin retains one pairing per browser. Select **Control browser** in any action’s settings to change the target for all keys and dials. Use an isolated test profile and bridge for comparisons.
 
-- Chrome, Edge, Brave, Vivaldi and Opera use the extracted Chromium ZIP or the `chrome-extension/` directory. Load it from the browser's extensions page. Before entering a PIN, verify **Browser to launch after pairing**. Some browsers identify themselves as Chrome. Changing the launch target requires pairing again.
+- Chrome, Edge, Brave, Vivaldi and Opera use the extracted Chromium ZIP or the `chrome-extension/` directory. Load it from the browser's extensions page. Before entering a PIN, verify **Browser to launch after pairing**. Some browsers identify themselves as Chrome. To correct a wrong browser identity, unpair that profile and pair it under the correct name.
 - Firefox 128+ uses the separate unsigned Firefox ZIP. Extract it and load its `manifest.json` through `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on**. Grant access to the Music site and loopback bridge. Temporary loading ends on browser restart. Use this build for development only.
 - The launcher checks standard Windows installation paths. Start the paired profile manually for a custom installation or a non-default profile. Check [runtime verification](verification/runtime.md#december-23-browser-compatibility) for tested configurations.
 
-**한국어** 개발 빌드에서는 한 번에 브라우저 프로필 하나만 연결합니다. 새 PIN으로 연결하면 기존 연결과 저장된 곡이 초기화됩니다. Chromium 계열은 Chrome ZIP을 풀어 로드하고 PIN 입력 전에 **연결 후 실행할 브라우저**를 확인하세요. Firefox는 별도 ZIP을 풀고 `about:debugging#/runtime/this-firefox`에서 `manifest.json`을 임시로 로드하세요. 브라우저를 다시 시작하면 임시 설치가 종료됩니다.
+**한국어** 브라우저별로 한 프로필씩 연결합니다. 모든 키와 다이얼이 공유하는 **제어 대상**은 액션 설정에서 전환합니다. Chromium 계열은 Chrome ZIP을 풀어 로드하고 PIN 입력 전에 **연결 후 실행할 브라우저**를 확인하세요. Firefox는 별도 ZIP을 풀고 `about:debugging#/runtime/this-firefox`에서 `manifest.json`을 임시로 로드하세요. 브라우저를 다시 시작하면 임시 설치가 종료됩니다.
 
 ## Browser integration regression
 

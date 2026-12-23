@@ -17,11 +17,12 @@
     #pinOutput:empty { display: none; }
     .inline { display: flex; align-items: center; gap: 8px; }
     .connection-actions { flex-wrap: wrap; align-items: flex-start; }
-    #guideBrowser {
+    #guideBrowser, #targetBrowser {
       background: #414141; color: #eee; border: 1px solid #595959; border-radius: 3px;
       height: 28px; padding: 0 4px; font: inherit; min-width: 0; flex: 1 0 120px;
     }
-    #guideBrowser:focus-visible { outline: 2px solid #9e9e9e; }
+    #targetBrowser { width: 100%; }
+    #guideBrowser:focus-visible, #targetBrowser:focus-visible { outline: 2px solid #9e9e9e; }
     #commandStatus:empty, #pairHint:empty { display: none; }
     :lang(ko) #connectionSection p { word-break: keep-all; }
     #stepLabel, #feedbackDurationLabel { color: #fff; font-variant-numeric: tabular-nums; min-width: 24px; }
@@ -202,6 +203,12 @@
     </div>
   </section>
   <section id="connectionSection" class="connection">
+    <div id="targetSection" class="hidden">
+      <sdpi-item id="targetRow" label="Control browser">
+        <select id="targetBrowser" aria-label="Control browser" aria-describedby="targetHint"></select>
+      </sdpi-item>
+      <p id="targetHint" class="hint" role="status"></p>
+    </div>
     <sdpi-item id="pinRow" label="Connection">
       <div class="inline connection-actions">
         <div><sdpi-button id="generatePin">Generate PIN</sdpi-button><output id="pinOutput" aria-live="polite"></output></div>

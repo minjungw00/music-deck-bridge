@@ -41,9 +41,9 @@ Stream Deck으로 제어하려면 **Stream Deck 플러그인과 Chrome 확장 �
 | Stream Deck 플러그인 | [Elgato Marketplace](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) | 제품 페이지를 열고 Stream Deck의 설치 절차 진행 |
 | Chrome 확장 프로그램 | [Chrome 웹 스토어](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) | 제품 페이지에서 **Chrome에 추가**를 누르고 설치 확인 |
 
-**1.4.0-dev**에서는 Stream Deck의 **설치·전환 안내**에서 Chrome, Edge, Brave, Vivaldi 또는 Opera를 선택하고 **Chrome 웹 스토어**를 누르면 해당 브라우저로 같은 설치 페이지를 엽니다. 사용자 지정 경로에 설치했다면 해당 브라우저에서 위 링크를 직접 여세요. PIN 입력 전 확장 팝업에서 실행할 브라우저를 확인하세요. 이 선택 기능은 1.4.0 개발 확장부터 제공되며 스토어 배포 버전과 차이가 있을 수 있습니다. Firefox는 서명된 XPI 파일로 설치합니다.
+**1.4.0-dev**에서는 Stream Deck의 **설치 안내**에서 Chrome, Edge, Brave, Vivaldi 또는 Opera를 선택하고 **Chrome 웹 스토어**를 누르면 해당 브라우저로 같은 설치 페이지를 엽니다. 사용자 지정 경로에 설치했다면 해당 브라우저에서 위 링크를 직접 여세요. PIN 입력 전 확장 팝업에서 실행할 브라우저를 확인하세요. 이 선택 기능은 1.4.0 개발 확장부터 제공되며 스토어 배포 버전과 차이가 있을 수 있습니다. Firefox는 서명된 XPI 파일로 설치합니다.
 
-설치 후 [PIN 연결](#pairing)을 수행합니다. 각 구성요소는 하나만 활성화하세요. 기존 압축 해제 확장 프로그램을 사용 중이라면 [설치 경로 전환](#switching-installation-methods)에 따라 연결된 기존 확장의 해제 성공을 확인하고 삭제한 뒤, 스토어판을 설치하고 새 PIN으로 연결하세요.
+설치 후 [PIN 연결](#pairing)을 수행합니다. 플러그인은 하나만, 확장 프로그램은 브라우저별로 한 프로필에만 활성화하세요. 기존 압축 해제 확장 프로그램을 사용 중이라면 [설치 경로 전환](#switching-installation-methods)에 따라 연결된 기존 확장의 해제 성공을 확인하고 삭제한 뒤, 스토어판을 설치하고 새 PIN으로 연결하세요.
 <a id="method-1-github-releases"></a>
 <a id="방법-1-github-releases"></a>
 <a id="method-2-github-releases"></a>
@@ -124,6 +124,12 @@ npm run build:chrome
 <a id="pairing"></a>
 
 ## PIN 연결
+
+**1.4.0-dev에서 여러 브라우저 사용하기**
+
+- 브라우저마다 아래 절차로 새 PIN을 한 번씩 발급하세요. Chromium 확장 팝업에서 **연결 후 실행할 브라우저**가 실제 브라우저와 일치하는지 확인하세요. 같은 브라우저를 다시 연결하면 해당 브라우저의 기존 인증과 저장된 곡이 초기화됩니다.
+- Stream Deck 액션 설정의 **제어 대상**에서 연결한 브라우저를 선택하세요. 모든 버튼과 다이얼에 적용되며 재시작해도 유지됩니다. **설치 안내**는 설치 페이지를 열 때만 사용합니다.
+- 다른 브라우저를 추가하거나 현재 브라우저를 닫아도 대상은 유지됩니다. 종료된 대상은 명령을 보낼 때 실행됩니다. 각 확장 팝업은 해당 브라우저만 제어합니다. 현재 대상의 연결을 해제하면 남은 브라우저 중 먼저 등록한 브라우저가 선택됩니다.
 
 1. Stream Deck에 Music Deck Bridge 버튼 또는 다이얼 액션을 배치합니다.
 2. 액션을 선택한 뒤 설정에서 **PIN 생성**을 누릅니다.
@@ -293,14 +299,14 @@ Get-FileHash -Algorithm SHA256 -Path .\*.streamDeckPlugin, .\music-deck-bridge-c
 | 압축 해제 Chrome → Chrome 웹 스토어 | Stream Deck과 기존 확장 프로그램이 연결된 상태에서 **해제** 성공을 확인한 뒤 기존 확장 프로그램을 삭제합니다. 승인된 스토어판을 설치하고 새 PIN으로 연결합니다. |
 | 소스 → 배포 패키지 | 개발용 플러그인·확장 프로그램 사용을 중단하고 원하는 플러그인 패키지로 교체합니다. Chrome은 같은 폴더를 갱신하거나 개발용 확장 프로그램을 해제·제거한 뒤 다른 설치본을 로드합니다. |
 
-기존 확장 프로그램을 사용할 수 없으면 제거하거나 비활성화한 뒤 새 설치본을 연결하세요. 새 PIN 연결은 기존 서버 인증을 폐기합니다. 일반적인 전환에서 `%APPDATA%\MusicDeckBridge`와 Stream Deck 프로필은 유지하며 의도적으로 초기화할 때만 삭제합니다. 전환 후 공통 포트와 기존 액션을 다시 확인하세요.
+기존 확장 프로그램을 사용할 수 없으면 제거하거나 비활성화한 뒤 새 설치본을 연결하세요. 새 PIN 연결은 같은 브라우저의 이전 인증만 폐기합니다. 일반적인 전환에서 `%APPDATA%\MusicDeckBridge`와 Stream Deck 프로필은 유지하며 의도적으로 초기화할 때만 삭제합니다. 전환 후 공통 포트와 기존 액션을 다시 확인하세요.
 
 <a id="uninstalling"></a>
 
 ## 삭제 및 초기화
 
-Stream Deck을 실행하고 양쪽 포트를 맞춘 상태에서 확장 프로그램 팝업의 **해제**를 누릅니다. 서버와 Chrome 토큰을 폐기하고 대기 중인 명령을 종료합니다. 서버 인증 폐기에 실패하면 토큰을 유지하므로 연결 문제를 해결한 뒤 삭제 전에 재시도하세요. 포트 설정은 유지됩니다.
+Stream Deck을 실행하고 양쪽 포트를 맞춘 상태에서 확장 프로그램 팝업의 **해제**를 누릅니다. 해당 브라우저의 인증을 폐기하고 대기 중인 명령을 종료합니다. 서버 인증 폐기에 실패하면 토큰을 유지하므로 연결 문제를 해결한 뒤 삭제 전에 재시도하세요. 포트 설정은 유지됩니다.
 
 트레이에서 Stream Deck을 종료한 뒤 `%APPDATA%\Elgato\StreamDeck\Plugins`의 `io.github.minjungw00.musicdeckbridge.sdPlugin` 폴더를 제거하고 다시 실행합니다. Chrome 확장 프로그램은 `chrome://extensions`에서 별도로 삭제하며, 이후 압축 해제 폴더도 지울 수 있습니다.
 
-**완전 초기화**하려면 Stream Deck을 종료한 상태에서 `%APPDATA%\MusicDeckBridge\auth.json`, `config.json`도 삭제하세요. Stream Deck 액션 설정·프로필은 별도로 관리합니다. 데이터 보존은 [개인정보 문서](../PRIVACY.md)를 참고하세요.
+**완전 초기화**하려면 Stream Deck을 종료한 상태에서 `%APPDATA%\MusicDeckBridge\auth.json`, `config.json`, `last-track.json` 및 `last-track-<브라우저>.json` 파일도 삭제하세요. Stream Deck 액션 설정·프로필은 별도로 관리합니다. 데이터 보존은 [개인정보 문서](../PRIVACY.md)를 참고하세요.

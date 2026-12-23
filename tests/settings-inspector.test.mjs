@@ -10,6 +10,7 @@ function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying',
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id);
   const elems=Object.fromEntries(ids.map(id=>[id,{
     id, textContent:'',value:id==='volumeStep'?'4':'',listeners:{},attrs:{},dataset:{},
+    replaceChildren(...children){this.options=children;},
     setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.listeners[k]=v},
     classList:{removed:[],hidden:true,add(){this.hidden=true},remove(k){this.removed.push(k);this.hidden=false},toggle(k,value){this.hidden=value;return value;}},
   }]));
@@ -37,7 +38,7 @@ function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying',
     send:async(event,payload)=>{calls.push({event,payload})},
   };
   const sandbox={SDPIComponents:{streamDeckClient:client},
-    document:{getElementById:id=>elems[id],documentElement:{lang:''},body},
+    document:{getElementById:id=>elems[id],createElement:()=>({}),documentElement:{lang:''},body},
     window:{addEventListener:()=>{}},Date,Number,Math,Promise,JSON,
     setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}};
   const context = vm.createContext(sandbox);
@@ -136,6 +137,36 @@ test('installation guide is local to the inspector and follows successful browse
   await installExtension.listeners.click();
   assert.equal(pi.calls.at(-1).event, 'sendToPlugin');
   assert.equal(pi.calls.at(-1).payload.browser, 'chrome');
+});
+
+test('the target selector lists paired browsers only, including offline targets, and restores a rejected switch', async () => {
+  const pi = makeInspector();
+  await pi.ready();
+  const { targetBrowser, targetSection, targetHint, guideBrowser, pairHint } = pi.elems;
+  const report = fields => pi.subscribers.connection({payload:{
+    type:'connection', paired:true, browser:'chrome', extensionOnline:true,
+    targets:[{browser:'chrome', online:true}, {browser:'firefox', online:false}], ...fields,
+  }});
+  report();
+  assert.equal(targetSection.classList.hidden, false);
+  assert.equal(targetBrowser.value, 'chrome');
+  assert.deepEqual(targetBrowser.options.map(o => o.value), ['chrome', 'firefox']);
+  assert.match(targetBrowser.options[1].textContent, /Firefox.*대기/);
+  guideBrowser.value = 'firefox';
+  guideBrowser.listeners.change();
+  assert.equal(pairHint.textContent, '');
+  assert.equal(targetBrowser.value, 'chrome');
+  targetBrowser.value = 'firefox';
+  await targetBrowser.listeners.change();
+  assert.deepEqual({...pi.calls.at(-1).payload}, {type:'select-browser',browser:'firefox'});
+  report({selectionFailed:true});
+  assert.equal(targetBrowser.value, 'chrome');
+  assert.match(targetHint.textContent, /저장하지 못/);
+  report({selectionFailed:false,browser:'firefox',extensionOnline:false});
+  assert.equal(targetBrowser.value, 'firefox');
+  assert.match(targetHint.textContent, /PIN 없이/);
+  report({paired:false,browser:null,targets:[]});
+  assert.equal(targetSection.classList.hidden, true);
 });
 
 test('store launch errors offer manual installation only for the selected browser', async () => {

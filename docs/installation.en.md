@@ -39,7 +39,7 @@ Recommended for general users. Install both components from their official store
 
 In **1.4.0-dev**, select Chrome, Edge, Brave, Vivaldi or Opera in Stream Deck's **Setup guide** and click **Chrome Web Store** to open the same listing in that browser. For custom installation paths, open the link above in the browser yourself. Before entering the PIN, check the launch browser in the extension popup. This choice was added in the 1.4.0 development extension and may be missing from the store version. Firefox uses a signed XPI file.
 
-Then complete [Pairing](#pairing). Keep only one active copy of each component. If replacing an unpacked extension, follow [Switching installation methods](#switching-installation-methods): unpair the connected old extension, remove it, install the store extension and pair with a new PIN.
+Then complete [Pairing](#pairing). Keep one plugin and one active extension profile per browser. If replacing an unpacked extension, follow [Switching installation methods](#switching-installation-methods): unpair the connected old extension, remove it, install the store extension and pair with a new PIN.
 <a id="method-1-github-releases"></a>
 
 ## Method 2: GitHub Releases
@@ -112,6 +112,12 @@ The files are written to `dist/` with the same names as release packages. Stream
 
 
 ## Pairing
+
+**Multiple browsers in 1.4.0-dev**
+
+- Generate a separate PIN for each browser. Check **Browser to launch after pairing** in each Chromium extension before entering the PIN. Re-pairing the same browser replaces only that browser’s credentials and saved track.
+- Select **Control browser** in any action’s settings. The choice applies to every key and dial and persists across restarts. **Setup guide** only controls installation.
+- Adding a browser or closing the selected browser leaves the target unchanged. A Deck command can start the selected browser. Each popup controls its own browser. Unpairing the selected browser selects the first remaining pairing.
 
 1. Drag a Music Deck Bridge key or dial action onto your Stream Deck.
 2. Select that action and choose **Generate PIN** in its settings.
@@ -273,12 +279,12 @@ All plugin builds use UUID `io.github.minjungw00.musicdeckbridge`; use one insta
 | Unpacked Chrome → Chrome Web Store | While Stream Deck and the old extension are connected, choose **Unpair** and confirm success, then remove the old extension. Install the approved store extension and pair with a new PIN. |
 | Source → Distributed packages | Stop using the development plugin/extension, replace the plugin with the chosen package, and update the same Chrome folder or unpair/remove the development extension before loading another installation. |
 
-If the old extension is unavailable, remove/disable it before pairing the replacement. New pairing revokes the old server credential. Leave `%APPDATA%\MusicDeckBridge` and Stream Deck profiles in place during a normal switch; reset only when intended. Recheck the shared port and all existing actions after changing sources.
+If the old extension is unavailable, remove/disable it before pairing the replacement. Re-pairing revokes the previous credential for the same browser. Leave `%APPDATA%\MusicDeckBridge` and Stream Deck profiles in place during a normal switch; reset only when intended. Recheck the shared port and all existing actions after changing sources.
 
 ## Uninstalling
 
-While Stream Deck is running and both ports match, choose **Unpair** in the extension popup. It revokes server and Chrome tokens and closes pending commands. If revocation fails, the token is retained for retry; resolve the connection and retry before removal. The port setting remains.
+While Stream Deck is running and both ports match, choose **Unpair** in the extension popup. It revokes that browser’s token and closes its pending commands. If revocation fails, the token is retained for retry; resolve the connection and retry before removal. The port setting remains.
 
 Quit Stream Deck from the tray, then remove `io.github.minjungw00.musicdeckbridge.sdPlugin` from `%APPDATA%\Elgato\StreamDeck\Plugins`. Restart Stream Deck. Remove the Chrome extension separately at `chrome://extensions`; its extracted folder can then be deleted.
 
-For a **full reset**, also delete `%APPDATA%\MusicDeckBridge\auth.json` and `config.json` while Stream Deck is stopped. Stream Deck action settings/profiles are managed separately; see [privacy](../PRIVACY.md) for retention details.
+For a **full reset**, also delete `%APPDATA%\MusicDeckBridge\auth.json`, `config.json`, `last-track.json` and any `last-track-<browser>.json` files while Stream Deck is stopped. Stream Deck action settings/profiles are managed separately; see [privacy](../PRIVACY.md) for retention details.

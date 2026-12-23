@@ -29,7 +29,8 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
   // owns the inspector result. Popup requests have no displayed action.
   let actionResults = new WeakMap();
   let latestRequest = 0;
-  const hasLaunchableRequest = () => [...browserRequests.values()].some(request => request.queueStartup || !queueControl(request.type));
+  const hasLaunchableRequest = () => [...browserRequests.values()].some(request =>
+    !request.popup && (request.queueStartup || !queueControl(request.type)));
   const supports = type => type === 'repeat' ? browserRepeat : browserShuffle;
   function playbackTrace(request, stage, result) {
     if (tracePlayback && request.type === 'toggle') {
@@ -228,6 +229,15 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     },
     get browserPolling() { return Boolean(browserWaiter); },
     get polling() { return Boolean(browserWaiter) || legacy.polling; },
+    cancelDeck() {
+      // Detach the whole batch before finishing any item, since finish can dispatch the next one.
+      const pending = [...browserRequests.values()].filter(request => !request.popup);
+      for (const request of pending) browserRequests.delete(request.id);
+      clearTimeout(nativeLaunchTimer); nativeLaunchTimer = null;
+      nativeLaunchStarted = nativeTabPending = false;
+      legacy.clearQueue();
+      for (const request of pending) request.finish(false, 'command-superseded');
+    },
     reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; },
     block(compatibility) {
       actionResults = new WeakMap();
@@ -245,7 +255,11 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
       if (request.type === 'shuffle' && ok === true && queueReordered === true) request.result.queueReordered = true;
       request.finish(ok === true, reason);
     },
-    removePlayer: legacy.removePlayer, notifyPortChange: legacy.notifyPortChange,
+    removePlayer: legacy.removePlayer,
+    notifyPortChange() {
+      browserWaiter?.reply({ commands: [] });
+      legacy.notifyPortChange();
+    },
   };
 }
 module.exports = { createCommandService };

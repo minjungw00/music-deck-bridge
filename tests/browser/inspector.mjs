@@ -33,8 +33,12 @@ test('real SDPI components localize their first rendered labels without changing
       const event = JSON.parse(raw.toString()); messages.push(event);
       if (event.event === 'getSettings') socket.send(JSON.stringify({ event: 'didReceiveSettings',
         action: fixture.action, context: fixture.context, device: fixture.device, payload: { settings: fixture.settings } }));
-      if (event.event === 'sendToPlugin') socket.send(JSON.stringify({ event: 'sendToPropertyInspector',
-        payload: { type: 'connection', paired: false, serverPort: 17864 } }));
+      if (event.event === 'sendToPlugin') {
+        if (event.payload.type === 'select-browser') fixture.browser = event.payload.browser;
+        socket.send(JSON.stringify({ event: 'sendToPropertyInspector',
+          payload: { type: 'connection', paired: Boolean(fixture.browser), browser: fixture.browser,
+            targets: [{ browser: 'firefox', online: false }, { browser: 'edge', online: true }], serverPort: 17864 } }));
+      }
     });
   });
   for (const language of supported) for (const settings of language === 'ko' ? [{}, saved, legacyTrack] : [{}, saved]) {
@@ -50,7 +54,8 @@ test('real SDPI components localize their first rendered labels without changing
         await customElements.whenDefined('sdpi-checkbox');
         await Promise.all([...document.querySelectorAll('sdpi-item, sdpi-checkbox')].map(element => element.updateComplete));
       });
-      current = { action: actionPrefix + action, context: 'fixture-action', device: 'fixture-device', settings };
+      current = { action: actionPrefix + action, context: 'fixture-action', device: 'fixture-device', settings,
+        browser: action === 'nowplaying' && settings === saved ? 'firefox' : undefined };
       const before = messages.length;
       await page.evaluate(({ port, language, action, settings }) => {
         window.connectElgatoStreamDeckSocket(String(port), 'fixture-inspector', 'registerPropertyInspector',
@@ -119,6 +124,16 @@ test('real SDPI components localize their first rendered labels without changing
         return [...range.getClientRects()].some(rect => rect.width && (rect.left < -.5 || rect.right > innerWidth + .5)) ? [element.id] : [];
       }));
       assert.deepEqual(clipped, [], `${language}/${action}: text outside inspector viewport`);
+      if (action === 'nowplaying' && settings === saved) {
+        const target = page.locator('#targetBrowser');
+        await target.waitFor({ state: 'visible' });
+        assert.equal(await target.inputValue(), 'firefox');
+        await target.selectOption('edge');
+        await page.waitForFunction(() => document.getElementById('pairState').textContent.startsWith('Microsoft Edge'));
+        assert.equal(current.browser, 'edge');
+        assert.equal(await target.locator('option').count(), 2);
+        assert.ok(await page.locator('#connectionSection').evaluate(section => section.scrollWidth <= innerWidth));
+      }
       if (action === 'nowplaying' && settings !== saved && settings !== legacyTrack) {
         const guide = page.locator('#guideBrowser');
         for (const name of ['firefox', 'edge', 'brave', 'opera', 'vivaldi', 'chrome']) {
