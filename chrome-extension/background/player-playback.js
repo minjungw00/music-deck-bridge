@@ -2,7 +2,13 @@
 (function (root) {
   // Chrome serializes this function into MAIN. All helpers must stay inside it;
   // the worker module only publishes its entry point, never page data.
-  async function playerPlayback(type, expiresAt, dispatchOnly = false, queueStartup = false, trace = false) {
+  async function playerPlayback(type, expiresAt, dispatchOnly = false, queueStartup = false, trace = false,
+    dispatchBy, originTime) {
+    // Also guard frame-based injection on browsers without a document target.
+    if (originTime && originTime !== globalThis.performance?.timeOrigin) {
+      return { ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } };
+    }
+    if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
     const key = Symbol.for('music-deck-bridge.playback');
     const control = globalThis[key] ||= { sequence: 0, latest: 0, interrupt: 0,
       dispatch: Promise.resolve(), results: new Map() };
@@ -26,7 +32,7 @@
     const { preceding, epoch } = request;
     let sequence;
     const expires = Number(expiresAt) || Infinity;
-    let deadline = Math.min(expires, Date.now() + (dispatchOnly ? 30000 : 10000));
+    let deadline = Math.min(expires, dispatchBy || Infinity, Date.now() + (dispatchOnly ? 30000 : 10000));
     const diagnostic = createDiagnostics();
     const events = createPlayerEvents();
     const recovery = createStartupRecovery();

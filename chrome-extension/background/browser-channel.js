@@ -78,8 +78,8 @@
             void execution.then(() => active.delete(execution), error => {
               executionFailure = error; active.delete(execution);
             });
-            // Until receipt, retain startup/tab selection and message ordering.
-            // Older content scripts give only a final result and stay serial.
+            // Startup keeps tab selection ordered. Live auxiliary controls
+            // release the poll once queued, playback after the player receipt.
             await accepted;
           }
         }

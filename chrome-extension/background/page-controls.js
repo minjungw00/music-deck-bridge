@@ -2,7 +2,9 @@
 (function (root) {
   // Runs in the page's MAIN world: Polymer slider properties belong to the site,
   // and are not visible through the content script's isolated DOM wrappers.
-  function controlPlayerVolume(type, amount) {
+  function controlPlayerVolume(type, amount, dispatchBy, originTime) {
+    if ((originTime && originTime !== globalThis.performance?.timeOrigin) ||
+        (dispatchBy && Date.now() >= dispatchBy)) return false;
     const bar = document.querySelector('ytmusic-player-bar');
     if (!bar) return false;
     if (type === 'mute') {

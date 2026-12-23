@@ -446,3 +446,45 @@ test('a retry or queued command cannot move to another document in the same tab'
     assert.ok(!JSON.stringify(h.api.failure()).includes('original'));
   }
 });
+
+test('a pending rating allows transport through but keeps later ratings in order', async () => {
+  let finish;
+  const waiting = new Promise(resolve => { finish = resolve; });
+  const h = harness({ tabs: [{ id: 1 }], response: msg => msg.id === 'like' ? waiting : { ok: true } });
+  await new Promise(resolve => setImmediate(resolve));
+  h.storage.bridgeToken = 'paired';
+  const incoming = ['like', 'dislike', 'next'];
+  const done = [];
+  h.context.fetch = async (url, options) => {
+    if (url.endsWith('/status')) return { ok: true, json: async () => ({ paired: true }) };
+    if (url.endsWith('/browser-result')) {
+      done.push(JSON.parse(options.body).id);
+      return { ok: true, json: async () => ({}) };
+    }
+    const type = incoming.shift();
+    return { ok: true, json: async () => type ? { commands: [{ id: type, type, preferredTabId: 1 }] } : {} };
+  };
+  const listening = h.api.startBrowserListener();
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(done, ['next']);
+    assert.deepEqual(h.calls.filter(c => c[0] === 'message').map(c => c[2].id), ['like', 'next']);
+  } finally { finish({ ok: false }); await listening; }
+  assert.deepEqual(done, ['next', 'like', 'dislike']);
+});
+
+test('live dispatch budgets include time already spent queued and keep confirmation separate', async () => {
+  for (const [type, budget] of [['like', 2000], ['toggle', 2000], ['volume_delta', 1000]]) {
+    const h = harness({ tabs: [{ id: 1 }] });
+    const now = h.context.Date.now();
+    const input = { type, preferredTabId: 1, issuedAt: now - budget - 10, expiresAt: now + 40000 };
+    assert.equal(await h.api.performBrowserCommand(input), false);
+    assert.ok(!h.calls.some(c => c[0] === 'message'));
+    assert.equal(h.api.failure().reason, 'command-timeout');
+    assert.equal(h.api.failure().queueMs, budget + 10);
+    assert.ok(await h.api.performBrowserCommand({ ...input, issuedAt: now - 250 }));
+    const receipt = h.calls.find(c => c[0] === 'message')[2];
+    assert.equal(receipt.dispatchBy, now - 250 + budget);
+    assert.ok(receipt.expiresAt > receipt.dispatchBy);
+  }
+});

@@ -23,13 +23,12 @@
       }
       if (msg?.type === 'player-playback' && mainFrame) {
         if (!['play', 'toggle', 'next', 'prev', 'repeat', 'shuffle'].includes(msg.command)) { respond({ ok: false }); return false; }
-        const args = [msg.command, msg.expiresAt, msg.dispatchOnly === true];
-        if (msg.trace === true) args.push(msg.queueStartup === true, true);
-        else if (msg.queueStartup === true) args.push(true);
+        const args = [msg.command, msg.expiresAt, msg.dispatchOnly === true,
+          msg.queueStartup === true, msg.trace === true, msg.dispatchBy ?? null, msg.originTime ?? null];
         return runPlayback(target, args, respond);
       }
       if (msg?.type === 'player-playback-result' && mainFrame && Number.isSafeInteger(msg.pending) && msg.pending > 0) {
-        return runPlayback(target, ['result', msg.pending], respond);
+        return runPlayback(target, ['result', msg.pending, false, false, false, null, msg.originTime ?? null], respond);
       }
       if (msg?.type === 'player-volume' && mainFrame) {
         if (!['volume_delta', 'volume_set', 'mute'].includes(msg.command) ||
@@ -42,7 +41,7 @@
           target,
           world: 'MAIN',
           func: controlPlayerVolume,
-          args: [msg.command, msg.command === 'mute' ? 0 : msg.amount],
+          args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, msg.dispatchBy ?? null, msg.originTime ?? null],
         }).then(results => respond({ ok: results[0]?.result === true }))
           .catch(() => respond({ ok: false }));
         return true;

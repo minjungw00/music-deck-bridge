@@ -287,3 +287,12 @@ test('the receiving document rejects input addressed to a previous page', async 
   assert.equal(r.browserResponses[0].reason, 'player-changed');
   assert.equal(r.nextClicks, 0);
 });
+
+test('an expired dispatch cannot click a rating even with time left to confirm', async () => {
+  const r = await scenario(false, { commands: [], browserInputs: [
+    { message: { type: 'bridge-command', dispatchBy: 1, expiresAt: Date.now()+5000,
+      command: { type: 'like', allowCurrentTrack: true } } },
+  ] });
+  assert.equal(r.browserResponses[0].reason, 'command-timeout');
+  assert.deepEqual(r.ratingClicks, []);
+});

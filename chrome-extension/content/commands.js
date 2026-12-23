@@ -25,12 +25,12 @@
         case 'repeat':
         case 'shuffle':
           result = await chrome.runtime.sendMessage({ type: 'player-playback', command: message.type,
-            expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
+            originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy, expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
             ...(queueStartup ? { queueStartup: true } : {}), ...(message.trace === true ? { trace: true } : {}) });
           result = result || { ok: false, reason: 'playback-unconfirmed' };
           break;
         case 'playback-result':
-          result = await chrome.runtime.sendMessage({ type: 'player-playback-result', pending: message.pending });
+          result = await chrome.runtime.sendMessage({ type: 'player-playback-result', originTime: globalThis.performance?.timeOrigin, pending: message.pending });
           result = result || { ok: false, reason: 'playback-unconfirmed' };
           break;
         case 'like':
@@ -67,7 +67,9 @@
           }
           const operation = volumeCommands.then(async () => {
             if (!isActive()) return { ok: false };
+            if (Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
             const response = await chrome.runtime.sendMessage({
+              originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
               type: 'player-volume', command: message.type, amount: message.amount,
             });
             return { ok: response?.ok === true };

@@ -86,6 +86,31 @@ test('paired controls survive partial player state and ignore inactive duplicate
     assert.equal(failure.reason, 'player-not-ready');
     assert.equal(failure.button, 'disabled');
     assert.deepEqual(await music.evaluate(() => [playing, index]), [false, 2]);
+    // The rating is unavailable while the rest of the player works. Its
+    // deadline must not delay transport, or move a click across a reload.
+    await music.evaluate(() => {
+      playerBar.removeAttribute('aria-disabled');
+      document.querySelector('ytmusic-like-button-renderer').setAttribute('aria-disabled', 'true');
+    });
+    await worker.evaluate(async () => {
+      const { player } = await management.check();
+      globalThis.ratingDone = false;
+      globalThis.ratingTest = management.control({ command: 'like', playerId: player.id, trackKey: player.key })
+        .finally(() => { globalThis.ratingDone = true; });
+    });
+    await music.waitForTimeout(200);
+    await control('next');
+    assert.equal(await music.evaluate(() => index), 3);
+    assert.equal(await worker.evaluate(() => ratingDone), false);
+    await music.reload();
+    const rating = await worker.evaluate(() => ratingTest);
+    assert.equal(rating.ok, false);
+    const changed = await worker.evaluate(() => browserChannel.lastFailure);
+    assert.equal(changed.command, 'like');
+    assert.equal(changed.documentChanged, true);
+    await music.waitForFunction(() => ready && cued);
+    assert.deepEqual(await music.evaluate(() => [playing, index,
+      document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status')]), [false, 2, 'INDIFFERENT']);
     assert.ok(await worker.evaluate(async () => (await management.unpair()).ok));
   } finally {
     await context.close();

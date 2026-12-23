@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { isBrowserCommand, isQueueControl } = root.MusicDeckCommandPolicy;
+  const { isBrowserCommand, isQueueControl, isRatingCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
 
@@ -23,13 +23,14 @@
       if (playbackTrace.length > 48) playbackTrace.shift();
       console.info?.('Music Deck Bridge playback trace:', JSON.stringify(entry));
     }
-    function recordFailure(type, result) {
+    function saveFailure(type, result) {
       if (!['player-error', 'player-not-ready', 'playback-unconfirmed', 'autoplay-blocked', 'delivery-uncertain',
-        'player-changed', 'repeat-unavailable', 'shuffle-unavailable', 'receiver-unavailable', 'injection-unavailable', 'command-timeout'].includes(result?.reason)) return;
+        'command-superseded', 'player-changed', 'repeat-unavailable', 'shuffle-unavailable', 'receiver-unavailable', 'injection-unavailable', 'command-timeout'].includes(result?.reason)) return;
       const data = result.diagnostic || {};
       // Retain only bounded enums/numbers/booleans, never page text, IDs,
       // exception messages, URLs, playback metadata or credentials.
       lastFailure = Object.freeze({ command: type, reason: result.reason, observedAt: Date.now(),
+        origin: result.origin, queueMs: result.queueMs, elapsedMs: result.elapsedMs,
         documentChanged: data.documentChanged === true,
         phase: phases.includes(data.phase) ? data.phase : null,
         source: faultSources.includes(data.source) ? data.source : null,
@@ -62,16 +63,54 @@
       console.warn('Music Deck Bridge playback diagnostic:', JSON.stringify(lastFailure));
     }
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    // Playback ordering is owned by the MAIN player queue. Serialize only
+    // related controls here, so a missing rating cannot hold up Pause.
+    const pending = new Map();
     async function performBrowserCommand(command, stillPaired = async () => true, diagnostic = {}, onAccepted = () => {}) {
-      const failed = reason => { diagnostic.reason = reason; return false; };
       if (!isBrowserCommand(command?.type)) return false;
+      const received = Date.now();
+      const type = command.type;
+      const group = isRatingCommand(type) ? 'rating' : isVolumeAdjustment(type) || type === 'mute' ? 'volume' :
+        isQueueControl(type) ? type : null;
+      const key = group && Number.isInteger(command.preferredTabId) && !command.nativeLaunched &&
+        !command.startup && !command.queueStartup ? [command.preferredTabId, command.pageId, group].join('/') : null;
+      let released = false;
+      function release() {
+        if (released) return;
+        released = true;
+        onAccepted();
+      }
+      const run = () => execute(command, stillPaired, diagnostic, release, received, key);
+      if (!key) return run();
+      const prior = pending.get(key);
+      if (prior) release();
+      const operation = prior ? prior.then(run, run) : run();
+      pending.set(key, operation);
+      try { return await operation; }
+      finally { if (pending.get(key) === operation) pending.delete(key); }
+    }
+    async function execute(command, stillPaired, diagnostic, onAccepted, received, group) {
+      const start = Date.now();
+      const issued = Number.isFinite(command.issuedAt) ? Math.min(received, command.issuedAt) : received;
+      const origin = ['deck', 'popup', 'standalone'].includes(command.source) ? command.source : 'unknown';
+      function recordFailure(type, result) {
+        saveFailure(type, { ...result, origin, queueMs: Math.min(60000, Math.max(0, start - issued)),
+          elapsedMs: Math.min(60000, Math.max(0, Date.now() - issued)) });
+      }
+      const failed = reason => { diagnostic.reason = reason; return false; };
       const traceId = development && command.type === 'toggle' && /^[a-f0-9]{24}$/.test(command.id) ? command.id : null;
       recordTrace(traceId, 'extension-received');
       const queueStartup = isQueueControl(command.type) && command.queueStartup === true;
-      const deadline = Math.min(Number(command.expiresAt) || Date.now() + 30000, Date.now() + 30000);
+      const expiresAt = Math.min(Number(command.expiresAt) || received + 30000, received + 30000);
+      let deadline = expiresAt;
+      const retryLater = () => wait(Math.min(200, Math.max(0, deadline - Date.now())));
       const allowed = async (confirm = false) => !blocked() && Date.now() < deadline && await stillPaired(confirm) && !blocked() && Date.now() < deadline;
-      const denied = () => failed(blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed'].includes(diagnostic.reason) ? diagnostic.reason :
-        Date.now() >= deadline ? 'command-timeout' : 'authorization-lost');
+      const denied = () => {
+        const reason = blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed'].includes(diagnostic.reason) ? diagnostic.reason :
+          Date.now() >= deadline ? 'command-timeout' : 'authorization-lost';
+        recordFailure(command.type, { reason });
+        return failed(reason);
+      };
       if (!await allowed()) return denied();
       const query = () => chrome.tabs.query({ url: MUSIC_URL + '*' });
       const select = tabs => tabs.find(tab => tab.id === command.preferredTabId) || tabs.find(tab => tab.active) || tabs[0];
@@ -100,6 +139,10 @@
         if (Number.isInteger(tab.windowId)) await chrome.windows.update(tab.windowId, { focused: true });
         if (command.type === 'open') return true;
       }
+      if (!opened && !resuming && !queueStartup && !command.startup) {
+        deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
+        if (group) onAccepted();
+      }
       const type = command.type === 'toggle' && opened ? 'play' : command.type;
       let retries = 0, lastRetry;
       function notReady() {
@@ -117,14 +160,14 @@
           const currentPage = injected?.[0]?.result;
           if (pageId && currentPage !== pageId) return changedDocument();
           if (typeof currentPage === 'string') pageId = currentPage;
-        } catch { diagnostic.reason = 'injection-unavailable'; await wait(200); continue; }
+        } catch { diagnostic.reason = 'injection-unavailable'; await retryLater(); continue; }
         if (!await allowed(true)) return denied();
         let result;
         let accepted = false;
         try {
           const trackKey = !opened && (!resuming || command.pageId) ? command.trackKey : undefined;
           result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
-            expiresAt: deadline, dispatchOnly: true, command: {
+            expiresAt, dispatchBy: deadline, dispatchOnly: true, command: {
               type,
               amount: command.amount, trackKey, allowCurrentTrack: !trackKey,
               ...(command.playerKey ? { playerKey: command.playerKey } : {}),
@@ -138,7 +181,7 @@
             recordTrace(traceId, 'player-received', { type });
             onAccepted();
             result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command-result', pageId,
-              id: command.id, expiresAt: deadline }, { frameId: 0 });
+              id: command.id, expiresAt }, { frameId: 0 });
           }
         } catch (error) {
           // A new tab can navigate between injection and messaging. Chrome's
@@ -146,7 +189,7 @@
           // A closed/lost reply after delivery remains ambiguous and is not retried.
           if (!accepted && String(error?.message).includes('Receiving end does not exist')) {
             diagnostic.reason = 'receiver-unavailable';
-            await wait(200);
+            await retryLater();
             continue;
           }
           if (accepted) recordFailure(command.type, { reason: 'delivery-uncertain',
@@ -173,7 +216,7 @@
         if (accepted) return notReady();
         retries++;
         diagnostic.reason = 'player-not-ready';
-        await wait(200);
+        await retryLater();
       }
       if (diagnostic.reason === 'player-not-ready') return notReady();
       const reason = diagnostic.reason || 'command-timeout';

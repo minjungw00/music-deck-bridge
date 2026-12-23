@@ -14,6 +14,9 @@
       if (Number.isFinite(message.expiresAt) && Date.now() >= message.expiresAt) {
         respond({ ok: false }); return false;
       }
+      if (message.type !== 'bridge-command-result' && Date.now() >= message.dispatchBy) {
+        respond({ ok: false, reason: 'command-timeout' }); return false;
+      }
       const input = message.type === 'bridge-toggle' ? { type: 'toggle' } : message.command;
       const id = typeof message.id === 'string' ? message.id : null;
       let request = id && browserRequests.get(id);
@@ -35,7 +38,7 @@
         return true;
       }
       if (!request) {
-        const receipt = command({ ...input, expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true }).catch(() => ({ ok: false }));
+        const receipt = command({ ...input, dispatchBy: message.dispatchBy, expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true }).catch(() => ({ ok: false }));
         request = { receipt, result: null };
         if (id) {
           browserRequests.set(id, request);

@@ -246,3 +246,21 @@ test('queued live input retains its original document even when the tab updates 
   h.commands.acknowledge(request.id, false, 'player-changed');
   assert.equal(await input, false);
 });
+
+test('late live requests expire before a browser poll can dispatch them', async () => {
+  const track = { title: 'Song', lastMediaSyncAt: 1000, playing: true, pageId: 'test' };
+  const h = harness({ selected: ['12', track] });
+  h.channel(true).close();
+  const late = h.commands.request('prev');
+  await h.advance(2100);
+  const poll = h.channel(true, true, true, [12]);
+  assert.equal(poll.replies.length, 0);
+  assert.equal(await late, false);
+  assert.equal(h.commands.lastError, 'command-timeout');
+  const fresh = h.commands.request('toggle');
+  const [command] = poll.replies[0].data.commands;
+  assert.equal(command.issuedAt, 3100);
+  await h.advance(2200);
+  h.commands.acknowledge(command.id, true);
+  assert.equal(await fresh, true, 'a dispatched command still has time to confirm');
+});

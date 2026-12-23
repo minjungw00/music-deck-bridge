@@ -905,3 +905,23 @@ test('a hidden duplicate cannot mask a usable button or receive input', async ()
   assert.equal(result.diagnostic.buttonCount, 2);
   assert.equal(h.clicks(), 1);
 });
+
+test('dispatch expiry prevents a delayed button click without shortening confirmation', async () => {
+  const h = harness();
+  h.disablePlayButton(true);
+  const send = async () => {
+    const receipt = await h.player.send({ type: 'player-playback', command: 'toggle',
+      expiresAt: Date.now() + 1200, dispatchBy: Date.now() + 100, dispatchOnly: true });
+    return h.result(receipt.pending);
+  };
+  const pending = send();
+  setTimeout(() => h.disablePlayButton(false), 220);
+  assert.equal((await pending).reason, 'player-not-ready');
+  assert.equal(h.clicks(), 0);
+  const slow = harness({ noEffect: true });
+  const receipt = await slow.player.send({ type: 'player-playback', command: 'toggle',
+    expiresAt: Date.now() + 1200, dispatchBy: Date.now() + 100, dispatchOnly: true });
+  setTimeout(() => slow.setState(1), 220);
+  assert.equal((await slow.result(receipt.pending)).ok, true);
+  assert.equal(slow.clicks(), 1);
+});

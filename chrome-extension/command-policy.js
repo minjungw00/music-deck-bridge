@@ -21,7 +21,10 @@
   }
   const isStandaloneCommand = (type, amount) => standaloneCommands.has(type) && isPopupCommand(type, amount);
 
-  const api = Object.freeze({ isRatingCommand, isQueueControl, isVolumeAdjustment, isBrowserCommand,
+  // Limits apply to dispatch on an existing player. Confirmation and cold
+  // startup have independent deadlines.
+  const dispatchBudget = type => isVolumeAdjustment(type) || type === 'mute' ? 1000 : 2000;
+  const api = Object.freeze({ dispatchBudget, isRatingCommand, isQueueControl, isVolumeAdjustment, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckCommandPolicy = api;

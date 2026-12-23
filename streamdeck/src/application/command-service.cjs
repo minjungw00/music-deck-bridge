@@ -1,6 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
-const { isBrowserCommand, isRatingCommand, isQueueControl: queueControl } =
+const { dispatchBudget, isBrowserCommand, isRatingCommand, isQueueControl: queueControl } =
   require('../../../chrome-extension/command-policy.js');
 const { PLAYER_STALE_MS, trackKey } = require('../domain/player-state.cjs');
 const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
@@ -73,14 +73,27 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
       return request.finish(false, `${request.type}-update-required`);
     }
     if (browserWaiter.concurrent && pending.filter(item => item.state === 'delivered').length >= 8) return;
+    // A browser launch may have been triggered with a stale last tab. Treat
+    // the entire batch queued before the first empty poll as startup inputs.
+    if (browserWaiter.clientIds?.length === 0) {
+      for (const item of pending) {
+        if (item.state === 'queued' && !item.popup) item.startup = true;
+      }
+    }
+    if (!request.startup && !queueStartup && request.pageId &&
+        now() - request.issuedAt >= dispatchBudget(request.type)) {
+      return request.finish(false, 'command-timeout');
+    }
     const preferredTabId = queueStartup ? selectedTabId : request.preferredTabId;
     const playerKey = queueStartup ? undefined : request.playerKey;
     request.state = 'delivered';
     playbackTrace(request, 'bridge-delivered');
     clearTimeout(nativeLaunchTimer); nativeLaunchTimer = null;
     browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount,
+      issuedAt: request.issuedAt, source: request.popup ? 'popup' : 'deck',
+      ...(request.startup && { startup: true }),
       expiresAt: request.expiresAt, nativeLaunched: nativeTabPending,
-      ...(request.pageId && !queueStartup && !nativeTabPending ? { pageId: request.pageId } : {}),
+      ...(request.pageId && !queueStartup && !request.startup ? { pageId: request.pageId } : {}),
       preferredTabId, ...(request.trackKey ? { trackKey: request.trackKey } : {}),
       ...(playerKey ? { playerKey } : {}), ...(queueStartup ? { queueStartup: true } : {}) }] });
     nativeTabPending = false;
@@ -122,6 +135,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     if (action) actionResults.set(action, result);
     const entry = selectedEntry();
     const state = entry?.[1];
+    const popup = Boolean(playerKey);
     const isQueue = queueControl(type);
     const queueStartup = isQueue && !playerKey && (!state?.title || !browserWaiter);
     if (isQueue) {
@@ -141,10 +155,12 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     if (browserRequests.size >= 60) { result.error = 'command-failed'; return false; }
     let resolve;
     const promise = new Promise(done => { resolve = done; });
+    const issuedAt = now();
     const timeout = isQueue && !queueStartup ? 4000 : 45000;
     const request = {
       id: newId(), type, amount, promise, result, state: 'queued', order: ++latestRequest,
-      expiresAt: now() + timeout, preferredTabId: entry ? Number(entry[0]) : null,
+      popup, issuedAt, startup: !state?.title && !popup,
+      expiresAt: issuedAt + timeout, preferredTabId: entry ? Number(entry[0]) : null,
       // Capture the page on input, never from a later poll after a reload.
       pageId: type !== 'open' && state?.title ? state.pageId : undefined,
       playerKey, queueStartup,
