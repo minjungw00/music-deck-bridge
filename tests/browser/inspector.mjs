@@ -35,10 +35,12 @@ test('real SDPI components localize their first rendered labels without changing
         action: fixture.action, context: fixture.context, device: fixture.device, payload: { settings: fixture.settings } }));
       if (event.event === 'sendToPlugin') {
         if (event.payload.type === 'select-browser') fixture.browser = event.payload.browser;
+        if (event.payload.type === 'clear-deck-failure' && event.payload.id === 17) fixture.cleared = true;
         socket.send(JSON.stringify({ event: 'sendToPropertyInspector',
           payload: { type: 'connection', paired: Boolean(fixture.browser), browser: fixture.browser,
-            recentDeckFailure: fixture.browser ?
-              { browser: 'firefox', at: 1760000000000, label: 'Now Playing · Play / Pause', error: 'autoplay-blocked' } : null,
+            recentDeckFailure: fixture.browser && !fixture.cleared ?
+              { id: 17, recovered: !!fixture.recovered, browser: 'firefox', at: 1760000000000,
+                label: 'Now Playing · Play / Pause', error: 'autoplay-blocked' } : null,
             targets: [{ browser: 'firefox', online: false }, { browser: 'edge', online: true }], serverPort: 17864 } }));
       }
     });
@@ -143,6 +145,15 @@ test('real SDPI components localize their first rendered labels without changing
         assert.match(await page.locator('#failureHint').innerText(), /music\.youtube\.com/);
         assert.equal(current.browser, 'edge');
         assert.equal(await target.locator('option').count(), 2);
+        current.recovered = true;
+        await target.selectOption('firefox');
+        await page.locator('#failureRecovery').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('#failureHint').isVisible(), false);
+        assert.match(await history.locator('summary').innerText(), /autoplay-blocked/);
+        assert.equal(await history.locator('summary').evaluate(node => getComputedStyle(node).color), 'rgb(187, 187, 187)');
+        if (language === 'ko') assert.equal(await page.locator('#failureRecovery').textContent(), '이후 정상 동작 확인');
+        await page.locator('#clearFailure').click();
+        await history.waitFor({ state: 'hidden' });
         assert.ok(await page.locator('#connectionSection').evaluate(section => section.scrollWidth <= innerWidth));
       }
       if (action === 'nowplaying' && settings !== saved && settings !== legacyTrack) {

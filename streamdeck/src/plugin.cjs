@@ -38,10 +38,11 @@ function log(message) {
 }
 
 const storage = createFileStore({ testPort: isTest ? process.env.MUSIC_DECK_BRIDGE_TEST_PORT : undefined });
-function createRuntime(storage, pairing, onDeckFailure) {
+function createRuntime(storage, pairing, history) {
   const lastTrack = createLastTrack({ storage, onChange: drawSoon,
     onError: () => log('Unable to update the saved last track.') });
   const players = createPlayerRegistry({ onChange: drawSoon, onObserved: entry => {
+    history.observe(entry);
     // A fresh 0/100 snapshot can confirm a bounded volume input without changing
     // the registry's display signature. Wake only keys waiting for that snapshot.
     if ([...displayed.values()].some(item => item.volumeFeedback?.awaitingSnapshot())) drawSoon();
@@ -52,7 +53,7 @@ function createRuntime(storage, pairing, onDeckFailure) {
       if (state.cover && !image) void covers.load(state.cover, state.coverFallback);
     }
   } });
-  const commands = createCommandService({ selectedEntry: players.selected, log, onDeckFailure,
+  const commands = createCommandService({ selectedEntry: players.selected, log, history,
     tracePlayback: version.endsWith('-dev'),
     getSession: () => session.access, launch: isTest ? async () => {} : launchBrowser });
   const covers = createCoverStore({ selectedSource: () => players.selected()?.[1].cover,

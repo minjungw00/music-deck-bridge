@@ -13,7 +13,7 @@ const COMMAND_ERRORS = new Set(['pairing-required', 'extension-unavailable', 'co
   'shuffle-update-required', 'shuffle-unavailable']);
 
 // A channel port supplies reply(data, status) and onClose(callback); no HTTP objects enter this service.
-function createCommandService({ getSession, selectedEntry, launch, log, onDeckFailure, tracePlayback = false,
+function createCommandService({ getSession, selectedEntry, launch, log, history, tracePlayback = false,
   now = Date.now, newId = () => crypto.randomBytes(12).toString('hex'),
   setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
   const legacy = createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout, clearTimeout });
@@ -133,11 +133,13 @@ function createCommandService({ getSession, selectedEntry, launch, log, onDeckFa
     const session = getSession();
     const popup = Boolean(playerKey);
     const source = !popup && actionName(action?.action || '');
+    const deck = ACTION_NAMES.includes(source);
     function recordFailure(error) {
       // A session reset also settles pending requests. Those cancellations
       // must not replace a real failure from another browser.
-      if (ACTION_NAMES.includes(source) && session.generation === getSession().generation) {
-        onDeckFailure?.({ at: now(), action: source, command: type, error });
+      const current = getSession();
+      if (deck && current.paired && session.generation === current.generation) {
+        history?.fail({ at: now(), action: source, command: type, error, updateRequired: current.updateRequired });
       }
       return error;
     }
@@ -146,6 +148,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, onDeckFa
     const result = { error: '' };
     if (action) actionResults.set(action, result);
     const entry = selectedEntry();
+    const confirmRecovery = history?.begin(type, entry, deck);
     const state = entry?.[1];
     const isQueue = queueControl(type);
     const queueStartup = isQueue && !playerKey && (!state?.title || !browserWaiter);
@@ -188,6 +191,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, onDeckFa
         playbackTrace(request, 'bridge-result', ok ? 'ok' : failure);
         if (reason !== 'command-superseded') {
           result.error = ok ? '' : recordFailure(failure);
+          if (ok) confirmRecovery?.();
           if (request.order === latestRequest) lastCommandError = result.error;
         }
         if (!ok && reason !== 'command-superseded') log(`Browser command ${type} failed: ${failure}`);
@@ -244,6 +248,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, onDeckFa
     get browserPolling() { return Boolean(browserWaiter); },
     get polling() { return Boolean(browserWaiter) || legacy.polling; },
     cancelDeck() {
+      history?.cancelPlaybackCheck();
       // Detach the whole batch before finishing any item, since finish can dispatch the next one.
       const pending = [...browserRequests.values()].filter(request => !request.popup);
       for (const request of pending) browserRequests.delete(request.id);
@@ -252,7 +257,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, onDeckFa
       legacy.clearQueue();
       for (const request of pending) request.finish(false, 'command-superseded');
     },
-    reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; onDeckFailure?.(null); },
+    reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; history?.reset(); },
     block(compatibility) {
       actionResults = new WeakMap();
       cancel({ error: 'Incompatible bridge protocol', errorCode: compatibility.errorCode, compatibility }, 409, compatibility.errorCode);

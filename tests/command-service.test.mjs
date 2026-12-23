@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCommandService } from '../streamdeck/src/application/command-service.cjs';
+import { createDeckHistory } from '../streamdeck/src/application/deck-history.cjs';
 
-function harness({ selected = null, onDeckFailure } = {}) {
+function harness({ selected = null, history } = {}) {
   let clock = 1000, id = 0;
   const timers = new Map(), launches = [];
   const session = { paired: true, generation: 1, blocked: false, pairingRequired: false };
-  const commands = createCommandService({ getSession: () => session, selectedEntry: () => selected, onDeckFailure,
+  const commands = createCommandService({ getSession: () => session, selectedEntry: () => selected, history,
     now: () => clock, newId: () => String(++id), log() {},
     launch: async options => { launches.push(options); },
     setTimeout: (run, delay) => { const key = ++id; timers.set(key, { run, at: clock + delay }); return key; },
@@ -27,8 +28,8 @@ function harness({ selected = null, onDeckFailure } = {}) {
 }
 
 test('recent Deck failure survives a retry but ignores popup failures, cancelled inputs and previous pairings', async () => {
-  const changes = [];
-  const h = harness({ onDeckFailure: failure => changes.push(failure) });
+  const history = createDeckHistory();
+  const h = harness({ history: history.forBrowser('firefox') });
   const action = { action: 'io.github.minjungw00.musicdeckbridge.nowplaying', settings: { private: true } };
   const send = async (ok, options) => {
     const poll = h.channel();
@@ -38,20 +39,21 @@ test('recent Deck failure survives a retry but ignores popup failures, cancelled
     assert.equal(await result, ok);
   };
   await send(false, { action });
-  const failure = { at: 1050, action: 'nowplaying', command: 'toggle', error: 'autoplay-blocked' };
-  assert.deepEqual(changes, [failure]);
+  const failure = { at: 1050, action: 'nowplaying', command: 'toggle', error: 'autoplay-blocked',
+    id: 1, recovered: false, browser: 'firefox', updateRequired: undefined };
+  assert.deepEqual(history.latest, failure);
   await send(true, { action });
   assert.equal(h.commands.errorFor(action), '');
   await send(false, { action: {}, playerKey: 'popup-track' });
   const pending = h.commands.request('toggle', 0, { action });
   h.commands.cancelDeck();
   assert.equal(await pending, null);
-  assert.deepEqual(changes, [failure]);
+  assert.deepEqual(history.latest, failure);
   h.session.pairingRequired = true;
   assert.equal(await h.commands.request('toggle', 0, { action }), false);
-  assert.equal(changes.at(-1).error, 'pairing-required');
+  assert.equal(history.latest.error, 'pairing-required');
   h.commands.reset();
-  assert.equal(changes.at(-1), null);
+  assert.equal(history.latest, null);
 });
 
 test('switching cancels pending Deck launches without disconnecting the old browser or its popup', async () => {

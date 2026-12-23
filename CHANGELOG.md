@@ -3,6 +3,7 @@
 ## 1.4.0-dev
 
 - Show the most recent Stream Deck failure across all paired browsers in every key and dial's settings, with the browser, time, action, error code and recovery steps.
+- Mark the record as recovered after a relevant successful command in the same browser. Autoplay errors require confirmed playback. The record can also be cleared manually.
 - Keep the setup selector the same width across browsers and show PIN instructions for every browser, including Firefox.
 - Keep one pairing and last track per browser. Switch the control target for all Stream Deck keys and dials without entering another PIN.
 - Start browsers in their own installation directories so they do not hold the Stream Deck plugin folder open during removal or updates.

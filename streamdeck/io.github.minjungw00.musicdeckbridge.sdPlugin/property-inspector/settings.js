@@ -122,6 +122,7 @@ function localize() {
   showGuide();
   setLabel('pinRow', t('pinRow'));
   $('generatePin').textContent = t('generate');
+  $('clearFailure').textContent = t('clearFailure');
   setLabel('portRow', t('portRow'));
   $('applyPort').textContent = t('applyPort');
   if (!$('portStatus').dataset?.hasResult) $('portStatus').textContent = t('portHint');
@@ -271,6 +272,8 @@ function showRecentFailure(failure) {
     panel.open = false;
     if (panel.dataset.record) {
       delete panel.dataset.record;
+      delete panel.dataset.recovered;
+      $('failureRecovery').textContent = '';
       $('failureTitle').textContent = $('failureInfo').textContent = $('failureHint').textContent = '';
     }
     return;
@@ -278,10 +281,13 @@ function showRecentFailure(failure) {
   const record = JSON.stringify(failure);
   if (panel.dataset.record === record) return;
   panel.dataset.record = record;
+  panel.dataset.recovered = String(failure.recovered === true);
   const time = new Date(failure.at).toLocaleString(MusicDeckLanguage.html(language));
   $('failureTitle').textContent = t('recentFailure') + ' · ' + browsers.get(browser);
   $('failureInfo').textContent = `${time}\n${failure.label} (${failure.error})`;
-  $('failureHint').textContent = commandHint(failure.error, browser, failure);
+  $('failureRecovery').textContent = failure.recovered ? t('failureRecovered') : '';
+  $('failureHint').hidden = Boolean(failure.recovered);
+  $('failureHint').textContent = failure.recovered ? '' : commandHint(failure.error, browser, failure);
 }
 function showConnection(payload) {
   const browser = pairedBrowser(payload);
@@ -377,6 +383,10 @@ $('installExtension').addEventListener('click', async () => {
   catch { storeFailed(browser); }
 });
 $('generatePin').addEventListener('click', () => { lastPin = ''; void requestConnection('generate-pin'); });
+$('clearFailure').addEventListener('click', () => {
+  const id = currentStatus?.recentDeckFailure?.id;
+  if (Number.isSafeInteger(id)) void requestConnection('clear-deck-failure', { id });
+});
 // Read event.target.value from the native input while persistence is pending.
 $('volumeStep').addEventListener('input', event => editor.input(event.target.value));
 $('volumeStep').addEventListener('change', event => editor.change(event.target.value));

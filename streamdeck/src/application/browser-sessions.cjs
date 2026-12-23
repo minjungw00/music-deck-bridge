@@ -1,5 +1,6 @@
 'use strict';
 const { createPairing } = require('./session-service.cjs');
+const { createDeckHistory } = require('./deck-history.cjs');
 
 // Each browser has its own token, command channels, registry and artwork.
 function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin }) {
@@ -8,7 +9,7 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
   const { baseBrowser } = saved;
   let { pairings, selected } = saved;
   const runtimes = new Map();
-  let recentDeckFailure = null;
+  const history = createDeckHistory();
 
   function commit(next, browser) {
     // Commit selection and credentials together before changing the live sessions.
@@ -31,16 +32,7 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
         readLastTrack: () => storage.readLastTrack(track),
         saveLastTrack: record => storage.saveLastTrack(record, track),
       };
-      // Keep one shared record in completion order, even across target switches.
-      // Resetting another browser must not erase it or revive an older failure.
-      runtimes.set(browser, createRuntime(scoped, pairing, failure => {
-        if (!failure) {
-          if (recentDeckFailure?.browser === browser) recentDeckFailure = null;
-        } else if (pairings.has(browser)) {
-          const updateRequired = runtimes.get(browser).session.compatibility?.updateRequired;
-          recentDeckFailure = { ...failure, browser, updateRequired };
-        }
-      }));
+      runtimes.set(browser, createRuntime(scoped, pairing, history.forBrowser(browser)));
     }
     return runtimes.get(browser);
   }
@@ -54,7 +46,8 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
 
   return {
     get current() { return current(); },
-    get recentDeckFailure() { return recentDeckFailure; },
+    get recentDeckFailure() { return history.latest; },
+    clearDeckFailure: history.clear,
     get all() { return runtimes.values(); },
     get targets() {
       return [...pairings.keys()].map(browser => ({ browser, online: runtime(browser).session.extensionOnline() }));

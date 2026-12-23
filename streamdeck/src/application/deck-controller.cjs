@@ -6,7 +6,7 @@ const { PLAYER_STALE_MS } = require('../domain/player-state.cjs');
 const { validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
 const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
-const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'set-linked-fit', 'set-linked-gap']);
+const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'clear-deck-failure', 'set-linked-fit', 'set-linked-gap']);
 
 function createDeckController({ displayed, commands, session, ports, players, browsers, output, onChange, openStore,
   version, now = Date.now }) {
@@ -78,7 +78,8 @@ function createDeckController({ displayed, commands, session, ports, players, br
         pin: session.pin, expiresAt: session.expiresAt,
         serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error,
         lastCommandError: commands.errorFor(item),
-        recentDeckFailure: failure ? { at: failure.at, error: failure.error, browser: failure.browser,
+        recentDeckFailure: failure ? { id: failure.id, recovered: failure.recovered,
+          at: failure.at, error: failure.error, browser: failure.browser,
           updateRequired: failure.updateRequired,
           label: output.actionLabel(failure.action, failure.command) } : null,
         repeatError: commands.repeatError, shuffleError: commands.shuffleError,
@@ -148,6 +149,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
         return;
       }
       if (request === 'generate-pin') current().session.generatePin();
+      if (request === 'clear-deck-failure') browsers.clearDeckFailure(e.payload.id);
       if (request === 'volume-preview') {
         // Saved settings can arrive after the next key press or dial rotation.
         // Update the active action immediately, even while the inspector is being dragged.

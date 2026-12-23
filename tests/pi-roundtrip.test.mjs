@@ -416,7 +416,9 @@ for (const protectedManifest of [false, true]) {
     const dial = await connection('trackdial');
     assert.equal(dial.lastCommandError, '');
     assert.ok(Number.isSafeInteger(dial.recentDeckFailure.at));
-    assert.deepEqual(dial.recentDeckFailure, { at: dial.recentDeckFailure.at, browser: 'firefox', updateRequired: null,
+    assert.ok(Number.isSafeInteger(dial.recentDeckFailure.id));
+    assert.deepEqual(dial.recentDeckFailure, { id: dial.recentDeckFailure.id, recovered: false,
+      at: dial.recentDeckFailure.at, browser: 'firefox', updateRequired: null,
       label: '현재 곡 · 재생 / 일시정지', error: 'autoplay-blocked' });
     const key = await connection();
     assert.equal(key.lastCommandError, 'autoplay-blocked');
@@ -425,6 +427,13 @@ for (const protectedManifest of [false, true]) {
     send('keyDown', 'nowplaying', {});
     await post('/browser-result', { token: pair.token, id: (await retry).commands[0].id, ok: true });
     assert.equal((await connection()).lastCommandError, '');
+    assert.equal((await connection()).recentDeckFailure.recovered, false);
+    await post('/sync', { token: pair.token, clientId: 1, state: { ...state, playing: true, playbackConfirmed: true } });
+    assert.equal((await connection()).recentDeckFailure.recovered, true);
+    send('sendToPlugin', 'nowplaying', { type: 'clear-deck-failure', id: dial.recentDeckFailure.id });
+    await waitFor(() => messages.findLast(m => m.event === 'sendToPropertyInspector')?.payload.recentDeckFailure === null);
+    assert.equal((await connection('trackdial')).recentDeckFailure, null);
+    await connection();
     // The test host has no browser installation roots. A failed store launch
     // must reach the requesting inspector and leave the active pair intact.
     send('sendToPlugin', 'nowplaying', { type: 'open-extension-store', browser: 'edge' });

@@ -64,11 +64,15 @@ Update the plugin or extension named in an incompatibility message. Existing cre
 
 ## Command warnings / 버튼 경고
 
-In 1.4.0-dev, select any Music Deck Bridge key or dial and scroll to **Browser connection**. Expand **Last Stream Deck error** to see the most recent failure across all paired browsers, including the browser, local time, action, error code and recovery steps. Switching targets or retrying successfully preserves this record. Unpairing or re-pairing the browser shown in the record clears it, as does restarting the plugin. Popup commands and cancelled inputs are excluded.
+In 1.4.0-dev, select any Music Deck Bridge key or dial and expand **Last Stream Deck error** under **Browser connection**. It shows the latest failure across paired browsers, including the browser, local time, action, error code and recovery steps. **Clear record** removes this entry. Restarting the plugin or removing or replacing the affected pairing also clears it.
+
+The record turns gray when a later Stream Deck command confirms recovery in the same browser. A connection error can be resolved by another command. A page receiver error requires a working player control. A feature error requires the same command. For autoplay, the plugin checks the first fresh player report within five seconds of a successful Play/Pause, Previous or Next command. Playback must be confirmed. Popup commands and cancelled inputs do not count.
 
 For a yellow triangle, select the exact key or dial that sent the command. Its own warning clears after a successful input on that control. Pairing and protocol warnings apply to all controls. On older builds, check the message below the PIN button in **Browser connection** or **Chrome connection**.
 
-1.4.0-dev에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 연결된 모든 브라우저를 통틀어 가장 최근에 실패한 명령 한 건의 브라우저, 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. 제어 대상을 바꾸거나 재시도에 성공해도 기록은 남습니다. 오류가 발생한 브라우저의 연결을 해제하거나 다시 페어링하면 기록이 지워집니다. 플러그인을 재시작해도 초기화됩니다. 확장 팝업 명령과 취소된 입력은 제외됩니다.
+1.4.0-dev에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 연결된 모든 브라우저를 통틀어 가장 최근에 실패한 명령 한 건의 브라우저, 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. **기록 삭제**를 누르면 이 항목이 지워집니다. 해당 브라우저의 연결을 해제하거나 다시 페어링할 때, 플러그인을 재시작할 때도 초기화됩니다.
+
+오류가 발생한 브라우저에서 복구를 확인하면 기록이 회색으로 바뀌고 **이후 정상 동작 확인**이 표시됩니다. 연결 오류는 다른 명령이 성공해도 복구로 판단합니다. 페이지 수신 오류는 플레이어 제어가 성공해야 하고, 기능 오류는 같은 명령이 성공해야 합니다. 자동 재생 차단의 경우 재생/일시정지·이전 곡·다음 곡 명령이 성공하고 5초 안에 받은 첫 새 플레이어 상태에서 재생이 확인되어야 합니다. 확장 팝업 명령과 취소된 입력은 제외합니다.
 
 노란 삼각형이 표시된 키나 다이얼을 선택하면 해당 입력의 오류 안내도 볼 수 있습니다. 같은 키나 다이얼에서 명령이 성공하면 이 안내가 사라집니다. 연결 및 통신 규약 경고는 모든 키와 다이얼에 표시됩니다. 이전 빌드에서는 **브라우저 연결** 또는 **Chrome 연결** 영역의 PIN 발급 버튼 아래를 확인하세요.
 
