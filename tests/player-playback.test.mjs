@@ -925,3 +925,52 @@ test('dispatch expiry prevents a delayed button click without shortening confirm
   assert.equal((await slow.result(receipt.pending)).ok, true);
   assert.equal(slow.clicks(), 1);
 });
+
+function markBarDisabled(h) {
+  const bar = { localName: 'ytmusic-player-bar' };
+  for (const button of Object.values(h.buttons)) {
+    button.closest = selector => selector.includes('aria-disabled') ? bar : null;
+  }
+}
+
+test('a bar-only aria flag allows explicit playback of a confirmed track without clicking a disabled control', async () => {
+  const h = harness({ initialState: -1, pause: apply => apply() });
+  h.player.audio.paused = true;
+  markBarDisabled(h);
+  assert.equal((await h.send('toggle')).ok, true);
+  h.player.audio.paused = false;
+  assert.equal((await h.send('toggle')).ok, true);
+  assert.deepEqual([h.plays(), h.pauses(), h.clicks()], [1, 1, 0]);
+  assert.equal((await h.send('next')).retry, true);
+  assert.equal(h.plays(), 1);
+});
+
+test('an inherited flag cannot authorize restricted, hidden, ambiguous or explicitly disabled playback', async () => {
+  for (const block of [
+    h => h.disablePlayButton(true),
+    h => { h.buttons['.play-pause-button'].hidden = true; },
+    h => { h.api.getPlayerResponse = () => ({ playabilityStatus: { status: 'ERROR' } }); },
+    h => { h.api.getAdState = () => 1; },
+    h => { h.player.audio.paused = false; },
+    h => { h.player.audio.readyState = 0; },
+    h => { h.setTrack(''); },
+    h => { h.buttons['.play-pause-button'].closest = s => s.includes('disabled') ? { localName: 'fieldset' } : null; },
+  ]) {
+    const h = harness({ initialState: 2 });
+    markBarDisabled(h);
+    h.player.audio.paused = true;
+    block(h);
+    assert.equal((await h.send('toggle')).retry, true);
+    assert.deepEqual([h.plays(), h.clicks()], [0, 0]);
+  }
+});
+
+test('readiness diagnostics distinguish an ancestor from the button itself', async () => {
+  for (const lock of ['ancestor', 'button']) {
+    const h = harness();
+    markBarDisabled(h);
+    if (lock === 'button') h.disableNavigation(true);
+    const receipt = await h.send('prev', Date.now() + 130, true);
+    assert.equal((await h.result(receipt.pending)).diagnostic.disabledBy, lock);
+  }
+});

@@ -25,7 +25,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
     }, { port: bridge.port, browser }));
     const music = await context.newPage();
     await music.route('**/*', route => route.request().url() === 'https://music.youtube.com/' ?
-      route.fulfill({ status: 200, contentType: 'text/html', body: fixture() }) : route.abort());
+      route.fulfill({ status: 200, contentType: 'text/html', body: fixture(false, 0, false, false, true) }) : route.abort());
     await music.goto('https://music.youtube.com/');
     await music.waitForFunction(() => ready && cued);
     await music.evaluate(() => { initialized = true; });
@@ -85,7 +85,35 @@ test('paired controls survive partial player state and ignore inactive duplicate
     });
     assert.equal(failure.reason, 'player-not-ready');
     assert.equal(failure.button, 'disabled');
+    assert.equal(failure.disabledBy, 'ancestor');
     assert.deepEqual(await music.evaluate(() => [playing, index]), [false, 2]);
+    // The reported shape has a loaded paused medium and UNSTARTED API.
+    await music.evaluate(() => {
+      const state = api.getPlayerState;
+      api.getPlayerState = () => playing ? 1 : -1;
+      window.originalState = state;
+    });
+    await control('toggle');
+    assert.equal(await music.evaluate(() => playing), true);
+    await control('toggle');
+    assert.deepEqual(await music.evaluate(() => [playing, playbackInputs.slice(-2)]), [false, ['play', 'pause']]);
+    await music.evaluate(() => { api.getPlayerState = window.originalState; });
+    // A visible control can explicitly advertise its own enabled state on
+    // a stale aria-disabled bar. A native disabled ancestor still wins.
+    await music.evaluate(() => {
+      for (const el of playerBar.querySelectorAll('.next-button, .previous-button, .shuffle, .repeat, .volume, #button-shape-like button')) {
+        el.setAttribute('aria-disabled', 'false');
+      }
+    });
+    for (const command of ['next', 'prev', 'like', 'repeat', 'shuffle', 'mute']) await control(command);
+    assert.deepEqual(await music.evaluate(() => [index, playerBar.repeatMode, playerBar.shuffleOn, muted,
+      document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status')]), [2, 'ONE', false, false, 'LIKE']);
+    await music.evaluate(() => playerBar.setAttribute('disabled', ''));
+    assert.equal(await worker.evaluate(() => performBrowserCommand({ type: 'next', id: 'native-lock', expiresAt: Date.now() + 250 })), false);
+    assert.equal(await worker.evaluate(() => browserChannel.lastFailure.reason), 'player-not-ready');
+    assert.equal(await music.evaluate(() => index), 2);
+    await music.evaluate(() => playerBar.removeAttribute('disabled'));
+    await control('like');
     // The rating is unavailable while the rest of the player works. Its
     // deadline must not delay transport, or move a click across a reload.
     await music.evaluate(() => {

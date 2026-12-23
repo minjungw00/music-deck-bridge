@@ -1,4 +1,4 @@
-export const fixture = (restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false) => `<!doctype html><html><body>
+export const fixture = (restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false, followPlayback = false) => `<!doctype html><html><body>
 <ytmusic-player-bar>
  <span class="title">Fixture song</span><span class="byline">Fixture artist</span>
  <audio></audio><div id="movie_player"></div>
@@ -78,7 +78,7 @@ function control(type){
  record(type);
 }
 Object.defineProperties(document.querySelector('audio'), {
- paused:{get:()=>true}, ended:{get:()=>false}, readyState:{get:()=>ready&&initialized&&!unstartedDestination?4:0}, duration:{get:()=>180},
+ paused:{get:()=>${followPlayback ? '!playing' : 'true'}}, ended:{get:()=>false}, readyState:{get:()=>ready&&initialized&&!unstartedDestination?4:0}, duration:{get:()=>180},
  currentSrc:{get:()=>initialized?tracks[index]:''}, currentTime:{get:()=>time}
 });
 const api=document.querySelector('#movie_player');

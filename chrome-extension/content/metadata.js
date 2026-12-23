@@ -100,13 +100,20 @@
       const visible = candidates.filter(({ button }) => !button.hidden &&
         !button.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
         button.checkVisibility?.({ visibilityProperty: true }) !== false);
-      const disabled = ({ button, renderer }) => renderer?.disabled || renderer?.getAttribute('aria-disabled') === 'true' ||
-        button.disabled || button.getAttribute('aria-disabled') === 'true' ||
-        button.closest?.('[disabled], [aria-disabled="true"]');
-      const active = visible.find(item => !disabled(item));
+      function lock({ button, renderer }) {
+        const aria = button.getAttribute('aria-disabled');
+        if (button.disabled || button.hasAttribute?.('disabled') || aria === 'true') return 'button';
+        if (renderer?.disabled || renderer?.getAttribute('aria-disabled') === 'true' ||
+            button.closest?.('[disabled]')) return 'ancestor';
+        const owner = button.closest?.('[aria-disabled="true"]');
+        return owner && (aria !== 'false' || owner.localName !== 'ytmusic-player-bar' ||
+          owner.parentElement?.closest('[aria-disabled="true"]')) ? 'ancestor' : null;
+      }
+      const active = visible.find(item => !lock(item));
       const status = active ? 'enabled' : visible.length ? 'disabled' : candidates.length ? 'hidden' : 'missing';
       return { ...(active || visible[0]), disabled: !active,
-        diagnostic: { button: status, buttonCount: candidates.length } };
+        diagnostic: { button: status, buttonCount: candidates.length,
+          disabledBy: status === 'disabled' ? lock(visible[0]) : null } };
     }
     function muteControl() {
       const buttons = document.querySelectorAll('ytmusic-player-bar .volume, ytmusic-player-bar #expand-volume');

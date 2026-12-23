@@ -52,6 +52,7 @@
         inputApi: ['none', 'player-bar', 'movie-player'].includes(data.inputApi) ? data.inputApi : null,
         inputUserActive: typeof data.inputUserActive === 'boolean' ? data.inputUserActive : null,
         inputUserEverActive: typeof data.inputUserEverActive === 'boolean' ? data.inputUserEverActive : null,
+        disabledBy: ['button', 'ancestor'].includes(data.disabledBy) ? data.disabledBy : null,
         buttonCount: Number.isInteger(data.buttonCount) && data.buttonCount >= 0 ? Math.min(100, data.buttonCount) : null,
         queue: ['ready', 'empty', 'error', 'unknown'].includes(data.queue) ? data.queue : null,
         button: ['missing', 'hidden', 'disabled', 'enabled'].includes(data.button) ? data.button : null,

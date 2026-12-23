@@ -10,7 +10,10 @@
     if (type === 'mute') {
       const button = [...bar.querySelectorAll('.volume, #expand-volume')].find(item =>
         !item.hidden && !item.disabled && item.getAttribute('aria-disabled') !== 'true' &&
-        !item.closest?.('[disabled], [aria-disabled="true"], [hidden], [inert], [aria-hidden="true"]') &&
+        !item.closest?.('[disabled], [hidden], [inert], [aria-hidden="true"]') &&
+        (!item.closest?.('[aria-disabled="true"]') ||
+          (item.getAttribute('aria-disabled') === 'false' && item.closest('[aria-disabled="true"]') === bar &&
+           !bar.parentElement?.closest('[aria-disabled="true"]'))) &&
         item.checkVisibility?.({ visibilityProperty: true }) !== false);
       if (!button) return false;
       button.click();

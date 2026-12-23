@@ -65,17 +65,25 @@
         (element.checkVisibility ? !element.checkVisibility({ visibilityProperty: true }) :
           element.getClientRects?.().length === 0);
     }
-    function disabled(element) {
-      return element.disabled || element.getAttribute('aria-disabled') === 'true' ||
-        element.closest?.('[disabled], [aria-disabled="true"]');
+    function disabledBy(element) {
+      const aria = element.getAttribute('aria-disabled');
+      if (element.disabled || element.hasAttribute?.('disabled') || aria === 'true') return 'button';
+      if (element.closest?.('[disabled]')) return 'ancestor';
+      const owner = element.closest?.('[aria-disabled="true"]');
+      if (!owner) return null;
+      if (owner.localName !== 'ytmusic-player-bar' || owner.parentElement?.closest('[aria-disabled="true"]')) return 'ancestor';
+      return aria === 'false' ? null : 'bar';
     }
+    function disabled(element) { return Boolean(disabledBy(element)); }
     function usable(button) { return button && !hidden(button) && !disabled(button); }
     function findButton(selector) {
       const path = 'ytmusic-player-bar ' + selector;
       const matches = [...document.querySelectorAll(path)];
       const visible = matches.filter(item => !hidden(item));
       const button = visible.find(item => !disabled(item));
-      return { button, count: matches.length,
+      const lock = !button && visible.length ? disabledBy(visible[0]) : null;
+      return { button, count: matches.length, disabledBy: lock === 'bar' ? 'ancestor' : lock,
+        barOnly: lock === 'bar' && visible.length === 1,
         status: button ? 'enabled' : visible.length ? 'disabled' : matches.length ? 'hidden' : 'missing' };
     }
     function readQueueControl(command, details = {}) {
@@ -94,7 +102,13 @@
             if (details.button === 'missing') details.button = 'hidden';
             continue;
           }
-          if (locked || disabled(button)) { details.button = 'disabled'; continue; }
+          const lock = disabledBy(button);
+          if (locked || lock) {
+            details.button = 'disabled';
+            details.disabledBy = locked || lock === 'button' ? 'button' : 'ancestor';
+            continue;
+          }
+          details.disabledBy = null;
           details.button = 'enabled';
           if (repeat ? ['NONE', 'ALL', 'ONE'].includes(mode) : typeof mode === 'boolean') return { owner, button, mode };
         }
@@ -168,6 +182,20 @@
       state.api.pauseVideo()?.catch?.(error => events.reject(error, 'pause-api'));
     }
 
+    // Only an explicit Play or Pause is safe when the bar and its child
+    // disagree. Never bootstrap navigation or guess a toggle from stale media.
+    function canUsePlaybackApi(state, match) {
+      if (navigation || !match.barOnly || !state.ready || !state.apiReady ||
+          !/^[\w-]{11}$/.test(state.videoId) || !(state.media?.readyState >= 2) ||
+          state.media.ended || state.media.error || state.media.paused !== !state.playing ||
+          ![-1, 1, 2].includes(state.state)) return false;
+      try {
+        if (document.querySelector('#movie_player.ad-showing, #movie_player.ad-interrupting') ||
+            state.api.getAdState?.() > 0) return false;
+        return typeof state.api[state.playing ? 'pauseVideo' : 'playVideo'] === 'function';
+      } catch { return false; }
+    }
+
     function waitForButton(state, primed = false) {
       // Stay in this document with the original sequence. Never return a
       // re-dispatchable request after a preparatory Play.
@@ -224,8 +252,10 @@
         diagnostic.phase = 'confirm';
         return { before };
       }
-      const button = actionButton();
-      if (!usable(button)) return waitForButton(before, primed);
+      const match = findButton(selector);
+      const button = match.button;
+      const explicitApi = !button && canUsePlaybackApi(before, match);
+      if (!button && !explicitApi) return waitForButton(before, primed);
       if (!events.subscribed) events.subscribe(before);
       events.watchSeek(before.media);
       control.latest = sequence;
@@ -234,8 +264,8 @@
       // For held inputs choose the explicit action from the confirmed player state.
       const heldReady = preceding && before.ready;
       const startupPlay = !navigation && before.ready && before.state === -1 && !(before.media?.readyState > 0);
-      if (bufferingPause || (heldReady && before.playing && typeof before.api?.pauseVideo === 'function')) requestPause(before);
-      else if ((heldReady || startupPlay) && !before.playing && typeof before.api?.playVideo === 'function') {
+      if (bufferingPause || ((heldReady || explicitApi) && before.playing && typeof before.api?.pauseVideo === 'function')) requestPause(before);
+      else if ((heldReady || startupPlay || explicitApi) && !before.playing && typeof before.api?.playVideo === 'function') {
         await requestPlay(before, true);
       } else {
         diagnostic.phase = navigation ? 'navigate-button' : 'play-button';
@@ -481,11 +511,12 @@
         trace() { return { held: Boolean(preceding), state: snapshot?.state ?? null,
           inputState: input?.state ?? null, inputAction: input?.action ?? null }; },
         failure(reason, startupAttempts) {
-          let buttonState = null, buttonCount = null;
+          let buttonState = null, buttonCount = null, disabledBy = null;
           try {
             const match = findButton(selector);
             buttonState = match.status;
             buttonCount = match.count;
+            disabledBy = match.disabledBy;
           } catch { /* A site exception must not prevent reporting the original fault. */ }
           return { ok: false, reason, diagnostic: {
             phase: info.phase, source: fault?.source || 'observation', errorPhase: fault?.phase || info.phase,
@@ -503,7 +534,7 @@
             inputAction: input?.action ?? null, inputApi: input?.api ?? null,
             inputUserActive: input?.userActive ?? null, inputUserEverActive: input?.userEverActive ?? null,
             startupAttempts, readinessRetries,
-            button: buttonState, buttonCount, queue: snapshot?.queue ?? null,
+            button: buttonState, buttonCount, disabledBy, queue: snapshot?.queue ?? null,
             queueReady: snapshot?.queueReady ?? null,
           } };
         },
