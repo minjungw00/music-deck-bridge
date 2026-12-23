@@ -32,7 +32,7 @@
           try {
             const tabs = await chrome.tabs.query({ url: MUSIC_URL + '*' });
             result = await post('/browser-listen', { token, clientIds: tabs.map(tab => tab.id),
-              concurrent: true, repeat: true, shuffle: true, queueStartup: true }, 15500);
+              concurrent: true, repeat: true, shuffle: true, queueStartup: true, refreshPlayer: true }, 15500);
           }
           catch (error) {
             if (error.httpStatus === 404) browserChannelAvailable = false;

@@ -16,7 +16,7 @@
     return {
       player,
       saved: Boolean(saved),
-      controlsAvailable: result?.popupControls === true && !result.playerStale && result.compatibility?.compatible !== false,
+      controlsAvailable: result?.popupControls === true && (!result.playerStale || result.canRefreshPlayer === true) && result.compatibility?.compatible !== false,
       volumeSupported: result?.popupVolume === true,
       queueSupported: result?.popupQueueControls === true,
       // Older compatible plugins can report a title without a controllable player.

@@ -162,6 +162,13 @@
           if (pageId && currentPage !== pageId) return changedDocument();
           if (typeof currentPage === 'string') pageId = currentPage;
         } catch { diagnostic.reason = 'injection-unavailable'; await retryLater(); continue; }
+        if (command.refreshPlayer) {
+          if (!command.pageId || !command.playerKey) return failed('player-not-ready');
+          const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId,
+            expiresAt, dispatchBy: deadline }, { frameId: 0 }).catch(() => null);
+          if (!refreshed?.ok) return failed(refreshed?.reason || 'player-not-ready');
+        }
+        // Recheck the selected tab and track after any forced publication.
         if (!await allowed(true)) return denied();
         let result;
         let accepted = false;

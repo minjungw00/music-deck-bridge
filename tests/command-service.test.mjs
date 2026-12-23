@@ -12,11 +12,11 @@ function harness({ selected = null, history } = {}) {
     launch: async options => { launches.push(options); },
     setTimeout: (run, delay) => { const key = ++id; timers.set(key, { run, at: clock + delay }); return key; },
     clearTimeout: key => timers.delete(key) });
-  function channel(concurrent = false, repeat = false, queueStartup = false, clientIds) {
+  function channel(concurrent = false, repeat = false, queueStartup = false, clientIds, refreshPlayer = false) {
     const replies = [];
     let close;
     commands.listenBrowser({ reply: (data, status = 200) => replies.push({ data, status }), onClose: fn => { close = fn; } },
-      { concurrent, repeat, shuffle: repeat, queueStartup, clientIds });
+      { concurrent, repeat, shuffle: repeat, queueStartup, clientIds, refreshPlayer });
     return { replies, close };
   }
   return { commands, session, launches, timers, channel, select(entry) { selected = entry; }, async advance(ms) {
@@ -131,6 +131,31 @@ test('repeat requires an eligible player and an advertised capability on the pai
   assert.equal(await h.commands.request('repeat'), false);
   assert.equal(h.commands.repeatError, 'repeat-unavailable');
   nextPoll.close();
+});
+
+test('stale popup and queue inputs require a refresh-capable poll and the original page', async () => {
+  const track = { title: 'Song', trackId: 'aaaaaaaaaaa', pageId: 'doc', repeatMode: 'ONE',
+    shuffleEnabled: false, lastMediaSyncAt: 1000 };
+  const h = harness({ selected: ['12', track] });
+  await h.advance(36000);
+  const popup = { playerKey: track.trackId };
+  const legacy = h.channel(true, true);
+  assert.equal(await h.commands.request('repeat'), false);
+  assert.equal(await h.commands.request('volume_set', 27, popup), false);
+  legacy.close();
+  for (const type of ['repeat', 'shuffle', 'volume_set']) {
+    const poll = h.channel(true, true, true, [12], true);
+    const result = type === 'volume_set' ? h.commands.request(type, 27, popup) : h.commands.request(type);
+    const [input] = poll.replies[0].data.commands;
+    assert.equal(input.refreshPlayer, true);
+    assert.deepEqual([input.preferredTabId, input.pageId, input.playerKey], [12, 'doc', track.trackId]);
+    h.commands.acknowledge(input.id, true);
+    assert.equal(await result, true);
+  }
+  delete track.pageId;
+  h.channel(true, true, true, [12], true);
+  assert.equal(await h.commands.request('shuffle'), false);
+  assert.equal(await h.commands.request('volume_set', 27, popup), false);
 });
 
 test('a track-bound popup Repeat does not launch Chrome or fall through to an older extension', async () => {

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-function harness({ tabs = [], response = true, injectionFailures = 0 } = {}) {
+function harness({ tabs = [], response = true, injectionFailures = 0, pageId } = {}) {
   const calls = [], warnings = [];
   let listener;
   const storage = { bridgeToken: '' };
@@ -30,6 +30,7 @@ function harness({ tabs = [], response = true, injectionFailures = 0 } = {}) {
     scripting: { async executeScript(options) {
       calls.push(['script', options]);
       if (injectionFailures-- > 0) throw Error('Document not ready');
+      if (pageId) return [{ result: pageId }];
     } },
   };
   const context = vm.createContext({ chrome, AbortSignal, Date: { now: () => now },
@@ -40,6 +41,21 @@ function harness({ tabs = [], response = true, injectionFailures = 0 } = {}) {
   return { api: context.api, calls, storage, context, warnings,
     send: (message, sender) => new Promise(resolve => listener(message, sender, resolve)) };
 }
+
+test('a stale player must publish and remain selected before a single input can run', async () => {
+  for (const result of ['missing', 'changed', 'same']) {
+    let refreshed = false;
+    const h = harness({ tabs: [{ id: 7 }], pageId: 'doc', response(message) {
+      if (message.type === 'bridge-refresh') refreshed = true;
+      return { ok: result !== 'missing' };
+    } });
+    const ok = await h.api.performBrowserCommand({ type: 'shuffle', id: 'refresh', refreshPlayer: true,
+      playerKey: 'song', preferredTabId: 7, pageId: 'doc' }, async confirm => !confirm || (refreshed && result !== 'changed'));
+    assert.equal(ok, result === 'same');
+    assert.deepEqual(h.calls.filter(c => c[0] === 'message').map(c => c[2].type),
+      ok ? ['bridge-refresh', 'bridge-command'] : ['bridge-refresh']);
+  }
+});
 
 test('every control opens a missing player and then performs its original input', async () => {
   for (const type of ['open', 'toggle', 'prev', 'next', 'mute', 'volume_delta', 'like', 'dislike']) {

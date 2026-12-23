@@ -30,6 +30,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
   let gotCommands=false;
   let interval;
   const sandbox={
+    crypto: { randomUUID: () => 'current' },
     window: { matchMedia(query) { return { matches: query === `(display-mode: ${displayMode})` }; } },
     location:{href:'https://music.youtube.com/'},
     navigator:{mediaSession:{metadata:{title:'Media title', artist:'Media artist',
@@ -287,6 +288,17 @@ test('rating confirmation reads aria-pressed when the renderer omits like-status
     })) });
   assert.ok(result.browserResponses.every(response => response.ok));
   assert.deepEqual(result.ratingClicks, ['like', 'dislike', 'dislike']);
+});
+
+test('a refresh publishes the current document without pressing a player button', async () => {
+  const r = await scenario(false, { commands: [], browserInputs: [
+    { message: { type: 'bridge-refresh', pageId: 'previous' } },
+    { message: { type: 'bridge-refresh', pageId: 'current' } },
+  ] });
+  assert.equal(r.browserResponses[0].reason, 'player-changed');
+  assert.equal(r.browserResponses[1].ok, true);
+  assert.equal(r.syncCount, 2);
+  assert.equal(r.playClicks + r.nextClicks, 0);
 });
 
 test('the receiving document rejects input addressed to a previous page', async () => {

@@ -25,6 +25,9 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   let browserCapable = false;
   let browserRepeat = false;
   let browserShuffle = false;
+  let browserRefresh = false;
+  const stale = state => now() - state?.lastMediaSyncAt >= PLAYER_STALE_MS;
+  const canRefresh = state => Boolean(browserRefresh && state?.title && state.pageId);
   let lastCommandError = '';
   // The displayed action instance, not its UUID or an old recycled context,
   // owns the inspector result. Popup requests have no displayed action.
@@ -88,6 +91,8 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     }
     const preferredTabId = queueStartup ? selectedTabId : request.preferredTabId;
     const playerKey = queueStartup ? undefined : request.playerKey;
+    const refreshPlayer = Boolean(playerKey && request.refreshPlayer);
+    if (refreshPlayer && (!browserRefresh || !request.pageId)) return request.finish(false, 'player-not-ready');
     request.state = 'delivered';
     playbackTrace(request, 'bridge-delivered');
     clearTimeout(nativeLaunchTimer); nativeLaunchTimer = null;
@@ -97,14 +102,16 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       expiresAt: request.expiresAt, nativeLaunched: nativeTabPending,
       ...(request.pageId && !queueStartup && !request.startup ? { pageId: request.pageId } : {}),
       preferredTabId, ...(request.trackKey ? { trackKey: request.trackKey } : {}),
+      ...(refreshPlayer && { refreshPlayer }),
       ...(playerKey ? { playerKey } : {}), ...(queueStartup ? { queueStartup: true } : {}) }] });
     nativeTabPending = false;
   }
-  function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, clientIds } = {}) {
+  function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, refreshPlayer = false, clientIds } = {}) {
     // One paired extension profile owns the browser-wide channel, even with no tabs.
     browserCapable = true;
     browserRepeat = repeat;
     browserShuffle = shuffle;
+    browserRefresh = refreshPlayer;
     browserWaiter?.reply({ commands: [] });
     const waiter = {
       concurrent, clientIds, queueStartup,
@@ -126,7 +133,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   function queueError(type, state) {
     if (browserCapable && !supports(type)) return `${type}-update-required`;
     const available = type === 'repeat' ? Boolean(state?.repeatMode) : typeof state?.shuffleEnabled === 'boolean';
-    return supports(type) && available && now() - state.lastMediaSyncAt < PLAYER_STALE_MS ? '' : `${type}-unavailable`;
+    return supports(type) && (stale(state) ? canRefresh(state) : available) ? '' : `${type}-unavailable`;
   }
   async function requestPlayerCommand(type, amount = 0, { playerKey, action } = {}) {
     if (!isBrowserCommand(type)) return false;
@@ -151,6 +158,10 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const entry = selectedEntry();
     const confirmRecovery = history?.begin(type, entry, deck, amount);
     const state = entry?.[1];
+    if (popup && stale(state) && !canRefresh(state)) {
+      result.error = 'player-not-ready';
+      return false;
+    }
     const isQueue = queueControl(type);
     const queueStartup = isQueue && !playerKey && (!state?.title || !browserWaiter);
     if (isQueue) {
@@ -182,7 +193,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       expiresAt: issuedAt + timeout, preferredTabId: entry ? Number(entry[0]) : null,
       // Capture the page on input, never from a later poll after a reload.
       pageId: type !== 'open' && state?.title ? state.pageId : undefined,
-      playerKey, queueStartup,
+      playerKey, queueStartup, refreshPlayer: stale(state),
       trackKey: isRatingCommand(type) && state?.title ? trackKey(state) : null,
       finish(ok, reason = 'command-failed') {
         if (!['queued', 'delivered'].includes(request.state)) return;
@@ -228,6 +239,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     browserCapable = false;
     browserRepeat = false;
     browserShuffle = false;
+    browserRefresh = false;
     legacy.cancel(message, status);
   }
   return {
@@ -249,6 +261,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     clearProtocolError() {
       if (['protocol-incompatible', 'invalid-protocol'].includes(lastCommandError)) lastCommandError = '';
     },
+    get canRefreshPlayer() { return canRefresh(selectedEntry()?.[1]); },
     get browserPolling() { return Boolean(browserWaiter); },
     get polling() { return Boolean(browserWaiter) || legacy.polling; },
     cancelDeck() {

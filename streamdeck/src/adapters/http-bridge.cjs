@@ -73,7 +73,8 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
         popupControls: true, popupVolume: true, popupQueueControls: true, player: chosen ? playerInfo(chosen) : null,
         track: chosen ? chosen[1].title : '', standalone: chosen ? chosen[1].standalone : false,
         extensionOnline: session.extensionOnline(),
-        playerStale: !!chosen && Date.now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS,
+        playerStale: !!chosen && Date.now() - chosen[1].lastMediaSyncAt >= PLAYER_STALE_MS,
+        canRefreshPlayer: commands.canRefreshPlayer,
         coverDetected: Boolean(chosen?.[1].cover),
         coverStatus: covers.status(chosen?.[1].cover) }, origin);
     }
@@ -92,8 +93,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
         const image = body.coverKey === player.coverKey ? covers.image(chosen[1].cover) : '';
         return sendHttp(res, 200, { ok: true, image }, origin);
       }
-      if (Date.now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS ||
-          (isRatingCommand(body.command) && chosen[1].rating === null)) {
+      if (isRatingCommand(body.command) && chosen[1].rating === null) {
         return sendHttp(res, 200, { ok: false, reason: 'player-not-ready' }, origin);
       }
       // A concurrent Deck input can change the global error before this reply.
@@ -117,7 +117,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       }
       return commands.listenBrowser(httpChannel(res, origin), { concurrent: body.concurrent === true,
         repeat: body.repeat === true, shuffle: body.shuffle === true,
-        queueStartup: body.queueStartup === true, clientIds: body.clientIds });
+        refreshPlayer: body.refreshPlayer === true, queueStartup: body.queueStartup === true, clientIds: body.clientIds });
     }
     if (req.url === '/player-closed') {
       const clientId = String(body.clientId ?? '');

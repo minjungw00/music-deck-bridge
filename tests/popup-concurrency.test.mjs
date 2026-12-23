@@ -307,6 +307,8 @@ test('player controls follow observed playback, rating, capability and connectio
   assert.equal(h.element('playPause').disabled, false);
   await showState(h, { ...playerState(), playerStale: true });
   assert.equal(h.element('playPause').disabled, true);
+  await showState(h, { ...playerState(), playerStale: true, canRefreshPlayer: true });
+  assert.equal(h.element('playPause').disabled, false);
   await showState(h, { ok: true, active: true, track: 'Legacy song' });
   assert.equal(h.element('trackTitle').textContent, 'Legacy song');
   assert.equal(h.element('playPause').disabled, true);

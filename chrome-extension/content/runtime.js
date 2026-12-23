@@ -5,7 +5,7 @@
     const command = createCommands({ isActive: () => active, scheduleSync });
     const browserRequests = new Map();
     chrome.runtime.onMessage.addListener((message, sender, respond) => {
-      if (!['bridge-command', 'bridge-toggle', 'bridge-command-result'].includes(message?.type) ||
+      if (!['bridge-command', 'bridge-toggle', 'bridge-command-result', 'bridge-refresh'].includes(message?.type) ||
           sender.id !== chrome.runtime.id || sender.tab || !active) return;
       if (message.pageId && message.pageId !== pageId) {
         respond({ ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } });
@@ -16,6 +16,18 @@
       }
       if (message.type !== 'bridge-command-result' && Date.now() >= message.dispatchBy) {
         respond({ ok: false, reason: 'command-timeout' }); return false;
+      }
+      if (message.type === 'bridge-refresh') {
+        const state = current();
+        if (!message.pageId || !state.trackConfirmed) {
+          respond({ ok: false, reason: 'player-not-ready' }); return false;
+        }
+        // A background tab's periodic timer may have been throttled. Publish
+        // only the observation here, never a playback input.
+        chrome.runtime.sendMessage({ type: 'sync', state })
+          .then(result => respond({ ok: active && result?.paired === true && !result.idle }))
+          .catch(() => respond({ ok: false }));
+        return true;
       }
       const input = message.type === 'bridge-toggle' ? { type: 'toggle' } : message.command;
       const id = typeof message.id === 'string' ? message.id : null;
