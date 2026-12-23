@@ -54,7 +54,7 @@ test('autoplay requires a fresh confirmed playback report scoped to the successf
   start('mute');
   ff.observe(frame());
   assert.equal(log.latest.recovered, false);
-  for (const report of [() => frame({ playing: false }), () => frame({ playbackConfirmed: false }),
+  for (const report of [() => frame({ playing: false }),
     () => frame({}, '2'), () => frame({ pageId: 'b' })]) {
     start();
     time++;
@@ -87,6 +87,25 @@ test('autoplay requires a fresh confirmed playback report scoped to the successf
   time++;
   edge.observe(frame());
   assert.equal(log.latest.recovered, false);
+  ff.observe(frame({ playbackConfirmed: false }));
+  assert.equal(log.latest.recovered, false, 'buffering alone is not recovery');
+  time += 20;
   ff.observe(frame());
   assert.equal(log.latest.recovered, true);
+});
+
+test('buffering in a new tab cannot transfer autoplay recovery to another page or survive a pause', () => {
+  let time = 1;
+  const log = createDeckHistory({now: () => time});
+  const ff = log.forBrowser('firefox');
+  const report = (playing, playbackConfirmed, pageId) => ff.observe(['1', {
+    playing, playbackConfirmed, pageId, lastMediaSyncAt: ++time }]);
+  ff.fail({command:'toggle',error:'autoplay-blocked'});
+  for (const stop of [() => report(false,false,'a'), () => report(true,true,'b')]) {
+    ff.begin('toggle',null,true)();
+    report(true,false,'a');
+    stop();
+    report(true,true,'a');
+    assert.equal(log.latest.recovered,false);
+  }
 });

@@ -4,57 +4,83 @@ const CONNECTION = new Set(['pairing-required', 'authorization-lost', 'extension
   'bridge-unavailable', 'invalid-protocol', 'protocol-incompatible']);
 const PLAYBACK = new Set(['toggle', 'prev', 'next']);
 
+function recoveryScope(command, amount, error) {
+  if (CONNECTION.has(error)) return 'connection';
+  if (['receiver-unavailable', 'injection-unavailable'].includes(error)) return 'receiver';
+  if (error === 'autoplay-blocked') return 'autoplay';
+  if (command === 'volume_delta') return amount > 0 ? 'volumeup' : 'volumedown';
+  return command;
+}
+
 function createDeckHistory({ now = Date.now } = {}) {
-  let latest = null, serial = 0, playback = null;
+  let latest = null, serial = 0;
   function clear(id) {
-    if (latest && latest.id === id) {
-      latest = null;
-      playback = null;
-    }
+    if (latest?.id === id) latest = null;
   }
   function forBrowser(browser) {
-    function reset() {
-      if (latest?.browser === browser) clear(latest.id);
+    // A bounded set of shared recovery flags lets related keys clear their own
+    // warnings without retaining action instances or a list of past errors.
+    const pending = new Map();
+    let playback = null;
+    function resolve(flag, id) {
+      if (flag.id !== id || pending.get(flag.scope) !== flag) return;
+      flag.recovered = true;
+      pending.delete(flag.scope);
+      if (latest?.id === id) latest.recovered = true;
     }
-    function cancelPlaybackCheck() {
-      if (playback?.browser === browser) playback = null;
-    }
+    function cancelPlaybackCheck() { playback = null; }
     return {
-      reset, cancelPlaybackCheck,
-      fail(failure) {
-        playback = null;
-        latest = { ...failure, browser, id: ++serial, recovered: false };
+      reset() {
+        if (latest?.browser === browser) latest = null;
+        pending.clear();
+        cancelPlaybackCheck();
       },
-      // Capture the existing record at input, so an older success cannot
-      // resolve a more recent failure even when acknowledgements arrive late.
-      begin(command, entry, deck) {
+      cancelPlaybackCheck,
+      fail(failure, amount) {
+        const scope = recoveryScope(failure.command, amount, failure.error);
+        if (scope === 'autoplay') cancelPlaybackCheck();
+        latest = { ...failure, browser, id: ++serial, recovered: false };
+        const flag = pending.get(scope) || { scope, recovered: false };
+        flag.id = latest.id;
+        pending.set(scope, flag);
+        return flag;
+      },
+      begin(command, entry, deck, amount) {
         if (PLAYBACK.has(command)) cancelPlaybackCheck();
-        const record = latest;
-        if (!deck || !record || record.recovered || record.browser !== browser) return;
-        if (record.error === 'autoplay-blocked') {
-          if (!PLAYBACK.has(command)) return;
-          const attempt = playback = { browser, tab: entry?.[0], page: entry?.[1].pageId };
-          return () => {
-            if (playback === attempt) attempt.confirmedAt = now();
-          };
+        if (!deck || !pending.size) return;
+        // Capture each generation before dispatch. Late acknowledgements must
+        // not resolve failures that occurred while the command was in flight.
+        const scopes = ['connection', recoveryScope(command, amount)];
+        if (command !== 'open') scopes.push('receiver');
+        const matches = scopes.map(scope => pending.get(scope)).filter(Boolean).map(flag => [flag, flag.id]);
+        let attempt;
+        if (PLAYBACK.has(command) && pending.has('autoplay')) {
+          const flag = pending.get('autoplay');
+          attempt = playback = { flag, id: flag.id, tab: entry?.[0], page: entry?.[1].pageId };
         }
-        // Opening a tab reaches the extension without testing its page receiver.
-        const receiver = ['receiver-unavailable', 'injection-unavailable'].includes(record.error);
-        const matches = receiver ? command !== 'open' : CONNECTION.has(record.error) || record.command === command;
-        if (!matches) return;
-        return () => { if (latest === record) record.recovered = true; };
+        return () => {
+          for (const [flag, id] of matches) resolve(flag, id);
+          if (attempt && playback === attempt) attempt.confirmedAt = now();
+        };
       },
       observe(entry) {
-        if (playback?.browser !== browser || playback.confirmedAt == null || !entry) return;
+        if (playback?.confirmedAt == null || !entry) return;
         const [tab, state] = entry;
-        // Toggle also acknowledges Pause. Use only the first fresh player
-        // report after the ACK, never a cached frame or a later manual Play.
         if (state.lastMediaSyncAt <= playback.confirmedAt) return;
-        if (now() - playback.confirmedAt <= 5000 &&
-            (playback.tab == null || playback.tab === tab) &&
-            (!playback.page || playback.page === state.pageId) &&
-            state.playing && state.playbackConfirmed) latest.recovered = true;
-        playback = null;
+        if (now() - playback.confirmedAt > 5000 || !state.playing ||
+            (playback.tab != null && playback.tab !== tab) ||
+            (playback.page && playback.page !== state.pageId)) {
+          cancelPlaybackCheck();
+          return;
+        }
+        // An unconfirmed playing frame can still be buffering. Bind a newly
+        // opened player before waiting for its next report.
+        playback.tab ??= tab;
+        playback.page ??= state.pageId;
+        if (state.playbackConfirmed) {
+          resolve(playback.flag, playback.id);
+          cancelPlaybackCheck();
+        }
       },
     };
   }

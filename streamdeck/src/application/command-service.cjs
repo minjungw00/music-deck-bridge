@@ -134,21 +134,22 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const popup = Boolean(playerKey);
     const source = !popup && actionName(action?.action || '');
     const deck = ACTION_NAMES.includes(source);
+    const result = { error: '' };
     function recordFailure(error) {
       // A session reset also settles pending requests. Those cancellations
       // must not replace a real failure from another browser.
       const current = getSession();
       if (deck && current.paired && session.generation === current.generation) {
-        history?.fail({ at: now(), action: source, command: type, error, updateRequired: current.updateRequired });
+        result.recovery = history?.fail({ at: now(), action: source, command: type, error,
+          updateRequired: current.updateRequired }, amount);
       }
       return error;
     }
     if (session.pairingRequired) { lastCommandError = recordFailure('pairing-required'); return false; }
     if (session.blocked) { lastCommandError = recordFailure(session.errorCode); return false; }
-    const result = { error: '' };
     if (action) actionResults.set(action, result);
     const entry = selectedEntry();
-    const confirmRecovery = history?.begin(type, entry, deck);
+    const confirmRecovery = history?.begin(type, entry, deck, amount);
     const state = entry?.[1];
     const isQueue = queueControl(type);
     const queueStartup = isQueue && !playerKey && (!state?.title || !browserWaiter);
@@ -236,7 +237,8 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       const session = getSession();
       if (session.blocked) return session.errorCode;
       if (session.pairingRequired) return 'pairing-required';
-      return actionResults.get(action)?.error || '';
+      const result = actionResults.get(action);
+      return result?.recovery?.recovered ? '' : result?.error || '';
     },
     queueReorderedFor(action) { return actionResults.get(action)?.queueReordered === true; },
     get lastError() { return lastCommandError; },

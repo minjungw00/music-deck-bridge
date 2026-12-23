@@ -56,6 +56,36 @@ test('recent Deck failure survives a retry but ignores popup failures, cancelled
   assert.equal(history.latest, null);
 });
 
+test('a confirmed retry clears related keys only, including volume direction and delayed autoplay', async () => {
+  let clock = 1;
+  const history = createDeckHistory({ now: () => clock });
+  const ff = history.forBrowser('firefox');
+  const h = harness({ history: ff });
+  const action = name => ({ action: 'io.github.minjungw00.musicdeckbridge.' + name });
+  const up = action('volumeup'), down = action('volumedown'), dial = action('volume');
+  const key = action('nowplaying'), toggle = action('toggle');
+  async function send(button, type, amount, reason) {
+    const poll = h.channel();
+    const result = h.commands.request(type, amount, { action: button });
+    h.commands.acknowledge(poll.replies[0].data.commands[0].id, !reason, reason);
+    assert.equal(await result, !reason);
+  }
+  await send(up,'volume_delta',3,'player-rejected');
+  await send(down,'volume_delta',-3);
+  assert.equal(history.latest.recovered,false);
+  assert.equal(h.commands.errorFor(up),'player-rejected');
+  await send(key,'toggle',0,'autoplay-blocked');
+  await send(dial,'volume_delta',1);
+  assert.equal(h.commands.errorFor(up),'');
+  assert.equal(history.latest.recovered,false);
+  await send(toggle,'toggle',0);
+  ff.observe(['1',{ playing:true, playbackConfirmed:false, lastMediaSyncAt:++clock }]);
+  assert.equal(h.commands.errorFor(key),'autoplay-blocked');
+  ff.observe(['1',{ playing:true, playbackConfirmed:true, lastMediaSyncAt:++clock }]);
+  assert.equal(h.commands.errorFor(key),'');
+  assert.equal(history.latest.recovered,true);
+});
+
 test('switching cancels pending Deck launches without disconnecting the old browser or its popup', async () => {
   const old = harness(), selected = harness();
   old.session.browser = 'chrome';
