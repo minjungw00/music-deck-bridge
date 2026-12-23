@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.1-dev
+## 1.4.0-dev
 
 - Remove the large empty space on the right side of the Firefox toolbar popup.
 - Allow Pause and Resume on loaded tracks when queue or optional player reads fail. Skip inactive duplicates and verify the resulting Like or Dislike state without a second click.
