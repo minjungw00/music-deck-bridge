@@ -9,8 +9,6 @@ let currentStatus = null;
 let statusPoll = null;
 let responseTimer = null;
 let connectedToHost = false;
-let lastPin = '';
-let lastPinExpiresAt = 0;
 let portIsDirty = false;
 let volumeKey = false;
 let currentTrackKey = false;
@@ -309,13 +307,8 @@ function showConnection(payload) {
   if ($('commandStatus').textContent !== commandStatus) $('commandStatus').textContent = commandStatus;
   showRecentFailure(payload.recentDeckFailure);
   $('versionInfo').textContent = `${t('pluginLabel')} ${payload.pluginVersion || '—'} · ${t('extensionLabel')} ${compatibility?.extensionVersion || '—'} · ${t('protocolLabel')} ${compatibility?.negotiatedProtocolVersion || '—'}${compatibility?.legacy ? ` (${t('legacyProtocol')})` : ''}`;
-  if (payload.pin && /^\d{6}$/.test(payload.pin)) {
-    lastPin = payload.pin;
-    lastPinExpiresAt = Number(payload.expiresAt) || 0;
-  } else if (payload.extensionOnline || Date.now() > lastPinExpiresAt) {
-    lastPin = ''; lastPinExpiresAt = 0;
-  }
-  $('pinOutput').textContent = lastPin;
+  // PIN redemption is shared and can happen while the selected browser sleeps.
+  $('pinOutput').textContent = /^\d{6}$/.test(payload.pin) ? payload.pin : '';
   if (!portIsDirty && Number.isInteger(payload.serverPort)) {
     $('serverPort').value = String(payload.serverPort);
   }
@@ -382,7 +375,7 @@ $('installExtension').addEventListener('click', async () => {
   try { await client.send('sendToPlugin', { type: 'open-extension-store', browser }); }
   catch { storeFailed(browser); }
 });
-$('generatePin').addEventListener('click', () => { lastPin = ''; void requestConnection('generate-pin'); });
+$('generatePin').addEventListener('click', () => { $('pinOutput').textContent = ''; void requestConnection('generate-pin'); });
 $('clearFailure').addEventListener('click', () => {
   const id = currentStatus?.recentDeckFailure?.id;
   if (Number.isSafeInteger(id)) void requestConnection('clear-deck-failure', { id });

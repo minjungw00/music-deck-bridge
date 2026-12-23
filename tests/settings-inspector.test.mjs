@@ -411,6 +411,12 @@ test('new PIN instructions take priority over a recently connected old extension
     paired:true,extensionOnline:true,playerActive:true}});
   assert.equal(pi.elems.pinOutput.textContent,'123456');
   assert.equal(pi.elems.pairState.textContent,'PIN 발급됨 · 브라우저 확장 프로그램에 입력하세요.');
+  const offline = {type:'connection', paired:true, browser:'firefox', extensionOnline:false};
+  pi.subscribers.connection({payload:{...offline, pin:'123456', expiresAt:Date.now()+600000}});
+  assert.equal(pi.elems.pinOutput.textContent,'123456');
+  pi.subscribers.connection({payload:{...offline, pin:'', expiresAt:0,
+    targets:[{browser:'firefox',online:false},{browser:'edge',online:true}]}});
+  assert.equal(pi.elems.pinOutput.textContent,'', 'a different browser redeemed the shared PIN');
 });
 
 test('protocol incompatibility has precise update guidance and compatible app-version differences stay connected', async () => {
