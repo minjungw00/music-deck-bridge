@@ -212,6 +212,15 @@ test('launch continuation starts paused playback and leaves restored playing med
   }
 });
 
+test('a command without a receipt ID waits for its real result', async () => {
+  const result = await scenario(false, { commands: [], browserInputs: [
+    { message: { type: 'bridge-command', dispatchOnly: true, command: { type: 'next' } } },
+  ] });
+  assert.equal(result.nextClicks, 1);
+  assert.equal(result.browserResponses[0].ok, true);
+  assert.equal(result.browserResponses[0].pending, undefined);
+});
+
 test('dispatch receipts and repeated final-result reads do not replay a browser input', async () => {
   const input = { type: 'bridge-command', id: 'staged-next', dispatchOnly: true, command: { type: 'next' } };
   const result = await scenario(false, { commands: [], browserInputs: [

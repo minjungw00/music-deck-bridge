@@ -38,7 +38,7 @@
         return true;
       }
       if (!request) {
-        const receipt = command({ ...input, dispatchBy: message.dispatchBy, expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true }).catch(() => ({ ok: false }));
+        const receipt = command({ ...input, dispatchBy: message.dispatchBy, expiresAt: message.expiresAt, dispatchOnly: Boolean(id) && message.dispatchOnly === true }).catch(() => ({ ok: false }));
         request = { receipt, result: null };
         if (id) {
           browserRequests.set(id, request);

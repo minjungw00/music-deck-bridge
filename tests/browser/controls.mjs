@@ -109,7 +109,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
     assert.deepEqual(await music.evaluate(() => [index, playerBar.repeatMode, playerBar.shuffleOn, muted,
       document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status')]), [2, 'ONE', false, false, 'LIKE']);
     await music.evaluate(() => playerBar.setAttribute('disabled', ''));
-    assert.equal(await worker.evaluate(() => performBrowserCommand({ type: 'next', id: 'native-lock', expiresAt: Date.now() + 250 })), false);
+    assert.equal(await worker.evaluate(() => performBrowserCommand({ type: 'next', expiresAt: Date.now() + 250 })), false);
     assert.equal(await worker.evaluate(() => browserChannel.lastFailure.reason), 'player-not-ready');
     assert.equal(await music.evaluate(() => index), 2);
     await music.evaluate(() => playerBar.removeAttribute('disabled'));
