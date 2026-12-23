@@ -201,10 +201,9 @@
       state.api.pauseVideo()?.catch?.(error => events.reject(error, 'pause-api'));
     }
 
-    // Only an explicit Play or Pause is safe when the bar and its child
-    // disagree. Never bootstrap navigation or guess a toggle from stale media.
-    function canUsePlaybackApi(state, match) {
-      if (navigation || !match.barOnly || !state.ready || !state.apiReady ||
+    // Never bootstrap navigation or guess a toggle from stale media.
+    function canUsePlaybackApi(state) {
+      if (navigation || !state.ready || !state.apiReady ||
           !/^[\w-]{11}$/.test(state.videoId) || !(state.media?.readyState >= 2) ||
           state.media.ended || state.media.error || state.media.paused !== !state.playing ||
           ![-1, 1, 2].includes(state.state)) return false;
@@ -273,7 +272,10 @@
       }
       const match = findButton(selector);
       const button = match.button;
-      const explicitApi = !button && canUsePlaybackApi(before, match);
+      // The button can lag behind playback. When the API and media agree,
+      // send one explicit Pause without risking a second toggle.
+      const pausePlaying = button && before.state === 1 && before.playing;
+      const explicitApi = (pausePlaying || (!button && match.barOnly)) && canUsePlaybackApi(before);
       if (!button && !explicitApi) return waitForButton(before, primed);
       if (!events.subscribed) events.subscribe(before);
       events.watchSeek(before.media);
@@ -287,7 +289,7 @@
       else if ((heldReady || startupPlay || explicitApi) && !before.playing && typeof before.api?.playVideo === 'function') {
         await requestPlay(before, true);
       } else {
-        diagnostic.phase = navigation ? 'navigate-button' : 'play-button';
+        diagnostic.phase = navigation ? 'navigate-button' : before.playing ? 'pause-button' : 'play-button';
         diagnostic.capture(before);
         button.click();
       }

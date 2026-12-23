@@ -8,7 +8,7 @@
     let lastFailure = null;
     const playbackTrace = [];
     const development = (globalThis.MusicDeckBuildVersion || chrome.runtime.getManifest?.().version_name)?.endsWith('-dev');
-    const actions = ['play-button', 'play-api', 'pause-api', 'navigate-button'];
+    const actions = ['play-button', 'pause-button', 'play-api', 'pause-api', 'navigate-button'];
     const phases = ['prepare', 'subscribe', ...actions, 'confirm', 'dispatch', 'result'];
     const faultSources = ['observation', 'site-event', 'media', 'play-rejection', 'pause-rejection', 'exception',
       'missing-result', 'script-execution', 'result-transport'];

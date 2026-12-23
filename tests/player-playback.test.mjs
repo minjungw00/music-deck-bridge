@@ -998,3 +998,23 @@ test('readiness diagnostics distinguish an ancestor from the button itself', asy
     assert.equal((await h.result(receipt.pending)).diagnostic.disabledBy, lock);
   }
 });
+
+test('a confirmed playing track can pause while its toggle button still ignores Pause', async () => {
+  const h = harness({ pause: apply => apply(), ignoreToggle: state => state === 1 });
+  assert.equal((await h.send('toggle', Date.now() + 500)).ok, true);
+  h.player.audio.paused = false;
+  assert.equal(h.state(), 1);
+  const result = await h.send('toggle', Date.now() + 500);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(h.state(), 2);
+  assert.equal(h.pauses(), 1);
+  assert.equal(h.clicks(), 1, 'only the original play click');
+});
+
+test('an unconfirmed pause click is identified separately from play and never toggled twice', async () => {
+  const h = harness({ initialState: 1, noEffect: true });
+  const result = await h.send('toggle', Date.now() + 350);
+  assert.equal(result.reason, 'playback-unconfirmed');
+  assert.equal(result.diagnostic.inputAction, 'pause-button');
+  assert.equal(h.clicks(), 1);
+});
