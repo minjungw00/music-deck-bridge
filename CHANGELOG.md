@@ -2,6 +2,7 @@
 
 ## 1.4.0-dev
 
+- Start browsers in their own installation directories so they do not hold the Stream Deck plugin folder open during removal or updates.
 - Open the Chrome Web Store listing in the Chromium browser selected in Stream Deck's setup guide, independently of the paired browser.
 - Show the paired browser in Stream Deck, distinguish an idle connection from lost credentials, and explain installation, browser switching and Firefox autoplay permissions.
 - Add local Firefox submission checks and an explicit unlisted signing command. Regular development builds still produce an unsigned ZIP.

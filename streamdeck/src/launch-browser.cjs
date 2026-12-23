@@ -1,6 +1,6 @@
 'use strict';
 const { existsSync } = require('node:fs');
-const { join } = require('node:path');
+const { dirname, join } = require('node:path');
 const { spawn } = require('node:child_process');
 
 const MUSIC_URL = 'https://music.youtube.com/';
@@ -25,7 +25,10 @@ async function start(browser, args, { env = process.env, platform = process.plat
     .flatMap(root => locations.get(browser).map(file => join(root, file))).find(exists);
   if (!executable) throw new Error(`${browser} was not found in its standard installation locations.`);
   await new Promise((resolve, reject) => {
-    const child = spawnProcess(executable, args, { detached: true, stdio: 'ignore', shell: false });
+    // Inheriting the .sdPlugin working directory blocks its rename during uninstall or update.
+    const child = spawnProcess(executable, args, {
+      cwd: dirname(executable), detached: true, stdio: 'ignore', shell: false,
+    });
     child.once('error', reject);
     child.once('spawn', () => { child.unref(); resolve(); });
   });

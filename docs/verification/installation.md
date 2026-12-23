@@ -1,8 +1,18 @@
 # Installation investigation
 
-Evidence collected October 17–18, 2026 (Asia/Seoul). A reproduced update failure was traced to an Explorer handle on a descendant folder; closing that folder allowed the same installer to succeed. **No installer code fix is claimed.** Recovery instructions belong in the [installation guide](../installation.en.md#replacing-plugin-files) and [troubleshooting guide](../troubleshooting.md).
+Times are in Asia/Seoul. See the [installation guide](../installation.en.md#replacing-plugin-files) and [troubleshooting guide](../troubleshooting.md) for recovery.
 
-## Evidence summary
+## December 23, 2026 — Browser working directory
+
+Stream Deck logged ten failed attempts to rename the installed plugin to `.sdPlugin.uninstall` across two host sessions. The plugin runtime had stopped. A read-only check found Firefox and its helpers holding the plugin root. The main process started two seconds after a queued playback request, consistent with the paired launch delay.
+
+Stream Deck's Windows Node.js 24.22.1 ran the launcher from a temporary `.sdPlugin` directory with isolated headless profiles. After launch, the test parent left the directory before attempting the rename. With the previous launcher Firefox held the directory open (`EBUSY`) until it exited. With the browser executable's parent directory set as `cwd`, the rename succeeded while Firefox was running. The same check passed while Chrome and Edge opened the store listing. Both returned the expected page title.
+
+The test exercised a temporary directory rename. It did not uninstall the user's plugin. Brave, Opera and Vivaldi launch options were checked with mock processes.
+
+## October 17–18, 2026 — Explorer folder handles
+
+### Evidence summary
 
 The inspected environment used Windows 11 Education 10.0.26300 and Stream Deck 7.6.0.23012. Failures occurred when Stream Deck renamed the installed `.sdPlugin` root to `.sdPlugin.uninstall`, after stopping the old Node runtime.
 
@@ -19,7 +29,7 @@ A stopped bridge's `Failed to fetch` was a consequence of the rejected update, n
 | 15:04:52 | Live inspection found Explorer PID 11800 holding two handles to the installed `imgs\plugin` directory, with an Explorer window open there. |
 | 15:06:48 → 15:06:56 | User closed only that Explorer folder. Both handles closed; the same host PID 12736 then renamed the root successfully using the same installer, without host exit or plugin deletion. |
 
-## Decisive comparison
+### Decisive comparison
 
 The two user-provided captures were inspected with `procmon-parser` 0.4.0 and raw status/destination checks, alongside read-only live handle inspection. They were read from the Windows `Downloads/ProcessMonitor` directory:
 
@@ -34,7 +44,7 @@ A later read-only probe's sharing violation occurred after the new runtime start
 
 The earlier public v1.0.0/v1.0.1 package comparison found identical paths and runtime/inspector/locale bytes; only version manifests and brand PNGs changed. Both checksum inventories passed. This provides no evidence of a newly introduced runtime regression.
 
-## Conclusion and limits
+### Conclusion and limits
 
 Explorer's descendant-folder handles are a supported cause of the final recurrence, with a measured close-folder recovery. Protected processes were not exhaustively inspectable. The evidence does not identify every earlier denial's owner or establish how frequently other installations fail. Successful fresh-baseline updates show the failure is conditional; they do not erase the failed cases.
 

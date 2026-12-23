@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 const { launchBrowser, openExtensionStore } = createRequire(import.meta.url)('../streamdeck/src/launch-browser.cjs');
 const { createDeckController } = createRequire(import.meta.url)('../streamdeck/src/application/deck-controller.cjs');
@@ -20,7 +20,7 @@ for (const root of ['LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRA
         return child;
       } });
     assert.deepEqual(launched, [executable, ['https://music.youtube.com/'],
-      { detached: true, stdio: 'ignore', shell: false }]);
+      { cwd: dirname(executable), detached: true, stdio: 'ignore', shell: false }]);
     assert.equal(unref, true);
   });
 }
@@ -39,7 +39,8 @@ test('missing Chrome and process launch errors are reported without a default-br
 test('paired startup wakes Chrome without racing the extension to create a music tab', async () => {
   let args;
   await launchBrowser({ openMusic: false, platform: 'win32', env: { PROGRAMFILES: '/programs' },
-    exists: () => true, spawnProcess: (_executable, argv) => {
+    exists: () => true, spawnProcess: (executable, argv, options) => {
+      assert.equal(options.cwd, dirname(executable));
       args = argv;
       const child = new EventEmitter(); child.unref = () => {};
       queueMicrotask(() => child.emit('spawn')); return child;
@@ -59,6 +60,7 @@ test('browser selection uses fixed executables and never falls back to Chrome or
       spawnProcess: (file, args, options) => {
         assert.equal(file, target);
         assert.deepEqual(args, []);
+        assert.equal(options.cwd, dirname(target), 'a running browser must not hold the plugin directory open');
         assert.equal(options.shell, false);
         const child = new EventEmitter(); child.unref = () => {};
         queueMicrotask(() => child.emit('spawn')); return child;
@@ -96,6 +98,7 @@ test('inspector opens only the fixed store listing in the selected Chromium brow
     assert.equal(calls.length, 1);
     const [file, args, flags] = calls.pop();
     assert.equal(file, join('Apps', path));
+    assert.equal(flags.cwd, dirname(file), 'opening the store must not lock the plugin directory');
     assert.equal(flags.shell, false);
     assert.equal(args.length, 1);
     const url = new URL(args[0]);
