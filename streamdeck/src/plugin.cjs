@@ -38,7 +38,7 @@ function log(message) {
 }
 
 const storage = createFileStore({ testPort: isTest ? process.env.MUSIC_DECK_BRIDGE_TEST_PORT : undefined });
-function createRuntime(storage, pairing) {
+function createRuntime(storage, pairing, onDeckFailure) {
   const lastTrack = createLastTrack({ storage, onChange: drawSoon,
     onError: () => log('Unable to update the saved last track.') });
   const players = createPlayerRegistry({ onChange: drawSoon, onObserved: entry => {
@@ -52,7 +52,7 @@ function createRuntime(storage, pairing) {
       if (state.cover && !image) void covers.load(state.cover, state.coverFallback);
     }
   } });
-  const commands = createCommandService({ selectedEntry: players.selected, log,
+  const commands = createCommandService({ selectedEntry: players.selected, log, onDeckFailure,
     tracePlayback: version.endsWith('-dev'),
     getSession: () => session.access, launch: isTest ? async () => {} : launchBrowser });
   const covers = createCoverStore({ selectedSource: () => players.selected()?.[1].cover,

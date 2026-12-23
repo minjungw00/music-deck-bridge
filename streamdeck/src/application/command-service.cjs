@@ -13,7 +13,7 @@ const COMMAND_ERRORS = new Set(['pairing-required', 'extension-unavailable', 'co
   'shuffle-update-required', 'shuffle-unavailable']);
 
 // A channel port supplies reply(data, status) and onClose(callback); no HTTP objects enter this service.
-function createCommandService({ getSession, selectedEntry, launch, log, tracePlayback = false,
+function createCommandService({ getSession, selectedEntry, launch, log, onDeckFailure, tracePlayback = false,
   now = Date.now, newId = () => crypto.randomBytes(12).toString('hex'),
   setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
   const legacy = createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout, clearTimeout });
@@ -29,9 +29,6 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
   // The displayed action instance, not its UUID or an old recycled context,
   // owns the inspector result. Popup requests have no displayed action.
   let actionResults = new WeakMap();
-  // Keep only the latest completed Deck failure in this browser session.
-  // Never keep the displayed action, its settings, or a popup's player key.
-  let recentDeckFailure = null;
   let latestRequest = 0;
   const hasLaunchableRequest = () => [...browserRequests.values()].some(request =>
     !request.popup && (request.queueStartup || !queueControl(request.type)));
@@ -137,7 +134,11 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     const popup = Boolean(playerKey);
     const source = !popup && actionName(action?.action || '');
     function recordFailure(error) {
-      if (ACTION_NAMES.includes(source)) recentDeckFailure = { at: now(), action: source, command: type, error };
+      // A session reset also settles pending requests. Those cancellations
+      // must not replace a real failure from another browser.
+      if (ACTION_NAMES.includes(source) && session.generation === getSession().generation) {
+        onDeckFailure?.({ at: now(), action: source, command: type, error });
+      }
       return error;
     }
     if (session.pairingRequired) { lastCommandError = recordFailure('pairing-required'); return false; }
@@ -235,7 +236,6 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     },
     queueReorderedFor(action) { return actionResults.get(action)?.queueReordered === true; },
     get lastError() { return lastCommandError; },
-    get recentDeckFailure() { return recentDeckFailure; },
     get repeatError() { return queueError('repeat', selectedEntry()?.[1]); },
     get shuffleError() { return queueError('shuffle', selectedEntry()?.[1]); },
     clearProtocolError() {
@@ -252,7 +252,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
       legacy.clearQueue();
       for (const request of pending) request.finish(false, 'command-superseded');
     },
-    reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; recentDeckFailure = null; },
+    reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; onDeckFailure?.(null); },
     block(compatibility) {
       actionResults = new WeakMap();
       cancel({ error: 'Incompatible bridge protocol', errorCode: compatibility.errorCode, compatibility }, 409, compatibility.errorCode);

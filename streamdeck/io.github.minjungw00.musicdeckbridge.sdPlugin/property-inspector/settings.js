@@ -268,10 +268,10 @@ function commandHint(error, browser, compatibility) {
   }
   return t('commandPlayer');
 }
-function showRecentFailure(payload, browser) {
+function showRecentFailure(failure) {
   const panel = $('recentFailure');
-  const failure = payload.recentDeckFailure;
-  panel.hidden = !browser || !failure;
+  const browser = failure?.browser;
+  panel.hidden = !browsers.has(browser);
   if (panel.hidden) {
     panel.open = false;
     if (panel.dataset.record) {
@@ -280,14 +280,13 @@ function showRecentFailure(payload, browser) {
     }
     return;
   }
-  const hint = commandHint(failure.error, browser, payload.compatibility);
-  const record = JSON.stringify([browser, failure, hint]);
+  const record = JSON.stringify(failure);
   if (panel.dataset.record === record) return;
   panel.dataset.record = record;
   const time = new Date(failure.at).toLocaleString(MusicDeckLanguage.html(language));
   $('failureTitle').textContent = t('recentFailure') + ' · ' + browsers.get(browser);
   $('failureInfo').textContent = `${time}\n${failure.label} (${failure.error})`;
-  $('failureHint').textContent = hint;
+  $('failureHint').textContent = commandHint(failure.error, browser, failure);
 }
 function showConnection(payload) {
   const browser = pairedBrowser(payload);
@@ -307,7 +306,7 @@ function showConnection(payload) {
     queueError ? commandHint(queueError, browser, compatibility) :
     error ? `${t('commandFailed')} ${commandHint(error, browser, compatibility)} (${error})` : '';
   if ($('commandStatus').textContent !== commandStatus) $('commandStatus').textContent = commandStatus;
-  showRecentFailure(payload, browser);
+  showRecentFailure(payload.recentDeckFailure);
   $('versionInfo').textContent = `${t('pluginLabel')} ${payload.pluginVersion || '—'} · ${t('extensionLabel')} ${compatibility?.extensionVersion || '—'} · ${t('protocolLabel')} ${compatibility?.negotiatedProtocolVersion || '—'}${compatibility?.legacy ? ` (${t('legacyProtocol')})` : ''}`;
   if (payload.pin && /^\d{6}$/.test(payload.pin)) {
     lastPin = payload.pin;

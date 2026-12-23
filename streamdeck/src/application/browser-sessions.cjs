@@ -1,14 +1,14 @@
 'use strict';
 const { createPairing } = require('./session-service.cjs');
 
-// Each browser has its own token, command channels, registry and artwork. Only
-// the PIN, port and the Deck's choice of browser are shared.
+// Each browser has its own token, command channels, registry and artwork.
 function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin }) {
   const pairing = createPairing({ testPin });
   const saved = storage.readPairings();
   const { baseBrowser } = saved;
   let { pairings, selected } = saved;
   const runtimes = new Map();
+  let recentDeckFailure = null;
 
   function commit(next, browser) {
     // Commit selection and credentials together before changing the live sessions.
@@ -31,7 +31,16 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
         readLastTrack: () => storage.readLastTrack(track),
         saveLastTrack: record => storage.saveLastTrack(record, track),
       };
-      runtimes.set(browser, createRuntime(scoped, pairing));
+      // Keep one shared record in completion order, even across target switches.
+      // Resetting another browser must not erase it or revive an older failure.
+      runtimes.set(browser, createRuntime(scoped, pairing, failure => {
+        if (!failure) {
+          if (recentDeckFailure?.browser === browser) recentDeckFailure = null;
+        } else if (pairings.has(browser)) {
+          const updateRequired = runtimes.get(browser).session.compatibility?.updateRequired;
+          recentDeckFailure = { ...failure, browser, updateRequired };
+        }
+      }));
     }
     return runtimes.get(browser);
   }
@@ -45,6 +54,7 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
 
   return {
     get current() { return current(); },
+    get recentDeckFailure() { return recentDeckFailure; },
     get all() { return runtimes.values(); },
     get targets() {
       return [...pairings.keys()].map(browser => ({ browser, online: runtime(browser).session.extensionOnline() }));

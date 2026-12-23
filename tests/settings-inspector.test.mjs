@@ -175,7 +175,7 @@ test('the dial inspector distinguishes key failure history from current dial war
   const { recentFailure, failureTitle, failureInfo, failureHint, commandStatus } = pi.elems;
   const at = Date.now();
   const payload = { type:'connection', paired:true, browser:'firefox', extensionOnline:true, playerActive:true,
-    recentDeckFailure: { at, label:'현재 곡 · 재생 / 일시정지', error:'autoplay-blocked' } };
+    recentDeckFailure: { at, browser:'firefox', label:'현재 곡 · 재생 / 일시정지', error:'autoplay-blocked' } };
   pi.subscribers.connection({ payload });
   assert.equal(commandStatus.textContent, '');
   assert.equal(recentFailure.hidden, false);
@@ -188,6 +188,15 @@ test('the dial inspector distinguishes key failure history from current dial war
   assert.match(commandStatus.textContent, /player-not-ready/);
   assert.equal(recentFailure.open, true);
   assert.match(failureInfo.textContent, /autoplay-blocked/);
+  pi.subscribers.connection({ payload: { ...payload, browser:'edge' } });
+  assert.equal(recentFailure.open, true);
+  assert.equal(commandStatus.textContent, '');
+  assert.match(failureTitle.textContent, /Firefox/);
+  assert.match(failureHint.textContent, /오디오 및 비디오 허용/);
+  pi.subscribers.connection({ payload: { ...payload, recentDeckFailure: {
+    at, browser:'edge', label:'다음 곡', error:'protocol-incompatible', updateRequired:'plugin' } } });
+  assert.match(failureTitle.textContent, /Microsoft Edge/);
+  assert.match(failureHint.textContent, /플러그인/);
   pi.subscribers.connection({ payload: { ...payload, browser:'edge', recentDeckFailure:null } });
   assert.equal(recentFailure.hidden, true);
   assert.equal(recentFailure.open, false);

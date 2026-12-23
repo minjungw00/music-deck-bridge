@@ -64,11 +64,11 @@ Update the plugin or extension named in an incompatibility message. Existing cre
 
 ## Command warnings / 버튼 경고
 
-In 1.4.0-dev, select any Music Deck Bridge key or dial and scroll to **Browser connection**. Expand **Last Stream Deck error** to see the local time, action, error code and recovery steps for the selected browser. Each browser keeps one failure in memory until another failure, re-pairing, unpairing or a plugin restart. Successful retries leave this record in place. Popup commands and cancelled inputs are excluded.
+In 1.4.0-dev, select any Music Deck Bridge key or dial and scroll to **Browser connection**. Expand **Last Stream Deck error** to see the most recent failure across all paired browsers, including the browser, local time, action, error code and recovery steps. Switching targets or retrying successfully preserves this record. Unpairing or re-pairing the browser shown in the record clears it, as does restarting the plugin. Popup commands and cancelled inputs are excluded.
 
 For a yellow triangle, select the exact key or dial that sent the command. Its own warning clears after a successful input on that control. Pairing and protocol warnings apply to all controls. On older builds, check the message below the PIN button in **Browser connection** or **Chrome connection**.
 
-1.4.0-dev에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 제어 대상으로 선택한 브라우저에서 마지막으로 실패한 명령의 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. 브라우저마다 최근 한 건을 메모리에 보관하며 재시도에 성공해도 기록은 남습니다. 새로 페어링하거나 연결을 해제하거나 플러그인을 재시작하면 초기화됩니다. 확장 팝업 명령과 취소된 입력은 기록에서 제외됩니다.
+1.4.0-dev에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 연결된 모든 브라우저를 통틀어 가장 최근에 실패한 명령 한 건의 브라우저, 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. 제어 대상을 바꾸거나 재시도에 성공해도 기록은 남습니다. 오류가 발생한 브라우저의 연결을 해제하거나 다시 페어링하면 기록이 지워집니다. 플러그인을 재시작해도 초기화됩니다. 확장 팝업 명령과 취소된 입력은 제외됩니다.
 
 노란 삼각형이 표시된 키나 다이얼을 선택하면 해당 입력의 오류 안내도 볼 수 있습니다. 같은 키나 다이얼에서 명령이 성공하면 이 안내가 사라집니다. 연결 및 통신 규약 경고는 모든 키와 다이얼에 표시됩니다. 이전 빌드에서는 **브라우저 연결** 또는 **Chrome 연결** 영역의 PIN 발급 버튼 아래를 확인하세요.
 
