@@ -219,6 +219,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
       if (session.pairingRequired) return 'pairing-required';
       return actionResults.get(action)?.error || '';
     },
+    queueReorderedFor(action) { return actionResults.get(action)?.queueReordered === true; },
     get lastError() { return lastCommandError; },
     get repeatError() { return queueError('repeat', selectedEntry()?.[1]); },
     get shuffleError() { return queueError('shuffle', selectedEntry()?.[1]); },
@@ -238,9 +239,11 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
         for (const request of [...browserRequests.values()]) request.finish(false, 'pairing-required');
       }
     },
-    acknowledge(id, ok, reason) {
+    acknowledge(id, ok, reason, queueReordered) {
       const request = browserRequests.get(id);
-      if (request?.state === 'delivered') request.finish(ok === true, reason);
+      if (request?.state !== 'delivered') return;
+      if (request.type === 'shuffle' && ok === true && queueReordered === true) request.result.queueReordered = true;
+      request.finish(ok === true, reason);
     },
     removePlayer: legacy.removePlayer, notifyPortChange: legacy.notifyPortChange,
   };

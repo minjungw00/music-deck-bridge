@@ -206,7 +206,10 @@
             state: states.includes(observation?.state) ? observation.state : null,
             inputAction: actions.includes(observation?.inputAction) ? observation.inputAction : null });
         }
-        if (result?.ok) return true;
+        if (result?.ok) {
+          if (type === 'shuffle' && result.queueReordered === true) diagnostic.queueReordered = true;
+          return true;
+        }
         if (result?.retry !== true) {
           recordFailure(command.type, result);
           return failed(result?.reason || 'player-rejected');

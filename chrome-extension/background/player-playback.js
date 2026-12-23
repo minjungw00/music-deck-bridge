@@ -96,7 +96,6 @@
         details.buttonCount += buttons.length;
         const locked = repeat ? owner.isRepeatButtonDisabled === true :
           owner.isShuffleDisabled === true || owner.isShuffleButtonDisabled === true;
-        const mode = repeat ? owner.repeatMode : owner.shuffleOn;
         for (const button of buttons) {
           if (hidden(button)) {
             if (details.button === 'missing') details.button = 'hidden';
@@ -110,16 +109,37 @@
           }
           details.disabledBy = null;
           details.button = 'enabled';
+          const mode = repeat ? owner.repeatMode : shuffleMode(owner, button);
           if (repeat ? ['NONE', 'ALL', 'ONE'].includes(mode) : typeof mode === 'boolean') return { owner, button, mode };
         }
       }
       return null;
     }
+    function shuffleMode(owner, button) {
+      const pressed = button.getAttribute('aria-pressed') ?? button.querySelector?.('button')?.getAttribute('aria-pressed');
+      if (pressed === 'true' || pressed === 'false') return pressed === 'true';
+      return owner.shuffleOn;
+    }
     function queueItems(owner) {
       try {
         const items = owner.queue?.getItems?.();
-        return Array.isArray(items) ? items.slice(0, 256) : null;
+        if (!Array.isArray(items) || items.length < 2 || items.length > 2048) return null;
+        // getItems may allocate new wrappers on every read. Unidentified
+        // items must retain their object identity to count as a reordering.
+        return items.map(item => item?.playlistPanelVideoRenderer?.videoId ??
+          item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer?.videoId ??
+          item?.videoId ?? item);
       } catch { return null; }
+    }
+    function reordered(before, after) {
+      if (!after || before.length !== after.length || before.every((item, i) => item === after[i])) return false;
+      const counts = new Map();
+      for (const item of before) counts.set(item, (counts.get(item) || 0) + 1);
+      for (const item of after) {
+        if (!counts.get(item)) return false;
+        counts.set(item, counts.get(item) - 1);
+      }
+      return true;
     }
     async function changeQueueControl() {
       const deadline = Math.min(Number(expiresAt) || Infinity, Date.now() + 1200);
@@ -134,8 +154,7 @@
         const after = readQueueControl(type);
         if (after?.owner === before.owner) {
           if (after.mode !== before.mode) return { ok: true };
-          const next = order && queueItems(after.owner);
-          if (next && next.length === order.length && next.some((item, index) => item !== order[index])) return { ok: true };
+          if (order && reordered(order, queueItems(after.owner))) return { ok: true, queueReordered: true };
         }
         await wait();
       }

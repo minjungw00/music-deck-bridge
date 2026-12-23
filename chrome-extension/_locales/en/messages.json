@@ -185,6 +185,9 @@
   "controlAutoplay": {
     "message": "Your browser blocked autoplay. Start playback in the YouTube Music tab, then try again."
   },
+  "queueReordered": {
+    "message": "Queue shuffled once. Shuffle mode is off."
+  },
   "controlChanged": {
     "message": "The selected track changed. Try again on the current track."
   },

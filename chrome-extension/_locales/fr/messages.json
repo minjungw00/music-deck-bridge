@@ -185,6 +185,9 @@
   "controlAutoplay": {
     "message": "Le navigateur a bloqué la lecture automatique. Lancez la lecture dans l’onglet YouTube Music, puis réessayez."
   },
+  "queueReordered": {
+    "message": "La file a été mélangée une fois. Le mode aléatoire est désactivé."
+  },
   "controlChanged": {
     "message": "Le titre sélectionné a changé. Réessayez sur le titre actuel."
   },

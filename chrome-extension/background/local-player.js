@@ -75,7 +75,8 @@
           if (matches(await check())) return true;
           diagnostic.reason = 'player-changed'; return false;
         }, diagnostic);
-        return { ok, ...(!ok ? { reason: diagnostic.reason || 'command-failed' } : {}) };
+        return { ok, ...(ok && diagnostic.queueReordered && { queueReordered: true }),
+          ...(!ok ? { reason: diagnostic.reason || 'command-failed' } : {}) };
       } finally {
         const remaining = leases.get(tabId) - 1;
         if (remaining) leases.set(tabId, remaining); else leases.delete(tabId);

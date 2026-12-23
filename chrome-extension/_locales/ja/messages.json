@@ -185,6 +185,9 @@
   "controlAutoplay": {
     "message": "ブラウザーが自動再生をブロックしました。YouTube Music のタブで再生してから、もう一度お試しください。"
   },
+  "queueReordered": {
+    "message": "再生キューを一度シャッフルしました。シャッフルモードはオフです。"
+  },
   "controlChanged": {
     "message": "選択された曲が変わりました。現在の曲でもう一度お試しください。"
   },

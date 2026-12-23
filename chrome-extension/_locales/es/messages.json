@@ -185,6 +185,9 @@
   "controlAutoplay": {
     "message": "El navegador bloqueó la reproducción automática. Inicia la reproducción en la pestaña de YouTube Music e inténtalo de nuevo."
   },
+  "queueReordered": {
+    "message": "Se mezcló la cola una vez. El modo aleatorio está desactivado."
+  },
   "controlChanged": {
     "message": "La canción seleccionada ha cambiado. Inténtalo de nuevo con la canción actual."
   },

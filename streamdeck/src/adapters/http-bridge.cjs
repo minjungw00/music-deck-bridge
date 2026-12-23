@@ -99,7 +99,8 @@ function createHttpBridge({ session, players, commands, covers, getPorts, onDeck
       const ok = await commands.request(body.command, isVolumeAdjustment(body.command) ? body.amount : 0,
         { playerKey: player.key, action });
       const reason = ok === null ? 'command-superseded' : commands.errorFor(action) || 'command-failed';
-      return sendHttp(res, 200, { ok: ok === true, ...(!ok && { reason }) }, origin);
+      return sendHttp(res, 200, { ok: ok === true, ...(!ok && { reason }),
+        ...(ok && body.command === 'shuffle' && commands.queueReorderedFor(action) && { queueReordered: true }) }, origin);
     }
     if (req.url === '/browser-listen') {
       // Reconcile after Chrome/worker restart too: tab-close notifications can be
@@ -124,7 +125,7 @@ function createHttpBridge({ session, players, commands, covers, getPorts, onDeck
       return sendHttp(res, 200, { ok: true }, origin);
     }
     if (req.url === '/browser-result') {
-      commands.acknowledge(body.id, body.ok, body.reason);
+      commands.acknowledge(body.id, body.ok, body.reason, body.queueReordered);
       return sendHttp(res, 200, { ok: true }, origin);
     }
     if (req.url === '/listen') {

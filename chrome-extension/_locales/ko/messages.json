@@ -185,6 +185,9 @@
   "controlAutoplay": {
     "message": "브라우저가 자동 재생을 차단했습니다. YouTube Music 탭에서 직접 재생한 뒤 다시 시도하세요."
   },
+  "queueReordered": {
+    "message": "재생목록 순서를 한 번 섞었습니다. 셔플 모드는 꺼져 있습니다."
+  },
   "controlChanged": {
     "message": "선택된 곡이 변경되었습니다. 현재 곡에서 다시 시도하세요."
   },

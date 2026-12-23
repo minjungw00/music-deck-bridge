@@ -240,7 +240,9 @@ test('popup queue controls select the bridge or the matching standalone player',
   const standalone = h.take('local-control');
   assert.equal(standalone.command, 'shuffle');
   assert.equal(standalone.trackKey, local.player.key);
-  standalone.resolve({ ok: true }); await shuffle;
+  standalone.resolve({ ok: true, queueReordered: true }); await shuffle;
+  assert.equal(h.element('controlFeedback').textContent, 'queueReordered');
+  assert.equal(h.element('shuffle').attrs['aria-pressed'], 'false');
   if (h.requests.some(request => request.type === 'check')) {
     h.take('check').resolve(playerState()); await flush();
   }

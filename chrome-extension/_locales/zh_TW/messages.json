@@ -185,6 +185,9 @@
   "controlAutoplay": {
     "message": "瀏覽器封鎖了自動播放。請先在 YouTube Music 分頁中播放，然後再試一次。"
   },
+  "queueReordered": {
+    "message": "已將播放佇列隨機排序一次。隨機播放模式已關閉。"
+  },
   "controlChanged": {
     "message": "所選歌曲已變更，請對目前的歌曲再試一次。"
   },

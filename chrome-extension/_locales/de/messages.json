@@ -185,6 +185,9 @@
   "controlAutoplay": {
     "message": "Der Browser hat die automatische Wiedergabe blockiert. Starte die Wiedergabe im YouTube Music-Tab und versuche es erneut."
   },
+  "queueReordered": {
+    "message": "Die Warteschlange wurde einmal gemischt. Die Zufallswiedergabe ist aus."
+  },
   "controlChanged": {
     "message": "Der ausgewählte Titel hat sich geändert. Mit dem aktuellen Titel erneut versuchen."
   },

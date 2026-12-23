@@ -6,7 +6,7 @@ const asset = path => extensionApi.runtime.getURL?.(path) || path;
 const language = extensionApi.i18n.getMessage('uiLanguageCode') || 'en';
 const text = Object.fromEntries(
   ["heading","subtitle","companionHint","installPlugin","guide","pin","connect","refresh","forget","portLabel","savePort","portHint","portInvalid","portSaved","portLocal","invalid","checking","fail","connected","unknown","player","app","tab","current","waiting","artwork","stale","paired","removed","nowPlayingLabel","playerWaiting","settingsSummary","connectionStatusLabel","previous","next","play","pause","likeLabel","dislikeLabel","controlFailed","controlAutoplay","controlChanged","controlUpdate","volumeLabel","mute","unmute","openPlayer","openPlayerFailed",
-    "repeatLabel","repeatOff","repeatAll","repeatOne","shuffleLabel","shuffleOff","shuffleOn","lastTrackLabel","openStreamDeck"]
+    "repeatLabel","repeatOff","repeatAll","repeatOne","shuffleLabel","shuffleOff","shuffleOn","queueReordered","lastTrackLabel","openStreamDeck"]
     .map(key => [key, extensionApi.i18n.getMessage(key)])
 );
 const coverMessages = new Map([
@@ -271,6 +271,8 @@ async function executeControl(command, player, extra = {}) {
         const message = result?.reason === 'autoplay-blocked' ? text.controlAutoplay :
           result?.reason === 'player-changed' ? text.controlChanged : text.controlFailed;
         display('controlFeedback', message);
+      } else if (command === 'shuffle' && result.queueReordered) {
+        display('controlFeedback', text.queueReordered, true);
       }
       return result;
     } catch {

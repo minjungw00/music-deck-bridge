@@ -71,7 +71,8 @@
               } catch { diagnostic.reason = 'browser-api-failed'; }
               try {
                 if (await pairedToken() === token) await post('/browser-result',
-                  { token, id: command.id, ok, ...(!ok ? { reason: diagnostic.reason } : {}) });
+                  { token, id: command.id, ok, ...(ok && diagnostic.queueReordered && { queueReordered: true }),
+                    ...(!ok ? { reason: diagnostic.reason } : {}) });
               } finally { release(); }
             })();
             active.add(execution);

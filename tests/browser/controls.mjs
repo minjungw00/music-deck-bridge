@@ -37,6 +37,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
         return management.control({ command, playerId: player.id, trackKey: player.key, amount: 60 });
       }, command);
       assert.ok(result.ok, `${command} failed (${result.reason})`);
+      return result;
     };
     const deadline = Date.now() + 5000;
     while (!await worker.evaluate(async () => Boolean((await management.check()).player?.key))) {
@@ -139,6 +140,28 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await music.waitForFunction(() => ready && cued);
     assert.deepEqual(await music.evaluate(() => [playing, index,
       document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status')]), [false, 2, 'INDIFFERENT']);
+    // Some versions only reorder the queue. Fresh wrappers for the same
+    // video IDs are not a shuffle, and replacement songs are not a permutation.
+    await music.evaluate(() => {
+      legacyShuffle = true;
+      playerBar.queue.getItems = () => shuffleOrder.map(videoId => ({ playlistPanelVideoRenderer: { videoId } }));
+    });
+    assert.equal((await control('shuffle')).queueReordered, true);
+    assert.equal(await music.evaluate(() => shuffleOrder.join('')), 'cba');
+    await music.evaluate(() => {
+      playerBar.querySelector('.shuffle').onclick = () => { shuffleOrder[1] = 'replacement'; };
+    });
+    assert.equal(await worker.evaluate(() => performBrowserCommand({ type: 'shuffle', expiresAt: Date.now() + 380 })), false);
+    await music.evaluate(() => {
+      const button = playerBar.querySelector('.shuffle');
+      button.onclick = () => button.setAttribute('aria-pressed', 'true');
+      button.setAttribute('aria-pressed', 'false');
+    });
+    assert.equal((await control('shuffle')).queueReordered, undefined);
+    assert.equal(await music.evaluate(() => playerBar.shuffleOn), false);
+    await music.waitForTimeout(300);
+    assert.equal(await worker.evaluate(async () => (await management.check()).player.shuffleEnabled), true);
+
     // Music can acknowledge Dislike and advance before the next polling tick.
     await music.evaluate(() => {
       const renderer = document.querySelector('ytmusic-like-button-renderer');
