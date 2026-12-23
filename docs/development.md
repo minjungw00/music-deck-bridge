@@ -5,6 +5,7 @@ Use the [installation guides](installation.en.md) for normal use. This guide cov
 - [Developer requirements](#developer-requirements)
 - [Local checks](#local-checks)
 - [Source files](#source-files)
+- [Firefox signing](#firefox-signing)
 - [Browser development builds](#browser-development-builds)
 - [Browser integration regression](#browser-integration-regression)
 - [Packaging](#packaging)
@@ -28,6 +29,7 @@ From the repository root:
 ```sh
 npm ci --ignore-scripts
 npm run check
+npm run check:firefox
 npm test
 python -m unittest discover -s tests -p "test_*.py"
 npm run build:chrome
@@ -38,6 +40,7 @@ npm run build:chrome
 | Check | Coverage |
 | --- | --- |
 | `npm run check` | JavaScript syntax, JSON, manifest resources, permissions, versions, action UUIDs, locale keys and limited accidental-secret patterns |
+| `npm run check:firefox` | Mozilla lint and byte comparison of the local signing candidate |
 | `npm test` | Node, HTTP, SDK, settings and rendering fixtures; four test processes |
 | Python tests | Package allowlists, notices and preserved resource bytes |
 | `npm audit` | npm dependency advisories; review the vendored sdpi-components/Lit bundle separately |
@@ -66,6 +69,20 @@ CI checks and packages both components on Windows and Ubuntu, including pull req
 See [code boundaries](architecture.md#code-boundaries) for module ownership, [plugin identity](architecture.md#plugin-identity) for UUIDs/storage and the [versioning policy](versioning.md) for fixed development targets and build metadata. Identifier changes must keep manifests, paths, routing, locales, packaging and tests synchronized.
 
 `MUSIC_DECK_BRIDGE_DEV_TEST=1` exposes deterministic test controls. Use it only in fixtures.
+
+## Firefox signing
+
+`npm run check:firefox` stages the Firefox files in a temporary directory, runs Mozilla's linter with warnings treated as errors and checks the files in the ZIP produced by `web-ext`. CI only runs this local check. To test a specific AMO version locally, run `npm run check:firefox -- 1.3.0.1`. Neither command needs credentials or uploads files.
+
+For a development build, choose an unused four-part Firefox version above the previous Firefox build and below the future release. For example, `1.3.0.1` sorts below `1.4.0`. Only the submission manifest changes. The bridge still reports `1.4.0-dev`. Check the [AMO Developer Hub](https://addons.mozilla.org/developers/) for earlier submissions, including pending ones. After release promotion the signing command uses the release version.
+
+**Submitting to Mozilla** requires an explicit run of `npm run sign:firefox -- 1.3.0.1` with the chosen version. This repeats the checks, then requests the JWT issuer and secret with terminal echo disabled. Alternatively supply both `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` to the signing process through a secret manager. Keep credentials out of files, command arguments and logs. See [Mozilla's signing guide](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/).
+
+The command submits for self-distribution only. It checks the downloaded XPI's payload and signature files, then writes the XPI, build metadata and checksums under `dist/firefox-unlisted/<version>/`. Existing folders are preserved. If approval or download times out, check the Developer Hub before retrying. Firefox verifies the signature at installation. Use **Install Add-on From File** in `about:addons` and confirm the extension remains enabled after restart.
+
+Signing candidates require Firefox 142+ so the manifest can use [Firefox's built-in data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) on both desktop and Android without advertising Android support. The temporary ZIP retains its Firefox 128 minimum for local development. Older browsers may ignore the data declaration. Review [data handling](../PRIVACY.md) before submitting.
+
+**한국어** `npm run check:firefox -- 1.3.0.1`은 로컬 검사만 수행합니다. 실제로 Mozilla에 비공개 서명을 요청할 때만 미사용 버전을 확인한 뒤 `npm run sign:firefox -- 1.3.0.1`을 실행하세요. 터미널에서 JWT issuer와 secret을 입력하면 화면에 표시되지 않습니다. 서명된 XPI는 Firefox 142 이상에서 `about:addons`의 **파일에서 부가 기능 설치**로 설치할 수 있습니다.
 
 ## Browser development builds
 

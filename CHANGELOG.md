@@ -2,6 +2,7 @@
 
 ## 1.4.0-dev
 
+- Add local Firefox submission checks and an explicit unlisted signing command. Regular development builds still produce an unsigned ZIP.
 - Remove the large empty space on the right side of the Firefox toolbar popup.
 - Allow Pause and Resume on loaded tracks when queue or optional player reads fail. Skip inactive duplicates and verify the resulting Like or Dislike state without a second click.
 - Add localized diagnostic copying with separate bridge and standalone failures.

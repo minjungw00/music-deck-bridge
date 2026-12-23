@@ -74,7 +74,12 @@ def stage(component, output):
         manifest["background"] = {"scripts": ["build-version.js", *modules, "background/firefox-storage.js", "background.js"]}
         manifest["browser_specific_settings"] = {"gecko": {
             "id": "music-deck-bridge@minjungw00.github.io", "strict_min_version": "128.0",
+            # The companion runs outside Firefox even when reached over loopback.
+            "data_collection_permissions": {"required": [
+                "authenticationInfo", "browsingActivity", "websiteContent", "websiteActivity",
+            ]},
         }}
+        manifest["incognito"] = "not_allowed"
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     for name in LEGAL:
         shutil.copyfile(ROOT / name, output / name)

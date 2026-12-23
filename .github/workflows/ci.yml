@@ -29,6 +29,7 @@ jobs:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
       - run: npm run check
+      - run: npm run check:firefox
       - run: npm test
       - name: Install Chromium for extension integration tests
         if: runner.os == 'Linux'

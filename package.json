@@ -18,6 +18,8 @@
     "pretest:browser": "npm run build:plugin",
     "check": "node scripts/check.mjs",
     "build:firefox": "node scripts/package.mjs firefox",
+    "check:firefox": "node scripts/package.mjs firefox-signing check",
+    "sign:firefox": "node scripts/package.mjs firefox-signing sign",
     "build:chrome": "node scripts/package.mjs chrome",
     "build:streamdeck": "node scripts/package.mjs streamdeck",
     "build:plugin": "node scripts/build-plugin.mjs",
@@ -36,13 +38,23 @@
   },
   "devDependencies": {
     "@elgato/cli": "1.10.5",
+    "domutils": "file:scripts/web-ext-domutils",
     "esbuild": "0.28.2",
     "playwright": "1.65.1",
+    "web-ext": "10.10.0",
     "ws": "8.23.0"
   },
   "overrides": {
     "@elgato/utils": {
       "zod": "^4.6.7"
+    },
+    "web-ext": {
+      "domutils": "$domutils",
+      "css-what": "8.1.0",
+      "parse5": "8.1.1",
+      "multimatch": {
+        "minimatch": "11.0.22"
+      }
     }
   }
 }

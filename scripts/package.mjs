@@ -4,10 +4,13 @@ import { fileURLToPath } from 'node:url';
 const candidates = process.platform === 'win32'
   ? [['py', ['-3']], ['python', []]]
   : [['python3', []], ['python', []]];
+const firefoxSigning = process.argv[2] === 'firefox-signing';
+const tool = fileURLToPath(new URL(firefoxSigning ? './firefox_sign.py' : './package.py', import.meta.url));
+const args = process.argv.slice(firefoxSigning ? 3 : 2);
 for (const [command, prefix] of candidates) {
   const probe = spawnSync(command, [...prefix, '-c', 'import sys; sys.exit(sys.version_info < (3, 10))']);
   if (probe.status !== 0) continue;
-  const result = spawnSync(command, [...prefix, fileURLToPath(new URL('./package.py', import.meta.url)), ...process.argv.slice(2)], { stdio: 'inherit' });
+  const result = spawnSync(command, [...prefix, tool, ...args], { stdio: 'inherit' });
   if (result.error) console.error(result.error.message);
   process.exit(result.status ?? 1);
 }

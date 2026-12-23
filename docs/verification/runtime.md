@@ -19,6 +19,12 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
+### December 23 local Firefox signing checks
+
+For 1.4.0-dev, web-ext 10.10.0 reported zero errors, warnings and notices on the Firefox 142+ submission candidate. Both the default manifest and a local test with version `1.3.0.1` preserved all 59 staged files in the generated archive. Adding an inline script to a scratch copy made the check fail. Linting the ordinary Firefox 128+ temporary ZIP separately gave two minimum-version warnings for the data declaration.
+
+Windows Firefox 162.0.2 accepted the test candidate as a temporary extension in an isolated profile and reloaded it with ID `music-deck-bridge@minjungw00.github.io`. The signing tests used a simulated download and synthetic signature files. No AMO submission, signed installation or restart persistence was tested.
+
 ### December 23 toolbar popup width
 
 On Windows, the unpaired Korean Firefox 162.0.2 popup measured 1,412 physical pixels wide with 30px left and 877px right of Open YouTube Music. The extensions menu and pinned button gave the same result. Moving the fixed 320 CSS px width from the root to the body removed the excess. Restoring the original CSS brought it back.

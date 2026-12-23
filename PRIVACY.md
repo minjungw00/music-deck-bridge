@@ -1,6 +1,6 @@
 # Privacy
 
-This policy applies to Music Deck Bridge 1.3.0. Published packages retain the policy included with their own revision.
+This policy describes the current Music Deck Bridge development build. Published packages retain the policy included with their own revision.
 
 Music Deck Bridge connects the YouTube Music web player in your browser to a Stream Deck plugin on the same computer. It has no project-operated server, analytics, advertising or telemetry. It does not read Google passwords, account tokens, payment information or browser history. Normal YouTube Music and browser network activity is governed by their providers' policies.
 
@@ -31,6 +31,8 @@ Chromium uses restricted `chrome.storage.local`. The Firefox development build u
 The extension reads playback, position, duration, mute, repeat and shuffle through a fixed function in the top-level page context. Media-element state can supply playback, timing and mute when the site values are unavailable. Playback control also observes the current track, queue and media readiness in page memory to confirm requested actions and constrain recovery. Queue contents used for confirmation remain in the page. Track identifiers used for comparison are excluded from failure diagnostics. The extension reports closed tab IDs and the current music-tab IDs to remove stale players.
 
 The extension sends player state and authenticated commands to `http://127.0.0.1:<port>` (default `17864`). The bridge listens on the IPv4 loopback interface and accepts Chromium and Firefox extension origins, with token and paired-origin checks after pairing.
+
+Firefox treats the companion plugin as an application outside the browser. The Firefox manifest declares authentication information (the local pairing PIN and bridge token), browsing activity (Music tab activity and the video ID from the Music URL), website content (track details and artwork URLs) and website activity (playback and rating state). The PIN and token are specific to Music Deck Bridge. They are sent only to the local plugin. The Firefox extension is disabled in private windows because it retains the last track.
 
 The Chromium service worker restricts `chrome.storage.local` to trusted extension contexts before accessing tokens. Content scripts cannot read that storage or receive the token through the extension message API. An extension with no local token can report that absence to the bridge using `/status`; the request receives HTTP 401 and grants no state or control access. The bridge retains its saved credentials and can mark the connection unconfirmed and cancel undelivered commands; an active authenticated browser poll takes precedence.
 

@@ -1,0 +1,9 @@
+{
+  "name": "web-ext-domutils",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "domutils-current": "npm:domutils@4.1.2",
+    "domhandler": "5.0.3"
+  }
+}

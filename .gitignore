@@ -5,6 +5,10 @@ streamdeck/*.sdPlugin/bin/plugin.js
 coverage/
 *.streamDeckPlugin
 *.crx
+*.xpi
+.amo-upload-uuid
+.web-extension-id
+web-ext-artifacts/
 *.zip
 *.tsbuildinfo
 
