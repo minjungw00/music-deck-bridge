@@ -6,6 +6,7 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Delayed controls and reloads](#december-23-delayed-controls-and-reloads) | A blocked Like no longer delayed Next or applied to the replacement page. | Development packages, simulated Deck input and a local player. |
 | [Browser compatibility](#december-23-browser-compatibility) | Chromium, Edge, Brave, Opera, Vivaldi and Firefox ran paired controls on a modeled player. | Temporary profiles. Firefox was instrumented and Vivaldi required a second tab navigation. |
 | [Virtual Stream Deck](#december-23-virtual-stream-deck-and-site-pause) | On 1.3.1-dev a direct site Pause held through the confirmation window after Previous at zero. | Live Windows app and a separate Windows Chromium player fixture. |
 | [1.3.0 tagged release CI](releases.md#v130) | Windows and Ubuntu passed. Both package payloads and the public downloads matched the release source. | Automated fixtures and package verification. |
@@ -16,6 +17,15 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 23 delayed controls and reloads
+
+Paired Chromium 159.0.8154.6 with the packaged plugin and extension from two 1.3.1-dev builds. The local player disabled Like. A simulated Deck press requested Next 750 ms after Like.
+
+- At `04e1f8d`, Next reached the extension after 29,451 ms. In a separate run, reloading after 3.4 seconds let both Like and Next act on the new page.
+- At `caaafa1`, Next reached the extension after 4 ms and the track had changed at the first observation 1.3 seconds later. After a direct page Pause the player was still paused about 69 seconds later. Reload left the replacement page paused on its initial track without a rating. A separate test reloaded while Like was still pending and confirmed rejection on document change.
+- Chromium and Windows Edge 159.0.4402.78 passed the paired control test including disabled ancestors and explicit child states. A temporary Firefox 159 extension with a test driver also passed playback, navigation, ratings, Repeat, Shuffle, mute and absolute volume on the modeled player. The bar carried `aria-disabled="true"`, the playback API and media agreed, and other controls explicitly indicated availability.
+- All 400 Node tests, four Chromium integration tests, three Python packaging tests, static checks, Elgato validation and package checksum verification passed. These tests did not establish the reporter's DOM state or explain every delayed restart on the live site.
 
 ### December 23 browser compatibility
 
