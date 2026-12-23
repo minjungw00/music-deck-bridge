@@ -540,17 +540,18 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   });
   const prior = await worker.evaluate(() => acknowledgments.length);
   try {
+    assert.equal(await music.evaluate(() => playing), true, 'the failed toggle requests Pause');
     await postEvent('toggle');
     const result = await until(async () => (await worker.evaluate(() => acknowledgments))[prior], 'diagnostic failure ACK');
     assert.equal(result.reason, 'player-error');
     const diagnostic = await worker.evaluate(() => browserChannel.lastFailure);
     assert.equal(diagnostic.source, 'exception');
     assert.equal(diagnostic.exception, 'TypeError');
-    assert.equal(diagnostic.errorPhase, 'play-button');
+    assert.equal(diagnostic.errorPhase, 'pause-button');
     assert.equal(diagnostic.inputState, 1);
     assert.equal(diagnostic.inputHasTrack, true);
     assert.equal(diagnostic.inputMediaReady, 4);
-    assert.equal(diagnostic.inputAction, 'play-button');
+    assert.equal(diagnostic.inputAction, 'pause-button');
     assert.equal(diagnostic.inputApi, 'movie-player');
     assert.equal(typeof diagnostic.inputUserActive, 'boolean');
     assert.equal(typeof diagnostic.inputUserEverActive, 'boolean');
