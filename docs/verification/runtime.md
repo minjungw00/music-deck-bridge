@@ -6,7 +6,7 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Windows Chrome and Firefox](#december-23-signed-in-chrome-and-firefox) | First Play worked in Chrome. Firefox blocked audible playback until interaction with Music. Direct Pause held in both browsers. | Signed-in site, actual toolbar popups and simulated Deck key events. |
+| [Windows Chrome and Firefox](#december-23-signed-in-chrome-and-firefox) | The popup explained Firefox's autoplay block. Dislike, undo, Shuffle and track navigation passed on both browsers. | Signed-in site, actual toolbar popups and simulated Deck key events. |
 | [Delayed controls and reloads](#december-23-delayed-controls-and-reloads) | A blocked Like no longer delayed Next or applied to the replacement page. | Development packages, simulated Deck input and a local player. |
 | [Browser compatibility](#december-23-browser-compatibility) | Chromium, Edge, Brave, Opera, Vivaldi and Firefox ran paired controls on a modeled player. | Temporary profiles. Firefox was instrumented and Vivaldi required a second tab navigation. |
 | [Virtual Stream Deck](#december-23-virtual-stream-deck-and-site-pause) | On 1.3.1-dev a direct site Pause held through the confirmation window after Previous at zero. | Live Windows app and a separate Windows Chromium player fixture. |
@@ -29,6 +29,15 @@ On Windows, Chrome 159.0.8154.59 and Firefox 162.0.2 ran the unpacked and tempor
 - Previous at about one second started the same song. Direct site Pause held at three seconds. None of 150 samples per browser showed playback over 70 seconds in Chrome and 66 seconds in Firefox. Both were paused at zero at the final check 16 seconds after reloading.
 
 The original track, paused state, rating, repeat and shuffle indicators, mute and site volumes (Chrome 27, Firefox 100) were verified after restoration. Both test pairings, temporary extensions and isolated profiles were removed and the Chrome store extension was re-enabled.
+
+#### Follow-up with the same browsers
+
+The final installed test files matched all 57 Chrome, 59 Firefox and 118 plugin files in the `8fba3b5` development archives. The same signed-in test setup exercised both toolbar popups.
+
+- Firefox still required interaction on Music for audible playback. The popup identified the block and instructed the user to play on the site. An earlier run of the same policy check measured `autoplay-blocked` in 680 ms. No browser permission changed.
+- A temporary Chrome probe showed the original Dislike change preceding the title update in one mutation batch. By callback time the selection had changed. Both final extensions accepted the original rating, allowed the automatic skip, then showed Dislike on returning to the song. Clearing it succeeded and both reloaded tabs showed no rating.
+- Shuffle changed from off to on and back off in both browsers. A separate Chromium fixture verified a one-time permutation with no persistent mode. Both live popups moved to Next and returned to the original track. Windows automation could still find an outdated popup in an inactive Chrome window during development. The final run focused the window and reopened the popup. The initial Chrome rejection has no proven single cause.
+- The original song, stopped clock, ratings, mute, volumes and queue mode indicators were restored. Both test pairings and temporary installations were removed. The store extension was re-enabled. All 406 Node tests, four Chromium integrations, three Python tests, static checks, Elgato validation and archive checksum checks passed.
 
 ### December 23 delayed controls and reloads
 
