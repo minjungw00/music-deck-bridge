@@ -55,8 +55,14 @@ function updateControls() {
     const player = playerFor(command);
     const unavailable = !enabled || !player || (['like', 'dislike'].includes(command) && player.rating == null) ||
       (command === 'repeat' && player.repeatMode == null) || (command === 'shuffle' && player.shuffleEnabled == null);
+    // Keep navigation available during a slow rating or queue change.
+    // Avoid changing the target track underneath a pending playback input.
+    const navigating = busy.includes('next') || busy.includes('prev');
+    const moving = command === 'next' || command === 'prev';
+    const rating = command === 'like' || command === 'dislike';
     $(id).disabled = unavailable || busy.includes(command) ||
-      (!['toggle', 'mute', 'volume_set'].includes(command) && busy.length > 0);
+      (moving && (navigating || busy.includes('toggle'))) ||
+      (rating && (navigating || busy.includes('like') || busy.includes('dislike')));
     $(id).setAttribute('data-unavailable', String(Boolean(unavailable)));
     $(id).setAttribute('aria-busy', String(busy.includes(command)));
   }

@@ -323,6 +323,21 @@ for (const [id, command] of [['previous', 'prev'], ['playPause', 'toggle'], ['ne
   });
 }
 
+test('waiting for a rating leaves navigation available and suppresses conflicting inputs', async () => {
+  const h = harness(); await h.ready(); await showState(h);
+  const like = h.element('like').click(), rating = h.take('control');
+  assert.equal(h.element('dislike').disabled, true);
+  assert.equal(h.element('next').disabled, false);
+  assert.equal(h.element('previous').disabled, false);
+  const next = h.element('next').click(), navigation = h.take('control');
+  assert.equal(h.element('previous').disabled, true);
+  assert.equal(h.element('playPause').disabled, false);
+  navigation.resolve({ ok: true }); await next;
+  rating.resolve({ ok: false, reason: 'player-changed' }); await like;
+  assert.equal(h.element('controlFeedback').textContent, '');
+  h.take('check').resolve(playerState()); await flush();
+});
+
 test('Pause stays available during navigation and an older command result cannot replace its feedback', async () => {
   const h = harness(); await h.ready(); await showState(h);
   const next = h.element('next').click(), nextReply = h.take('control');
