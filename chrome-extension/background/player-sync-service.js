@@ -60,7 +60,7 @@
               // closes first, it can still save the visible selection alone.
               if (bridge && input.captured && state.title) {
                 const { title, artist, trackId, cover, coverFallback, standalone } = state;
-                input.closeSnapshot = { token, clientId: source.id,
+                input.closeSnapshot = { token, browserCommands: browserChannel.available !== false, clientId: source.id,
                   state: { title, artist, trackId, cover, coverFallback, standalone, trackConfirmed: true } };
               }
               foreground = await readingForeground;
@@ -78,7 +78,8 @@
       if (!bridge) return token ? pairedIdle : idle;
       const send = () => {
         if (client.blocked() || tab.latest !== input || (tab.closed && !input.captured)) return pairedIdle;
-        return forward('/sync', { token, clientId: source.id, state, ...(foreground && { foreground }) });
+        return forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
+          state, ...(foreground && { foreground }) });
       };
       // Documents in the same tab can overlap during navigation or pagehide.
       // Finish an in-flight publication before sending its replacement.

@@ -21,6 +21,7 @@ function harness({ observe = async () => [] } = {}) {
     client: { pairedToken: async () => 'fixture-token', blocked: () => false,
       post(route, body) {
         if (route === '/sync') {
+          assert.equal(body.browserCommands, true);
           const pending = deferred();
           requests.push(pending);
           return pending.promise.then(() => {

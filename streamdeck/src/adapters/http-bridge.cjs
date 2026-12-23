@@ -139,6 +139,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     if (req.url === '/sync') {
       const clientId = String(body.clientId ?? '').slice(0, 64);
       if (!/^\d{1,12}$/.test(clientId)) return sendHttp(res, 400, { error: 'Invalid client' }, origin);
+      if (body.browserCommands === true) commands.expectBrowserChannel();
       const selected = players.sync(clientId, body.state, body.foreground);
       return sendHttp(res, 200, { commands: commands.dispatch(clientId), selected }, origin);
     }

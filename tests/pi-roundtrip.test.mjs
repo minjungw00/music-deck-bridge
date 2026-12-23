@@ -507,7 +507,7 @@ for (const protectedManifest of [false, true]) {
     await waitFor(() => messages.findLast(m => m.event === 'sendToPropertyInspector')?.payload.pin === '654321');
     origin = 'chrome-extension://' + 'a'.repeat(32);
     const edge = await post('/pair', { pin: '654321', browser: 'edge' });
-    await post('/sync', { token: edge.token, clientId: 1, state: { ...state, title: 'Edge song', volume: 22 } });
+    await post('/sync', { token: edge.token, clientId: 1, browserCommands: true, state: { ...state, title: 'Edge song', volume: 22 } });
     const targets = await connection();
     assert.equal(targets.browser, 'firefox');
     assert.equal(targets.recentDeckFailure.label, '다음 곡');
@@ -521,14 +521,12 @@ for (const protectedManifest of [false, true]) {
     assert.equal(edgeInspector.browser, 'edge');
     assert.deepEqual(edgeInspector.recentDeckFailure, targets.recentDeckFailure);
     assert.equal(edgeInspector.lastCommandError, '');
-    // Establish the modern channel before Toggle can use the legacy sync queue.
-    send('keyDown', 'open', {});
-    const [openEdge] = (await post('/browser-listen', { token: edge.token })).commands;
-    assert.equal(openEdge.type, 'open');
-    await post('/browser-result', { token: edge.token, id: openEdge.id, ok: true });
-    const edgePoll = post('/browser-listen', { token: edge.token });
+    // The input arrives between first sync and first poll. Require a real result.
     send('keyDown', 'toggle', {});
-    await post('/browser-result', { token: edge.token, id: (await edgePoll).commands[0].id,
+    await connection('toggle');
+    const [toggleEdge] = (await post('/browser-listen', { token: edge.token })).commands;
+    assert.equal(toggleEdge.type, 'toggle');
+    await post('/browser-result', { token: edge.token, id: toggleEdge.id,
       ok: false, reason: 'autoplay-blocked' });
     const edgeError = await connection('toggle');
     assert.equal(edgeError.recentDeckFailure.browser, 'edge');

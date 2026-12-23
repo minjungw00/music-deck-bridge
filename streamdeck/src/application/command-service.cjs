@@ -233,6 +233,8 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   return {
     request: requestPlayerCommand, addLegacy: legacy.add, dispatch: legacy.dispatch,
     listen: legacy.listen, listenBrowser: listenForBrowser,
+    // A modern extension can publish its first player before opening its poll.
+    expectBrowserChannel() { browserCapable = true; },
     errorFor(action) {
       const session = getSession();
       if (session.blocked) return session.errorCode;
