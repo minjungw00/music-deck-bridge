@@ -17,6 +17,13 @@
     #pinOutput:empty { display: none; }
     .inline { display: flex; align-items: center; gap: 8px; }
     .connection-actions { flex-wrap: wrap; align-items: flex-start; }
+    #guideBrowser {
+      background: #414141; color: #eee; border: 1px solid #595959; border-radius: 3px;
+      height: 28px; padding: 0 6px; font: inherit; min-width: 0; flex: 1 0 110px;
+    }
+    #guideBrowser:focus-visible { outline: 2px solid #9e9e9e; }
+    #commandStatus:empty, #pairHint:empty { display: none; }
+    :lang(ko) #connectionSection p { word-break: keep-all; }
     #stepLabel, #feedbackDurationLabel { color: #fff; font-variant-numeric: tabular-nums; min-width: 24px; }
     .port-input { width: 88px; min-width: 72px; }
     .connection { border-top: 1px solid #515151; padding-top: 10px; margin-top: 8px; }
@@ -198,14 +205,26 @@
     <sdpi-item id="pinRow" label="Connection">
       <div class="inline connection-actions">
         <div><sdpi-button id="generatePin">Generate PIN</sdpi-button><output id="pinOutput" aria-live="polite"></output></div>
-        <sdpi-button id="installExtension">Install Chrome extension</sdpi-button>
       </div>
     </sdpi-item>
-    <p id="companionHint" class="hint">Both this plugin and the browser extension are required.</p>
     <p id="pairState" class="status" role="status" aria-live="polite">Checking connection…</p>
-    <p id="versionInfo" class="hint"></p>
     <p id="commandStatus" class="hint" role="status" aria-live="polite"></p>
-    <p id="pairHint" class="hint">Enter the PIN in the browser extension popup. Expires in 10 minutes.</p>
+    <p id="versionInfo" class="hint"></p>
+    <sdpi-item id="guideRow" label="Setup guide">
+      <div class="inline connection-actions">
+        <select id="guideBrowser" aria-label="Setup guide" aria-describedby="companionHint pairHint">
+          <option value="chrome">Chrome</option>
+          <option value="edge">Microsoft Edge</option>
+          <option value="brave">Brave</option>
+          <option value="vivaldi">Vivaldi</option>
+          <option value="opera">Opera</option>
+          <option value="firefox">Firefox</option>
+        </select>
+        <sdpi-button id="installExtension">Chrome Web Store</sdpi-button>
+      </div>
+    </sdpi-item>
+    <p id="companionHint" class="hint" aria-live="polite"></p>
+    <p id="pairHint" class="hint"></p>
     <sdpi-item id="portRow" label="Local server port">
       <div class="inline">
         <sdpi-textfield id="serverPort" class="port-input" placeholder="17864" maxlength="5"></sdpi-textfield>

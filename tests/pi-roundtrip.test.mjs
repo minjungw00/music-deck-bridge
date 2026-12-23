@@ -29,7 +29,7 @@ for (const protectedManifest of [false, true]) {
     const installed = join(tmp, 'io.github.minjungw00.musicdeckbridge.sdPlugin');
     mkdirSync(installed);
     cpSync(join(dirname(plugin), '..'), installed, { recursive: true });
-    const origin = 'chrome-extension://' + 'a'.repeat(32);
+    let origin = 'chrome-extension://' + 'a'.repeat(32);
     const storage = createFileStore({ appData: tmp });
     storage.saveAuth({ origin, token: 'a'.repeat(64) });
     const lastTrack = createLastTrack({ storage, onChange() {} });
@@ -390,6 +390,7 @@ for (const protectedManifest of [false, true]) {
     const pinStart = messages.length;
     send('sendToPlugin', 'nowplaying', { type: 'generate-pin' });
     await waitFor(() => messages.slice(pinStart).some(m => m.event === 'sendToPropertyInspector' && m.payload.pin === '654321'));
+    origin = 'moz-extension://01234567-89ab-4def-9123-123456789abc';
     const pair = await post('/pair', { pin: '654321' });
     const listening = post('/browser-listen', { token: pair.token });
     send('keyDown', 'toggle', {});
@@ -403,13 +404,17 @@ for (const protectedManifest of [false, true]) {
       send('sendToPlugin', name, { type: 'get-connection' });
       return (await waitFor(() => messages.slice(start).find(m => m.event === 'sendToPropertyInspector'))).payload;
     }
-    assert.equal((await connection()).extensionOnline, true);
+    const connected = await connection();
+    assert.equal(connected.extensionOnline, true);
+    assert.equal(connected.browser, 'firefox');
+    assert.equal(connected.pairingRequired, false);
     // No action is needed to detect that a reinstalled extension lost its token.
     const missing = await fetch(`http://127.0.0.1:${bridgePort}/status`, { method: 'POST',
       headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: '' }) });
     assert.equal(missing.status, 401);
     const disconnected = await connection();
     assert.equal(disconnected.paired, true, 'stored credentials are retained');
+    assert.equal(disconnected.pairingRequired, true);
     assert.equal(disconnected.extensionOnline, false, 'missing credentials override recent contact');
     const beforePress = messages.length;
     send('keyDown', 'next', {});
@@ -420,7 +425,10 @@ for (const protectedManifest of [false, true]) {
     await post('/status', { token: pair.token });
     assert.equal((await connection()).extensionOnline, true);
     await new Promise(resolve => setTimeout(resolve, 3200));
-    assert.equal((await connection()).extensionOnline, false, 'old contact alone is not a live connection');
+    const waiting = await connection();
+    assert.equal(waiting.extensionOnline, false, 'old contact alone is not a live connection');
+    assert.equal(waiting.browser, 'firefox');
+    assert.equal(waiting.pairingRequired, false, 'closing the browser does not invalidate the pairing');
     const activePoll = post('/browser-listen', { token: pair.token }, 15000);
     await new Promise(resolve => setTimeout(resolve, 3200));
     assert.equal((await connection()).extensionOnline, true, 'an idle authenticated long poll stays online');

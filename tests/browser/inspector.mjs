@@ -119,6 +119,18 @@ test('real SDPI components localize their first rendered labels without changing
         return [...range.getClientRects()].some(rect => rect.width && (rect.left < -.5 || rect.right > innerWidth + .5)) ? [element.id] : [];
       }));
       assert.deepEqual(clipped, [], `${language}/${action}: text outside inspector viewport`);
+      if (action === 'nowplaying' && settings !== saved && settings !== legacyTrack) {
+        const guide = page.locator('#guideBrowser');
+        for (const name of ['firefox', 'edge', 'chrome']) {
+          await guide.selectOption(name);
+          assert.equal(await page.locator('#installExtension').isVisible(), name === 'chrome');
+          const hint = await page.locator('#companionHint').textContent();
+          assert.ok(hint.includes({ firefox: 'about:addons', edge: 'edge://extensions', chrome: 'Chrome' }[name]));
+          assert.ok((await page.locator('#pairHint').textContent()).includes(await guide.locator('option:checked').textContent()));
+          assert.ok(await page.locator('#connectionSection').evaluate(section => section.scrollWidth <= innerWidth),
+            `${language}/${name}: guide outside inspector viewport`);
+        }
+      }
       assert.deepEqual(messages.slice(before).filter(message => message.event === 'setSettings'), [], 'localization must not save defaults or change settings');
       assert.deepEqual(errors, []);
       if (action === 'trackdial') {

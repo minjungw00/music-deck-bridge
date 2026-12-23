@@ -13,6 +13,10 @@ function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying',
     setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.listeners[k]=v},
     classList:{removed:[],hidden:true,add(){this.hidden=true},remove(k){this.removed.push(k);this.hidden=false},toggle(k,value){this.hidden=value;return value;}},
   }]));
+  const guide = html.match(/<select id="guideBrowser"[^>]*>([\s\S]+?)<\/select>/)[1];
+  elems.guideBrowser.options = [...guide.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)]
+    .map(([, value, textContent]) => ({ value, textContent }));
+  elems.guideBrowser.value = elems.guideBrowser.options[0].value;
   const end = { id: 'scripts' };
   const sections = ['keyArtworkSection', 'trackSection', 'dialSection', 'volumeSection', 'connectionSection'].map(id => elems[id]).concat(end);
   Object.defineProperty(elems.connectionSection, 'nextElementSibling', {
@@ -75,12 +79,67 @@ test('each action can generate a PIN, with real connection-state messages', asyn
     pi.subscribers.connection({payload:{type:'connection',paired:true,extensionOnline:true,playerActive:false}});
     assert.match(pi.elems.pairState.textContent,/YouTube Music/);
     pi.subscribers.connection({payload:{type:'connection',paired:true,extensionOnline:false,playerActive:false}});
-    assert.match(pi.elems.pairState.textContent,/연결 미확인/);
-    assert.match(pi.elems.pairState.textContent,/재설치.*새 PIN/);
+    assert.match(pi.elems.pairState.textContent,/응답 대기/);
+    assert.doesNotMatch(pi.elems.pairState.textContent,/재설치|새 PIN/);
     assert.doesNotMatch(pi.elems.pairState.textContent,/PIN 등록됨/);
     pi.subscribers.connection({payload:{type:'connection',pin:'123456',expiresAt:Date.now()+600000,paired:false,extensionOnline:false}});
     assert.equal(pi.elems.pinOutput.textContent,'123456');
   }
+});
+
+test('installation guide is local to the inspector and follows successful browser changes', async () => {
+  const pi = makeInspector();
+  await pi.ready();
+  const { guideBrowser, installExtension, companionHint, pairHint, pairState, commandStatus } = pi.elems;
+  const report = (browser, fields = {}) => pi.subscribers.connection({payload: {
+    type:'connection', paired:true, extensionOnline:true, playerActive:true, browser, ...fields,
+  }});
+  report('firefox', {extensionOnline:false});
+  assert.match(pairState.textContent, /Firefox.*응답 대기.*저장/);
+  assert.equal(pairHint.textContent, '');
+  assert.equal(guideBrowser.value, 'firefox');
+  assert.match(companionHint.textContent, /about:addons.*XPI/i);
+  assert.ok(installExtension.classList.hidden);
+  const before = pi.calls.length;
+  await installExtension.listeners.click();
+  for (const name of ['edge', 'brave', 'opera', 'vivaldi']) {
+    guideBrowser.value = name;
+    guideBrowser.listeners.change();
+    report('firefox', {lastCommandError:'autoplay-blocked'});
+    assert.equal(guideBrowser.value, name);
+    assert.match(companionHint.textContent, new RegExp(name + '://extensions'));
+    assert.match(pairState.textContent, /Firefox/);
+    assert.doesNotMatch(pairState.textContent, /제어 가능/);
+    assert.match(pairHint.textContent, /기존 연결.*저장.*곡/);
+    assert.match(commandStatus.textContent, /Firefox.*music\.youtube\.com.*오디오.*비디오/);
+    assert.match(commandStatus.textContent, /autoplay-blocked/);
+    await installExtension.listeners.click();
+  }
+  assert.equal(pi.calls.length, before);
+  report('edge', {lastCommandError:'autoplay-blocked'});
+  assert.equal(guideBrowser.value, 'edge');
+  assert.doesNotMatch(commandStatus.textContent, /Firefox/);
+  report('edge', {extensionOnline:false, pairingRequired:true, lastCommandError:'pairing-required'});
+  assert.match(pairState.textContent, /새 PIN/);
+  assert.match(pairHint.textContent, /Microsoft Edge/);
+  assert.equal(commandStatus.textContent, '');
+  report('chrome');
+  assert.equal(guideBrowser.value, 'chrome');
+  assert.equal(installExtension.classList.hidden, false);
+  await installExtension.listeners.click();
+  assert.equal(pi.calls.at(-1).event, 'openUrl');
+  assert.match(pi.calls.at(-1).payload.url, /^https:\/\/chromewebstore\.google\.com\//);
+});
+
+test('offline shuffle shows the browser wait state without a speculative queue warning', async () => {
+  const pi = makeInspector('io.github.minjungw00.musicdeckbridge.shuffle');
+  await pi.ready();
+  const payload = { type:'connection', paired:true, browser:'firefox', shuffleError:'shuffle-unavailable' };
+  pi.subscribers.connection({payload:{...payload, extensionOnline:false}});
+  assert.match(pi.elems.pairState.textContent, /응답 대기/);
+  assert.equal(pi.elems.commandStatus.textContent, '');
+  pi.subscribers.connection({payload:{...payload, extensionOnline:true, playerActive:true}});
+  assert.match(pi.elems.commandStatus.textContent, /셔플/);
 });
 
 test('artwork settings and disconnected connection controls are exposed on their corresponding screens', async () => {

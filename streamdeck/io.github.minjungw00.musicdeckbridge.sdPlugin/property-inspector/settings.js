@@ -18,6 +18,8 @@ let currentTrackKey = false;
 let queueKey = '';
 const connectionSection = $('connectionSection');
 const connectionEnd = connectionSection.nextElementSibling;
+const guideBrowser = $('guideBrowser');
+const browsers = new Map(Array.from(guideBrowser.options, option => [option.value, option.textContent]));
 const { validVolume, validDuration, createVolumeEditor } = MusicDeckVolumeEditor;
 const editor = createVolumeEditor({
   onValue(value) { $('volumeStep').value = String(value); updateVolumeLabel(); },
@@ -111,11 +113,12 @@ function localize() {
   $('feedbackDurationMin').textContent = `0${t('feedbackDurationUnit')}`;
   $('feedbackDurationMax').textContent = `3${t('feedbackDurationUnit')}`;
   $('feedbackDurationHint').textContent = t('feedbackDurationHint');
+  setLabel('guideRow', t('guideRow'));
+  guideBrowser.setAttribute('aria-label', t('guideRow'));
   $('installExtension').textContent = t('installExtension');
-  $('companionHint').textContent = t('companionHint');
+  showGuide();
   setLabel('pinRow', t('pinRow'));
   $('generatePin').textContent = t('generate');
-  $('pairHint').textContent = t('pairHint');
   setLabel('portRow', t('portRow'));
   $('applyPort').textContent = t('applyPort');
   if (!$('portStatus').dataset?.hasResult) $('portStatus').textContent = t('portHint');
@@ -190,19 +193,49 @@ function prioritizeConnection(connected) {
   }
   connectionSection.classList.toggle('connection-first', !connected);
 }
+function pairedBrowser(status) {
+  return status?.paired && browsers.has(status.browser) ? status.browser : null;
+}
+function showPairHint() {
+  const switching = pairedBrowser(currentStatus) && currentStatus.browser !== guideBrowser.value;
+  const hints = [];
+  if (!currentStatus?.paired || currentStatus.pin || currentStatus.pairingRequired || switching) {
+    hints.push(t('pairHint').replace('{browser}', browsers.get(guideBrowser.value)));
+  }
+  if (currentStatus?.paired && (currentStatus.pin || switching)) hints.push(t('switchHint'));
+  const text = hints.join(' ');
+  if ($('pairHint').textContent !== text) $('pairHint').textContent = text;
+}
+function showGuide() {
+  const browser = guideBrowser.value;
+  $('installExtension').classList.toggle('hidden', browser !== 'chrome');
+  $('companionHint').textContent = browser === 'firefox' ? t('firefoxInstall') :
+    browser === 'chrome' ? t('companionHint') : t('chromiumInstall').replace('{url}', browser + '://extensions');
+  showPairHint();
+}
+// This selector only changes the instructions. The extension that redeems a PIN owns the connection.
+guideBrowser.addEventListener('change', showGuide);
 function showConnection(payload) {
+  const browser = pairedBrowser(payload);
+  const switched = browser && browser !== pairedBrowser(currentStatus);
   currentStatus = payload;
+  if (switched) {
+    guideBrowser.value = browser;
+    showGuide();
+  } else showPairHint();
   const connected = payload.paired && payload.extensionOnline && payload.bridgeOnline !== false && payload.compatibility?.compatible !== false;
   prioritizeConnection(connected);
-  const queueError = queueKey && payload[queueKey + 'Error'];
+  const queueError = connected && queueKey ? payload[queueKey + 'Error'] : null;
   const error = queueError ? null : payload.lastCommandError;
-  const hint = error === 'autoplay-blocked' ? 'commandAutoplay' :
+  const hint = error === 'autoplay-blocked' ? (browser === 'firefox' ? 'firefoxAutoplay' : 'commandAutoplay') :
     ['pairing-required', 'authorization-lost'].includes(error) ? 'commandPairing' :
     ['extension-unavailable', 'browser-api-failed', 'bridge-unavailable'].includes(error) ? 'commandExtension' :
     ['delivery-uncertain', 'playback-unconfirmed'].includes(error) ? 'commandDelivery' : 'commandPlayer';
   const queueHint = queueKey + (queueError?.endsWith('-update-required') ? 'Update' : 'Unavailable');
-  $('commandStatus').textContent = queueError ? t(queueHint) :
+  const commandStatus = payload.compatibility?.compatible === false || payload.pairingRequired ? '' :
+    queueError ? t(queueHint) :
     error ? `${t('commandFailed')} ${t(hint)} (${error})` : '';
+  if ($('commandStatus').textContent !== commandStatus) $('commandStatus').textContent = commandStatus;
   const compatibility = payload.compatibility;
   $('versionInfo').textContent = `${t('pluginLabel')} ${payload.pluginVersion || '—'} · ${t('extensionLabel')} ${compatibility?.extensionVersion || '—'} · ${t('protocolLabel')} ${compatibility?.negotiatedProtocolVersion || '—'}${compatibility?.legacy ? ` (${t('legacyProtocol')})` : ''}`;
   if (payload.pin && /^\d{6}$/.test(payload.pin)) {
@@ -218,23 +251,27 @@ function showConnection(payload) {
   if (payload.bridgeOnline === false && payload.portError) {
     $('portStatus').textContent = `${t('portOffline')} ${payload.portError}`;
   }
+  let status;
   if (compatibility?.compatible === false) {
     const key = compatibility.updateRequired === 'plugin' ? 'updatePlugin' : compatibility.updateRequired === 'extension' ? 'updateExtension' : 'protocolInvalid';
-    $('pairState').textContent = t(key);
-    $('commandStatus').textContent = '';
+    status = t(key);
   } else if (payload.pin) {
-    $('pairState').textContent = t('pinIssued');
+    status = t('pinIssued');
   } else if (!payload.paired) {
-    $('pairState').textContent = t('unpaired');
+    status = t('unpaired');
+  } else if (payload.pairingRequired) {
+    status = t('commandPairing') + ' (pairing-required)';
   } else if (!payload.extensionOnline) {
-    $('pairState').textContent = t('extensionMissing');
+    status = t('extensionMissing');
   } else if (!payload.playerActive) {
-    $('pairState').textContent = t('playerMissing');
+    status = t('playerMissing');
   } else if (payload.playerStale) {
-    $('pairState').textContent = t('sleeping');
+    status = t('sleeping');
   } else {
-    $('pairState').textContent = t('connected');
+    status = t(error === 'autoplay-blocked' ? 'extensionConnected' : 'connected');
   }
+  if (browser) status = browsers.get(browser) + ' · ' + status;
+  if ($('pairState').textContent !== status) $('pairState').textContent = status;
   if (responseTimer) { clearTimeout(responseTimer); responseTimer = null; }
 }
 async function requestConnection(type='get-connection', fields = {}) {
@@ -267,9 +304,10 @@ client.didReceiveSettings.subscribe(msg => {
   updateKeyArtworkOptions(msg.payload?.settings || {});
 });
 $('installExtension').addEventListener('click', async () => {
+  if (guideBrowser.value !== 'chrome') return;
   $('companionHint').textContent = t('companionHint');
   try { await client.send('openUrl', { url: CHROME_STORE_URL }); }
-  catch { $('companionHint').textContent = t('storeOpenFailed'); }
+  catch { if (guideBrowser.value === 'chrome') $('companionHint').textContent = t('storeOpenFailed'); }
 });
 $('generatePin').addEventListener('click', () => { lastPin = ''; void requestConnection('generate-pin'); });
 // Read event.target.value from the native input while persistence is pending.

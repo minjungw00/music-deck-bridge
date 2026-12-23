@@ -63,8 +63,10 @@ function createDeckController({ displayed, commands, session, ports, players, ou
     }
     const linked = albumSettings(group);
     const chosen = players.selected();
+    const access = session.access;
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,
+        browser: session.paired ? access.browser : null, pairingRequired: access?.pairingRequired === true,
         extensionOnline: session.extensionOnline(), playerActive: Boolean(chosen),
         playerStale: Boolean(chosen) && now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS,
         pin: session.pin, expiresAt: session.expiresAt,

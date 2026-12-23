@@ -14,6 +14,14 @@ Never share real PINs, tokens or `auth.json`. Redact personal paths and listenin
 
 ## Connection and pairing / 연결과 PIN
 
+In 1.4.0-dev, closing the browser stops extension contact. **Waiting for the browser** means the plugin still has the pairing. Press the YouTube Music launch key to reopen it. If the browser is already open, check the paired profile, extension and port.
+
+1.4.0-dev에서 브라우저를 닫으면 확장 프로그램의 응답이 끊깁니다. **응답 대기 중**이면 플러그인에 연결 정보가 남아 있으므로 새 PIN이 필요 없습니다. **YouTube Music 실행** 버튼으로 다시 여세요. 이미 열려 있다면 연결한 프로필, 확장 프로그램 활성화 여부와 포트를 확인하세요.
+
+**Setup guide** only changes the instructions. To switch, generate a PIN and enter it in the target browser's extension within ten minutes. Successful pairing replaces the previous connection and clears the plugin's last-track record.
+
+**설치·전환 안내**에서 브라우저를 선택하면 안내만 바뀝니다. 전환하려면 새 PIN을 발급하고 10분 안에 원하는 브라우저의 확장 팝업에 입력하세요. 연결이 완료되면 이전 연결이 해제되고 플러그인에 저장된 마지막 곡 기록이 지워집니다.
+
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |
 | Connection refused / 연결 실패 | Start Stream Deck, confirm both components use the same port and check for a port conflict. | Stream Deck을 실행하고 양쪽 포트 및 충돌 여부를 확인하세요. |
@@ -68,7 +76,7 @@ When a control shows the warning triangle, select that action in the Stream Deck
 | `delivery-uncertain` | Check the player before repeating: the original input may have executed. | 이미 실행됐을 수 있으므로 플레이어 상태를 확인한 뒤 다시 누르세요. |
 | `playback-unconfirmed` | Input was dispatched, but playback/track change was not observed. Check the player before retrying. | 입력 후 재생·곡 변경을 확인하지 못했습니다. 플레이어 상태를 먼저 확인하세요. |
 | `player-error` | Resolve the reported player/media error in YouTube Music. | YouTube Music에서 플레이어·미디어 오류를 확인하세요. |
-| `autoplay-blocked` | Start playback in the YouTube Music window, then retry. | YouTube Music 창에서 직접 재생한 뒤 재시도하세요. |
+| `autoplay-blocked` | Play once in YouTube Music and retry. For playback after restarting Firefox, click the blocked autoplay icon in the address bar at `music.youtube.com` and choose [Allow Audio and Video](https://support.mozilla.org/en-US/kb/block-autoplay) for this site. | YouTube Music에서 직접 한 번 재생하고 다시 시도하세요. Firefox 재시작 후에도 허용하려면 `music.youtube.com` 주소창의 자동 재생 차단 아이콘에서 이 사이트에만 [오디오 및 비디오 허용](https://support.mozilla.org/ko/kb/block-autoplay)을 선택하세요. |
 
 For Previous, compare track identity and playback position separately. The site's control may restart the current song rather than select another one. At the beginning of a restored selection, an unchanged song/position can provide no observable transition; `playback-unconfirmed` then does not establish a dropped input or stopped playback. Compare the site's own control before changing delivery behavior; a first queue position alone does not prove the absence of playable history or rule out looping.
 
