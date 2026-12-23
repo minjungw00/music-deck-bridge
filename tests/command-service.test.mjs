@@ -26,6 +26,33 @@ function harness({ selected = null } = {}) {
   } };
 }
 
+test('recent Deck failure survives a retry but ignores popup failures, cancelled inputs and previous pairings', async () => {
+  const h = harness();
+  const action = { action: 'io.github.minjungw00.musicdeckbridge.nowplaying', settings: { private: true } };
+  const send = async (ok, options) => {
+    const poll = h.channel();
+    const result = h.commands.request('toggle', 0, options);
+    await h.advance(50);
+    h.commands.acknowledge(poll.replies[0].data.commands[0].id, ok, 'autoplay-blocked');
+    assert.equal(await result, ok);
+  };
+  await send(false, { action });
+  const failure = { at: 1050, action: 'nowplaying', command: 'toggle', error: 'autoplay-blocked' };
+  assert.deepEqual(h.commands.recentDeckFailure, failure);
+  await send(true, { action });
+  assert.equal(h.commands.errorFor(action), '');
+  await send(false, { action: {}, playerKey: 'popup-track' });
+  const pending = h.commands.request('toggle', 0, { action });
+  h.commands.cancelDeck();
+  assert.equal(await pending, null);
+  assert.deepEqual(h.commands.recentDeckFailure, failure);
+  h.session.pairingRequired = true;
+  assert.equal(await h.commands.request('toggle', 0, { action }), false);
+  assert.equal(h.commands.recentDeckFailure.error, 'pairing-required');
+  h.commands.reset();
+  assert.equal(h.commands.recentDeckFailure, null);
+});
+
 test('switching cancels pending Deck launches without disconnecting the old browser or its popup', async () => {
   const old = harness(), selected = harness();
   old.session.browser = 'chrome';

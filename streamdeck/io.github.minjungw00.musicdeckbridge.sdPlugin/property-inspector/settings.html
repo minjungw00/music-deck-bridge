@@ -24,7 +24,11 @@
     #targetBrowser { width: 100%; }
     #guideBrowser:focus-visible, #targetBrowser:focus-visible { outline: 2px solid #9e9e9e; }
     #commandStatus:empty, #pairHint:empty { display: none; }
-    :lang(ko) #connectionSection p { word-break: keep-all; }
+    #recentFailure { margin: 0 12px 14px 116px; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+    #recentFailure summary { cursor: pointer; color: #ffd18a; }
+    #failureInfo { display: block; color: #e6e6e6; white-space: pre-line; }
+    #failureHint { color: #ccc; margin: 5px 0 0; }
+    :lang(ko) #connectionSection p, :lang(ko) #recentFailure { word-break: keep-all; }
     #stepLabel, #feedbackDurationLabel { color: #fff; font-variant-numeric: tabular-nums; min-width: 24px; }
     .port-input { width: 88px; min-width: 72px; }
     .connection { border-top: 1px solid #515151; padding-top: 10px; margin-top: 8px; }
@@ -216,6 +220,10 @@
     </sdpi-item>
     <p id="pairState" class="status" role="status" aria-live="polite">Checking connection…</p>
     <p id="commandStatus" class="hint" role="status" aria-live="polite"></p>
+    <details id="recentFailure" hidden>
+      <summary><span id="failureTitle"></span><span id="failureInfo"></span></summary>
+      <p id="failureHint"></p>
+    </details>
     <p id="versionInfo" class="hint"></p>
     <sdpi-item id="guideRow" label="Setup guide">
       <div class="inline connection-actions">

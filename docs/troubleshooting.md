@@ -64,9 +64,13 @@ Update the plugin or extension named in an incompatibility message. Existing cre
 
 ## Command warnings / 버튼 경고
 
-When a control shows the warning triangle, select that action in the Stream Deck app. In its lower settings panel, look in **Browser connection** (**Chrome connection** on earlier versions), below the PIN button and connection/version lines, for the failure explanation ending in `(error-code)`. There is no separate “last command error” setting. In 1.4.0-dev, each displayed action has its own command error. A successful input on that action clears it. Pairing and protocol warnings apply to all actions. Earlier versions can show another button’s last error.
+In 1.4.0-dev, select any Music Deck Bridge key or dial and scroll to **Browser connection**. Expand **Last Stream Deck error** to see the local time, action, error code and recovery steps for the selected browser. Each browser keeps one failure in memory until another failure, re-pairing, unpairing or a plugin restart. Successful retries leave this record in place. Popup commands and cancelled inputs are excluded.
 
-버튼에 노란 삼각형이 표시되면 Stream Deck 앱에서 해당 버튼을 선택하세요. 하단 설정 패널의 **브라우저 연결**(이전 버전은 **Chrome 연결**) 영역에서 PIN 발급 버튼 및 연결 상태·버전 표시 아래에 있는 `(오류 코드)`로 끝나는 실패 안내를 확인하세요. ‘마지막 명령 오류’라는 별도 설정 항목은 없습니다. 1.4.0-dev에서는 표시 중인 버튼별로 오류를 구분하며 해당 버튼의 명령이 성공하면 안내가 지워집니다. 연결 및 규약 문제는 모든 버튼에 표시됩니다. 이전 버전에서는 다른 버튼의 마지막 오류가 표시될 수 있습니다.
+For a yellow triangle, select the exact key or dial that sent the command. Its own warning clears after a successful input on that control. Pairing and protocol warnings apply to all controls. On older builds, check the message below the PIN button in **Browser connection** or **Chrome connection**.
+
+1.4.0-dev에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 제어 대상으로 선택한 브라우저에서 마지막으로 실패한 명령의 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. 브라우저마다 최근 한 건을 메모리에 보관하며 재시도에 성공해도 기록은 남습니다. 새로 페어링하거나 연결을 해제하거나 플러그인을 재시작하면 초기화됩니다. 확장 팝업 명령과 취소된 입력은 기록에서 제외됩니다.
+
+노란 삼각형이 표시된 키나 다이얼을 선택하면 해당 입력의 오류 안내도 볼 수 있습니다. 같은 키나 다이얼에서 명령이 성공하면 이 안내가 사라집니다. 연결 및 통신 규약 경고는 모든 키와 다이얼에 표시됩니다. 이전 빌드에서는 **브라우저 연결** 또는 **Chrome 연결** 영역의 PIN 발급 버튼 아래를 확인하세요.
 
 | Code | English | 한국어 |
 | --- | --- | --- |

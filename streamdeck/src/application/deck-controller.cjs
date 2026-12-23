@@ -68,6 +68,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const linked = albumSettings(group);
     const chosen = players.selected();
     const access = session.access;
+    const failure = session.paired && commands.recentDeckFailure;
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,
         targets: browsers?.targets, selectionFailed: request.selectionFailed,
@@ -76,7 +77,9 @@ function createDeckController({ displayed, commands, session, ports, players, br
         playerStale: Boolean(chosen) && now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS,
         pin: session.pin, expiresAt: session.expiresAt,
         serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error,
-        lastCommandError: commands.errorFor(displayed.get(context)),
+        lastCommandError: commands.errorFor(item),
+        recentDeckFailure: failure ? { at: failure.at, error: failure.error,
+          label: output.actionLabel(failure.action, failure.command) } : null,
         repeatError: commands.repeatError, shuffleError: commands.shuffleError,
         linkedArtworkFit: linked.fit, linkedArtworkGap: linked.gap,
         pluginVersion: version, ...protocol.descriptor, compatibility: session.compatibility } });

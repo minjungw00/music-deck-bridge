@@ -408,6 +408,23 @@ for (const protectedManifest of [false, true]) {
     assert.equal(connected.extensionOnline, true);
     assert.equal(connected.browser, 'firefox');
     assert.equal(connected.pairingRequired, false);
+    assert.equal(connected.recentDeckFailure, null);
+    const poll = post('/browser-listen', { token: pair.token });
+    send('keyDown', 'nowplaying', {});
+    const [toggle] = (await poll).commands;
+    await post('/browser-result', { token: pair.token, id: toggle.id, ok: false, reason: 'autoplay-blocked' });
+    const dial = await connection('trackdial');
+    assert.equal(dial.lastCommandError, '');
+    assert.ok(Number.isSafeInteger(dial.recentDeckFailure.at));
+    assert.deepEqual(dial.recentDeckFailure, { at: dial.recentDeckFailure.at,
+      label: '현재 곡 · 재생 / 일시정지', error: 'autoplay-blocked' });
+    const key = await connection();
+    assert.equal(key.lastCommandError, 'autoplay-blocked');
+    assert.deepEqual(key.recentDeckFailure, dial.recentDeckFailure);
+    const retry = post('/browser-listen', { token: pair.token });
+    send('keyDown', 'nowplaying', {});
+    await post('/browser-result', { token: pair.token, id: (await retry).commands[0].id, ok: true });
+    assert.equal((await connection()).lastCommandError, '');
     // The test host has no browser installation roots. A failed store launch
     // must reach the requesting inspector and leave the active pair intact.
     send('sendToPlugin', 'nowplaying', { type: 'open-extension-store', browser: 'edge' });
@@ -484,16 +501,20 @@ for (const protectedManifest of [false, true]) {
     await post('/sync', { token: edge.token, clientId: 1, state: { ...state, title: 'Edge song', volume: 22 } });
     const targets = await connection();
     assert.equal(targets.browser, 'firefox');
+    assert.equal(targets.recentDeckFailure.label, '다음 곡');
     assert.deepEqual(targets.targets, [{ browser: 'firefox', online: true }, { browser: 'edge', online: true }]);
     assert.ok(!JSON.stringify(targets).includes(edge.token));
     await waitFor(() => dialFeedback()?.value?.value === state.title && volumeFeedback()?.value === '50%');
     send('sendToPlugin', 'nowplaying', { type: 'select-browser', browser: 'edge' });
     await waitFor(() => dialFeedback()?.value?.value === 'Edge song' && volumeFeedback()?.value === '22%');
-    assert.equal((await connection('toggle')).browser, 'edge');
+    const edgeInspector = await connection('toggle');
+    assert.equal(edgeInspector.browser, 'edge');
+    assert.equal(edgeInspector.recentDeckFailure, null);
     origin = firefoxOrigin;
     await post('/sync', { token: pair.token, clientId: 1, state: { ...state, title: 'Firefox song', volume: 67 } });
     send('sendToPlugin', 'toggle', { type: 'select-browser', browser: 'firefox' });
     await waitFor(() => dialFeedback()?.value?.value === 'Firefox song' && volumeFeedback()?.value === '67%');
+    assert.deepEqual((await connection('trackdial')).recentDeckFailure, targets.recentDeckFailure);
     await closePeer(peer);
     assert.equal(peerClose?.code, 1000, diagnostics());
     assert.deepEqual(errors, [], diagnostics());

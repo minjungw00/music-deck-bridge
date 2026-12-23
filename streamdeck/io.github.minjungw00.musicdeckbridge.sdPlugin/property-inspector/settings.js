@@ -253,6 +253,42 @@ function storeFailed(browser) {
 }
 // Store launches use the guide selection independently of the Deck target.
 guideBrowser.addEventListener('change', showGuide);
+function commandHint(error, browser, compatibility) {
+  if (error === 'autoplay-blocked') return t(browser === 'firefox' ? 'firefoxAutoplay' : 'commandAutoplay');
+  if (['pairing-required', 'authorization-lost'].includes(error)) return t('commandPairing');
+  if (['extension-unavailable', 'browser-api-failed', 'bridge-unavailable'].includes(error)) return t('commandExtension');
+  if (['delivery-uncertain', 'playback-unconfirmed'].includes(error)) return t('commandDelivery');
+  if (['protocol-incompatible', 'invalid-protocol'].includes(error)) {
+    return t(compatibility?.updateRequired === 'plugin' ? 'updatePlugin' :
+      compatibility?.updateRequired === 'extension' ? 'updateExtension' : 'protocolInvalid');
+  }
+  for (const key of ['repeat', 'shuffle']) {
+    if (error === key + '-update-required') return t(key + 'Update');
+    if (error === key + '-unavailable') return t(key + 'Unavailable');
+  }
+  return t('commandPlayer');
+}
+function showRecentFailure(payload, browser) {
+  const panel = $('recentFailure');
+  const failure = payload.recentDeckFailure;
+  panel.hidden = !browser || !failure;
+  if (panel.hidden) {
+    panel.open = false;
+    if (panel.dataset.record) {
+      delete panel.dataset.record;
+      $('failureTitle').textContent = $('failureInfo').textContent = $('failureHint').textContent = '';
+    }
+    return;
+  }
+  const hint = commandHint(failure.error, browser, payload.compatibility);
+  const record = JSON.stringify([browser, failure, hint]);
+  if (panel.dataset.record === record) return;
+  panel.dataset.record = record;
+  const time = new Date(failure.at).toLocaleString(MusicDeckLanguage.html(language));
+  $('failureTitle').textContent = t('recentFailure') + ' · ' + browsers.get(browser);
+  $('failureInfo').textContent = `${time}\n${failure.label} (${failure.error})`;
+  $('failureHint').textContent = hint;
+}
 function showConnection(payload) {
   const browser = pairedBrowser(payload);
   const switched = browser && browser !== pairedBrowser(currentStatus);
@@ -266,16 +302,12 @@ function showConnection(payload) {
   prioritizeConnection(connected);
   const queueError = connected && queueKey ? payload[queueKey + 'Error'] : null;
   const error = queueError ? null : payload.lastCommandError;
-  const hint = error === 'autoplay-blocked' ? (browser === 'firefox' ? 'firefoxAutoplay' : 'commandAutoplay') :
-    ['pairing-required', 'authorization-lost'].includes(error) ? 'commandPairing' :
-    ['extension-unavailable', 'browser-api-failed', 'bridge-unavailable'].includes(error) ? 'commandExtension' :
-    ['delivery-uncertain', 'playback-unconfirmed'].includes(error) ? 'commandDelivery' : 'commandPlayer';
-  const queueHint = queueKey + (queueError?.endsWith('-update-required') ? 'Update' : 'Unavailable');
-  const commandStatus = payload.compatibility?.compatible === false || payload.pairingRequired ? '' :
-    queueError ? t(queueHint) :
-    error ? `${t('commandFailed')} ${t(hint)} (${error})` : '';
-  if ($('commandStatus').textContent !== commandStatus) $('commandStatus').textContent = commandStatus;
   const compatibility = payload.compatibility;
+  const commandStatus = compatibility?.compatible === false || payload.pairingRequired ? '' :
+    queueError ? commandHint(queueError, browser, compatibility) :
+    error ? `${t('commandFailed')} ${commandHint(error, browser, compatibility)} (${error})` : '';
+  if ($('commandStatus').textContent !== commandStatus) $('commandStatus').textContent = commandStatus;
+  showRecentFailure(payload, browser);
   $('versionInfo').textContent = `${t('pluginLabel')} ${payload.pluginVersion || '—'} · ${t('extensionLabel')} ${compatibility?.extensionVersion || '—'} · ${t('protocolLabel')} ${compatibility?.negotiatedProtocolVersion || '—'}${compatibility?.legacy ? ` (${t('legacyProtocol')})` : ''}`;
   if (payload.pin && /^\d{6}$/.test(payload.pin)) {
     lastPin = payload.pin;

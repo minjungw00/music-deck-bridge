@@ -169,6 +169,32 @@ test('the target selector lists paired browsers only, including offline targets,
   assert.equal(targetSection.classList.hidden, true);
 });
 
+test('the dial inspector distinguishes key failure history from current dial warnings', async () => {
+  const pi = makeInspector('io.github.minjungw00.musicdeckbridge.trackdial');
+  await pi.ready();
+  const { recentFailure, failureTitle, failureInfo, failureHint, commandStatus } = pi.elems;
+  const at = Date.now();
+  const payload = { type:'connection', paired:true, browser:'firefox', extensionOnline:true, playerActive:true,
+    recentDeckFailure: { at, label:'현재 곡 · 재생 / 일시정지', error:'autoplay-blocked' } };
+  pi.subscribers.connection({ payload });
+  assert.equal(commandStatus.textContent, '');
+  assert.equal(recentFailure.hidden, false);
+  assert.match(failureTitle.textContent, /최근 Stream Deck 오류 · Firefox/);
+  assert.ok(failureInfo.textContent.includes(new Date(at).toLocaleString('ko')));
+  assert.match(failureInfo.textContent, /현재 곡 · 재생.*autoplay-blocked/);
+  assert.match(failureHint.textContent, /오디오 및 비디오 허용/);
+  recentFailure.open = true;
+  pi.subscribers.connection({ payload: { ...payload, lastCommandError:'player-not-ready' } });
+  assert.match(commandStatus.textContent, /player-not-ready/);
+  assert.equal(recentFailure.open, true);
+  assert.match(failureInfo.textContent, /autoplay-blocked/);
+  pi.subscribers.connection({ payload: { ...payload, browser:'edge', recentDeckFailure:null } });
+  assert.equal(recentFailure.hidden, true);
+  assert.equal(recentFailure.open, false);
+  assert.equal(failureInfo.textContent, '');
+  assert.equal(failureHint.textContent, '');
+});
+
 test('store launch errors offer manual installation only for the selected browser', async () => {
   const pi = makeInspector();
   await pi.ready();

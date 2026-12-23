@@ -1,9 +1,16 @@
 'use strict';
+const { join } = require('node:path');
 const { PLUGIN_ID, ACTION_NAMES } = require('../domain/actions.cjs');
 const { resolve: resolveLanguage } = require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/language.js');
 
 function createDeckAdapter({ onEvent, onConnected, log, isTest = false }) {
   let streamDeck, sdOnline = false, locale = 'en';
+  let labels = {};
+  function actionLabel(action, command) {
+    const name = labels[PLUGIN_ID + '.' + action]?.Name || action;
+    const operation = labels[PLUGIN_ID + '.' + command]?.Name;
+    return operation && command !== action ? name + ' · ' + operation : name;
+  }
   function sendStream(message) {
     if (!sdOnline) return false;
     let result;
@@ -32,6 +39,9 @@ function createDeckAdapter({ onEvent, onConnected, log, isTest = false }) {
     const sdk = require('@elgato/streamdeck');
     streamDeck = sdk.default;
     locale = resolveLanguage(streamDeck.info.application.language);
+    // The installed bundle runs in bin/. Reuse the host's localized action list.
+    try { labels = require(join(__dirname, '..', locale + '.json')); }
+    catch { log('Unable to load localized action names.'); }
     class BridgeAction extends sdk.SingletonAction {
       constructor(name) { super(); this.manifestId = `${PLUGIN_ID}.${name}`; }
       forward(ev) {
@@ -60,7 +70,7 @@ function createDeckAdapter({ onEvent, onConnected, log, isTest = false }) {
     }).catch(error => { log(`Stream Deck connection error: ${error.message}`); process.exitCode = 1; });
   }
 
-  return { send: sendStream, connect: connectDeck,
+  return { send: sendStream, connect: connectDeck, actionLabel,
     get online() { return sdOnline; }, get locale() { return locale; },
     writeLog(message) { streamDeck?.logger.info(message); } };
 }

@@ -4,6 +4,7 @@ const { dispatchBudget, isBrowserCommand, isRatingCommand, isQueueControl: queue
   require('../../../chrome-extension/command-policy.js');
 const { PLAYER_STALE_MS, trackKey } = require('../domain/player-state.cjs');
 const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
+const { ACTION_NAMES, actionName } = require('../domain/actions.cjs');
 const COMMAND_ERRORS = new Set(['pairing-required', 'extension-unavailable', 'command-timeout',
   'authorization-lost', 'injection-unavailable', 'receiver-unavailable', 'delivery-uncertain',
   'player-rejected', 'player-not-ready', 'browser-api-failed', 'bridge-unavailable', 'command-failed',
@@ -28,6 +29,9 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
   // The displayed action instance, not its UUID or an old recycled context,
   // owns the inspector result. Popup requests have no displayed action.
   let actionResults = new WeakMap();
+  // Keep only the latest completed Deck failure in this browser session.
+  // Never keep the displayed action, its settings, or a popup's player key.
+  let recentDeckFailure = null;
   let latestRequest = 0;
   const hasLaunchableRequest = () => [...browserRequests.values()].some(request =>
     !request.popup && (request.queueStartup || !queueControl(request.type)));
@@ -130,22 +134,31 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
   async function requestPlayerCommand(type, amount = 0, { playerKey, action } = {}) {
     if (!isBrowserCommand(type)) return false;
     const session = getSession();
-    if (session.pairingRequired) { lastCommandError = 'pairing-required'; return false; }
-    if (session.blocked) { lastCommandError = session.errorCode; return false; }
+    const popup = Boolean(playerKey);
+    const source = !popup && actionName(action?.action || '');
+    function recordFailure(error) {
+      if (ACTION_NAMES.includes(source)) recentDeckFailure = { at: now(), action: source, command: type, error };
+      return error;
+    }
+    if (session.pairingRequired) { lastCommandError = recordFailure('pairing-required'); return false; }
+    if (session.blocked) { lastCommandError = recordFailure(session.errorCode); return false; }
     const result = { error: '' };
     if (action) actionResults.set(action, result);
     const entry = selectedEntry();
     const state = entry?.[1];
-    const popup = Boolean(playerKey);
     const isQueue = queueControl(type);
     const queueStartup = isQueue && !playerKey && (!state?.title || !browserWaiter);
     if (isQueue) {
       const error = queueStartup ? (session.paired ? '' : 'pairing-required') : queueError(type, state);
-      if (error) { result.error = lastCommandError = error; return false; }
+      if (error) { result.error = lastCommandError = recordFailure(error); return false; }
       if (state?.title) playerKey = trackKey(state);
     }
     // Keep existing controls available when paired with a legacy extension.
-    if (type !== 'open' && !isQueue && !browserCapable && entry && !playerKey) return legacy.add(type, amount);
+    if (type !== 'open' && !isQueue && !browserCapable && entry && !playerKey) {
+      const accepted = legacy.add(type, amount);
+      if (!accepted) result.error = recordFailure('command-failed');
+      return accepted;
+    }
     if (type === 'open') {
       const existing = [...browserRequests.values()].find(request => request.type === 'open');
       if (existing) {
@@ -153,7 +166,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
         return existing.promise;
       }
     }
-    if (browserRequests.size >= 60) { result.error = 'command-failed'; return false; }
+    if (browserRequests.size >= 60) { result.error = recordFailure('command-failed'); return false; }
     let resolve;
     const promise = new Promise(done => { resolve = done; });
     const issuedAt = now();
@@ -173,7 +186,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
         const failure = COMMAND_ERRORS.has(reason) ? reason : 'command-failed';
         playbackTrace(request, 'bridge-result', ok ? 'ok' : failure);
         if (reason !== 'command-superseded') {
-          result.error = ok ? '' : failure;
+          result.error = ok ? '' : recordFailure(failure);
           if (request.order === latestRequest) lastCommandError = result.error;
         }
         if (!ok && reason !== 'command-superseded') log(`Browser command ${type} failed: ${failure}`);
@@ -222,6 +235,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
     },
     queueReorderedFor(action) { return actionResults.get(action)?.queueReordered === true; },
     get lastError() { return lastCommandError; },
+    get recentDeckFailure() { return recentDeckFailure; },
     get repeatError() { return queueError('repeat', selectedEntry()?.[1]); },
     get shuffleError() { return queueError('shuffle', selectedEntry()?.[1]); },
     clearProtocolError() {
@@ -238,7 +252,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, tracePla
       legacy.clearQueue();
       for (const request of pending) request.finish(false, 'command-superseded');
     },
-    reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; },
+    reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; recentDeckFailure = null; },
     block(compatibility) {
       actionResults = new WeakMap();
       cancel({ error: 'Incompatible bridge protocol', errorCode: compatibility.errorCode, compatibility }, 409, compatibility.errorCode);

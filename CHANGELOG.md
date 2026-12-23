@@ -2,6 +2,7 @@
 
 ## 1.4.0-dev
 
+- Show the selected browser's most recent Stream Deck failure in every key and dial's settings, with the time, action, error code and recovery steps.
 - Keep one pairing and last track per browser. Switch the control target for all Stream Deck keys and dials without entering another PIN.
 - Start browsers in their own installation directories so they do not hold the Stream Deck plugin folder open during removal or updates.
 - Open the Chrome Web Store listing in the Chromium browser selected in Stream Deck's setup guide, independently of the paired browser.

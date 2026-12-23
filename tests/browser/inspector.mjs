@@ -37,6 +37,8 @@ test('real SDPI components localize their first rendered labels without changing
         if (event.payload.type === 'select-browser') fixture.browser = event.payload.browser;
         socket.send(JSON.stringify({ event: 'sendToPropertyInspector',
           payload: { type: 'connection', paired: Boolean(fixture.browser), browser: fixture.browser,
+            recentDeckFailure: fixture.browser === 'firefox' ?
+              { at: 1760000000000, label: 'Now Playing · Play / Pause', error: 'autoplay-blocked' } : null,
             targets: [{ browser: 'firefox', online: false }, { browser: 'edge', online: true }], serverPort: 17864 } }));
       }
     });
@@ -128,8 +130,15 @@ test('real SDPI components localize their first rendered labels without changing
         const target = page.locator('#targetBrowser');
         await target.waitFor({ state: 'visible' });
         assert.equal(await target.inputValue(), 'firefox');
+        const history = page.locator('#recentFailure');
+        assert.match(await history.locator('summary').innerText(), /Firefox[\s\S]+autoplay-blocked/);
+        assert.equal(await page.locator('#commandStatus').isVisible(), false);
+        await history.locator('summary').click();
+        assert.match(await page.locator('#failureHint').innerText(), /music.youtube.com/);
+        assert.ok(await history.evaluate(section => section.scrollWidth <= innerWidth - 116));
         await target.selectOption('edge');
         await page.waitForFunction(() => document.getElementById('pairState').textContent.startsWith('Microsoft Edge'));
+        assert.equal(await history.isVisible(), false);
         assert.equal(current.browser, 'edge');
         assert.equal(await target.locator('option').count(), 2);
         assert.ok(await page.locator('#connectionSection').evaluate(section => section.scrollWidth <= innerWidth));
