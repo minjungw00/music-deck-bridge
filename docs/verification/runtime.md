@@ -19,6 +19,12 @@ Evidence through December 23, 2026 (Asia/Seoul). [Release verification](releases
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
+### December 23 toolbar popup width
+
+On Windows, the unpaired Korean Firefox 162.0.2 popup measured 1,412 physical pixels wide with 30px left and 877px right of Open YouTube Music. The extensions menu and pinned button gave the same result. Moving the fixed 320 CSS px width from the root to the body removed the excess. Restoring the original CSS brought it back.
+
+Body width alone increased the Chromium fixture viewport from 326 to 332 CSS px. Capping the root at 320 CSS px restored 326. With both changes, Windows UI Automation measured Firefox at 565px with 30px on either side and Chrome 159.0.8154.59 unchanged at 570px with 29px left and 39px right including the scrollbar. Both measurements held with settings open and closed. The eight-language Chromium fixture checks the insets allowing for the scrollbar.
+
 ### December 23 signed-in Chrome and Firefox
 
 On Windows, Chrome 159.0.8154.59 and Firefox 162.0.2 ran the unpacked and temporary extensions from `1.3.1-dev+gcaaafa17b66c.local20261223112144195` on signed-in YouTube Music tabs. Windows UI Automation operated the toolbar popups and site controls. Each extension paired by PIN to its own packaged plugin process in test mode. Deck inputs used the test event endpoint. This run did not exercise a physical or Virtual Stream Deck.

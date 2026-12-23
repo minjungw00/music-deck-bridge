@@ -57,7 +57,9 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
         if (!ready) await delay(20);
       }
       assert.ok(ready, language);
-      const ui = await evaluate(`(() => ({lang:document.documentElement.lang,
+      const ui = await evaluate(`(() => ({lang:document.documentElement.lang, viewport:innerWidth,
+        scrollbar:document.documentElement.scrollHeight > innerHeight ?
+          parseFloat(getComputedStyle(document.documentElement, '::-webkit-scrollbar').width) : 0,
         labels:{ ...Object.fromEntries(['connect','refresh','forget','portLabel','settingsSummary','openPlayer'].map(id=>[id,document.getElementById(id).textContent])),
           installPlugin:document.getElementById('installPluginLabel').textContent,
           openStreamDeck:document.getElementById('openStreamDeckLabel').textContent },
@@ -88,6 +90,9 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
       assert.ok(Math.abs(ratingsGap - queueGap) < 0.5, `${language}: equal spacing within pairs`);
       assert.ok(middleGap > Math.max(ratingsGap, queueGap), `${language}: wider spacing between pairs`);
       const transport = ui.rows[0];
+      const rightInset = ui.viewport - transport.right;
+      assert.ok(Math.min(Math.abs(rightInset - transport.left), Math.abs(rightInset - ui.scrollbar - transport.left)) <= 1,
+        `${language}: popup insets (${transport.left}px left, ${rightInset}px right) should match apart from the scrollbar`);
       for (const [index, [width, height]] of transport.sizes.entries()) {
         assert.ok(width > height && Math.abs(width - transport.sizes[0][0]) < 0.5, `${language}: equal rectangular buttons`);
         assert.ok(transport.radii[index] > 0 && transport.radii[index] < height / 2, `${language}: rounded corners`);
