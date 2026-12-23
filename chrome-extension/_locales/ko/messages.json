@@ -182,6 +182,9 @@
   "controlFailed": {
     "message": "명령 결과를 확인하지 못했습니다. 다시 시도하기 전에 YouTube Music을 확인하세요."
   },
+  "controlAutoplay": {
+    "message": "브라우저가 자동 재생을 차단했습니다. YouTube Music 탭에서 직접 재생한 뒤 다시 시도하세요."
+  },
   "controlChanged": {
     "message": "선택된 곡이 변경되었습니다. 현재 곡에서 다시 시도하세요."
   },

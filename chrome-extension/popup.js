@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const asset = path => extensionApi.runtime.getURL?.(path) || path;
 const language = extensionApi.i18n.getMessage('uiLanguageCode') || 'en';
 const text = Object.fromEntries(
-  ["heading","subtitle","companionHint","installPlugin","guide","pin","connect","refresh","forget","portLabel","savePort","portHint","portInvalid","portSaved","portLocal","invalid","checking","fail","connected","unknown","player","app","tab","current","waiting","artwork","stale","paired","removed","nowPlayingLabel","playerWaiting","settingsSummary","connectionStatusLabel","previous","next","play","pause","likeLabel","dislikeLabel","controlFailed","controlChanged","controlUpdate","volumeLabel","mute","unmute","openPlayer","openPlayerFailed",
+  ["heading","subtitle","companionHint","installPlugin","guide","pin","connect","refresh","forget","portLabel","savePort","portHint","portInvalid","portSaved","portLocal","invalid","checking","fail","connected","unknown","player","app","tab","current","waiting","artwork","stale","paired","removed","nowPlayingLabel","playerWaiting","settingsSummary","connectionStatusLabel","previous","next","play","pause","likeLabel","dislikeLabel","controlFailed","controlAutoplay","controlChanged","controlUpdate","volumeLabel","mute","unmute","openPlayer","openPlayerFailed",
     "repeatLabel","repeatOff","repeatAll","repeatOne","shuffleLabel","shuffleOff","shuffleOn","lastTrackLabel","openStreamDeck"]
     .map(key => [key, extensionApi.i18n.getMessage(key)])
 );
@@ -267,7 +267,11 @@ async function executeControl(command, player, extra = {}) {
       const result = await extensionApi.runtime.sendMessage({ type, command,
         playerId: player.id, trackKey: player.key, ...extra });
       if (closed || request !== latestControl) return result;
-      if (!result?.ok) display('controlFeedback', result?.reason === 'player-changed' ? text.controlChanged : text.controlFailed);
+      if (!result?.ok) {
+        const message = result?.reason === 'autoplay-blocked' ? text.controlAutoplay :
+          result?.reason === 'player-changed' ? text.controlChanged : text.controlFailed;
+        display('controlFeedback', message);
+      }
       return result;
     } catch {
       if (!closed && request === latestControl) display('controlFeedback', text.controlFailed);

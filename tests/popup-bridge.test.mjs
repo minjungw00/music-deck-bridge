@@ -60,6 +60,20 @@ test('popup commands use the existing browser channel and wait for the execution
   }
 });
 
+test('each concurrent popup request receives its own sanitized failure reason', async t => {
+  const bridge = await createBridgeFixture(t);
+  const { body: { token } } = await bridge.post('/pair', { pin: '654321' });
+  await bridge.post('/sync', { token, clientId: 12, state });
+  const send = command => bridge.post('/control', { token, command, playerId: '12', trackKey: state.trackId });
+  const listen = async () => (await bridge.post('/browser-listen', { token, concurrent: true, clientIds: [12] })).body.commands[0];
+  const first = send('toggle'), play = await listen();
+  const second = send('mute'), mute = await listen();
+  await bridge.post('/browser-result', { token, id: mute.id, ok: false, reason: 'arbitrary detail' });
+  await bridge.post('/browser-result', { token, id: play.id, ok: false, reason: 'autoplay-blocked' });
+  assert.equal((await first).body.reason, 'autoplay-blocked');
+  assert.equal((await second).body.reason, 'command-failed');
+});
+
 test('artwork endpoint returns only the currently selected cached image and cover revision', async t => {
   const { createHttpBridge } = await import('../streamdeck/src/adapters/http-bridge.cjs');
   let selected = ['12', { ...state, cover: 'https://i.ytimg.com/vi/a/cover.jpg', lastMediaSyncAt: Date.now() }];

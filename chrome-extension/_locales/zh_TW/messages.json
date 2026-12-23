@@ -182,6 +182,9 @@
   "controlFailed": {
     "message": "無法確認命令結果，請先檢查 YouTube Music，再決定是否重試。"
   },
+  "controlAutoplay": {
+    "message": "瀏覽器封鎖了自動播放。請先在 YouTube Music 分頁中播放，然後再試一次。"
+  },
   "controlChanged": {
     "message": "所選歌曲已變更，請對目前的歌曲再試一次。"
   },

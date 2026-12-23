@@ -338,6 +338,16 @@ test('waiting for a rating leaves navigation available and suppresses conflictin
   h.take('check').resolve(playerState()); await flush();
 });
 
+test('the popup explains a blocked Play without retrying it', async () => {
+  const h = harness(); await h.ready(); await showState(h);
+  const operation = h.element('playPause').click();
+  h.take('control').resolve({ ok: false, reason: 'autoplay-blocked' });
+  await operation;
+  assert.equal(h.element('controlFeedback').textContent, 'controlAutoplay');
+  assert.equal(h.requests.filter(r => r.type === 'control').length, 0);
+  h.close();
+});
+
 test('Pause stays available during navigation and an older command result cannot replace its feedback', async () => {
   const h = harness(); await h.ready(); await showState(h);
   const next = h.element('next').click(), nextReply = h.take('control');

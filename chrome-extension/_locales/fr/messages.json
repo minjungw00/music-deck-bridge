@@ -182,6 +182,9 @@
   "controlFailed": {
     "message": "Impossible de confirmer la commande. Vérifiez YouTube Music avant de réessayer."
   },
+  "controlAutoplay": {
+    "message": "Le navigateur a bloqué la lecture automatique. Lancez la lecture dans l’onglet YouTube Music, puis réessayez."
+  },
   "controlChanged": {
     "message": "Le titre sélectionné a changé. Réessayez sur le titre actuel."
   },

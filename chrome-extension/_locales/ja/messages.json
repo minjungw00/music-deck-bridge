@@ -182,6 +182,9 @@
   "controlFailed": {
     "message": "コマンドの結果を確認できませんでした。再試行する前に YouTube Music を確認してください。"
   },
+  "controlAutoplay": {
+    "message": "ブラウザーが自動再生をブロックしました。YouTube Music のタブで再生してから、もう一度お試しください。"
+  },
   "controlChanged": {
     "message": "選択された曲が変わりました。現在の曲でもう一度お試しください。"
   },

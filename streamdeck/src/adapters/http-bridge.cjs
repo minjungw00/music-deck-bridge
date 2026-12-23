@@ -94,9 +94,12 @@ function createHttpBridge({ session, players, commands, covers, getPorts, onDeck
           (isRatingCommand(body.command) && chosen[1].rating === null)) {
         return sendHttp(res, 200, { ok: false, reason: 'player-not-ready' }, origin);
       }
-      const ok = await commands.request(body.command, isVolumeAdjustment(body.command) ? body.amount : 0, { playerKey: player.key });
-      return sendHttp(res, 200, { ok: ok === true,
-        ...(!ok ? { reason: ok === null ? 'command-superseded' : 'command-failed' } : {}) }, origin);
+      // A concurrent Deck input can change the global error before this reply.
+      const action = {};
+      const ok = await commands.request(body.command, isVolumeAdjustment(body.command) ? body.amount : 0,
+        { playerKey: player.key, action });
+      const reason = ok === null ? 'command-superseded' : commands.errorFor(action) || 'command-failed';
+      return sendHttp(res, 200, { ok: ok === true, ...(!ok && { reason }) }, origin);
     }
     if (req.url === '/browser-listen') {
       // Reconcile after Chrome/worker restart too: tab-close notifications can be

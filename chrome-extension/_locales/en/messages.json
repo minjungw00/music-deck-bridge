@@ -182,6 +182,9 @@
   "controlFailed": {
     "message": "Could not confirm the command. Check YouTube Music before trying again."
   },
+  "controlAutoplay": {
+    "message": "Your browser blocked autoplay. Start playback in the YouTube Music tab, then try again."
+  },
   "controlChanged": {
     "message": "The selected track changed. Try again on the current track."
   },

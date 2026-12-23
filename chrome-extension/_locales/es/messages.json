@@ -182,6 +182,9 @@
   "controlFailed": {
     "message": "No se pudo confirmar el comando. Comprueba YouTube Music antes de volver a intentarlo."
   },
+  "controlAutoplay": {
+    "message": "El navegador bloqueó la reproducción automática. Inicia la reproducción en la pestaña de YouTube Music e inténtalo de nuevo."
+  },
   "controlChanged": {
     "message": "La canción seleccionada ha cambiado. Inténtalo de nuevo con la canción actual."
   },

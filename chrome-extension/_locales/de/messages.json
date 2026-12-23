@@ -182,6 +182,9 @@
   "controlFailed": {
     "message": "Befehl konnte nicht bestätigt werden. Vor einem erneuten Versuch YouTube Music prüfen."
   },
+  "controlAutoplay": {
+    "message": "Der Browser hat die automatische Wiedergabe blockiert. Starte die Wiedergabe im YouTube Music-Tab und versuche es erneut."
+  },
   "controlChanged": {
     "message": "Der ausgewählte Titel hat sich geändert. Mit dem aktuellen Titel erneut versuchen."
   },

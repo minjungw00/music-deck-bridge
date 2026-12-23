@@ -97,6 +97,30 @@ function harness({ ready = true, blocked = false, error = false, noEffect = fals
     result: pending => player.send({ type: 'player-playback-result', pending }) };
 }
 
+test('an audible, stalled first Play reports browser policy and accepts a new input after activation', async () => {
+  const h = harness({ initialState: -1, ignoredTypes: ['toggle'] });
+  h.player.audio.paused = true;
+  h.player.setNavigator({ userActivation: { hasBeenActive: false, isActive: false },
+    getAutoplayPolicy: media => media === h.player.audio ? 'allowed-muted' : 'allowed' });
+  const result = await h.send('toggle', Date.now() + 1500);
+  assert.equal(result.reason, 'autoplay-blocked');
+  assert.equal(result.diagnostic.inputAction, 'play-button');
+  assert.equal(h.clicks(), 1);
+  h.player.setNavigator({ userActivation: { hasBeenActive: true } });
+  h.buttons['.play-pause-button'].click = () => h.setState(1);
+  assert.equal((await h.send('toggle')).ok, true);
+});
+
+test('no activation alone or an inaudible player is not proof of autoplay blocking', async () => {
+  for (const policy of [undefined, () => 'allowed-muted', () => { throw Error(); }]) {
+    const h = harness({ initialState: -1, noEffect: true });
+    h.player.audio.paused = true;
+    h.player.audio.muted = true;
+    h.player.setNavigator({ userActivation: { hasBeenActive: false }, getAutoplayPolicy: policy });
+    assert.equal((await h.send('toggle', Date.now() + 240)).reason, 'playback-unconfirmed');
+  }
+});
+
 test('site error diagnostics retain the numeric event code and the control phase', async () => {
   const h = harness({ error: 153 });
   const result = await h.send('play');

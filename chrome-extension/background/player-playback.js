@@ -289,7 +289,15 @@
       return failure('playback-unconfirmed');
     }
 
+    function autoplayDenied(media) {
+      try {
+        const policy = globalThis.navigator?.getAutoplayPolicy?.(media);
+        return policy === 'disallowed' || (policy === 'allowed-muted' && !media.muted && media.volume > 0);
+      } catch { return false; }
+    }
+
     function observePlayback(before, recoverBufferedPause) {
+      const policyCheckAt = Date.now() + 650;
       const desiredPlaying = type === 'play' || !before.playing;
       return async after => {
         if (desiredPlaying ? started(after) : !after.playing) {
@@ -297,6 +305,11 @@
           request.target = after;
           return { ok: true };
         }
+        // Give the site its normal click first. Some Firefox players silently
+        // stay unstarted instead of reporting onAutoplayBlocked.
+        if (desiredPlaying && Date.now() >= policyCheckAt && after.media === before.media &&
+            after.media?.paused && after.media.readyState >= 2 && [-1, 2, 5].includes(after.state) &&
+            samePlayer(before, after) && autoplayDenied(after.media)) return failure('autoplay-blocked');
         if (recoverBufferedPause) {
           if (control.sequence !== sequence || after.api !== before.api || after.key !== before.key || after.index !== before.index) {
             recoverBufferedPause = false;
