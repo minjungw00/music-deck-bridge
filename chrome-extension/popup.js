@@ -298,7 +298,7 @@ async function executeControl(command, player, extra = {}) {
 for (const [id, command] of Object.entries(controlButtons)) {
   $(id).addEventListener('click', async () => {
     const player = playerFor(command);
-    if ($(id).disabled || !player || closed) return;
+    if ($(id).disabled || !player || closed || document.hidden) return;
     await executeControl(command, player);
   });
 }
@@ -323,6 +323,19 @@ showPlayer(null);
 $('refresh').click();
 void refreshLocalPlayer();
 const statusTimer = setInterval(() => { void refreshStatus(true); void refreshLocalPlayer(); }, 1000);
+// A browser may keep the toolbar document alive while it is hidden.
+// Drop the displayed target until a fresh read establishes the selection.
+document.addEventListener?.('visibilitychange', () => {
+  if (closed) return;
+  if (document.hidden) {
+    selectionRevision++;
+    bridgeStatus = localStatus = null;
+    applyPlayback();
+  } else {
+    void refreshStatus(true);
+    void refreshLocalPlayer();
+  }
+});
 window.addEventListener('pagehide', () => {
   closed = true;
   volume.close();

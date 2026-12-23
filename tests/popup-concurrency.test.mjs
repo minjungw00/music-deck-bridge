@@ -26,7 +26,7 @@ function harness({ local = { ok: true, active: false, mode: 'local' } } = {}) {
       return new Promise((resolve, reject) => requests.push({ ...message, resolve, reject }));
     } },
   };
-  const document = { hidden: false, documentElement: {}, getElementById: element };
+  const document = { hidden: false, addEventListener(type, run) { windowHandlers[type] = run; }, documentElement: {}, getElementById: element };
   loadPopup({ chrome, document,
     setInterval(run, delay) { assert.equal(delay, 1000); timers.set(++nextTimer, run); return nextTimer; },
     clearInterval(id) { timers.delete(id); },
@@ -37,7 +37,9 @@ function harness({ local = { ok: true, active: false, mode: 'local' } } = {}) {
     assert.notEqual(index, -1, `missing ${type} request`);
     return requests.splice(index, 1)[0];
   }
-  return { element, take, document, requests, timers, setLocal(value) { localState = value; }, close() { windowHandlers.pagehide(); },
+  return { element, take, document, requests, timers,
+    async visible(value) { document.hidden = !value; windowHandlers.visibilitychange?.(); await flush(); },
+    setLocal(value) { localState = value; }, close() { windowHandlers.pagehide(); },
     async tick() { for (const run of timers.values()) run(); await flush(); }, async ready() {
     take('get-port').resolve({ ok: true, port: 17864 });
     take('check').resolve({ ok: true, active: false, compatibility });
@@ -191,6 +193,23 @@ test('a stale automatic read cannot replace a newer action or its versions, and 
   h.take('check').resolve({ ok: true, active: true, track: 'New song', compatibility }); await flush();
   assert.equal(h.element('trackTitle').textContent, 'New song');
   assert.equal(h.element('feedback').textContent, 'invalid');
+});
+
+test('a cached popup drops the hidden target and checks the new track on return', async () => {
+  const h = harness(); await h.ready(); await showState(h);
+  await h.tick();
+  const old = h.take('check');
+  await h.visible(false);
+  void h.element('next').click(); await flush();
+  assert.equal(h.requests.length, 0);
+  old.resolve(playerState()); await flush();
+  await h.visible(true);
+  assert.equal(h.element('next').disabled, true);
+  h.take('check').resolve(playerState({ key: 'bbbbbbbbbbb', title: 'New track' })); await flush();
+  const next = h.element('next').click(), request = h.take('control');
+  assert.equal(request.trackKey, 'bbbbbbbbbbb');
+  request.resolve({ ok: true }); await next;
+  h.close();
 });
 
 test('hidden popups skip polling and closing clears the timer and discards outstanding status', async () => {
