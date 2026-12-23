@@ -102,20 +102,27 @@ test('installation guide is local to the inspector and follows successful browse
   assert.ok(installExtension.classList.hidden);
   const before = pi.calls.length;
   await installExtension.listeners.click();
+  assert.equal(pi.calls.length, before);
   for (const name of ['edge', 'brave', 'opera', 'vivaldi']) {
+    const start = pi.calls.length;
     guideBrowser.value = name;
     guideBrowser.listeners.change();
     report('firefox', {lastCommandError:'autoplay-blocked'});
     assert.equal(guideBrowser.value, name);
-    assert.match(companionHint.textContent, new RegExp(name + '://extensions'));
+    assert.ok(companionHint.textContent.includes(guideBrowser.options.find(o => o.value === name).textContent));
+    assert.doesNotMatch(companionHint.textContent, /ZIP|개발자 모드/);
+    assert.equal(installExtension.classList.hidden, false);
     assert.match(pairState.textContent, /Firefox/);
     assert.doesNotMatch(pairState.textContent, /제어 가능/);
     assert.match(pairHint.textContent, /기존 연결.*저장.*곡/);
     assert.match(commandStatus.textContent, /Firefox.*music\.youtube\.com.*오디오.*비디오/);
     assert.match(commandStatus.textContent, /autoplay-blocked/);
+    assert.equal(pi.calls.length, start, 'selecting a browser must not launch it');
     await installExtension.listeners.click();
+    assert.equal(pi.calls.length, start + 1);
+    assert.equal(pi.calls.at(-1).event, 'sendToPlugin');
+    assert.deepEqual({...pi.calls.at(-1).payload}, {type:'open-extension-store', browser:name});
   }
-  assert.equal(pi.calls.length, before);
   report('edge', {lastCommandError:'autoplay-blocked'});
   assert.equal(guideBrowser.value, 'edge');
   assert.doesNotMatch(commandStatus.textContent, /Firefox/);
@@ -127,8 +134,28 @@ test('installation guide is local to the inspector and follows successful browse
   assert.equal(guideBrowser.value, 'chrome');
   assert.equal(installExtension.classList.hidden, false);
   await installExtension.listeners.click();
-  assert.equal(pi.calls.at(-1).event, 'openUrl');
-  assert.match(pi.calls.at(-1).payload.url, /^https:\/\/chromewebstore\.google\.com\//);
+  assert.equal(pi.calls.at(-1).event, 'sendToPlugin');
+  assert.equal(pi.calls.at(-1).payload.browser, 'chrome');
+});
+
+test('store launch errors offer manual installation only for the selected browser', async () => {
+  const pi = makeInspector();
+  await pi.ready();
+  const { guideBrowser, installExtension, companionHint } = pi.elems;
+  guideBrowser.value = 'edge';
+  guideBrowser.listeners.change();
+  const original = companionHint.textContent;
+  assert.match(original, /다른 스토어/);
+  await installExtension.listeners.click();
+  const failure = {payload:{type:'store-result', browser:'edge', ok:false}};
+  pi.subscribers.connection(failure);
+  assert.match(companionHint.textContent, /Microsoft Edge.*Chrome 웹 스토어.*Music Deck Bridge/);
+  await installExtension.listeners.click();
+  assert.equal(companionHint.textContent, original);
+  guideBrowser.value = 'firefox';
+  guideBrowser.listeners.change();
+  pi.subscribers.connection(failure);
+  assert.match(companionHint.textContent, /about:addons/);
 });
 
 test('offline shuffle shows the browser wait state without a speculative queue warning', async () => {

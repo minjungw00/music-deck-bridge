@@ -18,9 +18,9 @@ In 1.4.0-dev, closing the browser stops extension contact. **Waiting for the bro
 
 1.4.0-dev에서 브라우저를 닫으면 확장 프로그램의 응답이 끊깁니다. **응답 대기 중**이면 플러그인에 연결 정보가 남아 있으므로 새 PIN이 필요 없습니다. **YouTube Music 실행** 버튼으로 다시 여세요. 이미 열려 있다면 연결한 프로필, 확장 프로그램 활성화 여부와 포트를 확인하세요.
 
-**Setup guide** only changes the instructions. To switch, generate a PIN and enter it in the target browser's extension within ten minutes. Successful pairing replaces the previous connection and clears the plugin's last-track record.
+Selecting a browser in **Setup guide** does not change the pairing. To switch, generate a PIN and enter it in the target browser's extension within ten minutes. Successful pairing replaces the previous connection and clears the plugin's last-track record.
 
-**설치·전환 안내**에서 브라우저를 선택하면 안내만 바뀝니다. 전환하려면 새 PIN을 발급하고 10분 안에 원하는 브라우저의 확장 팝업에 입력하세요. 연결이 완료되면 이전 연결이 해제되고 플러그인에 저장된 마지막 곡 기록이 지워집니다.
+**설치·전환 안내**에서 브라우저를 선택해도 기존 연결은 유지됩니다. 전환하려면 새 PIN을 발급하고 10분 안에 원하는 브라우저의 확장 팝업에 입력하세요. 연결이 완료되면 이전 연결이 해제되고 플러그인에 저장된 마지막 곡 기록이 지워집니다.
 
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |

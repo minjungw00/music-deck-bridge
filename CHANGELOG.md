@@ -2,6 +2,7 @@
 
 ## 1.4.0-dev
 
+- Open the Chrome Web Store listing in the Chromium browser selected in Stream Deck's setup guide, independently of the paired browser.
 - Show the paired browser in Stream Deck, distinguish an idle connection from lost credentials, and explain installation, browser switching and Firefox autoplay permissions.
 - Add local Firefox submission checks and an explicit unlisted signing command. Regular development builds still produce an unsigned ZIP.
 - Remove the large empty space on the right side of the Firefox toolbar popup.

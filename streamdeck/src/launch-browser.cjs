@@ -4,6 +4,7 @@ const { join } = require('node:path');
 const { spawn } = require('node:child_process');
 
 const MUSIC_URL = 'https://music.youtube.com/';
+const STORE_URL = 'https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca?utm_source=streamdeck_plugin&utm_medium=referral&utm_campaign=companion_setup';
 
 // Pairing can select a known browser, never an executable path or arguments.
 const locations = new Map([
@@ -15,8 +16,7 @@ const locations = new Map([
   ['firefox', ['Mozilla Firefox/firefox.exe', 'Programs/Mozilla Firefox/firefox.exe']],
 ]);
 
-// A paired extension owns tab selection and creation after the browser wakes.
-async function launchBrowser({ browser = 'chrome', openMusic = true, env = process.env, platform = process.platform,
+async function start(browser, args, { env = process.env, platform = process.platform,
   exists = existsSync, spawnProcess = spawn } = {}) {
   if (platform !== 'win32') throw new Error('Browser launch is supported on Windows.');
   if (!locations.has(browser)) throw new Error('Unsupported browser');
@@ -25,10 +25,20 @@ async function launchBrowser({ browser = 'chrome', openMusic = true, env = proce
     .flatMap(root => locations.get(browser).map(file => join(root, file))).find(exists);
   if (!executable) throw new Error(`${browser} was not found in its standard installation locations.`);
   await new Promise((resolve, reject) => {
-    const child = spawnProcess(executable, openMusic ? [MUSIC_URL] : [], { detached: true, stdio: 'ignore', shell: false });
+    const child = spawnProcess(executable, args, { detached: true, stdio: 'ignore', shell: false });
     child.once('error', reject);
     child.once('spawn', () => { child.unref(); resolve(); });
   });
 }
 
-module.exports = { launchBrowser, supportedBrowser: name => locations.has(name) };
+// A paired extension owns tab selection and creation after the browser wakes.
+function launchBrowser({ browser = 'chrome', openMusic = true, ...options } = {}) {
+  return start(browser, openMusic ? [MUSIC_URL] : [], options);
+}
+
+async function openExtensionStore(browser, options) {
+  if (browser === 'firefox' || !locations.has(browser)) throw new Error('Unsupported store browser');
+  await start(browser, [STORE_URL], options);
+}
+
+module.exports = { launchBrowser, openExtensionStore, supportedBrowser: name => locations.has(name) };

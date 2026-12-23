@@ -37,6 +37,8 @@ Recommended for general users. Install both components from their official store
 | Stream Deck plugin | [Elgato Marketplace](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) | Open the listing and follow the installation flow in Stream Deck |
 | Chrome extension | [Chrome Web Store](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) | Open the listing, select **Add to Chrome** and confirm installation |
 
+In **1.4.0-dev**, select Chrome, Edge, Brave, Vivaldi or Opera in Stream Deck's **Setup guide** and click **Chrome Web Store** to open the same listing in that browser. For custom installation paths, open the link above in the browser yourself. Before entering the PIN, check the launch browser in the extension popup. This choice was added in the 1.4.0 development extension and may be missing from the store version. Firefox uses a signed XPI file.
+
 Then complete [Pairing](#pairing). Keep only one active copy of each component. If replacing an unpacked extension, follow [Switching installation methods](#switching-installation-methods): unpair the connected old extension, remove it, install the store extension and pair with a new PIN.
 <a id="method-1-github-releases"></a>
 

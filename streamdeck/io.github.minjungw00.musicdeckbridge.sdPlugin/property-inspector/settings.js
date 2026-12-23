@@ -1,7 +1,6 @@
 'use strict';
 /* Property inspector using the official sdpi-components controls and Stream Deck client. */
 const client = SDPIComponents.streamDeckClient;
-const CHROME_STORE_URL = 'https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca?utm_source=streamdeck_plugin&utm_medium=referral&utm_campaign=companion_setup';
 const $ = id => document.getElementById(id);
 const strings = MusicDeckInspectorStrings;
 const { keyDisplay, currentTrackKeySettings } = MusicDeckKeyDisplay;
@@ -208,12 +207,18 @@ function showPairHint() {
 }
 function showGuide() {
   const browser = guideBrowser.value;
-  $('installExtension').classList.toggle('hidden', browser !== 'chrome');
+  $('installExtension').classList.toggle('hidden', browser === 'firefox');
+  const note = browser === 'edge' ? t('edgeInstall') : browser === 'vivaldi' ? t('vivaldiInstall') : '';
   $('companionHint').textContent = browser === 'firefox' ? t('firefoxInstall') :
-    browser === 'chrome' ? t('companionHint') : t('chromiumInstall').replace('{url}', browser + '://extensions');
+    [t('companionHint').replace('{browser}', browsers.get(browser)), note].filter(Boolean).join(' ');
   showPairHint();
 }
-// This selector only changes the instructions. The extension that redeems a PIN owns the connection.
+function storeFailed(browser) {
+  if (browser === guideBrowser.value && browser !== 'firefox') {
+    $('companionHint').textContent = t('storeOpenFailed').replace('{browser}', browsers.get(browser));
+  }
+}
+// Only redeeming a PIN changes the pairing. Store launches use the guide selection.
 guideBrowser.addEventListener('change', showGuide);
 function showConnection(payload) {
   const browser = pairedBrowser(payload);
@@ -280,6 +285,7 @@ async function requestConnection(type='get-connection', fields = {}) {
   catch { $('pairState').textContent = t('offline'); prioritizeConnection(false); }
 }
 client.sendToPropertyInspector.subscribe(msg => {
+  if (msg.payload?.type === 'store-result' && !msg.payload.ok) storeFailed(msg.payload.browser);
   if (msg.payload?.type === 'connection') {
     showConnection(msg.payload);
     linkedArtwork.receive(msg.payload);
@@ -304,10 +310,11 @@ client.didReceiveSettings.subscribe(msg => {
   updateKeyArtworkOptions(msg.payload?.settings || {});
 });
 $('installExtension').addEventListener('click', async () => {
-  if (guideBrowser.value !== 'chrome') return;
-  $('companionHint').textContent = t('companionHint');
-  try { await client.send('openUrl', { url: CHROME_STORE_URL }); }
-  catch { if (guideBrowser.value === 'chrome') $('companionHint').textContent = t('storeOpenFailed'); }
+  const browser = guideBrowser.value;
+  if (!browsers.has(browser) || browser === 'firefox') return;
+  showGuide();
+  try { await client.send('sendToPlugin', { type: 'open-extension-store', browser }); }
+  catch { storeFailed(browser); }
 });
 $('generatePin').addEventListener('click', () => { lastPin = ''; void requestConnection('generate-pin'); });
 // Read event.target.value from the native input while persistence is pending.

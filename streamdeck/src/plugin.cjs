@@ -12,7 +12,7 @@ const { createDeckController } = require('./application/deck-controller.cjs');
 const { createLastTrack } = require('./application/last-track.cjs');
 const { createRenderer, needsMarquee, translate, MARQUEE_STEP_MS } = require('./presentation/renderer.cjs');
 const { actionName } = require('./domain/actions.cjs');
-const { launchBrowser } = require('./launch-browser.cjs');
+const { launchBrowser, openExtensionStore } = require('./launch-browser.cjs');
 const { fitDialArtwork } = require('./dial-artwork.cjs');
 const { keyTextBackground } = require('./key-background.cjs');
 const { volumeKeyImage } = require('./volume-key-image.cjs');
@@ -58,6 +58,7 @@ const transport = createHttpBridge({ session, players, commands, covers, version
 const ports = createPortService({ initialPort: storage.readPort(), savePort: storage.savePort,
   bindPort: transport.bind, notifyPortChange: commands.notifyPortChange, log });
 const controller = createDeckController({ displayed, commands, session, ports, players,
+  openStore: isTest ? browser => openExtensionStore(browser, { env: {} }) : openExtensionStore,
   output: deck, onChange: drawSoon, version });
 const selectedDisplayEntry = () => lastTrack.snapshot && !session.extensionOnline() ? null : players.selected();
 const renderer = createRenderer({ displayed, covers, actionName,

@@ -121,14 +121,23 @@ test('real SDPI components localize their first rendered labels without changing
       assert.deepEqual(clipped, [], `${language}/${action}: text outside inspector viewport`);
       if (action === 'nowplaying' && settings !== saved && settings !== legacyTrack) {
         const guide = page.locator('#guideBrowser');
-        for (const name of ['firefox', 'edge', 'chrome']) {
+        for (const name of ['firefox', 'edge', 'brave', 'opera', 'vivaldi', 'chrome']) {
           await guide.selectOption(name);
-          assert.equal(await page.locator('#installExtension').isVisible(), name === 'chrome');
+          assert.equal(await page.locator('#installExtension').isVisible(), name !== 'firefox');
           const hint = await page.locator('#companionHint').textContent();
-          assert.ok(hint.includes({ firefox: 'about:addons', edge: 'edge://extensions', chrome: 'Chrome' }[name]));
+          assert.ok(hint.includes(name === 'firefox' ? 'about:addons' : await guide.locator('option:checked').textContent()));
           assert.ok((await page.locator('#pairHint').textContent()).includes(await guide.locator('option:checked').textContent()));
           assert.ok(await page.locator('#connectionSection').evaluate(section => section.scrollWidth <= innerWidth),
             `${language}/${name}: guide outside inspector viewport`);
+          if (language === 'ko' && name !== 'firefox') await page.locator('#installExtension').click();
+        }
+        if (language === 'ko') {
+          const requests = () => messages.slice(before).filter(m => m.event === 'sendToPlugin' && m.payload?.type === 'open-extension-store');
+          for (let attempt = 0; attempt < 25 && requests().length < 5; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+          }
+          assert.deepEqual(requests().map(m => m.payload.browser), ['edge', 'brave', 'opera', 'vivaldi', 'chrome']);
+          assert.equal(messages.slice(before).some(m => m.event === 'openUrl'), false);
         }
       }
       assert.deepEqual(messages.slice(before).filter(message => message.event === 'setSettings'), [], 'localization must not save defaults or change settings');

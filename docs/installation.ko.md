@@ -41,6 +41,8 @@ Stream Deck으로 제어하려면 **Stream Deck 플러그인과 Chrome 확장 �
 | Stream Deck 플러그인 | [Elgato Marketplace](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) | 제품 페이지를 열고 Stream Deck의 설치 절차 진행 |
 | Chrome 확장 프로그램 | [Chrome 웹 스토어](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) | 제품 페이지에서 **Chrome에 추가**를 누르고 설치 확인 |
 
+**1.4.0-dev**에서는 Stream Deck의 **설치·전환 안내**에서 Chrome, Edge, Brave, Vivaldi 또는 Opera를 선택하고 **Chrome 웹 스토어**를 누르면 해당 브라우저로 같은 설치 페이지를 엽니다. 사용자 지정 경로에 설치했다면 해당 브라우저에서 위 링크를 직접 여세요. PIN 입력 전 확장 팝업에서 실행할 브라우저를 확인하세요. 이 선택 기능은 1.4.0 개발 확장부터 제공되며 스토어 배포 버전과 차이가 있을 수 있습니다. Firefox는 서명된 XPI 파일로 설치합니다.
+
 설치 후 [PIN 연결](#pairing)을 수행합니다. 각 구성요소는 하나만 활성화하세요. 기존 압축 해제 확장 프로그램을 사용 중이라면 [설치 경로 전환](#switching-installation-methods)에 따라 연결된 기존 확장의 해제 성공을 확인하고 삭제한 뒤, 스토어판을 설치하고 새 PIN으로 연결하세요.
 <a id="method-1-github-releases"></a>
 <a id="방법-1-github-releases"></a>

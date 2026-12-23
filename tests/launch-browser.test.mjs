@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-const { launchBrowser } = createRequire(import.meta.url)('../streamdeck/src/launch-browser.cjs');
+const { launchBrowser, openExtensionStore } = createRequire(import.meta.url)('../streamdeck/src/launch-browser.cjs');
+const { createDeckController } = createRequire(import.meta.url)('../streamdeck/src/application/deck-controller.cjs');
 
 for (const root of ['LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432']) {
   test(`launches Chrome from ${root} with only the fixed music URL and no shell`, async () => {
@@ -64,4 +65,45 @@ test('browser selection uses fixed executables and never falls back to Chrome or
       } });
   }
   await assert.rejects(launchBrowser({ browser: '../example.exe', platform: 'win32', exists: () => true }), /Unsupported/);
+});
+
+test('inspector opens only the fixed store listing in the selected Chromium browser', async () => {
+  const calls = [];
+  const options = {
+    platform: 'win32', env: { PROGRAMFILES: 'Apps' }, exists: () => true,
+    spawnProcess(...args) {
+      calls.push(args);
+      const child = new EventEmitter();
+      child.unref = () => {};
+      queueMicrotask(() => child.emit('spawn'));
+      return child;
+    },
+  };
+  const request = browser => new Promise(resolve => {
+    const controller = createDeckController({
+      openStore: name => openExtensionStore(name, options), output: { send: resolve },
+    });
+    controller.handle({ event: 'sendToPlugin', action: 'io.github.minjungw00.musicdeckbridge.toggle', context: 'key',
+      payload: { type: 'open-extension-store', browser, url: 'https://example.org', args: ['--other'] } });
+  });
+  for (const [browser, path] of [
+    ['chrome', 'Google/Chrome/Application/chrome.exe'], ['edge', 'Microsoft/Edge/Application/msedge.exe'],
+    ['brave', 'BraveSoftware/Brave-Browser/Application/brave.exe'], ['opera', 'Programs/Opera/opera.exe'],
+    ['vivaldi', 'Vivaldi/Application/vivaldi.exe'],
+  ]) {
+    const reply = await request(browser);
+    assert.deepEqual(reply.payload, { type: 'store-result', browser, ok: true });
+    assert.equal(calls.length, 1);
+    const [file, args, flags] = calls.pop();
+    assert.equal(file, join('Apps', path));
+    assert.equal(flags.shell, false);
+    assert.equal(args.length, 1);
+    const url = new URL(args[0]);
+    assert.equal(url.origin + url.pathname, 'https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca');
+  }
+  for (const browser of ['firefox', '../other.exe', '', 'unknown']) {
+    assert.equal((await request(browser)).payload.ok, false);
+  }
+  await assert.rejects(openExtensionStore('edge', { ...options, exists: path => path.endsWith('chrome.exe') }), /not found/);
+  assert.equal(calls.length, 0);
 });

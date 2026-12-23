@@ -76,6 +76,8 @@ Isolated tests used local Music pages, temporary pairing credentials and the rea
 - Linux Playwright Firefox 159 loaded the temporary unsigned extension. A test-only background script exercised pairing, status, Play/Pause, Next, Previous, Like on/off, Repeat, Shuffle, mute, volume and unpairing. The extension reported its development version and ran without the storage permission. The popup loaded in an extension frame and offered selectable diagnostics when clipboard access was unavailable. Native toolbar opening, signed installation and persistence across browser restarts remain unverified.
 - 385 Node tests, four Chromium fixtures and three Python packaging tests passed. Windows browser selection was tested with simulated process launch. This run did not exercise signed-in playback, physical hardware or installed browsers starting from a closed state.
 
+**Store links in 1.4.0-dev.** In a mock Stream Deck host, clicking the store button sent the selected browser for Chrome, Edge, Brave, Opera and Vivaldi. Firefox retained the signed XPI instructions. A separate WSL harness passed the launcher's fixed URL to installed Windows Chrome and Edge with temporary headless profiles. Both returned the Music Deck Bridge store page title. Brave, Opera and Vivaldi executable selection used simulated processes. These checks did not install the extension or exercise a live Stream Deck inspector.
+
 ### December 23 Virtual Stream Deck and site Pause
 
 Windows Stream Deck 8.0.0.24582 and the installed YouTube Music app in Chrome 159.0.8154.59 ran both components at 1.3.0 and then at `1.3.1-dev+g40e1115d2c1a.local20261222174854539`. Windows UI Automation clicked the virtual keys and observed the site controls and playback time.

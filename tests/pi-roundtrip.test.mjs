@@ -408,6 +408,13 @@ for (const protectedManifest of [false, true]) {
     assert.equal(connected.extensionOnline, true);
     assert.equal(connected.browser, 'firefox');
     assert.equal(connected.pairingRequired, false);
+    // The test host has no browser installation roots. A failed store launch
+    // must reach the requesting inspector and leave the active pair intact.
+    send('sendToPlugin', 'nowplaying', { type: 'open-extension-store', browser: 'edge' });
+    const store = await waitFor(() => messages.find(m => m.event === 'sendToPropertyInspector' && m.payload.type === 'store-result'));
+    assert.equal(store.context, 'nowplaying');
+    assert.deepEqual(store.payload, { type: 'store-result', browser: 'edge', ok: false });
+    assert.equal((await connection()).browser, 'firefox');
     // No action is needed to detect that a reinstalled extension lost its token.
     const missing = await fetch(`http://127.0.0.1:${bridgePort}/status`, { method: 'POST',
       headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: '' }) });

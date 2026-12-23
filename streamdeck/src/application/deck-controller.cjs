@@ -8,7 +8,7 @@ const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
 const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'set-linked-fit', 'set-linked-gap']);
 
-function createDeckController({ displayed, commands, session, ports, players, output, onChange,
+function createDeckController({ displayed, commands, session, ports, players, output, onChange, openStore,
   version, now = Date.now }) {
   function controlPlayer(context, type, amount = 0) {
     const item = displayed.get(context);
@@ -76,6 +76,16 @@ function createDeckController({ displayed, commands, session, ports, players, ou
         linkedArtworkFit: linked.fit, linkedArtworkGap: linked.gap,
         pluginVersion: version, ...protocol.descriptor, compatibility: session.compatibility } });
   }
+  async function handleStoreRequest(context, browser) {
+    let ok = false;
+    try {
+      await openStore(browser);
+      ok = true;
+    } catch {
+      // The inspector provides manual instructions without exposing local paths.
+    }
+    output.send({ event: 'sendToPropertyInspector', context, payload: { type: 'store-result', browser, ok } });
+  }
   function handleDeckEvent(e) {
     if (!e || !e.event) return;
     if (e.event === 'willAppear') {
@@ -117,6 +127,10 @@ function createDeckController({ displayed, commands, session, ports, players, ou
       // Stream Deck's property inspector is the only source of this event.
       if (!e.action?.startsWith(PLUGIN_ID + '.')) return;
       const request = e.payload?.type;
+      if (request === 'open-extension-store') {
+        if (typeof e.payload.browser === 'string') void handleStoreRequest(e.context, e.payload.browser);
+        return;
+      }
       if (request === 'generate-pin') session.generatePin();
       if (request === 'volume-preview') {
         // Saved settings can arrive after the next key press or dial rotation.
