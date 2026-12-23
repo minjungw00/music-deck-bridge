@@ -38,21 +38,32 @@
           const state = scopedTrack || current();
           if (!state.title) { result = { ok: false, retry: true }; break; }
           if (message.trackKey ? message.trackKey !== keyFor(state) : !message.allowCurrentTrack) break;
-          const { button, disabled, diagnostic } = ratingControl(message.type);
+          const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
           if (!button || disabled) { result = { ok: false, retry: true, diagnostic }; break; }
           const target = message.type.toUpperCase();
           const expected = state.rating === target ? 'INDIFFERENT' : target;
           const until = Math.min(message.expiresAt || Infinity, Date.now() + 1200);
-          // A second click could reverse the user's choice. Only observe after dispatch.
-          button.click();
-          result = { ok: false, reason: 'playback-unconfirmed', diagnostic };
-          while (isActive()) {
+          // Music may skip immediately after acknowledging Dislike. Latch the
+          // first result on the original song before the next polling tick.
+          const key = keyFor(state);
+          let outcome;
+          function observe() {
+            if (outcome || !isActive()) return;
             const after = current();
-            if (keyFor(after) !== keyFor(state)) { result = { ok: false, reason: 'player-changed' }; break; }
-            if (after.rating === expected && after.rating !== state.rating) { result = { ok: true }; break; }
-            if (Date.now() >= until) break;
-            await new Promise(resolve => setTimeout(resolve, 60));
+            if (keyFor(after) !== key) outcome = { ok: false, reason: 'player-changed' };
+            else if (after.rating === expected && after.rating !== state.rating) outcome = { ok: true };
           }
+          const observer = renderer && typeof MutationObserver !== 'undefined' ? new MutationObserver(observe) : null;
+          try {
+            observer?.observe(renderer, { subtree: true, attributes: true, attributeFilter: ['like-status', 'aria-pressed'] });
+            button.click();
+            observe();
+            while (!outcome && isActive() && Date.now() < until) {
+              await new Promise(resolve => setTimeout(resolve, 60));
+              observe();
+            }
+            result = outcome || { ok: false, reason: 'playback-unconfirmed', diagnostic };
+          } finally { observer?.disconnect(); }
           break;
         }
         case 'mute':

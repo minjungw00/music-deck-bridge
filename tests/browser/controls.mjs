@@ -139,6 +139,33 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await music.waitForFunction(() => ready && cued);
     assert.deepEqual(await music.evaluate(() => [playing, index,
       document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status')]), [false, 2, 'INDIFFERENT']);
+    // Music can acknowledge Dislike and advance before the next polling tick.
+    await music.evaluate(() => {
+      const renderer = document.querySelector('ytmusic-like-button-renderer');
+      renderer.querySelector('#button-shape-dislike button').onclick = () => {
+        queueMicrotask(() => {
+          rate('DISLIKE');
+          queueMicrotask(() => {
+            document.querySelector('ytmusic-player-bar .title').textContent = 'Next song';
+            renderer.setAttribute('like-status', 'INDIFFERENT');
+          });
+        });
+      };
+    });
+    await control('dislike');
+    assert.equal(await music.evaluate(() => document.body.dataset.dislike), '1');
+    await music.evaluate(() => {
+      const renderer = document.querySelector('ytmusic-like-button-renderer');
+      renderer.querySelector('#button-shape-dislike button').onclick = () => {
+        // A rating on the replacement song proves nothing about the input.
+        document.querySelector('ytmusic-player-bar .title').textContent = 'Another song';
+        rate('DISLIKE');
+      };
+    });
+    const mistaken = await worker.evaluate(() => performBrowserCommand({ type: 'dislike' }));
+    assert.equal(mistaken, false);
+    assert.equal(await worker.evaluate(() => browserChannel.lastFailure.reason), 'player-changed');
+    assert.equal(await music.evaluate(() => document.body.dataset.dislike), '2');
     assert.ok(await worker.evaluate(async () => (await management.unpair()).ok));
   } finally {
     await context.close();
