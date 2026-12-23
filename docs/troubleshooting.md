@@ -66,15 +66,15 @@ Update the plugin or extension named in an incompatibility message. Existing cre
 
 In 1.4.0-dev, select any Music Deck Bridge key or dial and expand **Last Stream Deck error** under **Browser connection**. It shows the latest failure across paired browsers, including the browser, local time, action, error code and recovery steps. **Clear record** removes this entry. Restarting the plugin or removing or replacing the affected pairing also clears it.
 
-The record turns gray when a later Stream Deck command confirms recovery in the same browser. A connection error can be resolved by another command. A page receiver error requires a working player control. A feature error requires the same command. For autoplay, the plugin checks the first fresh player report within five seconds of a successful Play/Pause, Previous or Next command. Playback must be confirmed. Popup commands and cancelled inputs do not count.
+The record turns gray when a later Stream Deck command confirms recovery in the same browser. A connection error can be resolved by another command. A page receiver error requires a working player control. A feature error requires the same command, including the direction of a volume adjustment. After a successful Play/Pause, Previous or Next command, the plugin waits up to five seconds for confirmed playback on the same page to clear an autoplay warning. Buffering can continue during this check. Pausing, changing players or sending another playback command ends the check. Popup commands and cancelled inputs do not count.
 
-For a yellow triangle, select the exact key or dial that sent the command. Its own warning clears after a successful input on that control. Pairing and protocol warnings apply to all controls. On older builds, check the message below the PIN button in **Browser connection** or **Chrome connection**.
+For a yellow triangle, select the exact key or dial that sent the command. Its own warning clears after a successful input on that control or when another key or dial confirms recovery in the same browser. Pairing and protocol warnings apply to all controls. On older builds, check the message below the PIN button in **Browser connection** or **Chrome connection**.
 
 1.4.0-dev에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 연결된 모든 브라우저를 통틀어 가장 최근에 실패한 명령 한 건의 브라우저, 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. **기록 삭제**를 누르면 이 항목이 지워집니다. 해당 브라우저의 연결을 해제하거나 다시 페어링할 때, 플러그인을 재시작할 때도 초기화됩니다.
 
-오류가 발생한 브라우저에서 복구를 확인하면 기록이 회색으로 바뀌고 **이후 정상 동작 확인**이 표시됩니다. 연결 오류는 다른 명령이 성공해도 복구로 판단합니다. 페이지 수신 오류는 플레이어 제어가 성공해야 하고, 기능 오류는 같은 명령이 성공해야 합니다. 자동 재생 차단의 경우 재생/일시정지·이전 곡·다음 곡 명령이 성공하고 5초 안에 받은 첫 새 플레이어 상태에서 재생이 확인되어야 합니다. 확장 팝업 명령과 취소된 입력은 제외합니다.
+오류가 발생한 브라우저에서 복구를 확인하면 기록이 회색으로 바뀌고 **이후 정상 동작 확인**이 표시됩니다. 연결 오류는 다른 명령이 성공해도 복구로 판단합니다. 페이지 수신 오류는 플레이어 제어가 성공해야 하고, 기능 오류는 같은 명령이 성공해야 합니다. 볼륨 조절은 방향까지 일치해야 합니다. 자동 재생 차단의 경우 재생/일시정지·이전 곡·다음 곡 명령이 성공하면 최대 5초 동안 같은 페이지에서 실제 재생이 확인되기를 기다립니다. 버퍼링 중에는 계속 기다리며 일시정지, 플레이어 전환 또는 새 재생 명령이 감지되면 기존 확인을 종료합니다. 확장 팝업 명령과 취소된 입력은 제외합니다.
 
-노란 삼각형이 표시된 키나 다이얼을 선택하면 해당 입력의 오류 안내도 볼 수 있습니다. 같은 키나 다이얼에서 명령이 성공하면 이 안내가 사라집니다. 연결 및 통신 규약 경고는 모든 키와 다이얼에 표시됩니다. 이전 빌드에서는 **브라우저 연결** 또는 **Chrome 연결** 영역의 PIN 발급 버튼 아래를 확인하세요.
+노란 삼각형이 표시된 키나 다이얼을 선택하면 해당 입력의 오류 안내도 볼 수 있습니다. 같은 키나 다이얼에서 명령이 성공하거나 다른 키나 다이얼로 같은 브라우저에서 복구가 확인되면 이 안내가 사라집니다. 연결 및 통신 규약 경고는 모든 키와 다이얼에 표시됩니다. 이전 빌드에서는 **브라우저 연결** 또는 **Chrome 연결** 영역의 PIN 발급 버튼 아래를 확인하세요.
 
 | Code | English | 한국어 |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ If the line is no longer visible, the read-only console expression `JSON.stringi
 
 The `inputState`, `inputApiReady`, `inputMediaReady` and `inputHasTrack` fields capture the most recent playback control immediately before dispatch. Their counterparts without `input` describe the failure observation; a site error may already have cleared the track/media by then. Null input fields mean no control was dispatched.
 
-`inputAction` distinguishes a playback button, Play API, Pause API or navigation button; `inputApi` identifies the player-bar or movie-player object. Compare `inputMediaPaused` and `mediaPaused` with the site API states when the reports disagree. `inputUserActive` and `inputUserEverActive` record transient/sticky user activation at dispatch; null means unavailable or no dispatch. Absence of activation alone does not establish autoplay blocking. For a Console comparison, control DevTools' [Treat code evaluation as user action](https://developer.chrome.com/docs/devtools/settings/preferences#console) setting: it can make a manual API call differ from automatic extension execution.
+`inputAction` distinguishes Play and Pause button clicks (`play-button` and `pause-button`), explicit Play and Pause API calls, and navigation clicks. `inputApi` identifies the player-bar or movie-player object. Compare `inputMediaPaused` and `mediaPaused` with the site API states when the reports disagree. `inputUserActive` and `inputUserEverActive` record transient/sticky user activation at dispatch; null means unavailable or no dispatch. Absence of activation alone does not establish autoplay blocking. For a Console comparison, control DevTools' [Treat code evaluation as user action](https://developer.chrome.com/docs/devtools/settings/preferences#console) setting: it can make a manual API call differ from automatic extension execution.
 
 `phase: result` with `missing-result`, `script-execution` or `result-transport` identifies a failure reading the command outcome. `phase: confirm` with `observation` identifies a player state that did not reach the requested outcome in time.
 
@@ -127,7 +127,7 @@ The `inputState`, `inputApiReady`, `inputMediaReady` and `inputHasTrack` fields 
 
 `inputState`, `inputApiReady`, `inputMediaReady`, `inputMediaPaused`, `inputHasTrack`은 마지막 재생 제어 호출 직전의 상태입니다. `input`이 없는 대응 필드는 실패를 관찰한 시점의 상태이며, 사이트 오류로 곡·미디어가 이미 사라졌을 수 있습니다. 제어 호출이 없으면 `input` 필드는 `null`입니다. `phase: result`는 명령 결과를 읽는 단계, `phase: confirm`은 플레이어 상태를 확인하는 단계입니다.
 
-`inputAction`은 재생 API·재생 버튼·곡 이동 버튼을, `inputApi`는 사용한 플레이어 객체를 구분합니다. `inputUserActive`, `inputUserEverActive`는 호출 시점의 일시적·누적 사용자 활성화 상태이며, 확인할 수 없거나 호출이 없으면 `null`입니다. 활성화가 없다는 사실만으로 자동 재생 차단을 확정하지 않습니다. Console에서 비교할 때는 **Treat code evaluation as user action** 설정도 통제해야 합니다. 이 설정으로 수동 API 실행과 확장 프로그램의 자동 실행 조건이 달라질 수 있습니다.
+`inputAction`은 재생 버튼(`play-button`), 일시정지 버튼(`pause-button`), 재생 및 일시정지 API 호출, 곡 이동 버튼을 구분합니다. `inputApi`는 사용한 플레이어 객체를 나타냅니다. `inputUserActive`, `inputUserEverActive`는 호출 시점의 일시적·누적 사용자 활성화 상태이며, 확인할 수 없거나 호출이 없으면 `null`입니다. 활성화가 없다는 사실만으로 자동 재생 차단을 확정하지 않습니다. Console에서 비교할 때는 **Treat code evaluation as user action** 설정도 통제해야 합니다. 이 설정으로 수동 API 실행과 확장 프로그램의 자동 실행 조건이 달라질 수 있습니다.
 
 `startupAttempts`는 가장 최근 미시작 상태 재생 복구의 API 요청 횟수(0~4)입니다. 곡 이동 전 초기화나 이동이 확인된 곡의 재생 복구에 적용됩니다. `0`은 해당 복구가 시작되지 않았다는 뜻이며, 일반적인 1회 재생 요청은 보냈을 수 있습니다. 곡 이동 클릭이나 일반 재생 요청은 횟수에 포함하지 않습니다. 상태 진행, 곡·플레이어 변경, 오류, 후속 재생 제어가 확인되면 복구를 중단하며 토글·곡 이동 클릭은 반복하지 않습니다.
 

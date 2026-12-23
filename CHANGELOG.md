@@ -2,6 +2,11 @@
 
 ## 1.4.0-dev
 
+- Recheck the original tab, page and song before sending popup, Repeat or Shuffle commands when background updates are delayed.
+- Require the browser to acknowledge Stream Deck commands even when a new extension reports player state before its first command poll.
+- Use an explicit Pause when the player and media agree playback has started. Distinguish Pause and Play button clicks in diagnostics.
+- Clear redeemed PINs while another browser is offline. Clear related key and dial warnings on recovery, allow buffering before playback confirmation and distinguish volume directions.
+
 - Show the most recent Stream Deck failure across all paired browsers in every key and dial's settings, with the browser, time, action, error code and recovery steps.
 - Mark the record as recovered after a relevant successful command in the same browser. Autoplay errors require confirmed playback. The record can also be cleared manually.
 - Keep the setup selector the same width across browsers and show PIN instructions for every browser, including Firefox.

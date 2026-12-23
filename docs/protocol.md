@@ -36,7 +36,7 @@ An authenticated `/sync` request can include `foreground` with the active Music 
 
 The optional 1.2.0 popup feature is advertised by `/status` with `popupControls: true` and a `player` snapshot (`id`, `key`, title/artist, playing/rating/volume/mute state and `coverKey`). The absolute volume slider is advertised separately with `popupVolume: true`. Without a healthy bridge supporting these capabilities, the popup can use its independent Chrome-only path; bridge compatibility and credential rules are unchanged. This additive capability keeps protocol 1.
 
-`/control` accepts `toggle`, `prev`, `next`, `like`, `dislike`, `mute`, `volume_delta`, `volume_set`, `repeat` or `shuffle`, with `playerId` and `trackKey` matching the selected snapshot. `volume_delta` requires a nonzero integer `amount` from -100 to 100. `volume_set` requires an integer from 0 to 100 and is used by the popup slider. It uses the existing command channel and responds after its result. Optional `playerKey` on browser commands enforces the selected player/track again immediately before dispatch and prevents fallback to another tab if the displayed player closes. `/artwork` requires the same identity plus a matching `coverKey` and returns only cached raster data. Both retain paired-origin/token/protocol checks. Stale player/track requests fail without dispatch. A track key uses the video ID when available and otherwise the normalized title/artist pair, matching the existing rating guard.
+`/control` accepts `toggle`, `prev`, `next`, `like`, `dislike`, `mute`, `volume_delta`, `volume_set`, `repeat` or `shuffle`, with `playerId` and `trackKey` matching the selected snapshot. `volume_delta` requires a nonzero integer `amount` from -100 to 100. `volume_set` requires an integer from 0 to 100 and is used by the popup slider. It uses the existing command channel and responds after its result. Optional `playerKey` on browser commands enforces the selected player/track again immediately before dispatch and prevents fallback to another tab if the displayed player closes. `/artwork` requires the same identity plus a matching `coverKey` and returns only cached raster data. Both retain paired-origin/token/protocol checks. Mismatched player or track identities fail without dispatch. A track key uses the video ID when available and otherwise the normalized title/artist pair, matching the existing rating guard.
 
 Standalone popup messages (`player-status`, `local-control`) remain inside the extension and are denied to content-script senders. They do not use the wire protocol, loopback server or pairing token. A tab-scoped execution lease permits their internal playback calls even if the bridge protocol is blocked; this does not unblock bridge commands or metadata synchronization.
 
@@ -49,6 +49,12 @@ Standalone popup messages (`player-status`, `local-control`) remain inside the e
 | Peer minimum exceeds local maximum | Update the local component |
 | Peer maximum is below local minimum | Update the peer component |
 | Malformed explicit metadata | Invalid compatibility information; no legacy fallback |
+
+### Optional channel announcement and player refresh
+
+With protocol 1, `browserCommands: true` on `/sync` tells the plugin to wait for the first browser poll and its final command result. The poll still determines which controls are supported. Without an announcement or poll the legacy tab queue remains available.
+
+`refreshPlayer: true` on `/browser-listen` lets the plugin request a fresh observation for a bound popup or queue command after 35 seconds without a media update. The plugin reports this ability as `canRefreshPlayer` on `/status`. A command marked `refreshPlayer` requires the original document to publish a confirmed track before the extension rechecks the selected tab and song. Missing, changed or expired targets fail without input.
 
 ### Optional concurrent command delivery
 
