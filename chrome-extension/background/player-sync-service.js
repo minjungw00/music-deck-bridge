@@ -80,7 +80,7 @@
       const send = () => {
         if (client.blocked() || tab.latest !== input || (tab.closed && !input.captured)) return pairedIdle;
         return forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
-          state, ...(foreground && { foreground }) });
+          state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) });
       };
       // Documents in the same tab can overlap during navigation or pagehide.
       // Finish an in-flight publication before sending its replacement.

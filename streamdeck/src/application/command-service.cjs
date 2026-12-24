@@ -41,15 +41,18 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       log(`Playback trace ${JSON.stringify({ id: request.id, stage, ...(result ? { result } : {}) })}`);
     }
   }
-  function prepareStartupBatch(clientIds, restarted) {
+  function canRestore(type, popup, pageId) {
+    return Boolean(pageId && !popup && !isRatingCommand(type) && !isQueueControl(type));
+  }
+  function prepareStartupBatch(clientIds, restarted, workerId) {
     // A worker can reconnect before the native launch delay elapses.
     // Bind the whole batch once, before the first reply consumes the poll.
     if (!clientIds || (!restarted && !startup.tabPending)) return;
     for (const item of browserRequests.values()) {
       if (item.state !== 'queued' || item.live || item.popup) continue;
+      if (workerId && item.sourceWorkerId === workerId && item.pageId) continue;
       if (clientIds.length === 0) item.startup = true;
-      else if (restarted && clientIds.length === 1 && item.pageId &&
-          !isRatingCommand(item.type) && !isQueueControl(item.type)) {
+      else if (restarted && clientIds.length === 1 && canRestore(item.type, item.popup, item.pageId)) {
         item.preferredTabId = clientIds[0];
         item.restoredTab = true;
         item.startup = true;
@@ -168,8 +171,19 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const restarted = previous?.concurrent && (workerId || previous.workerId ?
       workerId !== previous.workerId : contactEpoch !== previous.contactEpoch);
     if (restarted) disconnectBrowser();
-    prepareStartupBatch(clientIds, restarted);
-    browserChannel = { negotiated: true, concurrent, repeat, shuffle, refreshPlayer, workerId, contactEpoch };
+    prepareStartupBatch(clientIds, restarted, workerId);
+    // A reused tab ID survives reconciliation. Keep only the exact snapshot
+    // left by the previous worker until the new one publishes its own state.
+    let restoring;
+    if (clientIds?.length === 1 && (restarted || previous?.restoring)) {
+      const entry = selectedEntry();
+      const state = entry?.[1];
+      if (state?.pageId && Number(entry[0]) === clientIds[0] &&
+          (restarted ? !workerId || state.workerId !== workerId : previous.restoring === state)) {
+        restoring = state;
+      }
+    }
+    browserChannel = { negotiated: true, concurrent, repeat, shuffle, refreshPlayer, workerId, contactEpoch, restoring };
     const poll = createCommandPoll(channel, interrupted => {
       browserWaiter = null;
       if (interrupted && concurrent) disconnectBrowser();
@@ -251,15 +265,17 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     let resolve;
     const promise = new Promise(done => { resolve = done; });
     const issuedAt = now();
-    const cold = !popup && !state?.title && waiting.some(item => item.startup);
+    const pageId = type !== 'open' && state?.title ? state.pageId : undefined;
+    const restoredTab = canRestore(type, popup, pageId) && browserChannel?.restoring === state;
+    const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.startup));
     const timeout = isQueue && !queueStartup ? 4000 : 45000;
     const request = {
       id: newId(), type, amount, promise, result, state: 'queued', order: ++latestRequest,
-      popup, issuedAt, startup: !state?.title && !popup, duplicateOf, gapUntil,
+      popup, issuedAt, startup: restoredTab || (!state?.title && !popup), restoredTab, duplicateOf, gapUntil,
       live: waiting.length > 0 && !cold,
       expiresAt: issuedAt + timeout, preferredTabId: entry ? Number(entry[0]) : null,
       // Capture the page on input, never from a later poll after a reload.
-      pageId: type !== 'open' && state?.title ? state.pageId : undefined,
+      pageId, sourceWorkerId: state?.workerId,
       playerKey, queueStartup, refreshPlayer: stale(state),
       trackKey: isRatingCommand(type) && state?.title ? trackKey(state) : null,
       finish(ok, reason = 'command-failed') {

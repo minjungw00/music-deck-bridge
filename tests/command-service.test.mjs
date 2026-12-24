@@ -830,6 +830,59 @@ for (const delay of [450, 1990]) {
   });
 }
 
+test('a reused tab ID accepts inputs between the new poll and the first fresh snapshot', async () => {
+  const h = withOriginalTab();
+  const first = h.channel(true, true, true, [1], true, 'new');
+  const play = h.commands.request('toggle');
+  const [sent] = first.replies[0].data.commands;
+  assert.equal(sent.restoredTab, true);
+  assert.equal(sent.resumeFromPageId, originalPage);
+  assert.equal(sent.pageId, undefined);
+  const volume = h.commands.request('volume_delta', 4);
+  const next = h.commands.request('next');
+  await h.advance(2200);
+  h.select(['1', { title: 'Song', pageId: 'new-document', lastMediaSyncAt: 3200 }]);
+  h.commands.acknowledge(sent.id, true);
+  for (const type of ['volume_delta', 'next']) {
+    const poll = h.channel(true, true, true, [1], true, 'new');
+    const [command] = poll.replies[0].data.commands;
+    assert.equal(command.type, type);
+    assert.equal(command.preferredTabId, 1);
+    assert.equal(command.restoredTab, true);
+    assert.equal(command.pageId, undefined);
+    assert.equal(command.resumeFromPageId, undefined);
+    h.commands.acknowledge(command.id, true);
+  }
+  assert.deepEqual(await Promise.all([play, volume, next]), [true, true, true]);
+  const normal = h.channel(true, true, true, [1], true, 'new');
+  const pause = h.commands.request('toggle');
+  const [current] = normal.replies[0].data.commands;
+  assert.equal(current.pageId, 'new-document');
+  assert.equal(current.restoredTab, undefined);
+  h.commands.acknowledge(current.id, true);
+  assert.equal(await pause, true);
+  assert.equal(h.launches.length, 0);
+  assert.equal(h.timers.size, 0);
+});
+
+test('a worker reconnect never detaches a fresh publication or a track-bound input', async () => {
+  for (const [type, popup, published, ids] of [
+    ['toggle', false, true, [1]], ['toggle', false, false, [1, 2]], ['next', true, false, [1]],
+    ['like', false, false, [1]], ['shuffle', false, false, [1]],
+  ]) {
+    const h = withOriginalTab();
+    h.select(['1', { title: 'Song', pageId: originalPage, lastMediaSyncAt: 1000,
+      shuffleEnabled: false, workerId: published ? 'new' : 'original' }]);
+    const poll = h.channel(true, true, true, ids, true, 'new');
+    const input = h.commands.request(type, 0, popup ? { playerKey: 'song' } : {});
+    const [command] = poll.replies[0].data.commands;
+    assert.equal(command.pageId, originalPage);
+    assert.equal(command.restoredTab, undefined);
+    h.commands.acknowledge(command.id, true);
+    assert.equal(await input, true);
+  }
+});
+
 test('startup cannot redirect an old input to an ambiguous restoration or detach a live page', async () => {
   for (const [worker, ids] of [['original', [1]], ['new', [2, 3]]]) {
     const h = withOriginalTab();

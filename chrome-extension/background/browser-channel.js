@@ -110,7 +110,7 @@
       }
     }
 
-    return { start: startBrowserListener,
+    return { start: startBrowserListener, workerId,
       get lastFailure() { return tabCommands.lastFailure; },
       get playbackTrace() { return tabCommands.playbackTrace; },
       get available() { return browserChannelAvailable; } };

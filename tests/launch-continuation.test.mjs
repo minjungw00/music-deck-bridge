@@ -25,6 +25,42 @@ test('a long-held poll still grants a fresh contact window when the command is d
   await post('/browser-result', { token, id: next.id, ok: true });
 });
 
+test('the first sync and poll can arrive in either order when a worker reuses the Music tab ID', async t => {
+  const { post } = await createBridgeFixture(t);
+  const { body: { token } } = await post('/pair', { pin: '654321' });
+  const sync = workerId => post('/sync', { token, clientId: 1, browserCommands: true,
+    state: { title: 'Song', pageId, workerId } });
+  const listen = async workerId => (await post('/browser-listen', {
+    token, workerId, concurrent: true, clientIds: [1],
+  })).body.commands[0];
+  const press = () => post('/__test/event', { token, event: {
+    event: 'keyDown', action: prefix + 'toggle', context: 'toggle', payload: {},
+  } });
+  const ack = command => post('/browser-result', { token, id: command.id, ok: true });
+  const [initial, returning, replacement] = ['a', 'b', 'c'].map(id => id.repeat(36));
+  await sync(initial);
+  await press();
+  await ack(await listen(initial));
+  const first = listen(returning);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await press();
+  const resumed = await first;
+  assert.equal(resumed.resumeFromPageId, pageId);
+  assert.equal(resumed.pageId, undefined);
+  await ack(resumed);
+  await sync(returning);
+  await press();
+  const live = await listen(returning);
+  assert.equal(live.pageId, pageId);
+  await ack(live);
+  await sync(replacement);
+  await press();
+  const fresh = await listen(replacement);
+  assert.equal(fresh.pageId, pageId);
+  assert.equal(fresh.restoredTab, undefined);
+  await ack(fresh);
+});
+
 test('a legacy concurrent listener returning after silence can receive a new Open', async t => {
   const { post } = await createBridgeFixture(t);
   const { body: { token } } = await post('/pair', { pin: '654321' });

@@ -19,6 +19,7 @@ function normalizeState(data, timestamp = Date.now()) {
   return {
     ...identity,
     ...(typeof s.pageId === 'string' && /^[a-f0-9-]{36}$/.test(s.pageId) ? { pageId: s.pageId } : {}),
+    ...(typeof s.workerId === 'string' && /^[a-f0-9-]{36}$/.test(s.workerId) ? { workerId: s.workerId } : {}),
     cover: typeof s.cover === 'string' ? s.cover.slice(0, 4096) : '',
     coverFallback: typeof s.coverFallback === 'string' ? s.coverFallback.slice(0, 4096) : '',
     playing: s.playing === true,
