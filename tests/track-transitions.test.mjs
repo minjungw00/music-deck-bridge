@@ -136,3 +136,31 @@ test('only an unopposed startup URL may keep an existing restore waiting', async
   await read('a');
   assert.equal(memory.loadingUrl(1, 'doc'), '');
 });
+
+test('a title conflict follows the API ID through URL loss, worker suspension and repeated gaps', async () => {
+  for (const url of ['', 'b', 'c']) {
+    let page;
+    const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+      if (record) page = structuredClone(record);
+      return [{ result: page }];
+    } });
+    const read = (title, url, api, observedTitle) => memory.observe(1, 'doc', {
+      pageId: 'page', title, trackId: id(url), rating: 'LIKE', volume: 37, playing: true,
+    }, memory.begin(), { observedTrackId: id(api), observedTitle });
+    confirmed(await read('a', 'a', 'a', 'a'), 'a');
+    blocked(await read('b', 'c', 'c', 'c'));
+    blocked(await read('b', url, ''));
+    memory.clear();
+    blocked(await read('', '', ''));
+    blocked(await read('b', 'c', 'c'));
+    confirmed(await read('c', 'c', 'c'), 'c');
+  }
+});
+
+test('a conflict never transfers its API title to a different song', async () => {
+  const read = documentReader();
+  confirmed(await read('a', 'a', 'a'), 'a');
+  blocked(await read('b', 'c', 'c', 'c'));
+  blocked(await read('b', '', ''));
+  confirmed(await read('b', 'b', 'b'), 'b');
+});

@@ -53,8 +53,9 @@
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
     const old = previous?.candidate;
-    // A disappearing API title cannot undo an observed contradiction.
-    const titleId = api || (old?.url === url ? old.titleId : '');
+    // Title evidence belongs to the API ID. URL changes during an API
+    // gap neither disprove it nor bind it to the next ID.
+    const titleId = api || old?.titleId || '';
     const rawTitle = observation?.observedTitle;
     const apiTitle = (api && typeof rawTitle === 'string' && normalizeText(rawTitle.replace(/\s+/g, ' '))) ||
       (titleId && old?.titleId === titleId ? old.apiTitle : '');
