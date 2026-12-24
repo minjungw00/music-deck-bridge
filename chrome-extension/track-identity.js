@@ -37,6 +37,11 @@
   // making room for the current song. An evicted conflict still needs its
   // own API title, even after another song has been confirmed.
   const TITLE_LIMIT = 8;
+  function playerTitle(observation) {
+    const raw = observation?.observedTitle;
+    return typeof raw === 'string' ? normalizeText(raw.replace(/\s+/g, ' ')) : '';
+  }
+
   function rememberTitle(apiTitles, unresolvedIds, id, title, phase) {
     if (!id || !title) return { apiTitles, unresolvedIds };
     const pending = new Set(unresolvedIds);
@@ -48,6 +53,19 @@
       titles.splice(oldest > 0 ? oldest : TITLE_LIMIT, 1);
     }
     return { apiTitles: titles, unresolvedIds: [...pending] };
+  }
+
+  // A failed read may coincide with the only observation of a new title.
+  // Merge those observations into the recovered guard, oldest first.
+  function recoverEvidence(previous, missed) {
+    let apiTitles = (previous?.apiTitles ?? []).filter(entry => !missed.unresolvedIds.includes(entry.id));
+    const pending = new Set([...(previous?.unresolvedIds ?? []), ...missed.unresolvedIds]);
+    for (const { id, title } of missed.apiTitles.toReversed()) {
+      apiTitles = rememberTitle(apiTitles, pending, id, title, 'unreadable').apiTitles;
+    }
+    const sawApi = missed.sawApi || previous?.candidate?.sawApi === true;
+    return { phase: 'unreadable', confirmed: previous?.confirmed, candidate: { sawApi },
+      apiTitles, unresolvedIds: [...pending] };
   }
 
   // Title, location and player data can change in any order. Compare each
@@ -70,9 +88,7 @@
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
     const { apiTitles = [], unresolvedIds = [] } = previous ?? {};
-    const raw = observation?.observedTitle;
-    const apiTitle = api && ((typeof raw === 'string' && normalizeText(raw.replace(/\s+/g, ' '))) ||
-      apiTitles.find(entry => entry.id === api)?.title);
+    const apiTitle = api && (playerTitle(observation) || apiTitles.find(entry => entry.id === api)?.title);
     const candidate = { title: snapshot?.trackConfirmed === false ? '' : title, url, api };
     const last = previous?.confirmed;
     const phase = classifyTrack(last, candidate, apiTitle, unresolvedIds.includes(api));
@@ -106,7 +122,8 @@
   function pageGuard(pageId, record) {
     if (window.__MUSIC_DECK_BRIDGE_PAGE__ !== pageId) return null;
     if (record) window.__MUSIC_DECK_BRIDGE_GUARD__ = record;
-    return window.__MUSIC_DECK_BRIDGE_GUARD__ || null;
+    // Only a matching page can explicitly report an empty guard.
+    return { record: window.__MUSIC_DECK_BRIDGE_GUARD__ ?? null };
   }
 
   function createTrackMemory(readSaved, scripting) {
@@ -114,28 +131,44 @@
     async function access(tabId, pageId, record) {
       const [result] = await scripting.executeScript({ target: { tabId, frameIds: [0] },
         world: 'ISOLATED', func: pageGuard, args: [pageId, record ?? null] });
-      return result?.result;
+      if (!result?.error) return result?.result?.record;
+    }
+    function current(entry, documentId) {
+      const record = entry?.record;
+      return record && record.documentId === documentId && record.phase !== 'unreadable' ? record : null;
     }
     let revision = 0, cleared = 0;
     async function observe(tabId, documentId, snapshot, started, observation) {
       const pageId = snapshot?.pageId;
       const remember = scripting && pageId;
-      let stored, unreadable = false;
-      if (remember && entries.get(tabId)?.record.documentId !== documentId) {
+      let stored;
+      if (remember && !current(entries.get(tabId), documentId)) {
         try { stored = await access(tabId, pageId); }
-        catch { unreadable = true; }
+        catch { /* Missing results and rejected injections both require a later read. */ }
       }
-      const saved = readSaved && pageId && !entries.has(tabId) && !stored && !knownTrackId(snapshot)
+      const saved = readSaved && pageId && !current(entries.get(tabId), documentId) &&
+        (!remember || stored === null) && !knownTrackId(snapshot)
         ? await readSaved() : null;
       const entry = entries.get(tabId);
       if (started <= cleared || started <= (entry?.revision ?? 0)) return null;
-      if (unreadable && !entry) return projectTrack({ phase: 'unresolved' }, snapshot, observation);
-      const last = entry?.record.documentId === documentId ? entry?.record : stored;
+      const last = current(entry, documentId) ?? stored;
+      const missed = entry?.record.phase === 'unreadable' && entry.record.documentId === documentId ? entry.record : null;
+      if (remember && last === undefined) {
+        // Supersede late responses without writing over the page's evidence.
+        // The next observation retries the read, including on a returning tab.
+        const api = normalizeTrackId(observation?.observedTrackId);
+        const evidence = rememberTitle(missed?.apiTitles ?? [], missed?.unresolvedIds ?? [],
+          api, playerTitle(observation), 'unreadable');
+        const record = { documentId, phase: 'unreadable', sawApi: !!api || missed?.sawApi === true, ...evidence };
+        entries.set(tabId, { record, revision: started });
+        return projectTrack(record, snapshot, observation);
+      }
       let previous = last?.documentId === documentId ? last : null;
       // A stored identity is a constraint for the original document only.
       if (!previous && pageId && saved?.pageId === pageId && knownTrackId(saved)) {
         previous = { confirmed: { id: knownTrackId(saved), title: saved.title, artist: saved.artist } };
       }
+      if (missed) previous = recoverEvidence(previous, missed);
       const decision = resolveTrack(previous, snapshot, observation,
         () => root.crypto?.randomUUID?.() || String(started));
       const record = { documentId, ...decision };
