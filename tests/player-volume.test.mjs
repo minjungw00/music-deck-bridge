@@ -118,6 +118,74 @@ test('unmute restores the exact slider before the next relative adjustment', asy
   assert.equal(p.state.muteClicks, 2);
 });
 
+for (const [command, amount] of [['volume_delta', 4], ['volume_set', 31]]) {
+  test(`${command} requires confirmation from the active slider without repeating input`, async () => {
+    for (const mode of ['revert', 'deferred revert', 'ignored', 'unavailable', 'wrong layout', 'delayed']) {
+      const p = roundedPlayer();
+      let changes = 0;
+      let reported = 27;
+      p.slider.getAttribute = name => name === 'aria-valuenow' ? String(reported) : null;
+      p.slider.dispatchEvent = () => {
+        changes++;
+        if (mode === 'revert') p.display(27);
+        if (mode === 'deferred revert') {
+          reported = 31;
+          setTimeout(() => { reported = 27; p.display(27); }, 10);
+        }
+        if (mode === 'unavailable') p.slider.disabled = true;
+        if (mode === 'wrong layout') {
+          p.slider.getClientRects = () => [];
+          p.sliders[1].getClientRects = () => [{}];
+        }
+        if (mode === 'delayed') setTimeout(() => { reported = 31; }, 45);
+      };
+      const result = await p.request({ type: 'player-volume', command, amount });
+      assert.equal(result.ok, mode === 'delayed', mode);
+      assert.equal(changes, 1, mode);
+      if (result.ok) assert.equal(reported, 31);
+    }
+  });
+}
+
+test('a rejected slider assignment cannot become the base of the next relative step', async () => {
+  const p = roundedPlayer();
+  let reported = 27;
+  p.slider.getAttribute = name => name === 'aria-valuenow' ? String(reported) : null;
+  p.slider.dispatchEvent = () => {};
+  const failed = await p.request({ type: 'player-volume', command: 'volume_set', amount: 50 });
+  assert.equal(failed.ok, false);
+  p.slider.dispatchEvent = () => { reported = p.slider.value; };
+  await p.send('volume_delta', 4);
+  assert.equal(reported, 31);
+});
+
+test('an unconfirmed assignment cannot become the remembered pre-mute percentage', async () => {
+  const p = roundedPlayer();
+  let reported = 27;
+  p.slider.getAttribute = name => name === 'aria-valuenow' ? String(reported) : null;
+  const change = p.slider.dispatchEvent;
+  p.slider.dispatchEvent = () => {};
+  assert.equal((await p.request({ type: 'player-volume', command: 'volume_set', amount: 90 })).ok, false);
+  p.slider.dispatchEvent = event => { change(event); reported = p.slider.value; };
+  await p.send();
+  await p.send();
+  assert.equal(reported, 27);
+  assert.equal(p.media.volume, 0.07);
+});
+
+test('unmute cannot claim restoration when only the written property changed', async () => {
+  const p = roundedPlayer();
+  let reported = 27;
+  p.slider.getAttribute = name => name === 'aria-valuenow' ? String(reported) : null;
+  await p.send();
+  reported = 25;
+  p.slider.dispatchEvent = () => {};
+  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 160 });
+  assert.equal(result.ok, false);
+  assert.equal(p.media.muted, false);
+  assert.equal(p.state.muteClicks, 2);
+});
+
 for (const compact of [true, false]) {
   test(`unmute reselects the ${compact ? 'compact' : 'desktop'} slider after a layout change`, async () => {
     const p = roundedPlayer();

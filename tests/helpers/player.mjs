@@ -12,6 +12,7 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
   const sliders = ['volume-slider', 'expand-volume-slider'].map((id, index) => ({
     id, step: 5, disabled: false, _value: 50,
     get value() { return this._value; },
+    getAttribute(name) { return name === 'aria-valuenow' ? String(this.value) : null; },
     set value(value) { this._value = Math.max(0, Math.min(100, Math.round(Number(value) / this.step) * this.step)); },
     getClientRects() { return (index === (compact ? 1 : 0)) ? [{}] : []; },
     dispatchEvent(event) {

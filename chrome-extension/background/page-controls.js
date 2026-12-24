@@ -14,7 +14,12 @@
       const current = Number(slider?.value);
       if (!slider || slider.disabled || slider.getAttribute?.('aria-disabled') === 'true' ||
           !Number.isFinite(current)) return null;
-      return { slider, sliders, current };
+      const aria = slider.getAttribute('aria-valuenow');
+      const displayed = aria == null || aria === '' ? null : Number(aria);
+      return { slider, sliders, current, displayed };
+    }
+    function confirmed(active, value) {
+      return active?.current === value && active.displayed === value;
     }
     const control = volumeControl();
     const slot = Symbol.for('music-deck-bridge.volume');
@@ -31,9 +36,20 @@
     if (type !== 'mute') {
       if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !control) return false;
       saved?.cancel();
-      const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : control.current + Math.max(-100, Math.min(100, amount))));
+      // An ignored change can leave our property assignment in place. Use the
+      // percentage published to the Deck as the base for the next dial step.
+      const base = control.displayed;
+      if (!Number.isFinite(base) || base < 0 || base > 100) return false;
+      const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : base + amount));
+      const until = Math.min(dispatchBy || Infinity, Date.now() + 120);
       writeVolume(control, next);
-      return true;
+      // Let the site's change handler settle. Never resend a relative input.
+      do {
+        await new Promise(resolve => setTimeout(resolve, 16));
+        if (document.querySelector('ytmusic-player-bar') !== bar) return false;
+        if (confirmed(volumeControl(), next)) return true;
+      } while (Date.now() < until);
+      return false;
     }
 
     const visible = item => !item.hidden && !item.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
@@ -74,7 +90,7 @@
 
     function remember(before) {
       const controller = new AbortController();
-      const entry = bar[slot] = { ...before, value: control.current, cancel() {
+      const entry = bar[slot] = { ...before, value: control.displayed, cancel() {
         controller.abort();
         if (bar[slot] === entry) delete bar[slot];
       } };
@@ -111,7 +127,7 @@
     const restore = saved && !saved.restoring && matches(saved, before) && !muting;
     if (restore) saved.restoring = true;
     else saved?.cancel();
-    const canRemember = muting && before.complete && control?.current > 0 && control.current <= 100;
+    const canRemember = muting && before.complete && control?.displayed > 0 && control.displayed <= 100;
     const entry = canRemember ? remember(before) : restore && saved;
 
     // Keep the content script's volume queue ordered through a delayed
@@ -123,6 +139,10 @@
     function waitForSlider() {
       const active = volumeControl();
       if (active?.current === entry.value) {
+        if (!confirmed(active, entry.value)) {
+          stableSince = null;
+          return true;
+        }
         stableSince ??= Date.now();
         // A second render can follow several hundred ms after the first
         // apparent success. Hold the volume queue while another correction
@@ -168,7 +188,7 @@
       }
       const final = observation();
       if (restore && bar[slot] === entry && matches(entry, final) &&
-          volumeControl()?.current !== entry.value) return false;
+          !confirmed(volumeControl(), entry.value)) return false;
       return samePlayer(final) && final.muted === muting;
     } finally {
       // An ignored click leaves the original mute in effect. Only an explicit
