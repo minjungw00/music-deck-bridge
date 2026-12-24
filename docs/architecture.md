@@ -183,13 +183,15 @@ The extension captures a visible player-bar title before checking the pairing or
 
 The popup and sync use one decision per tab and document. The isolated content script keeps a copy across worker suspension. The page ID protects replacement documents, and ordered writes prevent older observations from replacing newer ones.
 
+Each document keeps the most recent eight distinct song IDs for which the player API supplied a nonempty title. A fresh API title updates only its own ID. This history stays in extension memory. If an unresolved observation evicts an entry, the next confirmation requires a visible title that matches a remembered or freshly supplied API title.
+
 | Observation | Decision |
 | --- | --- |
 | No title or ID | Empty. Keep any prior confirmation as a comparison point. |
 | First incomplete observation | Observe until the player bar and API supply the missing fields. |
-| URL and API IDs disagree, or the API title contradicts the visible title | Block the disputed song. Keep the API title with its ID across missing readings and URL changes. Apply it only to that same ID. |
+| URL and API IDs disagree, or the API title contradicts the visible title | Block the disputed song. Consult only the current API ID's title, even after gaps, URL changes or intervening IDs. |
 | Only the title has changed, or only the ID has changed without a corroborating API title | Keep the candidate separate from the last confirmed pair. Repeated reads cannot promote it. |
-| Visible title and API ID agree with available evidence | Confirm the song. Without an API title, accept a change when both the title and ID have moved from the confirmed pair. |
+| Visible title and API ID agree with available evidence | Confirm the song. When no API title is available or required, accept a change if both the title and ID have moved from the confirmed pair. |
 
 An unresolved observation immediately withdraws the rating and saved-song target. The same player can still handle transport, volume and available queue controls. The stores may show the title, cover and measured volume. A queue ready before the first song can also supply its observed Repeat and Shuffle values. These records cannot start a new saved command.
 

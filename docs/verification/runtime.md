@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+At `d5a6f35`, the player reported song C while the bar still showed B, briefly returned other IDs, then reported C without a title. The Chromium regression test previously exposed a rating under the wrong title. Chromium and Windows Edge now rejected Like and Dislike, saved no restorable ID and applied one fresh Like after the bar showed C. A temporary instrumented Firefox extension also kept live and saved targets unavailable through a worker memory reset and applied one Like after recovery.
+
+All 626 Node, 33 Chromium, 29 Windows Edge, 14 Firefox page and 11 Python checks passed, along with project and local Firefox package checks. These runs used local player models. They did not exercise signed-in Music or physical Deck inputs.
+
 Through `0989bd9`, a local Chromium model kept title B with the player on C while both the URL and API ID disappeared. Before the fix a Like reached C under B's title. Afterward the live and saved targets remained unavailable until C's title appeared, with or without URL loss. A separate blocked injection after content-script validation reproduced a late rating on A after A → B → A. Chromium and Windows Edge now reject both delayed rating types and accept each fresh input once. A temporary instrumented Firefox extension also rejected the delayed Like and applied the fresh one once.
 
 In a local HTTPS Chromium fixture, a saved mute initially failed with `player-changed` when startup observations took 260 ms. Keeping the provisional ID exposed a separate dispatch timeout from redundant scans. With both fixes, reopening the same song succeeded at 0 and 260 ms of added observation delay without increasing deadlines. For extension-created tabs the HTTPS server supplied the model directly because the page route did not reliably intercept their first navigation.
