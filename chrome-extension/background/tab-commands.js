@@ -53,7 +53,18 @@
       const expiresAt = Math.min(Number(command.expiresAt) || received + 30000, received + 30000);
       let deadline = expiresAt;
       const retryLater = () => wait(Math.min(200, Math.max(0, deadline - Date.now())));
-      const allowed = async (confirm = false) => !blocked() && Date.now() < deadline && await stillPaired(confirm) && !blocked() && Date.now() < deadline;
+      // A loading tab can hold the next browser poll until the first player
+      // receipt. Recheck authorization during retries to keep contact live.
+      let checkInAt = start + 1500;
+      async function allowed(confirm = false) {
+        const now = Date.now();
+        if (blocked() || now >= deadline) return false;
+        if (confirm || now >= checkInAt) {
+          confirm = true;
+          checkInAt = now + 1500;
+        }
+        return await stillPaired(confirm) && !blocked() && Date.now() < deadline;
+      }
       const denied = () => {
         const reason = blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed'].includes(diagnostic.reason) ? diagnostic.reason :
           Date.now() >= deadline ? 'command-timeout' : 'authorization-lost';

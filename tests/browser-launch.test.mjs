@@ -57,6 +57,20 @@ test('a stale player must publish and remain selected before a single input can 
   }
 });
 
+test('slow startup retries check in with the bridge before its contact grace expires', async () => {
+  const h = harness({ tabs: [{ id: 1, status: 'loading' }], injectionFailures: 24 });
+  const contacts = [];
+  const time = () => vm.runInContext('Date.now()', h.context);
+  const ok = await h.api.performBrowserCommand({ type: 'toggle', startup: true }, async confirm => {
+    if (confirm) contacts.push(time());
+    return true;
+  });
+  assert.equal(ok, true);
+  assert.ok(contacts.length >= 3);
+  assert.ok(contacts.slice(1).every((at, i) => at - contacts[i] < 3000));
+  assert.equal(h.calls.filter(call => call[0] === 'message').length, 1);
+});
+
 test('every control opens a missing player and then performs its original input', async () => {
   for (const type of ['open', 'toggle', 'prev', 'next', 'mute', 'volume_delta', 'like', 'dislike']) {
     const h = harness({ injectionFailures: 1 });
