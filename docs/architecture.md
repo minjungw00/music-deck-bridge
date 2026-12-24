@@ -36,7 +36,9 @@ The plugin uses ports and adapters with explicit factories. [plugin.cjs](../stre
 
 ### Plugin services
 
-The command service owns `queued → delivered → succeeded/failed/expired/cancelled` transitions for browser-wide inputs. The [legacy command channel](../streamdeck/src/application/legacy-command-channel.cjs) owns the per-tab queue and polls used by older extensions. Both use `reply` and `onClose` from the HTTP adapter. Missing results leave a delivered input unreplayed. A superseded outcome cancels the request and preserves the current diagnostic state.
+The command service owns `queued → delivered → succeeded/failed/expired/cancelled` transitions for browser-wide inputs. The [legacy command channel](../streamdeck/src/application/legacy-command-channel.cjs) owns the per-tab queue used by older extensions. Both use [command-poll.cjs](../streamdeck/src/application/command-poll.cjs) to release each pending poll once on reply, disconnect or timeout. Missing results leave a delivered input unreplayed. A superseded outcome cancels the request and preserves the current diagnostic state.
+
+The [Deck controller](../streamdeck/src/application/deck-controller.cjs) manages displayed actions and routes keys, dial rotations and taps. The [inspector controller](../streamdeck/src/application/inspector-controller.cjs) handles host settings, previews, linked artwork edits and connection requests. Both resolve the selected browser at the time of the request.
 
 [Browser sessions](../streamdeck/src/application/browser-sessions.cjs) routes authenticated requests by origin and token. Browsers may share the same Chromium extension ID and tab numbers. Each pairing owns a command service, player registry, artwork cache, protocol state and last-track record. The PIN, rate limit, port and persisted Deck selection are shared. Selecting another browser cancels pending Deck commands and launch timers on the old channel. Commands already delivered may finish there. The extension popup continues to address its own browser.
 
@@ -50,6 +52,8 @@ Each volume key owns a `volume-key-feedback.cjs` model. It joins the latest comm
 
 [background.js](../chrome-extension/background.js) is the classic MV3 worker entry point. The bridge client owns credentials and protocol state, and the browser channel owns authenticated polling and acknowledgments. [tab-commands.js](../chrome-extension/background/tab-commands.js) selects a tab, delivers the input and retrieves its result for both bridge and standalone popup commands. Management and player-sync services own pairing/port workflows and tab state/closure. The router validates message senders and arguments before dispatching to those services.
 
+Each tab command executor has its own [diagnostics](../chrome-extension/background/command-diagnostics.js) instance. It keeps a bounded trace and filters page observations before logging a failure. The popup computes busy and unavailable states in [player-selection.js](../chrome-extension/popup/player-selection.js) before updating button labels and icons.
+
 `MAIN`-world functions remain self-contained because Chrome serializes them for execution in the page.
 
 [player-playback.js](../chrome-extension/background/player-playback.js) owns the injected playback function. Its helpers separate player observation, bounded diagnostics, event subscription/cleanup, recovery state, ordered preparation/dispatch and independent outcome confirmation. They stay inside the serialized function; they do not require a second injection or page-global helper installation. [page-controls.js](../chrome-extension/background/page-controls.js) owns volume/mute and exposes the playback entry point to the existing router and state-sync service. The worker loads the playback module before this composition, and packaging explicitly includes both files.
@@ -59,6 +63,8 @@ Artwork URL admission is shared by the content reader, standalone player, popup 
 The Chrome worker and Stream Deck bridge share command recognition and popup volume validation in `chrome-extension/command-policy.js`. The policy keeps standalone popup, paired popup, browser channel and legacy tab capabilities distinct. Sender authorization and command delivery stay in their existing layers.
 
 The Chrome worker, isolated content scripts and Stream Deck bridge share track identity in `chrome-extension/track-identity.js`. They use a valid YouTube video ID when available and a key derived from the normalized title and artist otherwise.
+
+The worker and plugin share volume, rating, repeat and shuffle normalization in [player-fields.js](../chrome-extension/player-fields.js). Missing volume stays `null` in the extension cache. The plugin keeps `volumeReported: false` to distinguish a missing value from a reported zero. [player-priority.js](../chrome-extension/player-priority.js) supplies the common lease duration and selection rules.
 
 The isolated-world content entry point composes metadata, command execution and runtime/lifecycle modules under `content/`. Both manifest loading and reinjection use the manifest’s complete ordered script list.
 
