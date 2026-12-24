@@ -66,14 +66,21 @@
     // The site can report UNSTARTED for a paused, loaded track. Require
     // continuity with observed playback/buffering in this phase so that
     // a fresh cue or a changed destination can still start.
-    function navigationPauseGuard() {
+    function navigationPauseGuard(origin) {
       let active;
       return state => {
         if (state.playing) active = state;
-        return Boolean(active && (state.state === 2 ||
-          (state.state === -1 && state.mediaPaused && state.media?.readyState >= 2 && !state.media.ended &&
-           state.media === active.media && state.mediaSource && state.mediaSource === active.mediaSource &&
-           samePlayer(active, state))));
+        if (!active) return false;
+        // Only buffering on the original selection after a navigation click
+        // can precede a new, initially paused destination.
+        if (state.state === 2) {
+          const changed = (active.videoId && state.videoId && active.videoId !== state.videoId) ||
+            (Number.isInteger(active.index) && Number.isInteger(state.index) && active.index !== state.index);
+          return !(origin && active.state === 3 && samePlayer(origin, active) && changed);
+        }
+        return state.state === -1 && state.mediaPaused && state.media?.readyState >= 2 && !state.media.ended &&
+          state.media === active.media && state.mediaSource && state.mediaSource === active.mediaSource &&
+          samePlayer(active, state);
       };
     }
     function resolveBar() {
@@ -603,7 +610,7 @@
 
     function observeNavigation(before) {
       let navigated = false, destinationRecoveryStarted = false, observedPlaying = false;
-      const pausedAfterNavigation = navigationPauseGuard();
+      const pausedAfterNavigation = navigationPauseGuard(before);
       const played = new Set();
       return async after => {
         navigated ||= Boolean((before.key && after.key && before.key !== after.key) ||
