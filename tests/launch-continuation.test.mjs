@@ -3,6 +3,27 @@ import assert from 'node:assert/strict';
 import { createBridgeFixture } from './helpers/bridge.mjs';
 const prefix = 'io.github.minjungw00.musicdeckbridge.';
 
+test('a long-held poll still grants a fresh contact window when the command is delivered', async t => {
+  const { post } = await createBridgeFixture(t);
+  const { body: { token } } = await post('/pair', { pin: '654321' });
+  const poll = post('/browser-listen', { token, concurrent: true, clientIds: [] }, { timeout: 6500 });
+  await new Promise(resolve => setTimeout(resolve, 3200));
+  await post('/__test/event', { token, event: {
+    event: 'keyDown', action: prefix + 'open', context: 'open', payload: {},
+  } });
+  const [open] = (await poll).body.commands;
+  await post('/__test/event', { token, event: {
+    event: 'keyDown', action: prefix + 'open', context: 'open', payload: {},
+  } });
+  await post('/browser-result', { token, id: open.id, ok: true });
+  await post('/__test/event', { token, event: {
+    event: 'keyDown', action: prefix + 'toggle', context: 'toggle', payload: {},
+  } });
+  const [next] = (await post('/browser-listen', { token, concurrent: true, clientIds: [] })).body.commands;
+  assert.equal(next.type, 'toggle', 'both Open presses should have shared the original result');
+  await post('/browser-result', { token, id: next.id, ok: true });
+});
+
 test('a legacy concurrent listener returning after silence can receive a new Open', async t => {
   const { post } = await createBridgeFixture(t);
   const { body: { token } } = await post('/pair', { pin: '654321' });

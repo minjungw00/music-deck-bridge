@@ -413,6 +413,124 @@ for (const type of ['open', 'toggle']) {
   });
 }
 
+for (const type of ['toggle', 'open', 'volume_delta']) {
+  test(`fresh ${type} during the contact grace period launches once if the browser stays silent`, async () => {
+    const h = harness({ selected: ['1', { title: 'Song', pageId: 'old', lastMediaSyncAt: 1000 }] });
+    Object.assign(h.session, { online: true, contactUntil: 4000 });
+    const poll = h.channel(true, true, true, [1]);
+    const old = h.commands.request(type === 'open' ? 'open' : 'next');
+    const [sent] = poll.replies[0].data.commands;
+    await h.advance(1400);
+    const input = h.commands.request(type, type === 'volume_delta' ? 4 : 0);
+    await h.advance(1599);
+    assert.equal(h.launches.length, 0);
+    h.session.online = false;
+    await h.advance(1);
+    await h.advance(400);
+    assert.equal(h.launches.length, 1);
+    const [fresh] = h.channel(true, true, true, []).replies[0].data.commands;
+    assert.equal(fresh.nativeLaunched, true);
+    assert.equal(fresh.type, type);
+    assert.notEqual(fresh.id, sent.id);
+    h.commands.acknowledge(fresh.id, true);
+    h.commands.acknowledge(sent.id, false, 'player-error');
+    assert.equal(await input, true);
+    assert.equal(await old, null);
+    assert.equal(h.timers.size, 0);
+  });
+}
+
+test('Open during a short polling gap still shares a successful delivery', async () => {
+  const h = harness();
+  Object.assign(h.session, { online: true, contactUntil: 4000 });
+  const poll = h.channel(true);
+  const results = [h.commands.request('open'), h.commands.request('open'), h.commands.request('open')];
+  const next = h.channel(true);
+  h.commands.acknowledge(poll.replies[0].data.commands[0].id, true);
+  assert.deepEqual(await Promise.all(results), [true, true, true]);
+  await h.advance(4000);
+  assert.equal(next.replies.length, 0);
+  assert.equal(h.launches.length, 0);
+  next.close();
+  assert.equal(h.timers.size, 0);
+});
+
+test('an unknown browser error cannot claim an internal coalesced Open result', async () => {
+  const h = harness();
+  const poll = h.channel(true);
+  const input = h.commands.request('open');
+  h.commands.acknowledge(poll.replies[0].data.commands[0].id, false, 'coalesced');
+  assert.equal(await input, false);
+  assert.equal(h.commands.lastError, 'command-failed');
+  assert.equal(h.timers.size, 0);
+});
+
+test('a replacement worker arriving during the grace period takes only the fresh Open', async () => {
+  const h = harness();
+  Object.assign(h.session, { online: true, contactUntil: 4000 });
+  const poll = h.channel(true, true, true, [1], true, 'first');
+  const previous = h.commands.request('open');
+  const fresh = h.commands.request('open');
+  const next = h.channel(true, true, true, [], true, 'second');
+  const [delivery] = next.replies[0].data.commands;
+  assert.equal(delivery.type, 'open');
+  h.commands.acknowledge(poll.replies[0].data.commands[0].id, false, 'player-error');
+  h.commands.acknowledge(delivery.id, true);
+  assert.deepEqual(await Promise.all([previous, fresh]), [null, true]);
+  assert.equal(h.commands.lastError, '');
+  assert.equal(h.timers.size, 0);
+});
+
+test('a suspended timer cannot launch a stale input after the grace period', async () => {
+  const h = harness();
+  Object.assign(h.session, { online: true, contactUntil: 4000 });
+  h.channel(true);
+  const old = h.commands.request('next');
+  const stale = h.commands.request('toggle');
+  h.session.online = false;
+  await h.advance(40000);
+  await h.advance(6000);
+  assert.equal(await old, null);
+  assert.equal(await stale, null);
+  assert.deepEqual(h.launches, []);
+  assert.equal(h.timers.size, 0);
+});
+
+test('cancelling a pending Open during the contact grace period cancels its duplicate too', async () => {
+  const h = harness();
+  Object.assign(h.session, { online: true, contactUntil: 4000 });
+  h.channel(true);
+  const inputs = [h.commands.request('open'), h.commands.request('open')];
+  h.commands.cancelDeck();
+  assert.deepEqual(await Promise.all(inputs), [null, null]);
+  assert.equal(h.timers.size, 0);
+});
+
+test('a slow initial receipt retains subsequent cold inputs in order', async () => {
+  const h = harness();
+  const first = h.commands.request('toggle');
+  await h.advance(2000);
+  const [sent] = h.channel(true, true, true, [], true, 'same').replies[0].data.commands;
+  Object.assign(h.session, { online: true, contactUntil: 6000 });
+  const inputs = [h.commands.request('toggle'), h.commands.request('volume_delta', 4)];
+  await h.advance(2300);
+  h.session.contactUntil += 2000;
+  await h.advance(1700);
+  for (const type of ['toggle', 'volume_delta']) {
+    const poll = h.channel(true, true, true, [1], true, 'same');
+    assert.equal(poll.replies.length, 1);
+    const [next] = poll.replies[0].data.commands;
+    assert.equal(next.type, type);
+    assert.equal(next.startup, true);
+    assert.equal(next.nativeLaunched, false);
+    h.commands.acknowledge(next.id, true);
+  }
+  h.commands.acknowledge(sent.id, true);
+  assert.deepEqual(await Promise.all([first, ...inputs]), [true, true, true]);
+  assert.equal(h.launches.length, 1);
+  assert.equal(h.timers.size, 0);
+});
+
 test('Open coalesces within the new connection only', async () => {
   const h = harness();
   const poll = h.channel(true);

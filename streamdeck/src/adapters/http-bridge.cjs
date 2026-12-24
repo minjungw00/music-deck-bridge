@@ -129,7 +129,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       ...(ok && body.command === 'shuffle' && commands.queueReorderedFor(action) && { queueReordered: true }) });
   }
 
-  function listenBrowser(body, { players, commands }, channel) {
+  function listenBrowser(body, { players, commands, session }, channel) {
     if (body.workerId !== undefined && (typeof body.workerId !== 'string' ||
         !/^[a-f0-9-]{36}$/i.test(body.workerId))) return channel.reply({ error: 'Invalid worker ID' }, 400);
     // Reconcile after Chrome/worker restart too: tab-close notifications can be
@@ -142,7 +142,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       }
       players.reconcile(body.clientIds);
     }
-    return commands.listenBrowser(channel, { concurrent: body.concurrent === true, workerId: body.workerId,
+    return commands.listenBrowser({ ...channel, onDelivery: session.contact }, { concurrent: body.concurrent === true, workerId: body.workerId,
       repeat: body.repeat === true, shuffle: body.shuffle === true,
       refreshPlayer: body.refreshPlayer === true, queueStartup: body.queueStartup === true, clientIds: body.clientIds });
   }

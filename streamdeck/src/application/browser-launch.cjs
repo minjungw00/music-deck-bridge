@@ -26,7 +26,7 @@ function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout
     started = false;
     tabPending = false;
   }
-  function schedule() {
+  function schedule(waited = 0) {
     const initial = getSession();
     if (started || timer || !canLaunch(initial)) return;
     timer = setTimeout(async () => {
@@ -47,7 +47,7 @@ function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout
         log(`Browser launch failed: ${error.message}`);
         for (const request of batch) request.finish(false);
       }
-    }, initial.paired ? 2000 : 0);
+    }, initial.paired ? Math.max(0, 2000 - waited) : 0);
   }
 
   function consumeLaunch() {
