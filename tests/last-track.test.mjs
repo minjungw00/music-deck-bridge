@@ -126,3 +126,15 @@ test('a saved fallback rating keeps its API ID and a different ID cannot inherit
   assert.equal(open().snapshot.playerTrackId, 'bbbbbbbbbbb');
   assert.equal(open().snapshot.rating, undefined);
 });
+
+test('the saved Deck player keeps its playlist and separates queue modes on the same song', t => {
+  const { open } = fixture(t);
+  const cache = open();
+  const current = song('Same', 'a');
+  cache.observe(normalizeState({ ...current, playlistId: 'PLfirst', shuffleEnabled: true, repeatMode: 'ALL' }));
+  assert.equal(open().snapshot.playlistId, 'PLfirst');
+  cache.observe(normalizeState({ ...current, playlistId: 'PLsecond' }));
+  assert.equal(open().snapshot.playlistId, 'PLsecond');
+  assert.equal(open().snapshot.repeatMode, undefined);
+  assert.equal(open().snapshot.shuffleEnabled, undefined);
+});

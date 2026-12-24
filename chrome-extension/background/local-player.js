@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { matchesTarget, targetFields, isStandaloneCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
-  const { normalizePlaylistId, mergePlaybackObservation, normalizeControlIssues } = root.MusicDeckTrackIdentity;
+  const { mergePlaybackObservation, normalizeControlIssues } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
@@ -26,7 +26,6 @@
       if (!state) return null;
       const record = root.MusicDeckLastPlayer.normalize(state);
       return record && { ...record, ...normalizeControlIssues(state.controlIssues),
-        ...(normalizePlaylistId(state.playlistId) && { playlistId: state.playlistId }),
         pageId: data.pageId, id: String(tab.id), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }
@@ -97,7 +96,7 @@
       let { player } = await check();
       if (player && !sameSong(player)) return { ok: false, reason: 'player-changed' };
       if (!player) {
-        resuming ??= tabCommands.perform({ type: 'open', videoId: saved.trackId }).finally(() => { resuming = null; });
+        resuming ??= tabCommands.perform({ type: 'open', videoId: saved.trackId, playlistId: saved.playlistId }).finally(() => { resuming = null; });
         if (!await resuming) return { ok: false, reason: 'player-unavailable' };
       }
       const deadline = now() + 10000;

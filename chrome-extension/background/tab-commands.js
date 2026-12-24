@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
-  const { normalizeTrackId } = root.MusicDeckTrackIdentity;
+  const { normalizePlaylistId, normalizeTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
 
   function createTabCommandExecutor({ chrome, contentScripts, blocked = () => false }) {
@@ -101,7 +101,8 @@
       if (!tab) {
         if (!await allowed(true)) return denied();
         const videoId = command.type === 'open' ? normalizeTrackId(command.videoId) : '';
-        const url = videoId ? `${MUSIC_URL}watch?v=${videoId}` : MUSIC_URL;
+        const list = normalizePlaylistId(command.playlistId);
+        const url = videoId ? `${MUSIC_URL}watch?v=${videoId}${list ? `&list=${list}` : ''}` : MUSIC_URL;
         tab = await chrome.tabs.create({ url, active: true });
         opened = true;
       }

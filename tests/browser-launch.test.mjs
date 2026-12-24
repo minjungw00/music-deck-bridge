@@ -702,3 +702,12 @@ test('an expired readiness retry keeps the confirmed disabled-control reason wit
   assert.equal(h.api.failure().reason, 'player-not-ready');
   assert.equal(h.api.failure().button, 'disabled');
 });
+
+test('reopening a saved video includes only a validated playlist ID', async () => {
+  for (const playlistId of ['PLfirst', 'invalid&v=bbbbbbbbbbb']) {
+    const h = harness();
+    assert.ok(await h.api.performBrowserCommand({ type: 'open', videoId: 'aaaaaaaaaaa', playlistId }));
+    assert.equal(h.calls.find(([op]) => op === 'create')[1].url,
+      'https://music.youtube.com/watch?v=aaaaaaaaaaa' + (playlistId === 'PLfirst' ? '&list=PLfirst' : ''));
+  }
+});

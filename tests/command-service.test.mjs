@@ -1147,3 +1147,17 @@ test('a different restored tab requires a captured playlist before a queued cont
     assert.equal(h.timers.size, 0);
   }
 });
+
+test('a Deck queue command with no live tab captures the saved playlist before startup', async () => {
+  for (const type of ['repeat', 'shuffle']) {
+    const saved = { title: 'Saved', playlistId: 'PLfirst' };
+    const h = harness({ savedTrack: () => saved });
+    const input = h.commands.request(type);
+    saved.playlistId = 'PLsecond';
+    const poll = h.channel(true, true, true, []);
+    const [command] = poll.replies[0].data.commands;
+    assert.equal(command.playlistId, 'PLfirst');
+    h.commands.acknowledge(command.id, true);
+    assert.equal(await input, true);
+  }
+});

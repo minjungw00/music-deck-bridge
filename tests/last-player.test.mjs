@@ -267,3 +267,14 @@ test('clearing separates an in-flight write from a later standalone observation'
   await Promise.all([first, clear, next]);
   assert.deepEqual(events, ['Earlier song', 'removed', 'Standalone song']);
 });
+
+test('saved queue state stays with its playlist even for the same song', async () => {
+  const cache = openCache({ async set() {} });
+  await cache.observe({ id: 1 }, track('a', 'Same', { playlistId: 'PLfirst', shuffleEnabled: true, repeatMode: 'ONE' }));
+  assert.equal((await cache.get()).playlistId, 'PLfirst');
+  await cache.observe({ id: 1 }, track('a', 'Same', { playlistId: 'PLsecond' }));
+  const next = await cache.get();
+  assert.equal(next.playlistId, 'PLsecond');
+  assert.equal(next.repeatMode, null);
+  assert.equal(next.shuffleEnabled, null);
+});

@@ -7,15 +7,17 @@ function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, liste
   const state = entry?.[1];
   const track = state?.title ? state : undefined;
   const rating = isRatingCommand(type);
-  const song = rating && (track || savedTrack());
   const queue = isQueueControl(type);
+  const saved = !track && (rating || (queue && !popup)) ? savedTrack() : null;
+  const song = track || saved;
+  const queueSource = state?.playlistId ? state : saved;
   return Object.freeze({
     popup, tabId: entry ? Number(entry[0]) : null,
     pageId: type !== 'open' ? track?.pageId : undefined,
     workerId: state?.workerId,
-    trackKey: song?.title ? trackKey(song) : undefined,
+    trackKey: rating && song?.title ? trackKey(song) : undefined,
     playerKey: playerKey || (queue && track ? trackKey(track) : undefined),
-    ...targetFields(type, rating ? song : state),
+    ...targetFields(type, rating ? song : queueSource),
     queueStartup: queue && !popup && (!track || !listening),
     refresh: stale, cold: !popup && !track,
   });

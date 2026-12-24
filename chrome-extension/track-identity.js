@@ -6,9 +6,10 @@
   const normalizeText = value => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180) : '';
   function normalizeTrackIdentity(state) {
     const trackId = normalizeTrackId(state?.trackId);
+    const playlistId = normalizePlaylistId(state?.playlistId);
     const playerTrackId = !trackId && normalizeTrackId(state?.playerTrackId);
     return { title: normalizeText(state?.title), artist: normalizeText(state?.artist), trackId,
-      ...(playerTrackId && { playerTrackId }) };
+      ...(playerTrackId && { playerTrackId }), ...(playlistId && { playlistId }) };
   }
   // Snapshots are normalized at their boundary. Don't trim an already-clipped
   // title again: its last character can be a space used in existing wire keys.

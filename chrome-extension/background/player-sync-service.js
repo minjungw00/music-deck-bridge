@@ -60,9 +60,9 @@
               // Keep the current bridge view during disagreement. If the tab
               // closes first, it can still save the visible selection alone.
               if (bridge && input.captured && state.title) {
-                const { title, artist, trackId, cover, coverFallback, standalone } = state;
+                const { title, artist, trackId, playlistId, cover, coverFallback, standalone } = state;
                 input.closeSnapshot = { token, browserCommands: browserChannel.available !== false, clientId: source.id,
-                  state: { title, artist, trackId, cover, coverFallback, standalone, trackConfirmed: true } };
+                  state: { title, artist, trackId, playlistId, cover, coverFallback, standalone, trackConfirmed: true } };
               }
               foreground = await readingForeground;
               if (foreground && input.captured && tab.latest === input && !tab.closed) {

@@ -164,3 +164,19 @@ test('saved standalone ratings cannot move between two API songs with the same l
   assert.equal(reply.reason, 'player-changed');
   assert.equal(h.inputs.length, 0);
 });
+
+test('saved popup queue controls retain the playlist across reopening and reject another list', async () => {
+  for (const command of ['repeat', 'shuffle']) {
+    const h = harness({ title: 'Saved', trackId: 'bbbbbbbbbbb', playlistId: 'PLfirst', repeatMode: 'NONE', shuffleEnabled: false });
+    const live = h.states.get(2);
+    Object.assign(live, { playlistId: 'PLsecond', repeatMode: 'NONE', shuffleEnabled: false });
+    const input = { command, trackKey: live.trackId };
+    assert.equal((await h.service.savedControl(input)).reason, 'player-changed');
+    assert.equal(h.inputs.length, 0);
+    h.tabs.length = 0;
+    live.playlistId = 'PLfirst';
+    h.beforeDispatch(() => { if (!h.tabs.length) h.tabs.push({ id: 2, active: true }); });
+    assert.equal((await h.service.savedControl(input)).ok, true);
+    assert.deepEqual(h.inputs.map(cmd => cmd.playlistId), ['PLfirst', 'PLfirst']);
+  }
+});

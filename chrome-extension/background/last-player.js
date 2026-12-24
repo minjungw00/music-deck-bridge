@@ -28,11 +28,13 @@
         return;
       }
       const seen = now();
-      if (provisional && entry && previous.key === record.key) {
+      const sameQueue = previous?.playlistId === record.playlistId;
+      if (provisional && entry && previous.key === record.key && sameQueue) {
         entry.seen = seen;
       } else {
         if (sameSong) {
           for (const field of ['rating', 'repeatMode', 'shuffleEnabled', 'volume', 'coverKey']) {
+            if (!sameQueue && (field === 'repeatMode' || field === 'shuffleEnabled')) continue;
             if (record[field] == null || record[field] === '') record[field] = previous[field];
           }
         }
