@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
-  const { unreadableVolume, observedVolume } = root.MusicDeckTrackIdentity;
+  const { unreadableVolume, observedVolume, restorableTrackId } = root.MusicDeckTrackIdentity;
 
   function selectStatus(bridgeStatus, localStatus) {
     const paired = bridgeStatus?.ok && bridgeStatus.active ? bridgeStatus : null;
@@ -30,7 +30,8 @@
     return {
       player,
       saved: Boolean(saved),
-      controlsAvailable: result?.popupControls === true && (!result.playerStale || result.canRefreshPlayer === true) && result.compatibility?.compatible !== false,
+      controlsAvailable: result?.popupControls === true && (!saved || !!restorableTrackId(saved)) &&
+        (!result.playerStale || result.canRefreshPlayer === true) && result.compatibility?.compatible !== false,
       volumeSupported: result?.popupVolume === true,
       queueSupported: result?.popupQueueControls === true,
       // Older compatible plugins can report a title without a controllable player.

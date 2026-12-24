@@ -641,3 +641,40 @@ test('ratings wait for a post-navigation snapshot from the active route', async 
     h.close();
   }
 });
+
+test('saved playback sends the displayed API ID and does not open a labels-only song', async () => {
+  for (const fields of [{ playerTrackId: 'aaaaaaaaaaa' }, {}, { playerTrackId: 'aaaaaaaaaaa', retainedPlayerId: true }]) {
+    const h = harness({ local: { ok: true, active: false, mode: 'local', popupControls: true, popupVolume: true,
+      savedPlayer: { key: '["Song","Artist"]', title: 'Song', artist: 'Artist', volume: 20, ...fields } } });
+    await h.ready();
+    const enabled = !!fields.playerTrackId && !fields.retainedPlayerId;
+    assert.equal(h.element('playPause').disabled, !enabled);
+    assert.equal(h.element('volumeSlider').disabled, !enabled);
+    assert.equal(h.element('openPlayer').disabled, false);
+    if (!enabled) continue;
+    const pending = h.element('playPause').click();
+    const request = h.take('saved-control');
+    assert.equal(request.playerTrackId, fields.playerTrackId);
+    request.resolve({ ok: true });
+    await pending;
+  }
+});
+
+test('queued saved volume cannot follow another API song with identical labels', async () => {
+  const local = playerTrackId => ({ ok: true, active: false, mode: 'local', popupControls: true, popupVolume: true,
+    savedPlayer: { key: '["Song","Artist"]', title: 'Song', artist: 'Artist', playerTrackId, volume: 20 } });
+  const h = harness({ local: local('aaaaaaaaaaa') });
+  await h.ready();
+  const slider = h.element('volumeSlider');
+  slider.value = '31'; slider.input(); slider.change();
+  const first = h.take('saved-control');
+  assert.equal(first.playerTrackId, 'aaaaaaaaaaa');
+  slider.value = '32'; slider.input(); slider.change();
+  h.setLocal(local('bbbbbbbbbbb'));
+  await h.tick();
+  first.resolve({ ok: false, reason: 'player-changed' });
+  await flush();
+  assert.equal(h.requests.some(request => request.type === 'saved-control'), false);
+  assert.equal(slider.value, '20');
+  h.close();
+});

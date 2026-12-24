@@ -33,15 +33,21 @@
         return runPlayback(target, [checking ? 'rating-result' : msg.command, identity, false, false, false,
           checking ? null : msg.dispatchBy ?? null, msg.originTime ?? null], respond);
       }
+      const savedId = msg?.savedTrackId;
+      if (savedId != null && (!root.MusicDeckTrackIdentity.normalizeTrackId(savedId) || !mainFrame)) {
+        respond({ ok: false, reason: 'player-changed' }); return false;
+      }
       if (msg?.type === 'player-playback' && mainFrame) {
         if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
         const args = [msg.command, msg.expiresAt, msg.dispatchOnly === true,
           msg.queueStartup === true, msg.trace === true, msg.dispatchBy ?? null, msg.originTime ?? null];
+        let playlistId = null;
         if (isQueueControl(msg.command) && msg.playlistId != null) {
-          const playlistId = root.MusicDeckTrackIdentity.normalizePlaylistId(msg.playlistId);
+          playlistId = root.MusicDeckTrackIdentity.normalizePlaylistId(msg.playlistId);
           if (!playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
-          args.push(false, playlistId);
         }
+        if (playlistId || savedId) args.push(false, playlistId);
+        if (savedId) args.push(savedId);
         return runPlayback(target, args, respond);
       }
       if (msg?.type === 'player-playback-result' && mainFrame && Number.isSafeInteger(msg.pending) && msg.pending > 0) {
@@ -59,8 +65,11 @@
           world: 'MAIN',
           func: playerPlayback,
           args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, false, false, false, msg.dispatchBy ?? null,
-            msg.originTime ?? null, msg.moreVolume === true],
-        }).then(results => respond({ ok: results[0]?.result === true }))
+            msg.originTime ?? null, msg.moreVolume === true, ...(savedId ? [null, savedId] : [])],
+        }).then(results => {
+          const result = results[0]?.result;
+          respond(result?.reason === 'player-changed' ? { ok: false, reason: result.reason } : { ok: result === true });
+        })
           .catch(() => respond({ ok: false }));
         return true;
       }

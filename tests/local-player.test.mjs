@@ -223,7 +223,7 @@ test('a saved API ID can reopen as a URL ID while preserving song and playlist c
       h.tabs.length = 0;
       h.beforeDispatch(() => { if (!h.tabs.length) h.tabs.push({ id: 2 }); });
       const reply = await h.service.savedControl({ command, trackKey: JSON.stringify([saved.title, saved.artist]),
-        ...commandPolicy.targetFields(command, saved) });
+        ...commandPolicy.savedTargetFields(command, saved) });
       assert.equal(h.inputs[0].videoId, saved.playerTrackId);
       assert.equal(h.inputs[0].playlistId, saved.playlistId);
       if (change === 'none') {
@@ -248,4 +248,29 @@ test('a new browser document clears the remembered rating ID even before content
   assert.equal((await h.service.check()).player.playerTrackId, 'aaaaaaaaaaa');
   state.documentId = 'two';
   assert.equal((await h.service.check()).player.playerTrackId, undefined);
+});
+
+test('saved controls require the displayed API song even if labels and playlist match', async () => {
+  for (const command of ['toggle', 'next', 'prev', 'mute', 'volume_set', 'like', 'dislike', 'repeat', 'shuffle']) {
+    const saved = { title: 'Same', artist: 'Artist', playerTrackId: 'bbbbbbbbbbb', playlistId: 'PLsame' };
+    const h = harness(saved);
+    h.tabs.length = 0;
+    for (const playerTrackId of ['aaaaaaaaaaa', undefined]) {
+      const result = await h.service.savedControl({ command, amount: 25, playerId: 'saved',
+        trackKey: JSON.stringify([saved.title, saved.artist]), playerTrackId, playlistId: 'PLsame' });
+      assert.equal(result.reason, 'player-changed', command);
+      assert.equal(h.inputs.length, 0, command);
+    }
+  }
+});
+
+test('a title or a retained guard alone cannot choose a saved video to open', async () => {
+  for (const identity of [{}, { playerTrackId: 'aaaaaaaaaaa', retainedPlayerId: true }]) {
+    const h = harness({ title: 'Song', artist: 'Artist', ...identity });
+    h.tabs.length = 0;
+    const reply = await h.service.savedControl({ command: 'like', trackKey: '["Song","Artist"]',
+      playerTrackId: identity.playerTrackId });
+    assert.equal(reply.reason, 'player-not-ready');
+    assert.equal(h.inputs.length, 0);
+  }
 });

@@ -3,7 +3,15 @@
   // Chrome serializes this function into MAIN. All helpers must stay inside it;
   // the worker module only publishes its entry point, never page data.
   async function playerPlayback(type, argument, dispatchOnly = false, queueStartup = false, trace = false,
-    dispatchBy, originTime, moreVolume = false, playlistId) {
+    dispatchBy, originTime, moreVolume = false, playlistId, savedTrackId) {
+    // A saved input may outlive the worker's last read. A cued watch URL
+    // can supply the ID before the API is ready, but a disagreement cancels.
+    function matchesSavedSong(state) {
+      if (!savedTrackId) return true;
+      const urlId = new URL(location.href).searchParams.get('v');
+      return (!urlId || urlId === savedTrackId) && (state.videoId || urlId) === savedTrackId;
+    }
+    if (savedTrackId && !matchesSavedSong(readPlayer())) return { ok: false, reason: 'player-changed' };
     if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {
       return controlPlayerVolume(type, argument, dispatchBy, originTime);
     }
@@ -352,7 +360,7 @@
         const current = readPlayer();
         // Shuffling can move the current song to another queue index.
         const moved = confirmedInput && type === 'shuffle' && target.key && target.key === current.key;
-        return currentPlaylist() === target.playlistId && current.bar === bar && current.playable &&
+        return matchesSavedSong(current) && currentPlaylist() === target.playlistId && current.bar === bar && current.playable &&
           (!target.pendingTrack || samePendingTrack(target, current)) &&
           samePlayer(moved ? { ...target, index: undefined } : target, current);
       };
@@ -486,6 +494,7 @@
     // Check the same target and deadline both before and after waiting for
     // readiness. Keep the final check and the input on the same event turn.
     function dispatchError(state) {
+      if (!matchesSavedSong(state)) return 'player-changed';
       return playbackScopeError(state) || error(state) || (currentTime() >= deadline ? 'command-timeout' : null);
     }
     function readyForInput(state) {
@@ -946,7 +955,8 @@
     // and are not visible through the content script's isolated DOM wrappers.
     async function controlPlayerVolume(type, amount, dispatchBy, originTime) {
       const beforeDeadline = deadlineGuard();
-      const inTime = (until = Infinity) => ticks() < until && beforeDeadline(dispatchBy || Infinity);
+      const inTime = (until = Infinity) => ticks() < until && beforeDeadline(dispatchBy || Infinity) &&
+        (!savedTrackId || matchesSavedSong(readPlayer()));
       if ((originTime && originTime !== globalThis.performance?.timeOrigin) || !inTime()) return false;
       const bar = activeBar();
       if (!bar) return false;

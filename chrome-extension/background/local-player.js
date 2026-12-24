@@ -1,12 +1,12 @@
 'use strict';
 (function (root) {
   const { matchesTarget, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
-  const { mergePlaybackObservation, normalizeControlIssues, knownTrackId, retainPlayerId } = root.MusicDeckTrackIdentity;
+  const { mergePlaybackObservation, normalizeControlIssues, restorableTrackId, normalizeTrackId, createTrackMemory } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
-    const identities = new Map();
-    let sequence = 0, readSequence = 0, published = 0;
+    const identities = lastPlayer?.identities ?? createTrackMemory();
+    let sequence = 0;
     let opening = null, resuming = null;
     async function snapshot(tab) {
       if (!Number.isInteger(tab.id) || tab.discarded || tab.frozen) return null;
@@ -34,28 +34,14 @@
     }
     async function check() {
       if (!chrome.tabs?.query || !chrome.scripting?.executeScript) return { ok: true, active: false, mode: 'local' };
-      const revision = ++readSequence;
+      const revision = identities.begin();
       const tabs = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
       const results = await Promise.allSettled(tabs.map(tab => snapshot(tab)));
       const players = [];
-      // Keep each open tab's identity across missing bars and focus changes.
-      // A late read must not overwrite a newer observation.
-      const current = revision > published;
-      if (current) {
-        published = revision;
-        const open = new Set(tabs.map(tab => String(tab.id)));
-        for (const id of identities.keys()) if (!open.has(id)) identities.delete(id);
-      }
       for (const result of results) {
         if (result.status !== 'fulfilled' || !result.value) continue;
-        const { documentId, player: candidate } = result.value;
-        const previous = identities.get(candidate.id);
-        const player = retainPlayerId(candidate, previous?.documentId === documentId ? previous : null);
-        players.push(player);
-        if (current) {
-          const { title, artist, trackId, playerTrackId } = player;
-          identities.set(player.id, { documentId, title, artist, trackId, playerTrackId });
-        }
+        const { documentId, player } = result.value;
+        players.push(await identities.observe(Number(player.id), documentId, player, revision, player.pageId));
       }
       players.sort((a, b) => Number(b.standalone) - Number(a.standalone) || Number(b.playing) - Number(a.playing) ||
         Number(b.activeTab) - Number(a.activeTab));
@@ -80,12 +66,12 @@
       if (command === 'shuffle' && player.shuffleEnabled === null) return 'shuffle-unavailable';
       return '';
     }
-    async function control(input, playFromSaved = false) {
+    async function control(input, savedId = '') {
       const { command, amount, playerId, trackKey } = input;
       if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
       const started = now();
       const matches = (result, target) => result.player?.id === String(playerId) && result.player?.key === trackKey &&
-        matchesTarget(command, target, result.player);
+        (!savedId || restorableTrackId(result.player) === savedId) && matchesTarget(command, target, result.player);
       const selected = await check();
       if (!matches(selected, input)) return { ok: false, reason: 'player-changed' };
       const reason = unavailable(command, selected.player);
@@ -97,8 +83,8 @@
         // No listener, token, HTTP request or extra server is used for local controls.
         // Reuse the exact same bounded dispatch/confirmation engine as bridge inputs.
         const ok = await tabCommands.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
-          amount, issuedAt: Date.now() - (now() - started), source: 'standalone', preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: playFromSaved && command === 'toggle',
-          ...targetFields(command, selected.player), ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
+          amount, issuedAt: Date.now() - (now() - started), source: 'standalone', preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: !!savedId && command === 'toggle',
+          ...(savedId && { savedTrackId: savedId }), ...targetFields(command, selected.player), ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
         async () => {
           if (matches(await check(), selected.player)) return true;
           diagnostic.reason = 'player-changed'; return false;
@@ -115,9 +101,12 @@
       if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
       const saved = await lastPlayer?.get();
       if (!saved || saved.key !== trackKey || !matchesTarget(command, input, saved)) return { ok: false, reason: 'player-changed' };
-      const videoId = knownTrackId(saved);
+      const videoId = restorableTrackId(saved);
+      if (!videoId) return { ok: false, reason: 'player-not-ready' };
+      const displayedId = normalizeTrackId(trackKey) || normalizeTrackId(input.playerTrackId);
+      if (displayedId !== videoId) return { ok: false, reason: 'player-changed' };
       function sameSong(candidate) {
-        if (!candidate || (videoId && knownTrackId(candidate) !== videoId)) return false;
+        if (restorableTrackId(candidate) !== videoId) return false;
         // Opening a saved API song as watch?v= changes its wire key. Rebind
         // only after the saved ID matches, keeping any queue constraint.
         const promoted = saved.playerTrackId && candidate.trackId === videoId;
@@ -136,7 +125,7 @@
         if (!sameSong(await lastPlayer.get())) return { ok: false, reason: 'player-changed' };
         if (sameSong(player)) {
           reason = unavailable(command, player);
-          if (!reason) return control({ command, amount, playerId: player.id, trackKey: player.key, ...targetFields(command, player) }, true);
+          if (!reason) return control({ command, amount, playerId: player.id, trackKey: player.key, ...targetFields(command, player) }, videoId);
         }
         await wait(150);
         ({ player } = await check());

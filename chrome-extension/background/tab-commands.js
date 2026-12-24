@@ -153,6 +153,7 @@
             ...deadlines(deadline), dispatchOnly: true, command: {
               type,
               amount: command.amount, trackKey, ...targetFields(type, command),
+              ...(command.source === 'standalone' && command.savedTrackId && { savedTrackId: command.savedTrackId }),
               ...(group?.moreVolume && isVolumeAdjustment(type) && { moreVolume: true }),
               ...(command.playerKey ? { playerKey: command.playerKey } : {}),
               ...(queueStartup ? { queueStartup: true } : {}),

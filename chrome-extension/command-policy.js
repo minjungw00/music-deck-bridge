@@ -19,6 +19,11 @@
     if (isQueueControl(type) && player?.playlistId) return { playlistId: player.playlistId };
     return {};
   }
+  // A saved command can create a tab. Bind every such request to the
+  // displayed song, including queue, transport and volume controls.
+  function savedTargetFields(type, player) {
+    return { ...targetFields(type, player), ...(player?.playerTrackId && { playerTrackId: player.playerTrackId }) };
+  }
   function matchesTarget(type, input, player) {
     return Object.entries(targetFields(type, input)).every(([key, value]) => player?.[key] === value);
   }
@@ -82,7 +87,7 @@
     }
     return { current, deadlines, issued, expiresAt };
   }
-  const api = Object.freeze({ targetFields, matchesTarget, ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
+  const api = Object.freeze({ targetFields, savedTargetFields, matchesTarget, ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
     isVolumeCommand, isPlaybackCommand, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -40,6 +40,7 @@
           ? { type: 'player-playback-result', originTime, pending: message.pending }
           : { type: 'player-playback', originTime, command: message.type, dispatchBy: message.dispatchBy,
               expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
+              ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
               ...(playlistId && { playlistId }), ...(queueStartup && { queueStartup }), ...(message.trace === true && { trace: true }) };
         result = await chrome.runtime.sendMessage(request) || { ok: false, reason: 'playback-unconfirmed' };
       } else {
@@ -143,8 +144,10 @@
         const response = await chrome.runtime.sendMessage({
           originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
           type: 'player-volume', command: message.type, amount: message.amount,
+          ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
           ...((slot.moreVolume || message.moreVolume) && message.type !== 'mute' && { moreVolume: true }),
         });
+        if (response?.reason === 'player-changed') return { ok: false, reason: response.reason };
         if (!response?.ok && Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
         return { ok: response?.ok === true };
       }).catch(() => ({ ok: false }));

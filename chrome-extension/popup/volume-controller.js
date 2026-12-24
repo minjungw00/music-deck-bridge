@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const identity = player => player ? JSON.stringify([player.id, player.key]) : '';
+  const identity = player => player ? JSON.stringify([player.id, player.key, player.playerTrackId]) : '';
   // Own absolute slider edits separately from polling and connection settings.
   // Queue only the latest target, bound to the route/track visible when edited.
   function create({ slider, label, execute, onChange, now = Date.now }) {

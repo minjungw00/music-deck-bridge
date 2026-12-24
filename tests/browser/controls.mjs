@@ -677,3 +677,51 @@ test('the next song can render Dislike before its title in one mutation batch', 
     assert.deepEqual(await page.evaluate(() => clicked), ['aaaaaaaaaaa']);
   }
 });
+
+test('the first standalone popup read shares the document ID learned by sync', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; index = 0; window.getId = api.getVideoData; });
+  await waitFor(() => worker.evaluate(async () => (await management.check()).player?.playerTrackId === 'aaaaaaaaaaa'));
+  await page.evaluate(() => { api.getVideoData = () => ({ video_id: '' }); });
+  const first = await worker.evaluate(async () => (await localPlayer.check()).player);
+  assert.equal(first.playerTrackId, 'aaaaaaaaaaa');
+  await page.evaluate(() => { index = 1; api.getVideoData = getId; });
+  const result = await worker.evaluate(player => localPlayer.control({ command: 'like',
+    playerId: player.id, trackKey: player.key, playerTrackId: player.playerTrackId }), first);
+  assert.equal(result.reason, 'player-changed');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), undefined);
+});
+
+test('a saved command checks the song in MAIN after the final worker check', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music);
+  await page.waitForFunction(() => ready && cued);
+  await worker.evaluate(() => {
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    chrome.tabs.sendMessage = async (...args) => {
+      if (args[1].type === 'bridge-command') await new Promise(resolve => { globalThis.releaseSaved = resolve; });
+      return send(...args);
+    };
+  });
+  for (const command of ['toggle', 'repeat', 'mute']) {
+    await page.evaluate(() => { initialized = true; index = 0; });
+    await waitFor(() => worker.evaluate(async () => {
+      const s = await lastPlayer.get();
+      return s?.playerTrackId === 'aaaaaaaaaaa' && !s.retainedPlayerId;
+    }));
+    const pending = worker.evaluate(async command => {
+      const saved = await lastPlayer.get();
+      return localPlayer.savedControl({ command, playerId: 'saved', trackKey: saved.key,
+        ...MusicDeckCommandPolicy.savedTargetFields(command, saved) });
+    }, command);
+    await waitFor(() => worker.evaluate(() => !!globalThis.releaseSaved));
+    await page.evaluate(() => { index = 1; });
+    await worker.evaluate(() => { releaseSaved(); globalThis.releaseSaved = null; });
+    assert.equal((await pending).reason, 'player-changed', command);
+    assert.deepEqual(await page.evaluate(() => [playing, playerBar.repeatMode, muted]), [false, 'NONE', false]);
+  }
+});
