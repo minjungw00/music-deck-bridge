@@ -165,12 +165,25 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       await until(async () => !await selectedTrack(), 'closed rating target retired');
     }
   }
+  async function restoreRatingTarget(kind, before, item) {
+    // A new player can be cued before reporting the previously observed ID.
+    const restoring = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'rating tab');
+    await restoring.waitForFunction(() => ready && cued);
+    assert.equal(await restoring.evaluate(() => api.getVideoData().video_id), '');
+    assert.equal(await restoring.evaluate(kind => document.body.dataset[kind], kind), undefined);
+    assert.equal(await worker.evaluate(() => acknowledgments.length), before);
+    await restoring.evaluate(item => {
+      index = item;
+      api.getVideoData = () => ({ video_id: tracks[index] });
+    }, item);
+  }
   // Every input starts with zero music tabs. Real tab navigation, script injection,
   // runtime messaging, token validation and result ACKs are used without API mocks.
   for (const type of ['toggle', 'nowplaying', 'prev', 'next', 'mute', 'like', 'dislike', 'volume_delta', 'open']) {
     await closeForInput(type);
     const before = await worker.evaluate(() => acknowledgments.length);
     await postEvent(type);
+    if (type === 'like' || type === 'dislike') await restoreRatingTarget(type, before, 3);
     const ack = await until(async () => (await worker.evaluate(() => acknowledgments))[before], `${type} ACK`);
     assert.equal(ack.ok, true, `${type}: ${JSON.stringify(ack)}; ${child.output}`);
     const page = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'music tab');
@@ -183,6 +196,10 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       await until(() => worker.evaluate(() => playerSnapshots.some(state => state.playing)), 'MAIN playback state reflected in sync');
       assert.equal(await page.evaluate(() => document.querySelector('audio').paused), true, 'stale media node must not override the site player');
     }
+    if (type === 'next') {
+      await until(async () => (await readSavedTrack()).playerTrackId === 'ddddddddddd', 'saved Next destination');
+    }
+    if (type === 'like' || type === 'dislike') assert.equal(await page.evaluate(() => playing), false);
     if (type === 'mute') {
       await until(() => worker.evaluate(() => playerSnapshots.some(state => state.muted)), 'MAIN mute state reflected in sync');
     }
@@ -228,20 +245,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     await closeForInput(launch);
     let before = await worker.evaluate(() => acknowledgments.length);
     await postEvent(launch);
-    if (launch === 'like' || launch === 'dislike') {
-      // The preceding iteration ended on the second item. Unlike the first
-      // cold-start loop, we now know its API ID despite the URL lacking v.
-      const restoring = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'rating tab');
-      await restoring.waitForFunction(() => ready && cued);
-      assert.equal(await restoring.evaluate(() => api.getVideoData().video_id), '');
-      assert.equal(await restoring.evaluate(kind => document.body.dataset[kind], launch), undefined);
-      assert.equal(await worker.evaluate(() => acknowledgments.length), before);
-      // Model the site restoring that item without starting playback.
-      await restoring.evaluate(() => {
-        index = 1;
-        api.getVideoData = () => ({ video_id: tracks[index] });
-      });
-    }
+    if (launch === 'like' || launch === 'dislike') await restoreRatingTarget(launch, before, 1);
     assert.equal((await until(async () => (await worker.evaluate(() => acknowledgments))[before], `${launch} launch ACK`)).ok, true);
     const page = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'music tab');
     await page.waitForLoadState();
