@@ -71,8 +71,8 @@ test('MAIN playback and volume target the sending document when Chrome identifie
 
 // Observed in Music: the player retains gain 7 across mute, but renders 25
 // when unmuting a slider previously set to 26 or 27.
-function roundedPlayer() {
-  const p = playerHarness();
+function roundedPlayer(options) {
+  const p = playerHarness(options);
   const gain = n => n <= 25 ? 6 : n <= 27 ? 7 : n <= 30 ? 8 : 9;
   let media = Object.assign(new EventTarget(), p.audio, { volume: 0.07 });
   const api = { isMuted: () => media.muted, getVolume: () => Math.round(media.volume * 100),
@@ -324,6 +324,23 @@ test('restoration never keeps writing a rejected value', async () => {
   assert.equal(p.media.muted, false);
   assert.equal(p.state.muteClicks, 2);
   assert.ok(p.state.changes.length <= 2);
+});
+
+test('unmute measures render time independently of clock changes and never extends dispatch', async () => {
+  for (const [jump, budget, expected] of [[1762, 4000, [27]], [1762, 1000, []], [-1762, 60, []]]) {
+    let offset = 0;
+    const date = { now: () => performance.timeOrigin + performance.now() + offset };
+    const p = roundedPlayer({ date });
+    await p.send();
+    p.button.click = () => {
+      p.media.muted = false;
+      offset = jump;
+      setTimeout(() => p.display(25), 120);
+    };
+    const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: date.now() + budget });
+    assert.deepEqual(p.state.changes, expected, String(jump));
+    assert.equal(result.ok, expected.length > 0);
+  }
 });
 
 test('a slider that renders after the deadline receives no correction', async () => {

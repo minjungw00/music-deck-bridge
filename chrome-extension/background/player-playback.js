@@ -34,9 +34,10 @@
     if (type === 'repeat' || type === 'shuffle') {
       // Both commands share one menu. Bind the target now but read the mode
       // only once any earlier transaction has finished cleaning up.
+      const beforeDeadline = deadlineGuard();
       const target = readPlayer();
       if (!target.videoId) target.pendingTrack = pendingTrack(target.bar);
-      const next = (control.menuDispatch || Promise.resolve()).then(() => changeQueueControl(target));
+      const next = (control.menuDispatch || Promise.resolve()).then(() => changeQueueControl(target, beforeDeadline));
       control.menuDispatch = next.catch(() => {});
       return next;
     }
@@ -257,7 +258,14 @@
       observer.observe(menu, { attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'aria-hidden'] });
       return observer;
     }
-    async function changeQueueControl(target) {
+    // Render waits use elapsed time. Keep the sender's absolute cutoff too:
+    // a suspended page or a backward clock adjustment cannot extend a command.
+    function ticks() { return globalThis.performance?.now?.() ?? Date.now(); }
+    function deadlineGuard() {
+      const start = ticks(), wall = Date.now();
+      return limit => Date.now() < limit && ticks() - start < limit - wall;
+    }
+    async function changeQueueControl(target, beforeDeadline) {
       const expires = Number(expiresAt) || Infinity;
       const dispatchLimit = Math.min(expires, dispatchBy || Infinity);
       const diagnostic = {};
@@ -265,7 +273,7 @@
       const unavailable = { ok: false, reason: `${type}-unavailable`, diagnostic };
       const changed = { ok: false, reason: 'player-changed' };
       const timeout = { ok: false, reason: 'command-timeout' };
-      if (Date.now() >= dispatchLimit) return timeout;
+      if (!beforeDeadline(dispatchLimit)) return timeout;
       if (!before) {
         if (queueStartup && (diagnostic.button === 'missing' || !target.ready)) unavailable.retry = true;
         return unavailable;
@@ -292,17 +300,18 @@
             window.addEventListener(name, onInput, options);
           }
           window.addEventListener('resize', interrupt, options);
-          const until = Math.min(dispatchLimit, Date.now() + 480);
+          const until = ticks() + 480;
           menuObserver = watchMenuClose(menu, interrupt);
+          if (!beforeDeadline(dispatchLimit)) return timeout;
           opener.click();
           // Give the site a render turn. Never toggle the opener to retry.
           for (;;) {
             await wait();
-            if (Date.now() >= dispatchLimit) return timeout;
+            if (!beforeDeadline(dispatchLimit)) return timeout;
             if (interrupted || !matches() || !button.isConnected || !menu.contains(button) ||
                 !bar.contains(menu) || bar.querySelector('.expand-button') !== opener || !usable(opener)) return changed;
             if (collapsed(menu) || hidden(button)) {
-              if (Date.now() < until && !disabled(button)) continue;
+              if (ticks() < until && !disabled(button)) continue;
               return unavailable;
             }
             const route = readQueueControl(type, diagnostic);
@@ -313,11 +322,11 @@
         }
         // Some player variants shuffle locally without retaining an on/off mode.
         const order = type === 'shuffle' && !mode ? queueItems(owner) : null;
-        if (Date.now() >= dispatchLimit) return timeout;
+        if (!beforeDeadline(dispatchLimit)) return timeout;
         dispatched = true;
         button.click();
-        const deadline = Math.min(expires, Date.now() + 1200);
-        while (Date.now() < deadline) {
+        const deadline = ticks() + 1200;
+        while (ticks() < deadline && beforeDeadline(expires)) {
           if (!matches(true)) return changed;
           const after = readQueueControl(type);
           if (after?.owner === owner) {
@@ -326,12 +335,13 @@
           }
           await wait();
         }
-        return { ok: false, reason: 'playback-unconfirmed' };
+        return beforeDeadline(expires) ? { ok: false, reason: 'playback-unconfirmed' } : timeout;
       } finally {
         menuObserver?.disconnect();
         listeners?.abort();
-        if (opener && !interrupted && Date.now() < (dispatched ? expires : dispatchLimit) && matches(dispatched) &&
-            bar.contains(menu) && !hidden(menu) && bar.querySelector('.expand-button') === opener && usable(opener)) {
+        if (opener && !interrupted && matches(dispatched) && bar.contains(menu) && !hidden(menu) &&
+            bar.querySelector('.expand-button') === opener && usable(opener) &&
+            beforeDeadline(dispatched ? expires : dispatchLimit)) {
           try { opener.click(); } catch { /* Cleanup cannot change the command result. */ }
         }
       }
@@ -835,19 +845,19 @@
     // Runs in the page's MAIN world: Polymer slider properties belong to the site,
     // and are not visible through the content script's isolated DOM wrappers.
     async function controlPlayerVolume(type, amount, dispatchBy, originTime) {
-      if ((originTime && originTime !== globalThis.performance?.timeOrigin) ||
-          (dispatchBy && Date.now() >= dispatchBy)) return false;
+      const beforeDeadline = deadlineGuard();
+      const inTime = (until = Infinity) => ticks() < until && beforeDeadline(dispatchBy || Infinity);
+      if ((originTime && originTime !== globalThis.performance?.timeOrigin) || !inTime()) return false;
       const bar = activeBar();
       if (!bar) return false;
       const slot = Symbol.for('music-deck-bridge.volume');
       const control = volumeControl();
       const saved = bar[slot];
-      const deadline = ms => Math.min(dispatchBy || Infinity, Date.now() + ms);
       const wait = () => new Promise(resolve => setTimeout(resolve, 16));
       if (type !== 'mute') return adjustVolume();
 
       const target = muteTarget();
-      if (!target) return false;
+      if (!target || !inTime()) return false;
       const { before, button } = target;
       const muting = !before.muted;
       const restore = saved && !saved.restoring && matches(saved, before) && !muting;
@@ -858,7 +868,7 @@
 
       // Keep the content script's volume queue ordered through a delayed
       // transition. Never repeat a click or write after a newer user input.
-      const until = deadline(restore ? 800 : 350);
+      const until = ticks() + (restore ? 800 : 350);
       const waitForSlider = restore && sliderConfirmation(entry.value, button, until);
       function samePlayer(state) {
         return state?.media === before.media && state.api === before.api &&
@@ -866,10 +876,11 @@
       }
       let keep = false;
       try {
+        if (!inTime(until)) return false;
         if (button) button.click();
         else if (muting) before.api.mute();
         else before.api.unMute();
-        while ((!entry || bar[slot] === entry) && Date.now() < until) {
+        while ((!entry || bar[slot] === entry) && inTime(until)) {
           const after = before.media.muted === muting && observation();
           if (after) {
             if (!samePlayer(after)) return false;
@@ -929,14 +940,15 @@
         const base = control.displayed;
         if (!Number.isFinite(base) || base < 0 || base > 100) return false;
         const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : base + amount));
-        const until = deadline(120);
+        if (!inTime()) return false;
+        const until = ticks() + 120;
         writeVolume(control, next);
         // Let the site's change handler settle. Never resend a relative input.
         do {
           await wait();
           if (activeBar() !== bar) return false;
           if (confirmed(volumeControl(), next)) return true;
-        } while (Date.now() < until);
+        } while (inTime(until));
         return false;
       }
 
@@ -1026,12 +1038,12 @@
               stableSince = null;
               return true;
             }
-            stableSince ??= Date.now();
+            stableSince ??= ticks();
             // A second render can follow several hundred ms after the first
             // apparent success. Hold the volume queue while another correction
             // is possible. Never schedule a write after returning to the caller.
             const settleMs = writes < 2 ? 500 : 140;
-            return Date.now() - stableSince < settleMs;
+            return ticks() - stableSince < settleMs;
           }
           stableSince = null;
           // A visible button normally renders a positive value after unmute.
@@ -1041,7 +1053,7 @@
           // Music can render the rounded value again after handling change.
           // Allow one repeat of that value, never chase unrelated changes.
           rounded ??= active.current;
-          if (active.current !== rounded || writes >= 2 || Date.now() >= until) return false;
+          if (active.current !== rounded || writes >= 2 || !inTime(until)) return false;
           writeVolume(active, value);
           writes++;
           return true;

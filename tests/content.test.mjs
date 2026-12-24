@@ -6,10 +6,10 @@ import { playerHarness } from './helpers/player.mjs';
 
 async function scenario(useMediaSession=false, { commands, manualVolume, compact = false,
   rating = 'INDIFFERENT', ariaOnly = false, ratingsAvailable = true, ratingsDisabled = false,
-  browserInputs = [], initiallyPaused = false, displayMode = 'standalone', titleOnClose } = {}) {
+  browserInputs = [], initiallyPaused = false, displayMode = 'standalone', titleOnClose, clock = Date } = {}) {
   let playClicks = 0, nextClicks = 0, syncCount = 0, lastState;
   let title = 'Sample song';
-  const player = playerHarness({ compact, delay: 2 });
+  const player = playerHarness({ compact, delay: 2, date: clock });
   const { audio } = player;
   audio.paused = initiallyPaused;
   const playBtn = {click(){playClicks++;audio.paused=!audio.paused;},disabled:false,getAttribute(){return null;}};
@@ -72,7 +72,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
     }}},
     setInterval(callback){interval=callback;return 1;},clearInterval(){},
     setTimeout,clearTimeout,addEventListener(event,handler){eventHandlers[event]=handler;},
-    console,URL,Date,Promise,
+    console,URL,Date: clock,Promise,
   };
   const bar = {
     querySelector: selector => sandbox.document.querySelector('ytmusic-player-bar ' + selector),
@@ -89,7 +89,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
   }
   const browserResponses = [];
   for (const input of browserInputs) {
-    input.before?.({ audio, playBtn, nextBtn, renderer, ratingButtons, location: sandbox.location });
+    input.before?.({ audio, playBtn, nextBtn, renderer, ratingButtons, location: sandbox.location, player });
     browserResponses.push(await new Promise(resolve => {
       const keep = eventHandlers.runtimeMessage(input.message, input.sender || { id: 'this-extension' }, resolve);
       if (keep !== true) resolve({ ignored: true });
@@ -314,6 +314,23 @@ test('the receiving document rejects input addressed to a previous page', async 
   ] });
   assert.equal(r.browserResponses[0].reason, 'player-changed');
   assert.equal(r.nextClicks, 0);
+});
+
+test('a clock jump during a failed volume command reports expiry without retrying', async () => {
+  let offset = 0;
+  const clock = { now: () => performance.timeOrigin + performance.now() + offset };
+  const message = { type: 'bridge-command', command: { type: 'volume_set', amount: 27 } };
+  let writes = 0;
+  const r = await scenario(false, { commands: [], clock, browserInputs: [
+    { message, before({ player }) {
+      message.dispatchBy = clock.now() + 1000;
+      player.sliders[0].getAttribute = name => name === 'aria-valuenow' ? '50' : null;
+      player.sliders[0].dispatchEvent = () => { writes++; offset = 1762; };
+    } },
+  ] });
+  assert.equal(writes, 1);
+  assert.equal(r.browserResponses[0].reason, 'command-timeout');
+  assert.ok(!r.browserResponses[0].retry);
 });
 
 test('an expired dispatch cannot click a rating even with time left to confirm', async () => {

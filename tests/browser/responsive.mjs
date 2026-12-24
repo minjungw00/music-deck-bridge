@@ -240,6 +240,41 @@ test('a queue request with no initial API track ID cannot follow another song', 
   }
 });
 
+test('compact controls tolerate clock changes without clicking after expiry', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(799);
+  const simulate = (jump, budget, afterInput) => page.evaluate(async ([jump, budget, afterInput]) => {
+    const now = Date.now;
+    let offset = 0;
+    Date.now = () => performance.timeOrigin + performance.now() + offset;
+    try {
+      menu.hidden = true;
+      bar.repeatMode = 'NONE';
+      openerButton.onclick = () => {
+        if (!menu.hidden) { menu.hidden = true; log.push('close'); return; }
+        log.push('open');
+        if (!afterInput) offset = jump;
+        setTimeout(() => { menu.hidden = false; }, 110);
+      };
+      document.getElementById('expand-repeat').onclick = () => {
+        log.push('repeat');
+        if (afterInput) offset = jump;
+        setTimeout(() => { bar.repeatMode = 'ALL'; }, 110);
+      };
+      return await run('repeat', Date.now() + budget);
+    } finally { Date.now = now; }
+  }, [jump, budget, afterInput]);
+  for (const afterInput of [false, true]) {
+    assert.equal((await simulate(1762, 4000, afterInput)).ok, true);
+    assert.deepEqual(await logs(), ['open', 'repeat', 'close']);
+  }
+  assert.equal((await simulate(-1762, 40, false)).reason, 'command-timeout');
+  assert.deepEqual(await logs(), ['open']);
+  await page.waitForFunction(() => !menu.hidden);
+  assert.equal((await simulate(1762, 1000, true)).reason, 'command-timeout');
+  assert.deepEqual(await logs(), ['open', 'repeat']);
+});
+
 test('compact commands wait for one delayed opening and abandon a closed or replaced menu', async t => {
   const { page, width, logs } = await openPlayer(t);
   await width(799);

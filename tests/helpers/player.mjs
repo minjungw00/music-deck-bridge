@@ -51,7 +51,7 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
   const controls = bar.querySelectorAll;
   const page = { document: { querySelector: selector => available && selector === 'ytmusic-player-bar' ? bar : null,
     querySelectorAll: selector => selector === 'video, audio' ? [audio] : selector === 'ytmusic-player-bar' && available ? [bar] : [] }, Event,
-    setTimeout, clearTimeout, AbortController, Date: date };
+    setTimeout, clearTimeout, AbortController, performance, Date: date };
   const scriptCalls = [];
   // MAIN-world globals persist across injections in a real document.
   const pageContext = vm.createContext(page);

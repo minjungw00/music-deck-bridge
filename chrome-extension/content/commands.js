@@ -120,6 +120,7 @@
               originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
               type: 'player-volume', command: message.type, amount: message.amount,
             });
+            if (!response?.ok && Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
             return { ok: response?.ok === true };
           }).catch(() => ({ ok: false }));
           volumeCommands = operation;
