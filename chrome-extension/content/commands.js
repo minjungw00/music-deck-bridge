@@ -80,10 +80,24 @@
       const target = message.type.toUpperCase();
       const expected = state.rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
-      function ratingRequest(type) {
-        return chrome.runtime.sendMessage({ type, command: message.type, trackId, title, apiOnly: !urlId,
-          rating: state.rating, originTime: globalThis.performance?.timeOrigin,
-          dispatchBy: message.dispatchBy ?? message.expiresAt });
+      async function ratingRequest(type) {
+        // MAIN cannot read isolated state. Answer one synchronous check in
+        // the click task, without exposing the epoch or accepting page input.
+        const checkId = type === 'player-rating' && guard ? root.crypto.randomUUID() : null;
+        const verify = event => {
+          const latest = root.window.__MUSIC_DECK_BRIDGE_GUARD__;
+          if (isActive() && latest?.phase === 'confirmed' && latest.confirmed.epoch === guard.confirmed.epoch) {
+            event.preventDefault();
+          }
+        };
+        if (checkId) root.window.addEventListener(checkId, verify, { once: true });
+        try {
+          return await chrome.runtime.sendMessage({ type, command: message.type, trackId, title, apiOnly: !urlId,
+            ...(checkId && { checkId }), rating: state.rating, originTime: globalThis.performance?.timeOrigin,
+            dispatchBy: message.dispatchBy ?? message.expiresAt });
+        } finally {
+          if (checkId) root.window.removeEventListener(checkId, verify);
+        }
       }
       // Music may skip immediately after acknowledging Dislike. Latch the
       // first result on the original song before the next polling tick.

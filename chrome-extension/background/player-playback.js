@@ -180,6 +180,9 @@
         if (rating && ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(previous) && previous !== rating) return changed;
         const match = checkRatingTarget(target, bar, true);
         if (!match.ok) return match;
+        // Only an active isolated listener with the original confirmation
+        // cancels this event. A missing listener also cancels the rating.
+        if (target.checkId && window.dispatchEvent(new Event(target.checkId, { cancelable: true }))) return changed;
         if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
         button.click();
         return { ok: true };

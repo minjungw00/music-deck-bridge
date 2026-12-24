@@ -479,6 +479,10 @@ test('rating dispatch requires matching URL and player IDs, a current rating and
   await width(900);
   assert.equal((await send()).retry, true);
   await width(1150);
+  const orphaned = await page.evaluate(() => run('like', {
+    trackId: 'aaaaaaaaaaa', rating: 'LIKE', checkId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  }));
+  assert.equal(orphaned.reason, 'player-changed');
   assert.deepEqual(await logs(), []);
   assert.equal((await send()).ok, true);
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);

@@ -29,7 +29,14 @@
             ![null, 'LIKE', 'DISLIKE', 'INDIFFERENT'].includes(msg.rating)) {
           respond({ ok: false }); return false;
         }
-        const identity = { trackId, ...(typeof msg.title === 'string' && { title: msg.title.slice(0, 180) }), rating: msg.rating, apiOnly: msg.apiOnly === true };
+        const identity = { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true };
+        if (typeof msg.title === 'string') identity.title = msg.title.slice(0, 180);
+        if (!checking && msg.checkId !== undefined) {
+          if (typeof msg.checkId !== 'string' || !/^[a-f0-9-]{36}$/.test(msg.checkId)) {
+            respond({ ok: false, reason: 'player-changed' }); return false;
+          }
+          identity.checkId = msg.checkId;
+        }
         return runPlayback(target, [checking ? 'rating-result' : msg.command, identity, false, false, false,
           checking ? null : msg.dispatchBy ?? null, msg.originTime ?? null], respond);
       }

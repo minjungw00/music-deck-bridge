@@ -864,3 +864,44 @@ test('title-first changes revoke in-flight ratings, including a return to the sa
   assert.equal(await press('like'), 'ok');
   assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
 });
+
+test('the last MAIN dispatch rejects a rating after leaving and returning to the original song', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa');
+  await page.waitForFunction(() => ready && cued);
+  const live = () => worker.evaluate(async () => (await management.check()).player);
+  const switchTo = async index => {
+    await page.evaluate(indexToShow => {
+      index = indexToShow;
+      history.replaceState(null, '', '/watch?v=' + tracks[index]);
+      playerBar.querySelector('.title').textContent = index ? 'Second' : 'Fixture song';
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    }, index);
+    await waitFor(async () => (await live())?.key === (index ? 'bbbbbbbbbbb' : 'aaaaaaaaaaa'));
+  };
+  await waitFor(async () => (await live())?.trackEpoch);
+  for (const kind of ['like', 'dislike']) {
+    const original = await live();
+    await worker.evaluate(kind => {
+      const inject = chrome.scripting.executeScript.bind(chrome.scripting);
+      chrome.scripting.executeScript = async options => {
+        if (options.world === 'MAIN' && options.args?.[0] === kind) {
+          chrome.scripting.executeScript = inject;
+          await new Promise(resolve => { globalThis.releaseRating = resolve; });
+        }
+        return inject(options);
+      };
+    }, kind);
+    const pending = press(kind);
+    await waitFor(() => worker.evaluate(() => !!globalThis.releaseRating));
+    await switchTo(1);
+    await switchTo(0);
+    assert.notEqual((await live()).trackEpoch, original.trackEpoch);
+    await worker.evaluate(() => { releaseRating(); globalThis.releaseRating = null; });
+    assert.equal(await pending, 'player-changed');
+    assert.equal(await page.evaluate(kind => document.body.dataset[kind], kind), undefined);
+    assert.equal(await press(kind), 'ok');
+    assert.equal(await page.evaluate(kind => document.body.dataset[kind], kind), '1');
+  }
+});
