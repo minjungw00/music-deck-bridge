@@ -738,7 +738,7 @@ test('buffering playback settles before navigation without an extra Play request
 
 for (const command of ['prev', 'next']) {
   for (const stage of ['before', 'after']) {
-    test(`site Pause during buffering ${stage} ${command} cancels navigation recovery`, async () => {
+    for (const state of [2, -1]) test(`site Pause (${state}) during buffering ${stage} ${command} cancels navigation recovery`, async () => {
       const h = harness({ initialState: stage === 'before' ? 3 : 1 });
       const button = h.buttons[command === 'prev' ? '.previous-button' : '.next-button'];
       const click = button.click;
@@ -752,15 +752,28 @@ for (const command of ['prev', 'next']) {
       const receipt = await h.send(command, Date.now() + 900, true);
       await until(() => bufferingSeen);
       h.player.audio.paused = true;
-      h.setState(2);
+      h.setState(state);
       const result = await h.result(receipt.pending);
       assert.equal(h.plays(), 0);
       assert.equal(h.clicks(), stage === 'before' ? 0 : 1);
-      assert.equal(h.state(), 2);
+      assert.equal(h.state(), state);
       assert.equal(result.reason, 'command-superseded');
     });
   }
 }
+
+test('buffering on the previous selection does not block startup of a new loaded destination', async () => {
+  const h = harness({ initialState: 1 });
+  h.buttons['.next-button'].click = () => h.setState(3);
+  const receipt = await h.send('next', Date.now() + 900, true);
+  await until(() => h.state() === 3);
+  h.setTrack('bbbbbbbbbbb');
+  h.player.audio.currentSrc = 'fixture://new';
+  h.player.audio.paused = true;
+  h.setState(-1);
+  assert.equal((await h.result(receipt.pending)).ok, true);
+  assert.equal(h.plays(), 1);
+});
 
 test('an ignored buffering toggle recovers Pause once after the same player starts', async () => {
   let pauses = 0;

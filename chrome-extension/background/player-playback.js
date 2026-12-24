@@ -25,7 +25,8 @@
     const navigation = type === 'next' || type === 'prev';
     const selector = type === 'next' ? '.next-button' : type === 'prev' ? '.previous-button' : '.play-pause-button';
     const actionButton = () => findButton(selector).button;
-    let readinessRetries = 0, waitingPlayer = null, preparingPlayback = false;
+    let readinessRetries = 0, waitingPlayer = null;
+    const pausedBeforeNavigation = navigationPauseGuard();
     const request = registerRequest();
     const { preceding, epoch } = request;
     let sequence;
@@ -61,6 +62,19 @@
     }
     function started(state) {
       return Number.isFinite(state.state) ? state.state === 1 : state.playing && state.media?.readyState >= 2;
+    }
+    // The site can report UNSTARTED for a paused, loaded track. Require
+    // continuity with observed playback/buffering in this phase so that
+    // a fresh cue or a changed destination can still start.
+    function navigationPauseGuard() {
+      let active;
+      return state => {
+        if (state.playing) active = state;
+        return Boolean(active && (state.state === 2 ||
+          (state.state === -1 && state.mediaPaused && state.media?.readyState >= 2 && !state.media.ended &&
+           state.media === active.media && state.mediaSource && state.mediaSource === active.mediaSource &&
+           samePlayer(active, state))));
+      };
     }
     function resolveBar() {
       const bars = [...document.querySelectorAll('ytmusic-player-bar')].filter(bar =>
@@ -463,10 +477,9 @@
         if (!navigation && canStart(before)) break;
         // A site Pause has no Deck sequence number. Never prime a player
         // that was already playing or buffering while this input waited.
-        if (navigation && preparingPlayback && before.state === 2) {
+        if (navigation && pausedBeforeNavigation(before)) {
           return { result: failure('command-superseded') };
         }
-        preparingPlayback ||= before.playing;
         if ((before.ready || canStart(before)) && navigation && !before.playing && !primed) {
           if (!usable(actionButton())) return waitForButton(before);
           events.subscribe(before);
@@ -478,6 +491,7 @@
         const startupError = error(before);
         if (startupError) return { result: failure(startupError) };
         if (readyForInput(before)) break;
+        if (navigation && pausedBeforeNavigation(before)) return { result: failure('command-superseded') };
         await recovery.step(before);
         diagnostic.phase = 'prepare';
         readinessRetries++;
@@ -588,7 +602,8 @@
     }
 
     function observeNavigation(before) {
-      let navigated = false, destinationRecoveryStarted = false, observedPlaying = false, observedBuffering = false;
+      let navigated = false, destinationRecoveryStarted = false, observedPlaying = false;
+      const pausedAfterNavigation = navigationPauseGuard();
       const played = new Set();
       return async after => {
         navigated ||= Boolean((before.key && after.key && before.key !== after.key) ||
@@ -598,11 +613,7 @@
         // An unconfirmed same-track restart can leave us observing a playing
         // track for seconds. A later site Pause is not a failed startup.
         observedPlaying ||= started(after);
-        // A newly selected track can initially be paused and need Play.
-        // BUFFERING followed by PAUSED, however, cancels that recovery.
-        observedBuffering ||= after.state === 3;
-        if ((observedBuffering && after.state === 2) ||
-            (observedPlaying && !after.playing && (samePlayer(before, after) || after.state === 2))) {
+        if (pausedAfterNavigation(after) || (observedPlaying && !after.playing && samePlayer(before, after))) {
           return failure('command-superseded');
         }
         // A same-item restart can omit a seek event. Recovery and navigation
