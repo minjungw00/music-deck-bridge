@@ -1,6 +1,6 @@
 'use strict';
 const { createCommandPoll } = require('./command-poll.cjs');
-const { isLegacyCommand, isRatingCommand } = require('../../../chrome-extension/command-policy.js');
+const { targetFields, isLegacyCommand, isRatingCommand } = require('../../../chrome-extension/command-policy.js');
 const { trackKey } = require('../domain/player-state.cjs');
 const { limit } = require('../domain/values.cjs');
 
@@ -18,7 +18,7 @@ function createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout
     const rating = isRatingCommand(type);
     if (rating && (!state.title || state.rating === null)) return false;
     queue.push({ clientId, type, amount, created: now(),
-      ...(rating ? { trackKey: trackKey(state) } : {}) });
+      ...(rating ? { trackKey: trackKey(state), ...targetFields(type, state) } : {}) });
     while (queue.length > 60) queue.shift();
     flushWaiters(clientId);
     return true;
@@ -29,7 +29,7 @@ function createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout
       const cmd = queue[i];
       if (now() - cmd.created > 5000) { queue.splice(i, 1); continue; }
       if (cmd.clientId === clientId) {
-        out.push({ type: cmd.type, amount: cmd.amount, ...(cmd.trackKey ? { trackKey: cmd.trackKey } : {}) });
+        out.push({ type: cmd.type, amount: cmd.amount, ...(cmd.trackKey ? { trackKey: cmd.trackKey, ...targetFields(cmd.type, cmd) } : {}) });
         queue.splice(i, 1);
       }
     }

@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
+  const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
 
@@ -147,11 +147,11 @@
         let result;
         let accepted = false;
         try {
-          const { trackKey, playlistId } = command;
+          const { trackKey } = command;
           result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
             ...deadlines(deadline), dispatchOnly: true, command: {
               type,
-              amount: command.amount, trackKey, playlistId,
+              amount: command.amount, trackKey, ...targetFields(type, command),
               ...(group?.moreVolume && isVolumeAdjustment(type) && { moreVolume: true }),
               ...(command.playerKey ? { playerKey: command.playerKey } : {}),
               ...(queueStartup ? { queueStartup: true } : {}),

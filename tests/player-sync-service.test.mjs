@@ -173,3 +173,15 @@ test('a MAIN result from a replacement document cannot overwrite control availab
   assert.equal(h.requests.length, 0);
   await pending;
 });
+
+test('a URL-less player publishes its validated API ID separately from the title key', async () => {
+  for (const observedTrackId of ['aaaaaaaaaaa', 'not-an-id', undefined]) {
+    const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
+    const pending = h.sync('Visible title', { artist: 'Artist', trackId: '', trackConfirmed: true });
+    await flush();
+    h.requests[0].resolve();
+    await pending;
+    assert.equal(h.published.playerTrackId, observedTrackId === 'aaaaaaaaaaa' ? observedTrackId : undefined);
+    assert.equal(trackIdentity.trackKey(h.published), '["Visible title","Artist"]');
+  }
+});

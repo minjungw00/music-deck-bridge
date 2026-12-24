@@ -88,12 +88,14 @@
         if (remaining) leases.set(tabId, remaining); else leases.delete(tabId);
       }
     }
-    async function savedControl({ command, amount, trackKey }) {
+    async function savedControl(input) {
+      const { command, amount, trackKey } = input;
       if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
       const saved = await lastPlayer?.get();
-      if (!saved || saved.key !== trackKey) return { ok: false, reason: 'player-changed' };
+      if (!saved || saved.key !== trackKey || !matchesTarget(command, input, saved)) return { ok: false, reason: 'player-changed' };
+      const sameSong = candidate => candidate?.key === trackKey && matchesTarget(command, saved, candidate);
       let { player } = await check();
-      if (player && player.key !== trackKey) return { ok: false, reason: 'player-changed' };
+      if (player && !sameSong(player)) return { ok: false, reason: 'player-changed' };
       if (!player) {
         resuming ??= tabCommands.perform({ type: 'open', videoId: saved.trackId }).finally(() => { resuming = null; });
         if (!await resuming) return { ok: false, reason: 'player-unavailable' };
@@ -101,10 +103,10 @@
       const deadline = now() + 10000;
       let reason = 'player-changed';
       while (now() < deadline) {
-        if ((await lastPlayer.get())?.key !== trackKey) return { ok: false, reason: 'player-changed' };
-        if (player?.key === trackKey) {
+        if (!sameSong(await lastPlayer.get())) return { ok: false, reason: 'player-changed' };
+        if (sameSong(player)) {
           reason = unavailable(command, player);
-          if (!reason) return control({ command, amount, playerId: player.id, trackKey }, true);
+          if (!reason) return control({ command, amount, playerId: player.id, trackKey, ...targetFields(command, saved) }, true);
         }
         await wait(150);
         ({ player } = await check());

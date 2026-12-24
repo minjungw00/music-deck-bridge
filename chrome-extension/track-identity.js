@@ -5,7 +5,10 @@
   const normalizePlaylistId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,180}$/.test(value) ? value : '';
   const normalizeText = value => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180) : '';
   function normalizeTrackIdentity(state) {
-    return { title: normalizeText(state?.title), artist: normalizeText(state?.artist), trackId: normalizeTrackId(state?.trackId) };
+    const trackId = normalizeTrackId(state?.trackId);
+    const playerTrackId = !trackId && normalizeTrackId(state?.playerTrackId);
+    return { title: normalizeText(state?.title), artist: normalizeText(state?.artist), trackId,
+      ...(playerTrackId && { playerTrackId }) };
   }
   // Snapshots are normalized at their boundary. Don't trim an already-clipped
   // title again: its last character can be a space used in existing wire keys.
@@ -37,6 +40,9 @@
     const playerId = normalizeTrackId(observedTrackId);
     if (capturedId && playerId && capturedId !== playerId) return null;
     const merged = { ...snapshot, ...playback };
+    // The isolated reader can only reconstruct the URL or title key.
+    // Keep the API ID separately so ratings can check both identities.
+    if (!capturedId && playerId) merged.playerTrackId = playerId;
     delete merged.controlIssues;
     Object.assign(merged, normalizeControlIssues(playback.controlIssues, snapshot?.controlIssues ?? null));
     // The bar may have changed between the isolated slider read and MAIN's layout check.

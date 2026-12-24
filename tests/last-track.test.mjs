@@ -115,3 +115,14 @@ test('keeps confirmed controls and playback time with one track', t => {
   observe({}, song('New track', 'b'));
   assert.deepEqual(open().snapshot, { title: 'New track', artist: 'Artist', trackId: 'bbbbbbbbbbb', image: '' });
 });
+
+test('a saved fallback rating keeps its API ID and a different ID cannot inherit the rating', t => {
+  const { open } = fixture(t);
+  const cache = open();
+  const shared = { title: 'Same title', artist: 'Artist', trackConfirmed: true };
+  cache.observe(normalizeState({ ...shared, playerTrackId: 'aaaaaaaaaaa', rating: 'LIKE' }));
+  assert.equal(open().snapshot.playerTrackId, 'aaaaaaaaaaa');
+  cache.observe(normalizeState({ ...shared, playerTrackId: 'bbbbbbbbbbb' }));
+  assert.equal(open().snapshot.playerTrackId, 'bbbbbbbbbbb');
+  assert.equal(open().snapshot.rating, undefined);
+});

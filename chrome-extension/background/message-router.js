@@ -28,7 +28,7 @@
             ![null, 'LIKE', 'DISLIKE', 'INDIFFERENT'].includes(msg.rating)) {
           respond({ ok: false }); return false;
         }
-        return runPlayback(target, [msg.command, { trackId, rating: msg.rating }, false, false, false,
+        return runPlayback(target, [msg.command, { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true }, false, false, false,
           msg.dispatchBy ?? null, msg.originTime ?? null], respond);
       }
       if (msg?.type === 'player-playback' && mainFrame) {

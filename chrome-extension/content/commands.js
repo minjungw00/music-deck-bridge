@@ -60,6 +60,9 @@
       if (!state.title || !state.trackConfirmed) return { ok: false, retry: true };
       const key = keyFor(state);
       if (message.trackKey !== key) return { ok: false, reason: 'player-changed' };
+      const urlId = normalizeTrackId(key);
+      const trackId = urlId || normalizeTrackId(message.playerTrackId);
+      if (message.playerTrackId && trackId !== message.playerTrackId) return { ok: false, reason: 'player-changed' };
       const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
       if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);
       const target = message.type.toUpperCase();
@@ -85,16 +88,16 @@
             observer.observe(label, { subtree: true, childList: true, characterData: true });
           }
         }
-        if (normalizeTrackId(key)) {
+        if (trackId) {
           // Only MAIN can see the player API. Keep the observer here so a
           // synchronous Dislike + skip can be confirmed before the reply.
           const response = await chrome.runtime.sendMessage({ type: 'player-rating', command: message.type,
-            trackId: key, rating: state.rating, originTime: globalThis.performance?.timeOrigin,
+            trackId, apiOnly: !urlId, rating: state.rating, originTime: globalThis.performance?.timeOrigin,
             dispatchBy: message.dispatchBy ?? message.expiresAt });
           if (!response?.ok) return response || { ok: false, reason: 'delivery-uncertain' };
         } else {
-          // No URL video ID. The normalized title and artist were checked
-          // synchronously above and are the only available shared identity.
+          // Neither source supplied an ID. Use the title and artist
+          // checked synchronously above.
           button.click();
         }
         observe(observer?.takeRecords());

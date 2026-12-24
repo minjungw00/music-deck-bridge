@@ -1,5 +1,5 @@
 'use strict';
-const { isQueueControl, isRatingCommand, canRestoreTab } = require('../../../chrome-extension/command-policy.js');
+const { targetFields, isQueueControl, isRatingCommand, canRestoreTab } = require('../../../chrome-extension/command-policy.js');
 const { trackKey } = require('./player-state.cjs');
 
 // Keep the input's identity independent of later polls, selection and launch state.
@@ -15,7 +15,7 @@ function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, liste
     workerId: state?.workerId,
     trackKey: song?.title ? trackKey(song) : undefined,
     playerKey: playerKey || (queue && track ? trackKey(track) : undefined),
-    playlistId: queue ? state?.playlistId : undefined,
+    ...targetFields(type, rating ? song : state),
     queueStartup: queue && !popup && (!track || !listening),
     refresh: stale, cold: !popup && !track,
   });
@@ -73,7 +73,7 @@ function deliveryPlan(request, poll, selectedEntry) {
       ...(pageId && !queueStartup && !startup && { pageId }),
       ...(trackKey && { trackKey }), ...(playerKey && { playerKey }),
       ...(refreshPlayer && { refreshPlayer: true }), ...(queueStartup && { queueStartup: true }),
-      ...(target.playlistId && { playlistId: target.playlistId }),
+      ...targetFields(type, target),
     },
   };
 }

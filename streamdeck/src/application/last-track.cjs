@@ -4,7 +4,7 @@ const { normalizeTrackIdentity, trackKey } = require('../../../chrome-extension/
 const { rasterSize } = require('../domain/raster-artwork.cjs');
 const { normalizePlayerControls, normalizePlaybackTime } = require('../domain/player-state.cjs');
 const PROGRESS_SAVE_MS = 10000;
-const TRACK_FIELDS = ['title', 'artist', 'trackId', 'image', 'volume', 'muted', 'rating', 'repeatMode', 'shuffleEnabled', 'durationSeconds'];
+const TRACK_FIELDS = ['title', 'artist', 'trackId', 'playerTrackId', 'image', 'volume', 'muted', 'rating', 'repeatMode', 'shuffleEnabled', 'durationSeconds'];
 
 function volumeFields({ volume, muted, volumeReported }) {
   if (volumeReported === false || !Number.isInteger(volume) || volume < 0 || volume > 100) return null;
@@ -66,7 +66,7 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
     observe(state, image = '') {
       if (!scope || !state?.title) return;
       const key = trackKey(state);
-      const sameTrack = key === confirmedKey;
+      const sameTrack = key === confirmedKey && state.playerTrackId === snapshot?.playerTrackId;
       if (!state.trackConfirmed && !(state.playbackConfirmed ?? state.playing) && !sameTrack) return;
       const previous = sameTrack ? snapshot : null;
       const cached = previous?.image || '';
@@ -75,6 +75,7 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
       coverSource = state.cover || (sameTrack ? coverSource : '');
       confirmedKey = key;
       update({ title: state.title, artist: state.artist, trackId: state.trackId,
+        ...(state.playerTrackId && { playerTrackId: state.playerTrackId }),
         image: image && (image === cached || rasterSize(image)) ? image : cached,
         ...volume, ...controlFields(state, previous), ...time }, !state.playing);
     },

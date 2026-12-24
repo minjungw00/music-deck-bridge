@@ -172,6 +172,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
   }
   function playerInfo([id, state]) {
     return { id: String(id), key: trackKey(state),
+      ...(state.playerTrackId && { playerTrackId: state.playerTrackId }),
       ...(state.playlistId && { playlistId: state.playlistId }),
       title: state.title, artist: state.artist, playing: state.playing, rating: state.rating, volume: state.volume, muted: state.muted,
       ...(state.controlIssues && { controlIssues: state.controlIssues }),

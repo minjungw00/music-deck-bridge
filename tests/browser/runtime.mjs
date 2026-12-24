@@ -228,9 +228,27 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     await closeForInput(launch);
     let before = await worker.evaluate(() => acknowledgments.length);
     await postEvent(launch);
+    if (launch === 'like' || launch === 'dislike') {
+      // The preceding iteration ended on the second item. Unlike the first
+      // cold-start loop, we now know its API ID despite the URL lacking v.
+      const restoring = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'rating tab');
+      await restoring.waitForFunction(() => ready && cued);
+      assert.equal(await restoring.evaluate(() => api.getVideoData().video_id), '');
+      assert.equal(await restoring.evaluate(kind => document.body.dataset[kind], launch), undefined);
+      assert.equal(await worker.evaluate(() => acknowledgments.length), before);
+      // Model the site restoring that item without starting playback.
+      await restoring.evaluate(() => {
+        index = 1;
+        api.getVideoData = () => ({ video_id: tracks[index] });
+      });
+    }
     assert.equal((await until(async () => (await worker.evaluate(() => acknowledgments))[before], `${launch} launch ACK`)).ok, true);
     const page = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'music tab');
     await page.waitForLoadState();
+    if (launch === 'like' || launch === 'dislike') {
+      assert.equal(await page.evaluate(kind => document.body.dataset[kind], launch), '1');
+      assert.equal(await page.evaluate(() => playing), false);
+    }
     // First queue item at time zero: Previous restarts it without a new ID.
     await page.evaluate(() => { index=0;time=0; });
     for (const type of ['prev', 'next']) {
@@ -247,6 +265,9 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       assert.equal(await page.evaluate(type => Number(document.body.dataset[type]), type), clicks+1, 'navigate once');
       assert.equal(await page.evaluate(() => document.querySelector('#movie_player').getPlayerState()), 1, 'destination is playing before ACK');
       assert.equal(await page.evaluate(() => document.body.dataset.ignoredNavigation), undefined);
+    }
+    if (launch === 'mute' || launch === 'like') {
+      await until(async () => (await readSavedTrack()).playerTrackId === 'bbbbbbbbbbb', 'saved API rating target');
     }
     assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
   }
@@ -462,6 +483,11 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       await until(() => popupEvaluate(`!document.getElementById("${button}").disabled`), 'popup navigation ready');
       await popupEvaluate(`document.getElementById("${button}").click()`);
       await until(() => music.evaluate(expected => index === expected && playing, before + delta), 'popup navigation and playback');
+      // This fixture keeps the title unchanged on navigation. A rating
+      // against the previous popup snapshot must be rejected.
+      const destination = await music.evaluate(() => api.getVideoData().video_id);
+      assert.ok(destination);
+      await until(() => popupEvaluate(`playback.player?.playerTrackId === ${JSON.stringify(destination)}`), 'popup navigation track ID');
     }
     for (const [button, rating] of [['like', 'LIKE'], ['dislike', 'DISLIKE']]) {
       await until(() => popupEvaluate(`!document.getElementById("${button}").disabled`), 'popup rating ready');

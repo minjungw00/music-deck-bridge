@@ -140,3 +140,27 @@ test('standalone queue commands keep the displayed playlist through selection an
   assert.equal((await h.service.control(input)).ok, true);
   assert.equal(h.inputs[0].playlistId, 'PLA');
 });
+
+test('a standalone rating preserves the API identity behind a shared title key', async () => {
+  const h = harness();
+  const state = h.states.get(2);
+  Object.assign(state, { trackId: '', observedTrackId: 'aaaaaaaaaaa' });
+  const { player } = await h.service.check();
+  const input = { command: 'like', playerId: player.id, trackKey: player.key, playerTrackId: 'aaaaaaaaaaa' };
+  assert.equal(player.key, JSON.stringify([state.title, state.artist]));
+  state.observedTrackId = 'bbbbbbbbbbb';
+  assert.equal((await h.service.control(input)).reason, 'player-changed');
+  assert.equal(h.inputs.length, 0);
+  state.observedTrackId = 'aaaaaaaaaaa';
+  h.beforeDispatch(() => { state.observedTrackId = 'bbbbbbbbbbb'; });
+  assert.equal((await h.service.control(input)).reason, 'player-changed');
+  assert.equal(h.inputs[0].playerTrackId, input.playerTrackId);
+});
+
+test('saved standalone ratings cannot move between two API songs with the same labels', async () => {
+  const h = harness({ title: 'Installed app song', artist: 'Artist', playerTrackId: 'aaaaaaaaaaa' });
+  Object.assign(h.states.get(2), { trackId: '', observedTrackId: 'bbbbbbbbbbb' });
+  const reply = await h.service.savedControl({ command: 'like', trackKey: '["Installed app song","Artist"]' });
+  assert.equal(reply.reason, 'player-changed');
+  assert.equal(h.inputs.length, 0);
+});

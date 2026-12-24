@@ -136,7 +136,7 @@
     function supportsMute(api) {
       return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
     }
-    function rateCurrentTrack(kind, { trackId, rating }) {
+    function rateCurrentTrack(kind, { trackId, rating, apiOnly }) {
       const bar = activeBar();
       const changed = { ok: false, reason: 'player-changed' };
       const unavailable = { ok: false, retry: true };
@@ -152,7 +152,8 @@
         if (!button) continue;
         const previous = renderer.getAttribute('like-status');
         if (rating && ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(previous) && previous !== rating) return changed;
-        if (new URL(location.href).searchParams.get('v') !== trackId) return changed;
+        const urlId = new URL(location.href).searchParams.get('v');
+        if (urlId !== trackId && (!apiOnly || urlId)) return changed;
         const { videoId } = readPlayer({ bar });
         if (!videoId) return unavailable;
         if (videoId !== trackId) return changed;

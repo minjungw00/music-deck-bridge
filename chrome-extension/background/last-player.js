@@ -22,7 +22,8 @@
       const record = normalize(state);
       const entry = players.get(id);
       const previous = entry?.record;
-      if (!record || !(state.trackConfirmed || (state.playbackConfirmed ?? state.playing) || previous?.key === record.key)) {
+      const sameSong = previous?.key === record?.key && previous?.playerTrackId === record?.playerTrackId;
+      if (!record || !(state.trackConfirmed || (state.playbackConfirmed ?? state.playing) || sameSong)) {
         players.delete(id);
         return;
       }
@@ -30,7 +31,7 @@
       if (provisional && entry && previous.key === record.key) {
         entry.seen = seen;
       } else {
-        if (previous?.key === record.key) {
+        if (sameSong) {
           for (const field of ['rating', 'repeatMode', 'shuffleEnabled', 'volume', 'coverKey']) {
             if (record[field] == null || record[field] === '') record[field] = previous[field];
           }

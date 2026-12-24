@@ -482,6 +482,17 @@ test('rating dispatch requires matching URL and player IDs, a current rating and
   assert.deepEqual(await logs(), []);
   assert.equal((await send()).ok, true);
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
+  await page.evaluate(() => history.replaceState({}, '', '/'));
+  assert.equal((await send()).reason, 'player-changed');
+  const apiOnly = () => page.evaluate(() => run('like', { trackId: 'aaaaaaaaaaa', rating: 'LIKE', apiOnly: true }));
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await apiOnly()).reason, 'player-changed');
+  await page.evaluate(() => { song = ''; });
+  assert.equal((await apiOnly()).retry, true);
+  assert.deepEqual(await logs(), []);
+  await page.evaluate(() => { song = 'aaaaaaaaaaa'; });
+  assert.equal((await apiOnly()).ok, true);
+  assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
 });
 
 test('a queue request retains its playlist through compact rendering and rejects an earlier change', async t => {

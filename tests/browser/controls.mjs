@@ -539,9 +539,53 @@ test('a compact queue click cannot follow a playlist change while opening the me
       }, change);
       await page.evaluate(() => document.dispatchEvent(new Event('yt-navigate-finish')));
       await waitFor(() => worker.evaluate(async () => (await management.check()).player?.playlistId === 'PLfirst'));
+      const stalePopup = await worker.evaluate(async command => {
+        const { player } = await management.check();
+        return management.control({ command, playerId: player.id, trackKey: player.key, playlistId: 'PLother' });
+      }, type);
+      assert.equal(stalePopup.reason, 'player-changed');
       assert.equal(await press(type), change ? 'player-changed' : 'ok');
       assert.deepEqual(await page.evaluate(() => queueClicks), change ? [] : [type]);
       await page.evaluate(() => restoreLayout());
+    }
+  }
+});
+
+test('ratings without a URL video ID bind to the API song before delivery', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; index = 0; playerBar.querySelector('.title').textContent = 'Shared title'; });
+  await waitFor(() => worker.evaluate(async () => {
+    const { player } = await management.check();
+    return player?.title === 'Shared title' && player.playerTrackId === 'aaaaaaaaaaa';
+  }));
+  const stalePopup = await worker.evaluate(async () => {
+    const { player } = await management.check();
+    return management.control({ command: 'like', playerId: player.id, trackKey: player.key, playerTrackId: 'bbbbbbbbbbb' });
+  });
+  assert.equal(stalePopup.reason, 'player-changed');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), undefined);
+  await worker.evaluate(() => {
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    chrome.tabs.sendMessage = async (id, message, options) => {
+      if (message.type === 'bridge-command') await new Promise(resolve => { globalThis.release = resolve; });
+      return send(id, message, options);
+    };
+  });
+  for (const type of ['like', 'dislike']) {
+    for (const change of [true, false]) {
+      const pending = press(type);
+      await waitFor(() => worker.evaluate(() => !!globalThis.release));
+      if (change) await page.evaluate(() => { index = 1; });
+      await worker.evaluate(() => { release(); globalThis.release = null; });
+      assert.equal(await pending, change ? 'player-changed' : 'ok');
+      assert.equal(await page.evaluate(type => Number(document.body.dataset[type] || 0), type), change ? 0 : 1);
+      if (change) {
+        await page.evaluate(() => { index = 0; });
+        await waitFor(() => worker.evaluate(async () => (await management.check()).player?.playerTrackId === 'aaaaaaaaaaa'));
+      }
     }
   }
 });
