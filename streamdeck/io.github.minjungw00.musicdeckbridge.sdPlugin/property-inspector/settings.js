@@ -256,6 +256,10 @@ function commandHint(error, browser, compatibility, issue = compatibility?.contr
   if (['hidden', 'disabled', 'missing', 'ambiguous'].includes(issue)) {
     return t('control' + issue[0].toUpperCase() + issue.slice(1));
   }
+  if (error === 'target-ambiguous') return t('commandAmbiguous');
+  if (error === 'target-update-required') return t('commandTargetUpdate');
+  if (error === 'player-changed') return t('commandChanged');
+  if (error === 'command-timeout') return t('commandTimeout');
   if (error === 'autoplay-blocked') return t(browser === 'firefox' ? 'firefoxAutoplay' : 'commandAutoplay');
   if (['pairing-required', 'authorization-lost'].includes(error)) return t('commandPairing');
   if (['extension-unavailable', 'browser-api-failed', 'bridge-unavailable'].includes(error)) return t('commandExtension');

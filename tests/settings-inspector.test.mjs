@@ -437,6 +437,17 @@ test('protocol incompatibility has precise update guidance and compatible app-ve
   }
 });
 
+test('the inspector distinguishes an ambiguous tab, a changed target, expiry and a missing capability', async () => {
+  const pi = makeInspector(); await pi.ready();
+  for (const [error, hint] of [['target-ambiguous', /제어할.*탭/], ['player-changed', /곡이 변경/],
+      ['target-update-required', /확장 프로그램을 업데이트/], ['command-timeout', /시간/]]) {
+    pi.subscribers.connection({ payload: { type: 'connection', paired: true, extensionOnline: true,
+      playerActive: true, lastCommandError: error } });
+    assert.match(pi.elems.commandStatus.textContent, hint);
+    assert.ok(pi.elems.commandStatus.textContent.includes(error));
+  }
+});
+
 test('a failed browser command explains recovery and clears after a successful command', async () => {
   const pi = makeInspector(); await pi.ready();
   const status = { type: 'connection', paired: true, extensionOnline: true, playerActive: true };
