@@ -29,9 +29,13 @@ function restoreBatch(requests, poll, launched) {
     if (request.state !== 'queued' || request.live || target.popup) continue;
     if (workerId && target.workerId === workerId && target.pageId) continue;
     if (!clientIds.length) request.route = 'startup';
-    else if (restarted && clientIds.length === 1 && target.pageId && canRestoreTab(request.type)) {
-      request.route = 'restored';
-      request.restoredId = clientIds[0];
+    else if (clientIds.length === 1) {
+      const restoreTransport = restarted && target.pageId && canRestoreTab(request.type);
+      const restoreQueue = target.queueStartup && target.playerKey && target.playlistId && target.tabId !== clientIds[0];
+      if (restoreTransport || restoreQueue) {
+        request.route = 'restored';
+        request.restoredId = clientIds[0];
+      }
     }
   }
 }
@@ -41,8 +45,13 @@ function deliveryPlan(request, poll, selectedEntry) {
   const { tabId, pageId, trackKey, popup } = target;
   const selected = target.queueStartup && selectedEntry();
   const selectedId = selected ? Number(selected[0]) : null;
-  const queueStartup = target.queueStartup && (!target.playerKey ||
-    !(poll.clientIds?.includes(tabId) ?? (selectedId === tabId)));
+  const originalPresent = poll.clientIds?.includes(tabId) ?? (selectedId === tabId);
+  // A pause between polls is not evidence of a browser restart. Only a
+  // reconciled startup or a playlist-bound restore may release a live tab.
+  if (target.queueStartup && target.playerKey && !originalPresent && route === 'live') {
+    return { error: 'player-changed' };
+  }
+  const queueStartup = target.queueStartup && (!target.playerKey || !originalPresent);
   if (isQueueControl(type) && (!poll[type] || (queueStartup && !poll.queueStartup))) {
     return { error: type + '-update-required' };
   }

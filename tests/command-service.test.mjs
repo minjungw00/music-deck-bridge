@@ -1081,3 +1081,49 @@ test('a delayed grace callback applies the same final contact to every eligible 
     assert.equal(h.timers.size, 0);
   }
 });
+
+test('a polling gap cannot move a bound queue input to the only remaining tab', async () => {
+  for (const type of ['repeat', 'shuffle']) for (const playlistId of [undefined, 'PLsame']) {
+    const h = harness({ selected: ['1', { title: 'A', pageId: 'original', workerId: 'same', playlistId,
+      repeatMode: 'NONE', shuffleEnabled: false, lastMediaSyncAt: 1000 }] });
+    Object.assign(h.session, { online: true, contactUntil: 4000 });
+    const initial = h.channel(true, true, true, [1, 2], true, 'same');
+    const previous = h.commands.request('mute');
+    const input = h.commands.request(type);
+    h.commands.acknowledge(initial.replies[0].data.commands[0].id, true);
+    assert.equal(await previous, true);
+    h.select(['2', { title: 'B', pageId: 'another', workerId: 'same', playlistId }]);
+    const next = h.channel(true, true, true, [2], true, 'same');
+    assert.deepEqual(next.replies, []);
+    assert.equal(await input, false);
+    assert.equal(h.commands.lastError, 'player-changed');
+    next.close();
+    assert.equal(h.timers.size, 0);
+  }
+});
+
+test('a different restored tab requires a captured playlist before a queued control can follow it', async () => {
+  for (const playlistId of [undefined, 'PLsaved']) {
+    const h = harness({ selected: ['1', { title: 'A', pageId: 'original', workerId: 'first',
+      repeatMode: 'NONE', lastMediaSyncAt: 1000, playlistId }] });
+    h.channel(true, true, true, [1], true, 'first').close();
+    const input = h.commands.request('repeat');
+    await h.advance(2000);
+    h.select(null);
+    const poll = h.channel(true, true, true, [2], true, 'second');
+    if (!playlistId) {
+      assert.deepEqual(poll.replies, []);
+      assert.equal(await input, false);
+      assert.equal(h.commands.lastError, 'player-changed');
+      poll.close();
+    } else {
+      const [delivery] = poll.replies[0].data.commands;
+      assert.equal(delivery.playlistId, playlistId);
+      assert.equal(delivery.queueStartup, true);
+      assert.equal(delivery.preferredTabId, 2);
+      h.commands.acknowledge(delivery.id, true);
+      assert.equal(await input, true);
+    }
+    assert.equal(h.timers.size, 0);
+  }
+});
