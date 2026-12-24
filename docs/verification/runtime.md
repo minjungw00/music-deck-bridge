@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `77fbaca`, Chromium recorded zero clicks on a different song after a URL video or playlist parameter disappeared during an API gap, and after a standalone popup read missed the title. Both URL and API-only saved IDs reopened the same video and playlist on the local server and changed Repeat from NONE to ALL. Chromium and Windows Edge rejected a successor's Dislike rendered before its title. A real rating and an immediate API switch within one batch also returned `player-changed` in Chromium. The click was never repeated.
+
+All 587 Node, 26 Chromium, 22 Windows Edge, 14 Firefox page and 11 Python checks passed, along with project checks and local Firefox package validation. These tests used temporary profiles, local player fixtures and simulated Deck input. Firefox page checks did not exercise the extension worker.
+
 Through `5297cec`, Chromium and Windows Edge rejected both ratings when a known API ID disappeared and another song with identical labels appeared before delivery. When the click reached the intended song but only its successor changed rating, both reported `player-changed` after one click. Chromium also rejected Repeat and Shuffle on a different saved playlist and waited for the new popup selection with a 350 ms status delay. In a separate check, changing only the API ID immediately after a successful rating with identical labels also returned `player-changed`. The order could not be confirmed and the click was never retried.
 
 The first cold-start run timed out because the model never restored a previously learned ID. Both cold-start sequences now check for no early rating, then expose the saved ID and require one click without playback. All 25 Chromium, 21 Windows Edge, 14 Firefox page, 583 Node and 11 Python checks passed, along with project checks and local Firefox package validation. These runs used local fixtures, temporary browser profiles and simulated Deck input. They did not exercise signed-in Music, physical keys or a newly signed extension.
