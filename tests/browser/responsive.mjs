@@ -161,6 +161,79 @@ test('volume reads and writes use the same eligible slider across layout changes
   assert.deepEqual(await logs(), []);
 });
 
+test('a queue request with no initial API track ID cannot follow another song', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(799);
+  for (const change of ['api', 'url', 'title', 'queued', 'same']) {
+    const results = await page.evaluate(async change => {
+      song = '';
+      menu.hidden = true;
+      bar.querySelector('.title').textContent = 'Song';
+      history.replaceState(null, '', change === 'title' || change === 'queued' ? '/' : '/watch?v=aaaaaaaaaaa');
+      openerButton.addEventListener('click', () => {
+        if (change === 'api') song = 'bbbbbbbbbbb';
+        if (change === 'url') history.replaceState(null, '', '/watch?v=bbbbbbbbbbb');
+        if (change === 'title' || change === 'queued') bar.querySelector('.title').textContent = 'Other';
+        if (change === 'same') song = 'aaaaaaaaaaa';
+      }, { once: true });
+      const first = run('repeat');
+      return Promise.all(change === 'queued' ? [first, run('shuffle')] : [first]);
+    }, change);
+    if (change === 'same') {
+      assert.deepEqual(results, [{ ok: true }]);
+      assert.deepEqual(await logs(), ['open', 'expand-repeat', 'close']);
+    } else {
+      assert.ok(results.every(result => result.reason === 'player-changed' && !result.retry), change);
+      assert.deepEqual(await logs(), ['open'], change);
+    }
+  }
+});
+
+test('compact commands wait for one delayed opening and abandon a closed or replaced menu', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(799);
+  for (const marker of ['hidden', 'aria-hidden']) {
+    const result = await page.evaluate(marker => {
+      menu.hidden = false;
+      menu.setAttribute(marker, 'true');
+      openerButton.onclick = () => {
+        if (menu.hasAttribute(marker)) {
+          log.push('open');
+          setTimeout(() => menu.removeAttribute(marker), 150);
+        } else {
+          log.push('close');
+          menu.setAttribute(marker, 'true');
+        }
+      };
+      return run('shuffle');
+    }, marker);
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(await logs(), ['open', 'expand-shuffle', 'close']);
+  }
+  for (const change of ['reopen', 'replaced', 'never']) {
+    const result = await page.evaluate(change => {
+      menu.removeAttribute('aria-hidden');
+      menu.hidden = true;
+      openerButton.onclick = () => {
+        log.push('open');
+        if (change === 'never') return;
+        menu.hidden = false;
+        if (change === 'reopen') {
+          menu.hidden = true;
+          menu.hidden = false;
+        } else {
+          const clone = menu.cloneNode(true);
+          menu.replaceWith(clone);
+          window.menu = clone;
+        }
+      };
+      return run('repeat', Date.now() + 1300, false, true);
+    }, change);
+    assert.ok(!result.ok && !result.retry, change);
+    assert.deepEqual(await logs(), ['open'], change);
+  }
+});
+
 test('responsive controls stay on one bar and serialize compact menu interactions', async t => {
   const { page, width, logs, state } = await openPlayer(t);
   await width(1150);

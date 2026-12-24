@@ -35,6 +35,7 @@
       // Both commands share one menu. Bind the target now but read the mode
       // only once any earlier transaction has finished cleaning up.
       const target = readPlayer();
+      if (!target.videoId) target.pendingTrack = pendingTrack(target.bar);
       const next = (control.menuDispatch || Promise.resolve()).then(() => changeQueueControl(target));
       control.menuDispatch = next.catch(() => {});
       return next;
@@ -225,6 +226,37 @@
       }
       return true;
     }
+    // Playback can acquire an ID during startup. A pending queue action
+    // must not inherit a different song while waiting for the menu.
+    function pendingTrack(bar) {
+      const text = selector => bar?.querySelector(selector)?.textContent?.trim() || '';
+      const id = new URLSearchParams(globalThis.location?.search).get('v');
+      return { id: /^[\w-]{11}$/.test(id || '') ? id : '',
+        title: text('.title.ytmusic-player-bar') || text('.title'), byline: text('.byline') };
+    }
+    function samePendingTrack(target, current) {
+      const before = target.pendingTrack;
+      const after = pendingTrack(current.bar);
+      if (before.id !== after.id || before.title !== after.title || before.byline !== after.byline ||
+          target.media !== current.media) return false;
+      if (current.videoId && before.id) return current.videoId === before.id;
+      return target.key === current.key;
+    }
+    function watchMenuClose(menu, interrupt) {
+      const observer = new MutationObserver(records => {
+        // Reconstruct each transition backwards. Open, close and reopen
+        // can all occur in one render before the next readiness check.
+        let hidden = menu.hidden, aria = menu.getAttribute('aria-hidden') === 'true';
+        for (const change of records.reverse()) {
+          const closed = hidden || aria;
+          if (change.attributeName === 'hidden') hidden = change.oldValue !== null;
+          else aria = change.oldValue === 'true';
+          if (closed && !hidden && !aria) return interrupt();
+        }
+      });
+      observer.observe(menu, { attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'aria-hidden'] });
+      return observer;
+    }
     async function changeQueueControl(target) {
       const expires = Number(expiresAt) || Infinity;
       const dispatchLimit = Math.min(expires, dispatchBy || Infinity);
@@ -243,7 +275,8 @@
         const current = readPlayer();
         // Shuffling can move the current song to another queue index.
         const moved = confirmedInput && type === 'shuffle' && target.key && target.key === current.key;
-        return activeBar() === bar && current.playable &&
+        return current.bar === bar && current.playable &&
+          (!target.pendingTrack || samePendingTrack(target, current)) &&
           samePlayer(moved ? { ...target, index: undefined } : target, current);
       };
       if (!target.playable || !matches()) return changed;
@@ -251,6 +284,7 @@
       const interrupt = () => { interrupted = true; };
       const onInput = event => { if (event.isTrusted) interrupt(); };
       const listeners = opener ? new AbortController() : null;
+      let menuObserver;
       try {
         if (opener) {
           const options = { capture: true, signal: listeners.signal };
@@ -259,14 +293,18 @@
           }
           window.addEventListener('resize', interrupt, options);
           const until = Math.min(dispatchLimit, Date.now() + 480);
+          menuObserver = watchMenuClose(menu, interrupt);
           opener.click();
           // Give the site a render turn. Never toggle the opener to retry.
           for (;;) {
             await wait();
             if (Date.now() >= dispatchLimit) return timeout;
             if (interrupted || !matches() || !button.isConnected || !menu.contains(button) ||
-                !bar.contains(opener) || !usable(opener) || collapsed(menu)) return changed;
-            if (hidden(button) && Date.now() < until && !disabled(button)) continue;
+                !bar.contains(menu) || bar.querySelector('.expand-button') !== opener || !usable(opener)) return changed;
+            if (collapsed(menu) || hidden(button)) {
+              if (Date.now() < until && !disabled(button)) continue;
+              return unavailable;
+            }
             const route = readQueueControl(type, diagnostic);
             if (route?.owner !== owner || route.button !== button || route.mode !== mode ||
                 route.menu !== menu) return unavailable;
@@ -290,6 +328,7 @@
         }
         return { ok: false, reason: 'playback-unconfirmed' };
       } finally {
+        menuObserver?.disconnect();
         listeners?.abort();
         if (opener && !interrupted && Date.now() < (dispatched ? expires : dispatchLimit) && matches(dispatched) &&
             bar.contains(menu) && !hidden(menu) && bar.querySelector('.expand-button') === opener && usable(opener)) {
