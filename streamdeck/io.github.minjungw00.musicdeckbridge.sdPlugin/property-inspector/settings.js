@@ -247,6 +247,11 @@ function storeFailed(browser) {
 }
 // Store launches use the guide selection independently of the Deck target.
 guideBrowser.addEventListener('change', showGuide);
+function protocolHint(compatibility) {
+  if (compatibility?.updateRequired === 'plugin') return t('updatePlugin');
+  if (compatibility?.updateRequired === 'extension') return t('updateExtension');
+  return t('protocolInvalid');
+}
 function commandHint(error, browser, compatibility, issue = compatibility?.controlIssue) {
   if (['hidden', 'disabled', 'missing', 'ambiguous'].includes(issue)) {
     return t('control' + issue[0].toUpperCase() + issue.slice(1));
@@ -256,8 +261,7 @@ function commandHint(error, browser, compatibility, issue = compatibility?.contr
   if (['extension-unavailable', 'browser-api-failed', 'bridge-unavailable'].includes(error)) return t('commandExtension');
   if (['delivery-uncertain', 'playback-unconfirmed'].includes(error)) return t('commandDelivery');
   if (['protocol-incompatible', 'invalid-protocol'].includes(error)) {
-    return t(compatibility?.updateRequired === 'plugin' ? 'updatePlugin' :
-      compatibility?.updateRequired === 'extension' ? 'updateExtension' : 'protocolInvalid');
+    return protocolHint(compatibility);
   }
   for (const key of ['repeat', 'shuffle']) {
     if (error === key + '-update-required') return t(key + 'Update');
@@ -290,6 +294,27 @@ function showRecentFailure(failure) {
   $('failureHint').hidden = Boolean(failure.recovered);
   $('failureHint').textContent = failure.recovered ? '' : commandHint(failure.error, browser, failure);
 }
+function connectionLabel(payload, error) {
+  if (payload.compatibility?.compatible === false) return protocolHint(payload.compatibility);
+  if (payload.pin) return t('pinIssued');
+  if (!payload.paired) return t('unpaired');
+  if (payload.pairingRequired) return t('commandPairing') + ' (pairing-required)';
+  if (!payload.extensionOnline) return t('extensionMissing');
+  if (!payload.playerActive) return t('playerMissing');
+  if (payload.playerStale) return t('sleeping');
+  return t(error === 'autoplay-blocked' ? 'extensionConnected' : 'connected');
+}
+function commandLabel(payload, browser, queueError, error) {
+  const { compatibility } = payload;
+  if (compatibility?.compatible === false || payload.pairingRequired) return '';
+  if (queueError) {
+    const issue = queueError === queueKey + '-unavailable' ? payload.controlIssues?.[queueKey] : null;
+    return commandHint(queueError, browser, compatibility, issue);
+  }
+  if (!error) return '';
+  const hint = commandHint(error, browser, compatibility, payload.lastControlIssue);
+  return `${t('commandFailed')} ${hint} (${error})`;
+}
 function showConnection(payload) {
   const browser = pairedBrowser(payload);
   const switched = browser && browser !== pairedBrowser(currentStatus);
@@ -303,11 +328,8 @@ function showConnection(payload) {
   prioritizeConnection(connected);
   const queueError = connected && queueKey ? payload[queueKey + 'Error'] : null;
   const error = queueError ? null : payload.lastCommandError;
-  const queueIssue = queueError === queueKey + '-unavailable' ? payload.controlIssues?.[queueKey] : null;
   const compatibility = payload.compatibility;
-  const commandStatus = compatibility?.compatible === false || payload.pairingRequired ? '' :
-    queueError ? commandHint(queueError, browser, compatibility, queueIssue) :
-    error ? `${t('commandFailed')} ${commandHint(error, browser, compatibility, payload.lastControlIssue)} (${error})` : '';
+  const commandStatus = commandLabel(payload, browser, queueError, error);
   if ($('commandStatus').textContent !== commandStatus) $('commandStatus').textContent = commandStatus;
   showRecentFailure(payload.recentDeckFailure);
   $('versionInfo').textContent = `${t('pluginLabel')} ${payload.pluginVersion || '—'} · ${t('extensionLabel')} ${compatibility?.extensionVersion || '—'} · ${t('protocolLabel')} ${compatibility?.negotiatedProtocolVersion || '—'}${compatibility?.legacy ? ` (${t('legacyProtocol')})` : ''}`;
@@ -319,25 +341,7 @@ function showConnection(payload) {
   if (payload.bridgeOnline === false && payload.portError) {
     $('portStatus').textContent = `${t('portOffline')} ${payload.portError}`;
   }
-  let status;
-  if (compatibility?.compatible === false) {
-    const key = compatibility.updateRequired === 'plugin' ? 'updatePlugin' : compatibility.updateRequired === 'extension' ? 'updateExtension' : 'protocolInvalid';
-    status = t(key);
-  } else if (payload.pin) {
-    status = t('pinIssued');
-  } else if (!payload.paired) {
-    status = t('unpaired');
-  } else if (payload.pairingRequired) {
-    status = t('commandPairing') + ' (pairing-required)';
-  } else if (!payload.extensionOnline) {
-    status = t('extensionMissing');
-  } else if (!payload.playerActive) {
-    status = t('playerMissing');
-  } else if (payload.playerStale) {
-    status = t('sleeping');
-  } else {
-    status = t(error === 'autoplay-blocked' ? 'extensionConnected' : 'connected');
-  }
+  let status = connectionLabel(payload, error);
   if (browser && !payload.pin) status = browsers.get(browser) + ' · ' + status;
   if ($('pairState').textContent !== status) $('pairState').textContent = status;
   if (responseTimer) { clearTimeout(responseTimer); responseTimer = null; }
