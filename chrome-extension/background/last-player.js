@@ -23,16 +23,20 @@
       const entry = players.get(id);
       const previous = entry?.pageId === state?.pageId ? entry?.record : null;
       const record = retainPlayerId(normalize(state), previous);
-      const sameSong = previous?.key === record?.key && previous?.playerTrackId === record?.playerTrackId;
+      const sameSong = !record?.displayOnly && previous?.key === record?.key && previous?.playerTrackId === record?.playerTrackId;
       if (!record || !(state.trackConfirmed || (state.playbackConfirmed ?? state.playing) || sameSong)) {
         players.delete(id);
         return;
       }
       const seen = now();
       const sameQueue = previous?.playlistId === record.playlistId;
-      if (provisional && previous && previous.key === record.key && sameQueue) {
+      if (provisional && previous && previous.key === record.key && sameQueue &&
+          previous.title === record.title && previous.artist === record.artist) {
         entry.seen = seen;
       } else {
+        // The visible URL can already point to the next song. Keep this
+        // snapshot non-actionable until MAIN finishes checking the player.
+        if (provisional && record.trackId) record.displayOnly = true;
         if (sameSong) {
           for (const field of ['rating', 'repeatMode', 'shuffleEnabled', 'volume', 'coverKey']) {
             if (!sameQueue && (field === 'repeatMode' || field === 'shuffleEnabled')) continue;
@@ -100,9 +104,11 @@
         // Only the same content-script instance can recover an ID after a
         // worker restart. Identical labels do not link different documents.
         if (selected.pageId && selected.pageId === latest?.pageId) selected = retainPlayerId(selected, latest);
-        if (selected.volume === null && latest?.key === selected.key && latest.playerTrackId === selected.playerTrackId &&
-            latest.volume !== null) {
-          selected = { ...selected, volume: latest.volume };
+        if (!selected.displayOnly || selected.trackId) {
+          if (selected.volume === null && latest?.key === selected.key && latest.playerTrackId === selected.playerTrackId &&
+              latest.volume !== null) {
+            selected = { ...selected, volume: latest.volume };
+          }
         }
       }
       if (JSON.stringify(selected) !== JSON.stringify(latest)) latest = selected;

@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { mergePlaybackObservation, normalizeTrackIdentity, createTrackMemory } = root.MusicDeckTrackIdentity;
+  const { mergePlaybackObservation, normalizeTrackIdentity, normalizeTrackId, createTrackMemory } = root.MusicDeckTrackIdentity;
   function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer }) {
     const identities = lastPlayer?.identities ?? createTrackMemory();
     const { post, pairedToken } = client;
@@ -18,10 +18,13 @@
         tab = { pending: new Set(), latest: null, publication: null, closed: false };
         tabs.set(source.id, tab);
       }
-      const input = { revision: identities.begin(), captured: sender.frameId === 0 && state?.trackConfirmed === true };
+      const page = sender.documentId ?? state?.pageId;
+      const disputed = tab.conflict && tab.conflict.page === page && tab.conflict.trackId === state?.trackId;
+      const input = { revision: identities.begin(), captured: sender.frameId === 0 && state?.trackConfirmed === true,
+        page, disputed };
       tab.latest = input;
       // Commit the visible title even if MAIN enrichment loses a closing tab.
-      if (input.captured) void lastPlayer?.observe(source, state, true);
+      if (input.captured) void lastPlayer?.observe(source, disputed ? displaySnapshot(state) : state, true);
       const request = syncTrack(tab, input, state, sender);
       tab.pending.add(request);
       return request.finally(() => { tab.pending.delete(request); });
@@ -45,38 +48,40 @@
         return { tabId: Number.isSafeInteger(tab?.id) && tab.id >= 0 ? tab.id : null, observedAt };
       } catch { return undefined; }
     }
+    function displaySnapshot({ title, artist, cover, coverFallback, standalone, pageId }) {
+      return { title, artist, cover, coverFallback, standalone, pageId, trackConfirmed: true, displayOnly: true };
+    }
     async function syncTrack(tab, input, state, { tab: source, frameId, documentId }) {
       const token = await pairedToken();
       const bridge = !!token && !client.blocked();
       let foreground;
       if (frameId === 0 && (bridge || state?.title)) {
         const readingForeground = readForeground();
+        let observation;
         try {
-          const observed = await chrome.scripting.executeScript({ target: { tabId: source.id, frameIds: [0] },
+          const [result] = await chrome.scripting.executeScript({ target: { tabId: source.id, frameIds: [0] },
             world: 'MAIN', func: playerPlayback, args: ['state'] });
-          if (documentId && observed[0]?.documentId && documentId !== observed[0].documentId) return pairedIdle;
-          if (observed[0]?.result) {
-            const merged = mergePlaybackObservation(state, observed[0].result);
-            if (!merged) {
-              // Keep the current bridge view during disagreement. If the tab
-              // closes first, it can still save the visible selection alone.
-              if (bridge && input.captured && state.title) {
-                const { title, artist, trackId, playlistId, cover, coverFallback, standalone } = state;
-                input.closeSnapshot = { token, browserCommands: browserChannel.available !== false, clientId: source.id,
-                  state: { title, artist, trackId, playlistId, cover, coverFallback, standalone, trackConfirmed: true } };
-              }
-              foreground = await readingForeground;
-              if (foreground && input.captured && tab.latest === input && !tab.closed) {
-                void lastPlayer?.observe(source, state, true, foreground);
-              }
-              return token ? pairedIdle : idle;
-            }
-            state = merged;
-          }
-        } catch { /* Keep the DOM snapshot if the page is navigating. */ }
+          if (documentId && result?.documentId && documentId !== result.documentId) return pairedIdle;
+          observation = result?.result;
+        } catch { /* A tab can close between the two reads. */ }
         foreground = await readingForeground;
+        const merged = mergePlaybackObservation(state, observation);
+        const conflict = merged === null || (input.disputed && !normalizeTrackId(observation?.observedTrackId));
+        if (tab.latest === input) tab.conflict = conflict ? { page: input.page, trackId: state?.trackId } : null;
+        if (conflict) {
+          // Do not pair the visible title with either disputed ID. Keep the
+          // live bridge selection until agreement or a display-only close.
+          if (input.captured && state.title) {
+            const display = displaySnapshot(state);
+            if (bridge) input.closeSnapshot = { token, browserCommands: browserChannel.available !== false,
+              clientId: source.id, state: display };
+            if (tab.latest === input && !tab.closed) void lastPlayer?.observe(source, display, false, foreground);
+          }
+          return token ? pairedIdle : idle;
+        }
+        state = !observation && input.captured ? displaySnapshot(state) : merged;
         if (tab.latest === input && !tab.closed && state?.title) {
-          const identity = await identities.observe(source.id, documentId ?? state.pageId,
+          const identity = await identities.observe(source.id, input.page,
             normalizeTrackIdentity(state), input.revision, state.pageId);
           if (identity.retainedPlayerId) state = { ...state, playerTrackId: identity.playerTrackId, retainedPlayerId: true };
         }

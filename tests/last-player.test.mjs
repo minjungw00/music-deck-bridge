@@ -326,3 +326,14 @@ test('a restarted worker can constrain a first read only on the original page', 
   await memory.observe(1, 'doc', track('a', 'Same'), late, page);
   assert.equal((await memory.observe(1, 'doc', state, memory.begin(), page)).playerTrackId, 'bbbbbbbbbbb');
 });
+
+test('a provisional URL cannot authorize restoration before the player check finishes', async () => {
+  let data = {};
+  const storage = { get: async () => data, set: async value => { data = value; } };
+  const cache = openCache(storage);
+  await cache.observe({ id: 1 }, track('a', 'A'));
+  await cache.observe({ id: 1 }, track('b', 'A'), true);
+  assert.equal(trackIdentity.restorableTrackId(await openCache(storage).get()), '');
+  await cache.observe({ id: 1 }, track('b', 'B'));
+  assert.equal(trackIdentity.restorableTrackId(await openCache(storage).get()), 'bbbbbbbbbbb');
+});

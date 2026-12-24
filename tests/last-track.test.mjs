@@ -40,6 +40,21 @@ test('locally restores exactly one confirmed track with its matching raster afte
   assert.deepEqual(restored.snapshot, storage.readLastTrack().track, 'the newest track is the only saved record');
 });
 
+test('a display-only close cannot inherit a same-page rating target or control state', t => {
+  const { open } = fixture(t);
+  const live = open();
+  const song = { title: 'Same song', artist: 'Same artist', trackConfirmed: true, pageId: 'a'.repeat(36) };
+  live.observe(normalizeState({ ...song, playerTrackId: 'aaaaaaaaaaa', volume: 25, rating: 'LIKE' }));
+  live.observe(normalizeState({ ...song, displayOnly: true }));
+  const restored = open().snapshot;
+  assert.equal(restored.displayOnly, true);
+  assert.equal(restored.trackId, '');
+  for (const field of ['playerTrackId', 'volume', 'rating']) assert.equal(restored[field], undefined);
+  live.observe(normalizeState({ ...song, playerTrackId: 'bbbbbbbbbbb', rating: 'DISLIKE' }));
+  assert.equal(open().snapshot.playerTrackId, 'bbbbbbbbbbb');
+  assert.equal(open().snapshot.displayOnly, undefined);
+});
+
 test('unpairing clears the stored song, and a mismatched pairing or malformed file cannot restore it', t => {
   const { storage, pair, open, savedFile } = fixture(t);
   const live = open();

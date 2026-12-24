@@ -127,15 +127,25 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   await reopened.close();
   const mismatched = await browser.newPage();
   await mismatched.goto(`${musicURL}watch?v=bbbbbbbbbbb&fixtureObservedTrack=aaaaaaaaaaa`);
-  await until(() => worker.evaluate(async () => (await chrome.storage.local.get('lastTrack')).lastTrack?.trackId === 'bbbbbbbbbbb'),
-    'Chrome captures the new visible selection before the previous player state changes');
+  await until(() => worker.evaluate(async () => {
+    const saved = (await chrome.storage.local.get('lastTrack')).lastTrack;
+    return saved?.displayOnly && !saved.trackId && saved.title === 'Fixture song';
+  }), 'a conflicting selection is stored for display only');
   const readSavedTrack = async () => JSON.parse(await readFile(join(temp, 'MusicDeckBridge', 'last-track.json'), 'utf8')).track;
   assert.equal((await readSavedTrack()).trackId, 'aaaaaaaaaaa', 'the live bridge skips the mismatched observation');
   await mismatched.close();
   const closedTrack = await until(async () => {
     const track = await readSavedTrack();
-    return track.trackId === 'bbbbbbbbbbb' && track;
-  }, 'the bridge saves the captured track when the mismatched tab closes');
+    return track.displayOnly && track;
+  }, 'the bridge saves only the display metadata when the mismatched tab closes');
+  assert.equal(closedTrack.trackId, '');
+  assert.equal(closedTrack.playerTrackId, undefined);
+  const display = (await worker.evaluate(() => localPlayer.check())).savedPlayer;
+  for (const command of ['like', 'dislike', 'toggle']) {
+    const blocked = await worker.evaluate(input => localPlayer.savedControl(input), { command, trackKey: display.key });
+    assert.equal(blocked.reason, 'player-not-ready');
+  }
+  assert.equal(browser.pages().some(page => page.url().startsWith(musicURL)), false);
   assert.equal(closedTrack.title, 'Fixture song');
   assert.equal(closedTrack.positionSeconds, undefined);
   assert.equal(closedTrack.repeatMode, undefined);

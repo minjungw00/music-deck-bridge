@@ -10,6 +10,7 @@
     const playerTrackId = !trackId && normalizeTrackId(state?.playerTrackId);
     return { title: normalizeText(state?.title), artist: normalizeText(state?.artist), trackId,
       ...(playerTrackId && { playerTrackId }), ...(playlistId && { playlistId }),
+      ...(state?.displayOnly === true && { displayOnly: true }),
       ...(playerTrackId && state.retainedPlayerId === true && { retainedPlayerId: true }) };
   }
   // Snapshots are normalized at their boundary. Don't trim an already-clipped
@@ -18,15 +19,16 @@
     return trackId || JSON.stringify([title, artist]);
   }
   function knownTrackId(state) {
+    if (state?.displayOnly) return '';
     return normalizeTrackId(state?.trackId) || normalizeTrackId(state?.playerTrackId);
   }
   function restorableTrackId(state) {
-    return state?.retainedPlayerId ? '' : knownTrackId(state) || normalizeTrackId(state?.key);
+    return state?.displayOnly || state?.retainedPlayerId ? '' : knownTrackId(state) || normalizeTrackId(state?.key);
   }
   // Keep a known ID as a constraint across URL or playlist changes. Never
   // invent a URL key or carry a playlist over to the new observation.
   function retainPlayerId(state, previous) {
-    if (!state?.title || state.trackId || state.playerTrackId) return state;
+    if (!state?.title || state.displayOnly || state.trackId || state.playerTrackId) return state;
     const id = knownTrackId(previous);
     if (!id || state.title !== previous.title || state.artist !== previous.artist) return state;
     return { ...state, playerTrackId: id, retainedPlayerId: true };

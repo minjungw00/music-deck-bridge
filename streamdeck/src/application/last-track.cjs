@@ -4,7 +4,7 @@ const { normalizeTrackIdentity, trackKey, retainPlayerId } = require('../../../c
 const { rasterSize } = require('../domain/raster-artwork.cjs');
 const { normalizePlayerControls, normalizePlaybackTime } = require('../domain/player-state.cjs');
 const PROGRESS_SAVE_MS = 10000;
-const TRACK_FIELDS = ['title', 'artist', 'trackId', 'playerTrackId', 'retainedPlayerId', 'playlistId', 'image', 'volume', 'muted', 'rating', 'repeatMode', 'shuffleEnabled', 'durationSeconds'];
+const TRACK_FIELDS = ['title', 'artist', 'trackId', 'displayOnly', 'playerTrackId', 'retainedPlayerId', 'playlistId', 'image', 'volume', 'muted', 'rating', 'repeatMode', 'shuffleEnabled', 'durationSeconds'];
 
 function volumeFields({ volume, muted, volumeReported }) {
   if (volumeReported === false || !Number.isInteger(volume) || volume < 0 || volume > 100) return null;
@@ -72,7 +72,7 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
       const samePage = sourcePage === state.pageId;
       if (samePage && state.playlistId === snapshot?.playlistId) state = retainPlayerId(state, snapshot);
       const key = trackKey(state);
-      const sameTrack = key === confirmedKey && state.playerTrackId === snapshot?.playerTrackId &&
+      const sameTrack = !state.displayOnly && !snapshot?.displayOnly && key === confirmedKey && state.playerTrackId === snapshot?.playerTrackId &&
         (samePage || !!state.trackId || (!!state.playerTrackId && !state.retainedPlayerId));
       if (!state.trackConfirmed && !(state.playbackConfirmed ?? state.playing) && !sameTrack) return;
       const previous = sameTrack ? snapshot : null;
@@ -83,6 +83,7 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
       sourcePage = state.pageId;
       confirmedKey = key;
       update({ title: state.title, artist: state.artist, trackId: state.trackId,
+        ...(state.displayOnly && { displayOnly: true }),
         ...(state.playerTrackId && { playerTrackId: state.playerTrackId }),
         ...(state.retainedPlayerId && { retainedPlayerId: true }),
         ...(state.playlistId && { playlistId: state.playlistId }),

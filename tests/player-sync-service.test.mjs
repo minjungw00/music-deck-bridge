@@ -52,7 +52,13 @@ test('a mismatched MAIN observation cannot enrich or publish the captured track'
   unexpected?.resolve();
   await mismatch;
   assert.equal(h.requests.length, 0);
-  assert.deepEqual(h.saved, [['Visible title', true]]);
+  assert.deepEqual(h.saved, [['Visible title', true], ['Visible title', false]]);
+
+  trackId = '';
+  const gap = h.sync('Visible title', state);
+  await flush();
+  assert.equal(h.requests.length, 0, 'a missing API ID cannot resolve the previous conflict');
+  await gap;
 
   trackId = state.trackId;
   const matching = h.sync('Visible title', state);
@@ -67,7 +73,7 @@ for (const closeDuringRead of [true, false]) {
   test(`closing ${closeDuringRead ? 'during' : 'after'} a mismatched read preserves only the captured track metadata`, async () => {
     const observation = deferred();
     const h = harness({ observe: () => observation.promise });
-    const captured = { trackId: 'bbbbbbbbbbb', artist: 'Visible artist', trackConfirmed: true,
+    const captured = { trackId: 'bbbbbbbbbbb', playlistId: 'PLnew', artist: 'Visible artist', trackConfirmed: true,
       cover: 'https://i.ytimg.com/visible', volume: 20, positionSeconds: 18, durationSeconds: 311 };
     const sync = h.sync('Restored song', captured);
     await flush();
@@ -84,7 +90,9 @@ for (const closeDuringRead of [true, false]) {
     h.requests[0].resolve();
     await flush();
     assert.deepEqual(h.applied, ['Restored song', 'closed']);
-    assert.equal(h.published.trackId, captured.trackId);
+    assert.equal(h.published.displayOnly, true);
+    for (const field of ['trackId', 'playerTrackId', 'playlistId']) assert.equal(h.published[field], undefined);
+    assert.equal(trackIdentity.restorableTrackId(h.published), '');
     assert.equal(h.published.artist, captured.artist);
     assert.equal(h.published.cover, captured.cover);
     assert.equal(h.published.trackConfirmed, true);
