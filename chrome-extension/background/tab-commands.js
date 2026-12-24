@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, dispatchBudget } = root.MusicDeckCommandPolicy;
+  const { isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
 
@@ -25,14 +25,18 @@
         released = true;
         onAccepted();
       }
-      const run = () => execute(command, stillPaired, diagnostic, release, received, key);
+      const slot = key ? {} : null;
+      const run = () => execute(command, stillPaired, diagnostic, release, received, slot);
       if (!key) return run();
       const prior = pending.get(key);
-      if (prior) release();
-      const operation = prior ? prior.then(run, run) : run();
-      pending.set(key, operation);
-      try { return await operation; }
-      finally { if (pending.get(key) === operation) pending.delete(key); }
+      if (prior) {
+        prior.moreVolume = isVolumeAdjustment(type);
+        release();
+      }
+      slot.result = prior ? prior.result.then(run, run) : run();
+      pending.set(key, slot);
+      try { return await slot.result; }
+      finally { if (pending.get(key) === slot) pending.delete(key); }
     }
     async function execute(command, stillPaired, diagnostic, onAccepted, received, group) {
       const start = Date.now();
@@ -122,6 +126,7 @@
             expiresAt, dispatchBy: deadline, dispatchOnly: true, command: {
               type,
               amount: command.amount, trackKey, allowCurrentTrack: !trackKey,
+              ...(group?.moreVolume && isVolumeAdjustment(type) && { moreVolume: true }),
               ...(command.playerKey ? { playerKey: command.playerKey } : {}),
               ...(queueStartup ? { queueStartup: true } : {}),
               ...(traceId ? { trace: true } : {}),

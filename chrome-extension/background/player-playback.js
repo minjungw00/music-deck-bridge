@@ -3,7 +3,7 @@
   // Chrome serializes this function into MAIN. All helpers must stay inside it;
   // the worker module only publishes its entry point, never page data.
   async function playerPlayback(type, argument, dispatchOnly = false, queueStartup = false, trace = false,
-    dispatchBy, originTime) {
+    dispatchBy, originTime, moreVolume = false) {
     // Only the validated volume message supplies an amount instead of a deadline.
     if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {
       return controlPlayerVolume(type, argument, dispatchBy, originTime);
@@ -979,11 +979,10 @@
         const expectUnmuted = next > 0 && !initial.muted && !initial.apiMuted;
         if (!inTime()) return false;
         writeVolume(control, next);
-        // A slider can echo the assignment before the site rolls it back.
-        // Sample near the end of the existing 120 ms window, then allow
-        // lagging UI and mute observations to converge. Never retry a write.
+        // Check each step before advancing a queued dial burst. Wait for
+        // delayed rollback on the last step only. Never retry a write.
         const until = ticks() + 120;
-        await wait(100);
+        await wait(moreVolume ? 16 : 100);
         do {
           if (activeBar() !== bar) return false;
           const after = muteState();

@@ -18,7 +18,7 @@
 
   function createCommandExecutor({ chrome, metadata, isActive, scheduleSync }) {
     const { current, media, siteVolume, ratingControl } = metadata;
-    let volumeCommands = Promise.resolve();
+    let volumeTail = { result: Promise.resolve() };
     async function command(message) {
       if (!message || typeof message.type !== 'string' || !isActive()) return { ok: false };
       const queueStartup = message.queueStartup === true && isQueueControl(message.type);
@@ -109,17 +109,21 @@
       }
       // The player must confirm the previous write before the next relative
       // adjustment can read its base value. Check expiry after waiting.
-      volumeCommands = volumeCommands.then(async () => {
+      const prior = volumeTail;
+      prior.moreVolume = message.type !== 'mute';
+      const slot = volumeTail = {};
+      slot.result = prior.result.then(async () => {
         if (!isActive()) return { ok: false };
         if (Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
         const response = await chrome.runtime.sendMessage({
           originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
           type: 'player-volume', command: message.type, amount: message.amount,
+          ...((slot.moreVolume || message.moreVolume) && message.type !== 'mute' && { moreVolume: true }),
         });
         if (!response?.ok && Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
         return { ok: response?.ok === true };
       }).catch(() => ({ ok: false }));
-      return volumeCommands;
+      return slot.result;
     }
     return command;
   }

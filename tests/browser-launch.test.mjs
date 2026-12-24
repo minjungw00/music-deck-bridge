@@ -489,6 +489,16 @@ test('a pending rating allows transport through but keeps later ratings in order
   assert.deepEqual(done, ['next', 'like', 'dislike']);
 });
 
+test('only intermediate adjustments in a same-player volume burst use the short check', async () => {
+  const h = harness({ tabs: [{ id: 1 }, { id: 2 }] });
+  const adjust = (id, type = 'volume_delta') => h.api.performBrowserCommand({ type, preferredTabId: id, amount: 4 });
+  const results = await Promise.all([adjust(1), adjust(2), adjust(1), adjust(1, 'mute'), adjust(1)]);
+  assert.ok(results.every(Boolean));
+  const sent = h.calls.filter(c => c[0] === 'message');
+  assert.deepEqual(sent.filter(c => c[1] === 1).map(c => !!c[2].command.moreVolume), [true, false, false, false]);
+  assert.equal(sent.filter(c => c[1] === 2).some(c => c[2].command.moreVolume), false);
+});
+
 test('live dispatch budgets include time already spent queued and keep confirmation separate', async () => {
   for (const [type, budget] of [['like', 2000], ['toggle', 2000], ['volume_delta', 1000]]) {
     const h = harness({ tabs: [{ id: 1 }] });

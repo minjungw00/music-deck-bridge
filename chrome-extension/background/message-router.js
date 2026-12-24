@@ -42,7 +42,8 @@
           target,
           world: 'MAIN',
           func: playerPlayback,
-          args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, false, false, false, msg.dispatchBy ?? null, msg.originTime ?? null],
+          args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, false, false, false, msg.dispatchBy ?? null,
+            msg.originTime ?? null, msg.moreVolume === true],
         }).then(results => respond({ ok: results[0]?.result === true }))
           .catch(() => respond({ ok: false }));
         return true;
