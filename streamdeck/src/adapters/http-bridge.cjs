@@ -55,7 +55,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       if (req.url === '/status' && body.token === '') browsers.missingCredentials(origin);
       return sendHttp(res, 401, { error: 'Not paired, or extension ID changed' }, origin);
     }
-    const { session, players, commands, covers } = target;
+    const { session, commands } = target;
     session.contact();
     if (req.url === '/unpair') {
       browsers.unpair(target);
@@ -67,81 +67,17 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       const result = await getPorts().change(body.port);
       return sendHttp(res, result.ok ? 200 : 409, result, origin);
     }
-    if (req.url === '/status') {
-      const chosen = players.selected();
-      return sendHttp(res, 200, { paired: true, browser: session.access.browser, compatibility: session.compatibility, active: !!chosen,
-        popupControls: true, popupVolume: true, popupQueueControls: true, player: chosen ? playerInfo(chosen) : null,
-        track: chosen ? chosen[1].title : '', standalone: chosen ? chosen[1].standalone : false,
-        extensionOnline: session.extensionOnline(),
-        playerStale: !!chosen && Date.now() - chosen[1].lastMediaSyncAt >= PLAYER_STALE_MS,
-        canRefreshPlayer: commands.canRefreshPlayer,
-        coverDetected: Boolean(chosen?.[1].cover),
-        coverStatus: covers.status(chosen?.[1].cover) }, origin);
-    }
+    if (req.url === '/status') return sendHttp(res, 200, playerStatus(target), origin);
     if (req.url === '/control' || req.url === '/artwork') {
-      if (req.url === '/control' && !isPopupCommand(body.command, body.amount)) {
-        return sendHttp(res, 400, { error: 'Invalid popup command' }, origin);
-      }
-      const chosen = players.selected();
-      const player = chosen && playerInfo(chosen);
-      // Bind popup operations to the displayed player and track. Never apply a
-      // late rating to a different song or silently select a different tab.
-      if (!player || String(body.playerId) !== player.id || body.trackKey !== player.key) {
-        return sendHttp(res, 200, { ok: false, reason: 'player-changed' }, origin);
-      }
-      if (req.url === '/artwork') {
-        const image = body.coverKey === player.coverKey ? covers.image(chosen[1].cover) : '';
-        return sendHttp(res, 200, { ok: true, image }, origin);
-      }
-      if (isRatingCommand(body.command) && chosen[1].rating === null) {
-        return sendHttp(res, 200, { ok: false, reason: 'player-not-ready' }, origin);
-      }
-      // A concurrent Deck input can change the global error before this reply.
-      const action = {};
-      const ok = await commands.request(body.command, isVolumeAdjustment(body.command) ? body.amount : 0,
-        { playerKey: player.key, action });
-      const reason = ok === null ? 'command-superseded' : commands.errorFor(action) || 'command-failed';
-      return sendHttp(res, 200, { ok: ok === true, ...(!ok && { reason }),
-        ...(ok && body.command === 'shuffle' && commands.queueReorderedFor(action) && { queueReordered: true }) }, origin);
+      return handlePopup(req.url, body, target, httpChannel(res, origin));
     }
-    if (req.url === '/browser-listen') {
-      // Reconcile after Chrome/worker restart too: tab-close notifications can be
-      // lost when the whole browser exits, leaving a closed PWA preferred
-      // until its old metadata lease expires.
-      if (body.clientIds !== undefined) {
-        if (!Array.isArray(body.clientIds) || body.clientIds.length > 1024 ||
-            !body.clientIds.every(id => Number.isSafeInteger(id) && id >= 0 && id < 1e12)) {
-          return sendHttp(res, 400, { error: 'Invalid clients' }, origin);
-        }
-        players.reconcile(body.clientIds);
-      }
-      return commands.listenBrowser(httpChannel(res, origin), { concurrent: body.concurrent === true,
-        repeat: body.repeat === true, shuffle: body.shuffle === true,
-        refreshPlayer: body.refreshPlayer === true, queueStartup: body.queueStartup === true, clientIds: body.clientIds });
-    }
-    if (req.url === '/player-closed') {
-      const clientId = String(body.clientId ?? '');
-      if (!/^\d{1,12}$/.test(clientId)) return sendHttp(res, 400, { error: 'Invalid client' }, origin);
-      players.remove(clientId);
-      commands.removePlayer(clientId);
-      return sendHttp(res, 200, { ok: true }, origin);
-    }
+    if (req.url === '/browser-listen') return listenBrowser(body, target, httpChannel(res, origin));
     if (req.url === '/browser-result') {
       commands.acknowledge(body.id, body.ok, body.reason, body.queueReordered);
       return sendHttp(res, 200, { ok: true }, origin);
     }
-    if (req.url === '/listen') {
-      const clientId = String(body.clientId ?? '').slice(0, 64);
-      if (!/^\d{1,12}$/.test(clientId)) return sendHttp(res, 400, { error: 'Invalid client' }, origin);
-      if (!players.touch(clientId)) return sendHttp(res, 200, { commands: [], idle: true }, origin);
-      return commands.listen(clientId, httpChannel(res, origin));
-    }
-    if (req.url === '/sync') {
-      const clientId = String(body.clientId ?? '').slice(0, 64);
-      if (!/^\d{1,12}$/.test(clientId)) return sendHttp(res, 400, { error: 'Invalid client' }, origin);
-      if (body.browserCommands === true) commands.expectBrowserChannel();
-      const selected = players.sync(clientId, body.state, body.foreground);
-      return sendHttp(res, 200, { commands: commands.dispatch(clientId), selected }, origin);
+    if (['/player-closed', '/listen', '/sync'].includes(req.url)) {
+      return handlePlayer(req.url, body, target, httpChannel(res, origin));
     }
     if (isTest && req.url === '/__test/event') {
       onDeckEvent(body.event);
@@ -152,6 +88,79 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     }
     return sendHttp(res, 404, { error: 'Unknown endpoint' }, origin);
   }
+
+  function playerStatus({ players, session, commands, covers }) {
+    const chosen = players.selected();
+    return { paired: true, browser: session.access.browser, compatibility: session.compatibility, active: !!chosen,
+      popupControls: true, popupVolume: true, popupQueueControls: true, player: chosen ? playerInfo(chosen) : null,
+      track: chosen ? chosen[1].title : '', standalone: chosen ? chosen[1].standalone : false,
+      extensionOnline: session.extensionOnline(),
+      playerStale: !!chosen && Date.now() - chosen[1].lastMediaSyncAt >= PLAYER_STALE_MS,
+      canRefreshPlayer: commands.canRefreshPlayer,
+      coverDetected: Boolean(chosen?.[1].cover),
+      coverStatus: covers.status(chosen?.[1].cover) };
+  }
+
+  async function handlePopup(path, body, { players, commands, covers }, channel) {
+    if (path === '/control' && !isPopupCommand(body.command, body.amount)) {
+      return channel.reply({ error: 'Invalid popup command' }, 400);
+    }
+    const chosen = players.selected();
+    const player = chosen && playerInfo(chosen);
+    // Bind popup operations to the displayed player and track. Never apply a
+    // late rating to a different song or silently select a different tab.
+    if (!player || String(body.playerId) !== player.id || body.trackKey !== player.key) {
+      return channel.reply({ ok: false, reason: 'player-changed' });
+    }
+    if (path === '/artwork') {
+      const image = body.coverKey === player.coverKey ? covers.image(chosen[1].cover) : '';
+      return channel.reply({ ok: true, image });
+    }
+    if (isRatingCommand(body.command) && chosen[1].rating === null) {
+      return channel.reply({ ok: false, reason: 'player-not-ready' });
+    }
+    // A concurrent Deck input can change the global error before this reply.
+    const action = {};
+    const ok = await commands.request(body.command, isVolumeAdjustment(body.command) ? body.amount : 0,
+      { playerKey: player.key, action });
+    const reason = ok === null ? 'command-superseded' : commands.errorFor(action) || 'command-failed';
+    return channel.reply({ ok: ok === true, ...(!ok && { reason }),
+      ...(ok && body.command === 'shuffle' && commands.queueReorderedFor(action) && { queueReordered: true }) });
+  }
+
+  function listenBrowser(body, { players, commands }, channel) {
+    // Reconcile after Chrome/worker restart too: tab-close notifications can be
+    // lost when the whole browser exits, leaving a closed PWA preferred
+    // until its old metadata lease expires.
+    if (body.clientIds !== undefined) {
+      if (!Array.isArray(body.clientIds) || body.clientIds.length > 1024 ||
+          !body.clientIds.every(id => Number.isSafeInteger(id) && id >= 0 && id < 1e12)) {
+        return channel.reply({ error: 'Invalid clients' }, 400);
+      }
+      players.reconcile(body.clientIds);
+    }
+    return commands.listenBrowser(channel, { concurrent: body.concurrent === true,
+      repeat: body.repeat === true, shuffle: body.shuffle === true,
+      refreshPlayer: body.refreshPlayer === true, queueStartup: body.queueStartup === true, clientIds: body.clientIds });
+  }
+
+  function handlePlayer(path, body, { players, commands }, channel) {
+    const clientId = String(body.clientId ?? '');
+    if (!/^\d{1,12}$/.test(clientId)) return channel.reply({ error: 'Invalid client' }, 400);
+    if (path === '/player-closed') {
+      players.remove(clientId);
+      commands.removePlayer(clientId);
+      return channel.reply({ ok: true });
+    }
+    if (path === '/listen') {
+      if (!players.touch(clientId)) return channel.reply({ commands: [], idle: true });
+      return commands.listen(clientId, channel);
+    }
+    if (body.browserCommands === true) commands.expectBrowserChannel();
+    const selected = players.sync(clientId, body.state, body.foreground);
+    return channel.reply({ commands: commands.dispatch(clientId), selected });
+  }
+
   function makeServer() {
     return http.createServer((req, res) => { void requestHandler(req, res).catch(() => {
       if (!res.headersSent) sendHttp(res, 500, { error: 'Internal error' }, req.headers.origin);
