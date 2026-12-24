@@ -34,24 +34,40 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   // owns the inspector result. Popup requests have no displayed action.
   let actionResults = new WeakMap();
   let latestRequest = 0;
-  const hasLaunchableRequest = () => [...browserRequests.values()].some(request =>
-    !request.popup && (request.queueStartup || !queueControl(request.type)));
   const supports = type => type === 'repeat' ? browserRepeat : browserShuffle;
   function playbackTrace(request, stage, result) {
     if (tracePlayback && request.type === 'toggle') {
       log(`Playback trace ${JSON.stringify({ id: request.id, stage, ...(result ? { result } : {}) })}`);
     }
   }
+  function canLaunch(session) {
+    if (session.blocked || session.pairingRequired) return false;
+    let needed = false;
+    for (const request of browserRequests.values()) {
+      if (request.state === 'delivered') return false;
+      if (!request.popup && (request.queueStartup || !queueControl(request.type))) needed = true;
+    }
+    return needed;
+  }
+  function stopLaunchTimer() {
+    clearTimeout(nativeLaunchTimer);
+    nativeLaunchTimer = null;
+  }
+  function resetLaunch() {
+    stopLaunchTimer();
+    nativeLaunchStarted = false;
+    nativeTabPending = false;
+  }
   function scheduleNativeLaunch() {
-    if (getSession().blocked || getSession().pairingRequired || !hasLaunchableRequest() || nativeLaunchStarted || nativeLaunchTimer ||
-        [...browserRequests.values()].some(request => request.state === 'delivered')) return;
+    const initial = getSession();
+    if (nativeLaunchStarted || nativeLaunchTimer || !canLaunch(initial)) return;
     nativeLaunchTimer = setTimeout(async () => {
       nativeLaunchTimer = null;
-      if (getSession().blocked || getSession().pairingRequired || !hasLaunchableRequest() ||
-          [...browserRequests.values()].some(request => request.state === 'delivered')) return;
+      // A poll or a pairing change may have arrived during the launch delay.
+      const session = getSession();
+      if (!canLaunch(session)) return;
       nativeLaunchStarted = true;
       nativeTabPending = true;
-      const session = getSession();
       const requests = [...browserRequests.values()];
       try {
         await launch({ openMusic: !session.paired, ...(session.browser && { browser: session.browser }) });
@@ -61,7 +77,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
         log(`Browser launch failed: ${error.message}`);
         for (const request of requests) request.finish(false);
       }
-    }, getSession().paired ? 2000 : 0);
+    }, initial.paired ? 2000 : 0);
   }
   function flushBrowserRequest() {
     if (getSession().blocked) return;
@@ -96,7 +112,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     if (refreshPlayer && (!browserRefresh || !request.pageId)) return request.finish(false, 'player-not-ready');
     request.state = 'delivered';
     playbackTrace(request, 'bridge-delivered');
-    clearTimeout(nativeLaunchTimer); nativeLaunchTimer = null;
+    stopLaunchTimer();
     browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount,
       issuedAt: request.issuedAt, source: request.popup ? 'popup' : 'deck',
       ...(request.startup && { startup: true }),
@@ -199,11 +215,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
         clearTimeout(request.timer);
         browserRequests.delete(request.id);
         resolve(reason === 'command-superseded' ? null : ok);
-        if (!browserRequests.size) {
-          nativeLaunchStarted = false;
-          nativeTabPending = false;
-          clearTimeout(nativeLaunchTimer); nativeLaunchTimer = null;
-        }
+        if (!browserRequests.size) resetLaunch();
         flushBrowserRequest();
         scheduleNativeLaunch();
       },
@@ -219,12 +231,10 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
 
   function cancel(message = { error: 'Pairing revoked' }, status = 401, reason = 'command-failed') {
     browserWaiter?.reply(message, status);
-    clearTimeout(nativeLaunchTimer); nativeLaunchTimer = null;
+    resetLaunch();
     const pending = [...browserRequests.values()];
     browserRequests.clear();
     for (const request of pending) request.finish(false, reason);
-    nativeLaunchStarted = false;
-    nativeTabPending = false;
     browserChannel = 'unknown';
     browserRepeat = false;
     browserShuffle = false;
@@ -258,8 +268,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       // Detach the whole batch before finishing any item, since finish can dispatch the next one.
       const pending = [...browserRequests.values()].filter(request => !request.popup);
       for (const request of pending) browserRequests.delete(request.id);
-      clearTimeout(nativeLaunchTimer); nativeLaunchTimer = null;
-      nativeLaunchStarted = nativeTabPending = false;
+      resetLaunch();
       legacy.clearQueue();
       for (const request of pending) request.finish(false, 'command-superseded');
     },
