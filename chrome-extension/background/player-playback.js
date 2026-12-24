@@ -880,7 +880,7 @@
       const slot = Symbol.for('music-deck-bridge.volume');
       const control = volumeControl();
       const saved = bar[slot];
-      const wait = () => new Promise(resolve => setTimeout(resolve, 16));
+      const wait = (ms = 16) => new Promise(resolve => setTimeout(resolve, ms));
       if (type !== 'mute') return adjustVolume();
 
       const target = muteTarget();
@@ -959,6 +959,14 @@
         slider.dispatchEvent(new Event('change', { bubbles: true }));
       }
 
+      function muteState() {
+        const media = mediaFor(bar);
+        const api = apiFor(bar);
+        let apiMuted;
+        try { apiMuted = api?.isMuted?.(); } catch { /* optional */ }
+        return { media, api, muted: media?.muted, apiMuted };
+      }
+
       async function adjustVolume() {
         if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !control) return false;
         saved?.cancel();
@@ -967,14 +975,22 @@
         const base = control.displayed;
         if (!Number.isFinite(base) || base < 0 || base > 100) return false;
         const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : base + amount));
+        const initial = muteState();
+        const expectUnmuted = next > 0 && !initial.muted && !initial.apiMuted;
         if (!inTime()) return false;
-        const until = ticks() + 120;
         writeVolume(control, next);
-        // Let the site's change handler settle. Never resend a relative input.
+        // A slider can echo the assignment before the site rolls it back.
+        // Sample near the end of the existing 120 ms window, then allow
+        // lagging UI and mute observations to converge. Never retry a write.
+        const until = ticks() + 120;
+        await wait(100);
         do {
-          await wait();
           if (activeBar() !== bar) return false;
-          if (confirmed(volumeControl(), next)) return true;
+          const after = muteState();
+          if (after.media !== initial.media || after.api !== initial.api) return false;
+          if (confirmed(volumeControl(), next) && !(expectUnmuted && (after.muted || after.apiMuted))) return true;
+          if (!inTime(until)) break;
+          await wait();
         } while (inTime(until));
         return false;
       }
@@ -1006,13 +1022,13 @@
       // The slider and player use different scales. Capture the exact UI value,
       // never infer a percentage from the media gain or the player's integer.
       function observation() {
-        const media = mediaFor(bar);
-        if (typeof media?.muted !== 'boolean') return null;
-        const api = apiFor(bar);
-        const state = { media, api, muted: media.muted, source: media.currentSrc, volume: media.volume };
+        const state = muteState();
+        if (typeof state.muted !== 'boolean') return null;
+        const { media, api } = state;
+        state.source = media.currentSrc;
+        state.volume = media.volume;
         // A visible button can still be verified from the media element alone.
         // Only a complete player observation permits writing a saved percentage.
-        try { state.apiMuted = api?.isMuted?.(); } catch { /* optional */ }
         if (typeof state.apiMuted === 'boolean' && state.apiMuted !== state.muted) return null;
         try {
           state.track = api?.getVideoData?.()?.video_id;

@@ -133,6 +133,24 @@ test('unmute restores the exact slider before the next relative adjustment', asy
 });
 
 for (const [command, amount] of [['volume_delta', 4], ['volume_set', 31]]) {
+  test(`${command} rejects an unexpected mute or delayed rollback without replaying input`, async () => {
+    for (const mode of ['muted', 'api-muted', 'late mute', 'late revert']) {
+      const p = roundedPlayer();
+      const change = p.slider.dispatchEvent;
+      p.slider.dispatchEvent = event => {
+        change(event);
+        if (mode === 'muted') p.media.muted = true;
+        if (mode === 'api-muted') p.api.isMuted = () => true;
+        if (mode === 'late mute') setTimeout(() => { p.media.muted = true; p.display(0); }, 48);
+        if (mode === 'late revert') setTimeout(() => p.display(27), 85);
+      };
+      const result = await p.request({ type: 'player-volume', command, amount });
+      assert.equal(result.ok, false, mode);
+      assert.deepEqual(p.state.changes, [31]);
+      assert.equal(p.state.muteClicks, 0);
+    }
+  });
+
   test(`${command} requires confirmation from the active slider without repeating input`, async () => {
     for (const mode of ['revert', 'deferred revert', 'ignored', 'unavailable', 'wrong layout', 'delayed']) {
       const p = roundedPlayer();

@@ -151,7 +151,9 @@ Volume and mute commands use the site's own controls. The service worker execute
 
 Both desktop and compact sliders use a one-point step when controlled by the dial. Commands run in order, and the dial reads the site's displayed percentage through `aria-valuenow`, so manual site adjustments are also reflected. Missing controls leave playback volume unchanged. The existing `scripting` permission is used; no pairing token is passed into the page.
 
-The bridge sends each adjustment once and checks the active slider property and displayed percentage against the target. An ignored unmute keeps the remembered percentage for an explicit retry only while the same media, track and gain remain muted. During restoration, the volume queue waits up to 800 ms within the command deadline. The bridge watches for a second rounded render for 500 ms after the first confirmed value and allows at most two correction writes. Manual input cancels restoration. No correction runs after the command returns.
+The bridge sends each adjustment once. It waits 100 ms for an initial rollback before checking the active slider property and displayed percentage. A positive adjustment on an unmuted player also requires that neither the media nor the player API report mute. A pre-existing mute may remain in effect. The bridge never clicks mute to correct a failed adjustment.
+
+An ignored unmute keeps the remembered percentage for an explicit retry only while the same media, track and gain remain muted. During restoration, the volume queue waits up to 800 ms within the command deadline. The bridge watches for a second rounded render for 500 ms after the first confirmed value and allows at most two correction writes. Manual input cancels restoration. No correction runs after the command returns.
 
 Chrome documents the separation between [isolated content scripts and the page's JavaScript environment](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts#work_in_isolated_worlds).
 
