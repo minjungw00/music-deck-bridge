@@ -2,6 +2,9 @@
 
 ## 1.4.0-dev
 
+- Keep Like and Dislike on the song shown when the key was pressed. Refuse ambiguous Music tabs and check the playlist ID for Repeat and Shuffle when available.
+- Separate reconnects and native launches from command completion. Report expired waiting inputs, keep disabled-control diagnostics and ignore late launch failures after delivery.
+- Measure local command time with a monotonic clock and check expiry before launching or delivering after sleep.
 - Wake a discarded Music tab on the first Deck playback, navigation or volume input when Chromium replaces its tab ID.
 - Keep Deck inputs working when the browser reuses a tab ID and the extension reconnects before the first player update. Keep the document binding when the new worker has already published the player.
 - Stop Previous and Next recovery when the site pauses during buffering, including when the same loaded track reports an unstarted state. A new track can still start if the previous track was buffering. Confirm Pause across temporary startup states.

@@ -60,6 +60,12 @@ With protocol 1, `browserCommands: true` on `/sync` tells the plugin to wait for
 
 `/browser-listen` accepts optional `concurrent: true` to allow up to eight delivered requests awaiting separate final acknowledgments. The default remains serial, and older plugins can ignore the flag. Request IDs, final `/browser-result` semantics and authentication are unchanged; a local extension/page receipt is not a successful final result. See [dispatch and confirmation](architecture.md#command-dispatch-and-confirmation) for ordering, cancellation and mixed-component behavior.
 
+### Target checks and elapsed time in 1.4.0-dev
+
+A worker advertising `strictTargets: true` on `/browser-listen` checks a supplied rating `trackKey` on the destination player, including after startup. A queue request can include the `playlistId` observed on `/sync` from the Music URL's `list` parameter. The plugin accepts 1–180 ASCII letters, digits, underscores or hyphens. A mismatched selection returns `player-changed`. Multiple candidates without a usable target return `target-ambiguous`. On the browser channel, Deck ratings and commands carrying a playlist ID require this capability or fail with `target-update-required`. Older per-tab queues retain their own rating key checks.
+
+The plugin stamps `issuedAt` and `expiresAt` in epoch milliseconds at delivery, preserving the elapsed input age. Optional `remainingMs` caps the receiver's remaining lifetime across a backward clock correction. The worker still accounts for time in transit and time waiting behind earlier inputs. Older peers can continue using the epoch fields alone. No clock origin, stored token or protocol version changes.
+
 ### Optional Repeat and Shuffle controls
 
 The 1.3.0 development extension advertises `repeat: true` and `shuffle: true` on `/browser-listen` and reports `repeatMode` (`NONE`, `ALL`, `ONE` or `null`) and `shuffleEnabled` (boolean or `null`) in player metadata. Live inputs are bound to the selected player and track. Confirmation requires a mode change or a queue reorder for shuffle variants without a persistent toggle.

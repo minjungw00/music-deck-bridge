@@ -6,6 +6,7 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Target and delivery checks](#december-25-target-and-delivery-checks) | Two discarded tabs stayed asleep after rejected ratings. Expired inputs and late launch failures did not trigger a second dispatch. | Temporary Chromium and Windows Edge profiles, Firefox responsive fixtures and deterministic session tests. |
 | [Pause, volume and disconnects](#december-25-pause-volume-and-disconnects) | Site Pause stopped navigation recovery. Rejected adjustments preserved the muted level. Lost replies no longer blocked fresh launches after disconnect. Losing the SDK host released the HTTP port. | Local player models and a temporary plugin on the Windows Stream Deck runtime. |
 | [Responsive controls](#responsive-controls-in-140-dev) | The fallback track key stayed stable across two collapses. The popup and dial distinguish unknown volume from zero. | Signed-in Windows Chrome for identity. Local player fixtures for the new volume displays. |
 | [Fresh profiles](#fresh-profiles-and-signed-firefox-1302) | Signed Firefox restored 26% after mute. Both browsers lost Repeat and Shuffle in narrow windows and recovered when widened. | New Windows browser and Virtual Stream Deck profiles, signed-in Music tabs, signed Firefox 1.3.0.2 and unpacked Chrome. |
@@ -23,6 +24,14 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 25 Target and delivery checks
+
+Before the target checks, a discarded Music tab could receive Like while a different song was saved. With the new worker, reversing the order of two discarded tabs produced `target-ambiguous` in both orders. The paired Chromium and Edge regression tests kept both tabs discarded for Like and Dislike. A separate test sent a captured key to verify that a rating observed only after a title change cannot confirm the original request.
+
+Deterministic tests crossed four acknowledgment timings, four restored tab lists, three wall-clock offsets and two reconnect timings. All 96 sequences preserved input order, isolated late and duplicate replies and released timers. Delayed launch and readiness tests reproduced a native launch after expiry, a late launch error rejecting a delivered command and a lost disabled-control diagnosis. Each case passed after correction.
+
+Through `22e480a`, Node passed 560 tests, Chromium 159.0.8154.6 passed 18, Windows Edge 159.0.4402.78 passed 14 and Playwright Firefox 159 passed 12 responsive checks. The Chromium run included two observed forward wall-clock steps of about 2.3 seconds. Firefox package validation, project checks and 11 Python tests passed. These runs used local player fixtures. They did not verify a signed-in Music account, the installed Stream Deck host, physical keys, native browser startup after actual sleep or a newly signed Firefox installation.
 
 ### December 25 Pause, volume and disconnects
 
