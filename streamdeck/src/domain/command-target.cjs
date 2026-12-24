@@ -1,6 +1,6 @@
 'use strict';
 const { targetFields, isQueueControl, isRatingCommand, canRestoreTab } = require('../../../chrome-extension/command-policy.js');
-const { trackKey, restorableTrackId } = require('../../../chrome-extension/track-identity.js');
+const { trackKey, knownTrackId, restorableTrackId } = require('../../../chrome-extension/track-identity.js');
 
 // Keep the input's identity independent of later polls, selection and launch state.
 function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, listening }) {
@@ -15,7 +15,7 @@ function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, liste
     popup, tabId: entry ? Number(entry[0]) : null,
     pageId: type !== 'open' ? track?.pageId : undefined,
     workerId: state?.workerId,
-    trackKey: rating && song?.title ? trackKey(song) : undefined,
+    trackKey: rating && song?.title && knownTrackId(song) ? trackKey(song) : undefined,
     playerKey: playerKey || (queue && track ? trackKey(track) : undefined),
     ...targetFields(type, rating ? song : queueSource),
     queueStartup: queue && !popup && (!track || !listening),

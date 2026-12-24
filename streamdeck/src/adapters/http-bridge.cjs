@@ -2,6 +2,7 @@
 const http = require('node:http');
 const protocol = require('../../../chrome-extension/protocol.js');
 const { matchesTarget, isPopupCommand, isRatingCommand, isVolumeAdjustment } = require('../../../chrome-extension/command-policy.js');
+const { normalizeTrackId } = require('../../../chrome-extension/track-identity.js');
 const { validOrigin } = require('../domain/credentials.cjs');
 const { isPlayerStale, trackKey } = require('../domain/player-state.cjs');
 const LOCALHOST = '127.0.0.1';
@@ -118,7 +119,8 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       const image = body.coverKey === player.coverKey ? covers.image(chosen[1].cover) : '';
       return channel.reply({ ok: true, image });
     }
-    if (isRatingCommand(body.command) && chosen[1].rating === null) {
+    if (isRatingCommand(body.command) && (chosen[1].rating === null ||
+        (!normalizeTrackId(body.trackKey) && !normalizeTrackId(body.playerTrackId)))) {
       return channel.reply({ ok: false, reason: 'player-not-ready' });
     }
     // A concurrent Deck input can change the global error before this reply.

@@ -1,7 +1,7 @@
 'use strict';
 const { createCommandPoll } = require('./command-poll.cjs');
 const { targetFields, isLegacyCommand, isRatingCommand } = require('../../../chrome-extension/command-policy.js');
-const { trackKey } = require('../domain/player-state.cjs');
+const { trackKey, knownTrackId } = require('../../../chrome-extension/track-identity.js');
 const { limit } = require('../domain/values.cjs');
 
 function createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout, clearTimeout }) {
@@ -16,7 +16,7 @@ function createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout
     const amount = type === 'volume_delta' ? limit(Number(ticks) || 0, -100, 100) : 0;
     if (type === 'volume_delta' && amount === 0) return true;
     const rating = isRatingCommand(type);
-    if (rating && (!state.title || state.rating === null)) return false;
+    if (rating && (!state.title || !knownTrackId(state) || state.rating === null)) return false;
     queue.push({ clientId, type, amount, created: now(),
       ...(rating ? { trackKey: trackKey(state), ...targetFields(type, state) } : {}) });
     while (queue.length > 60) queue.shift();

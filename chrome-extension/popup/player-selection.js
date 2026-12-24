@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
-  const { unreadableVolume, observedVolume, restorableTrackId } = root.MusicDeckTrackIdentity;
+  const { unreadableVolume, observedVolume, restorableTrackId, normalizeTrackId } = root.MusicDeckTrackIdentity;
 
   function selectStatus(bridgeStatus, localStatus) {
     const paired = bridgeStatus?.ok && bridgeStatus.active ? bridgeStatus : null;
@@ -59,7 +59,8 @@
     const rating = isRatingCommand(command);
     const moving = command === 'next' || command === 'prev';
     const navigating = pending.has('next') || pending.has('prev');
-    const unavailable = !player || Boolean(issueKey(command, player)) || (rating && player.rating == null) ||
+    const unavailable = !player || Boolean(issueKey(command, player)) ||
+      (rating && (player.rating == null || !(normalizeTrackId(player.key) || normalizeTrackId(player.playerTrackId)))) ||
       (command === 'repeat' && player.repeatMode == null) ||
       (command === 'shuffle' && player.shuffleEnabled == null);
     const busy = pending.has(command);

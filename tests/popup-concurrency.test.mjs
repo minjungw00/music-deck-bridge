@@ -553,9 +553,20 @@ test('a late Open failure cannot overwrite a newer player command result', async
   h.close();
 });
 
+test('ratings stay disabled until an ID is available for the displayed song', async () => {
+  const h = harness(); await h.ready();
+  const key = '["Player song","Artist"]';
+  for (const playerTrackId of [undefined, 'aaaaaaaaaaa']) {
+    await showState(h, playerState({ key, playerTrackId }));
+    for (const button of ['like', 'dislike']) assert.equal(h.element(button).disabled, !playerTrackId);
+    assert.equal(h.element('playPause').disabled, false);
+  }
+  h.close();
+});
+
 test('paired and standalone popups explain layout restrictions per command and clear them on resize', async () => {
   for (const mode of ['local', 'bridge']) {
-    const player = { title: 'Track', id: '1', key: 'song', rating: 'LIKE', volume: 27,
+    const player = { title: 'Track', id: '1', key: 'song', playerTrackId: 'aaaaaaaaaaa', rating: 'LIKE', volume: 27,
       controlIssues: { like: 'hidden', prev: 'disabled', volume: 'ambiguous', next: 'bogus' } };
     const status = { ok: true, active: true, mode, popupControls: true, popupVolume: true, player };
     const h = harness(mode === 'local' ? { local: status } : {});

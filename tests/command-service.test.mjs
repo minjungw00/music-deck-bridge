@@ -899,7 +899,7 @@ test('a worker reconnect never detaches a fresh publication or a track-bound inp
   ]) {
     const h = withOriginalTab();
     h.select(['1', { title: 'Song', pageId: originalPage, lastMediaSyncAt: 1000,
-      shuffleEnabled: false, workerId: published ? 'new' : 'original' }]);
+      playerTrackId: 'aaaaaaaaaaa', shuffleEnabled: false, workerId: published ? 'new' : 'original' }]);
     const poll = h.channel(true, true, true, ids, true, 'new');
     const input = h.commands.request(type, 0, popup ? { playerKey: 'song' } : {});
     const [command] = poll.replies[0].data.commands;
@@ -1159,6 +1159,18 @@ test('a Deck queue command with no live tab captures the saved playlist before s
     assert.equal(command.playlistId, 'PLfirst');
     h.commands.acknowledge(command.id, true);
     assert.equal(await input, true);
+  }
+});
+
+test('live Deck ratings require a song ID even when an older saved ID is available', async () => {
+  for (const command of ['like', 'dislike']) {
+    const h = harness({ savedTrack: () => ({ title: 'Song', trackId: 'aaaaaaaaaaa' }) });
+    h.select(['1', { title: 'Song', rating: 'INDIFFERENT', lastMediaSyncAt: 1000 }]);
+    const poll = h.channel(true, true, true, [1]);
+    assert.equal(await h.commands.request(command), false);
+    assert.equal(h.commands.lastError, 'player-not-ready');
+    assert.equal(poll.replies.length, 0);
+    assert.equal(h.commands.addLegacy(command), false);
   }
 });
 

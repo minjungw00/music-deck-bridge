@@ -58,7 +58,8 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
       },
     },
     chrome:{runtime:{id:'this-extension',onMessage:{addListener(fn){eventHandlers.runtimeMessage=fn;}},async sendMessage(data){
-      if(['player-volume', 'player-playback', 'player-playback-result'].includes(data.type)) return player.send(data);
+      if (data.type === 'player-rating') player.setRatingTarget('aaaaaaaaaaa', sandbox.location);
+      if(['player-volume', 'player-playback', 'player-playback-result', 'player-rating', 'player-rating-result'].includes(data.type)) return player.send(data);
       if(data.type==='listen') return {paired:false,commands:[]};
       if(data.type==='sync') {
         lastState=data.state; syncCount++;
@@ -153,8 +154,12 @@ test('a manual site volume change is reported back to Stream Deck',async()=>{
 });
 
 test('rating commands toggle the current song, cancel on repeat and switch between like and dislike', async () => {
-  const result = await scenario(false, { commands: ['like', 'like', 'dislike', 'like', 'dislike', 'dislike']
-    .map(type => ({ type, trackKey: JSON.stringify(['Sample song', 'Artist']) })) });
+  const result = await scenario(false, { commands: [], browserInputs:
+    ['like', 'like', 'dislike', 'like', 'dislike', 'dislike'].map((type, index) => ({
+      message: { type: 'bridge-command', id: 'rate-' + index,
+        command: { type, trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } },
+    })) });
+  assert.ok(result.browserResponses.every(response => response.ok));
   assert.deepEqual(result.ratingClicks, ['like', 'like', 'dislike', 'like', 'dislike', 'dislike']);
   assert.equal(result.lastState.rating, 'INDIFFERENT');
   for (const rating of ['LIKE', 'DISLIKE']) {
@@ -166,7 +171,7 @@ test('rating commands toggle the current song, cancel on repeat and switch betwe
 test('missing or disabled rating controls are left alone', async () => {
   for (const options of [{ ratingsAvailable: false }, { ratingsDisabled: true }]) {
     const result = await scenario(false, { ...options, commands: ['like', 'dislike'].map(type =>
-      ({ type, trackKey: JSON.stringify(['Sample song', 'Artist']) })) });
+      ({ type, trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' })) });
     assert.deepEqual(result.ratingClicks, []);
     assert.equal(result.lastState.rating, null);
     assert.equal(result.lastState.controlIssues.like, options.ratingsAvailable === false ? 'missing' : 'disabled');
@@ -244,7 +249,7 @@ test('dispatch receipts and repeated final-result reads do not replay a browser 
 
 test('a rating requested while opening acts on the restored song once', async () => {
   const input = { type: 'bridge-command', id: 'like-once',
-    command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } };
+    command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } };
   const result = await scenario(false, { commands: [], browserInputs: [{ message: input }, { message: input }] });
   assert.deepEqual(result.ratingClicks, ['like']);
   assert.ok(result.browserResponses.every(response => response.ok));
@@ -262,14 +267,14 @@ test('untrusted and expired browser messages do not operate the player', async (
 test('rating readiness identifies unavailable controls without exposing metadata', async () => {
   for (const available of [false, true]) {
     const result = await scenario(false, { commands: [], ratingsAvailable: available, ratingsDisabled: true,
-      browserInputs: [{ message: { type: 'bridge-command', id: 'rating', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } } }] });
+      browserInputs: [{ message: { type: 'bridge-command', id: 'rating', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } } }] });
     assert.equal(result.browserResponses[0].diagnostic.button, available ? 'disabled' : 'missing');
     assert.equal(result.ratingClicks.length, 0);
   }
 });
 
 test('a disabled rating container is distinguished from a missing or hidden button', async () => {
-  const message = { type: 'bridge-command', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } };
+  const message = { type: 'bridge-command', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } };
   const result = await scenario(false, { commands: [], browserInputs: [
     { message, before: ({ renderer }) => { renderer.disabled = true; } },
     { message, before: ({ ratingButtons }) => { ratingButtons.like.hidden = true; } },
@@ -280,7 +285,7 @@ test('a disabled rating container is distinguished from a missing or hidden butt
 
 test('an ignored rating click fails without re-toggling', async () => {
   let clicks = 0;
-  const message = { type: 'bridge-command', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } };
+  const message = { type: 'bridge-command', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } };
   const result = await scenario(false, { commands: [], browserInputs: [{ message,
     before: ({ ratingButtons }) => { message.expiresAt = Date.now() + 150; ratingButtons.like.click = () => clicks++; } }] });
   assert.equal(result.browserResponses[0].reason, 'playback-unconfirmed');
@@ -291,7 +296,7 @@ test('an ignored rating click fails without re-toggling', async () => {
 test('rating confirmation reads aria-pressed when the renderer omits like-status', async () => {
   const result = await scenario(false, { ariaOnly: true, commands: [],
     browserInputs: ['like', 'dislike', 'dislike'].map(type => ({
-      message: { type: 'bridge-command', command: { type, trackKey: JSON.stringify(['Sample song', 'Artist']) } },
+      message: { type: 'bridge-command', command: { type, trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } },
     })) });
   assert.ok(result.browserResponses.every(response => response.ok));
   assert.deepEqual(result.ratingClicks, ['like', 'dislike', 'dislike']);
@@ -336,7 +341,7 @@ test('a clock jump during a failed volume command reports expiry without retryin
 test('an expired dispatch cannot click a rating even with time left to confirm', async () => {
   const r = await scenario(false, { commands: [], browserInputs: [
     { message: { type: 'bridge-command', dispatchBy: 1, expiresAt: Date.now()+5000,
-      command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } } },
+      command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } } },
   ] });
   assert.equal(r.browserResponses[0].reason, 'command-timeout');
   assert.deepEqual(r.ratingClicks, []);
@@ -356,4 +361,12 @@ test('a queue command cannot cross a playlist change, including during startup',
     message: { type: 'bridge-command', command: { type: 'shuffle', queueStartup, playlistId: 'PLoriginal' } },
   })) });
   assert.deepEqual(browserResponses.map(r => r.reason), ['player-changed', 'player-changed']);
+});
+
+test('ratings cannot bind to labels when neither ID was available at capture', async () => {
+  const result = await scenario(false, { commands: [], browserInputs: ['like', 'dislike'].map(type => ({
+    message: { type: 'bridge-command', command: { type, trackKey: JSON.stringify(['Sample song', 'Artist']) } },
+  })) });
+  assert.deepEqual(result.ratingClicks, []);
+  assert.deepEqual(result.browserResponses.map(response => response.reason), ['player-not-ready', 'player-not-ready']);
 });

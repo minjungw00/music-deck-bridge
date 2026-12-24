@@ -65,6 +65,8 @@
       if (message.playerTrackId && trackId !== message.playerTrackId) return { ok: false, reason: 'player-changed' };
       const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
       if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);
+      // A later ID cannot identify the song shown when this input was sent.
+      if (!trackId) return { ok: false, reason: 'player-not-ready' };
       const target = message.type.toUpperCase();
       const expected = state.rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
@@ -93,16 +95,9 @@
             observer.observe(label, { subtree: true, childList: true, characterData: true });
           }
         }
-        if (trackId) {
-          // Only MAIN can see the player API. Keep the observer here so a
-          // synchronous Dislike + skip can be confirmed before the reply.
-          const response = await ratingRequest('player-rating');
-          if (!response?.ok) return response || { ok: false, reason: 'delivery-uncertain' };
-        } else {
-          // Neither source supplied an ID. Use the title and artist
-          // checked synchronously above.
-          button.click();
-        }
+        // Only MAIN can check the player API in the same task as the click.
+        const response = await ratingRequest('player-rating');
+        if (!response?.ok) return response || { ok: false, reason: 'delivery-uncertain' };
         observe(observer?.takeRecords());
         while (!outcome && isActive() && ticks() < until) {
           await new Promise(resolve => setTimeout(resolve, 60));
@@ -110,7 +105,7 @@
         }
         // A successor can render its rating before its title. Always check
         // a known ID, even for an apparent Dislike followed by a skip.
-        if (trackId && outcome?.ok) {
+        if (outcome?.ok) {
           const result = await ratingRequest('player-rating-result');
           if (!result?.ok) return { ok: false, reason: result?.reason || 'playback-unconfirmed', diagnostic };
         }

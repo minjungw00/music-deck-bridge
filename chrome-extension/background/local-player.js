@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { matchesTarget, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
-  const { mergePlaybackObservation, normalizeControlIssues, restorableTrackId, normalizeTrackId, createTrackMemory } = root.MusicDeckTrackIdentity;
+  const { mergePlaybackObservation, normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, createTrackMemory } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
@@ -61,7 +61,7 @@
       return opening;
     }
     function unavailable(command, player) {
-      if (isRatingCommand(command) && player.rating === null) return 'player-not-ready';
+      if (isRatingCommand(command) && (!knownTrackId(player) || player.rating === null)) return 'player-not-ready';
       if (command === 'repeat' && player.repeatMode === null) return 'repeat-unavailable';
       if (command === 'shuffle' && player.shuffleEnabled === null) return 'shuffle-unavailable';
       return '';
@@ -69,6 +69,9 @@
     async function control(input, savedId = '') {
       const { command, amount, playerId, trackKey } = input;
       if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
+      if (isRatingCommand(command) && !normalizeTrackId(trackKey) && !normalizeTrackId(input.playerTrackId)) {
+        return { ok: false, reason: 'player-not-ready' };
+      }
       const started = now();
       const matches = (result, target) => result.player?.id === String(playerId) && result.player?.key === trackKey &&
         (!savedId || restorableTrackId(result.player) === savedId) && matchesTarget(command, target, result.player);

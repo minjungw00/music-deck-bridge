@@ -34,7 +34,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
         const status = await management.check();
         const player = status.player;
         if (!player) return { ok: false, reason: 'missing-player' };
-        return management.control({ command, playerId: player.id, trackKey: player.key, amount });
+        return management.control({ command, playerId: player.id, trackKey: player.key, playerTrackId: player.playerTrackId, amount });
       }, { command, amount });
       assert.ok(result.ok, `${command} failed (${result.reason})`);
       return result;
@@ -323,7 +323,8 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await worker.evaluate(async () => {
       const { player } = await management.check();
       globalThis.ratingDone = false;
-      globalThis.ratingTest = management.control({ command: 'like', playerId: player.id, trackKey: player.key })
+      globalThis.ratingTest = management.control({ command: 'like', playerId: player.id, trackKey: player.key,
+        playerTrackId: player.playerTrackId })
         .finally(() => { globalThis.ratingDone = true; });
     });
     await music.waitForTimeout(200);
@@ -360,6 +361,8 @@ test('paired controls survive partial player state and ignore inactive duplicate
     assert.equal(await music.evaluate(() => playerBar.shuffleOn), false);
     await waitForPlayer(player => player?.shuffleEnabled === true);
 
+    await music.evaluate(() => { initialized = true; });
+    await waitForPlayer(player => player?.playerTrackId === 'ccccccccccc');
     // The live site changes the original rating and the title in one DOM
     // batch. By the time an observer runs the title already belongs to Next.
     await music.evaluate(() => {
@@ -404,7 +407,8 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await waitForPlayer(player => player?.title === 'Next song');
     const mistaken = await worker.evaluate(async () => {
       const { player } = await management.check();
-      return performBrowserCommand({ type: 'dislike', preferredTabId: Number(player.id), trackKey: player.key });
+      return performBrowserCommand({ type: 'dislike', preferredTabId: Number(player.id), trackKey: player.key,
+        playerTrackId: player.playerTrackId });
     });
     assert.equal(mistaken, false);
     assert.equal(await worker.evaluate(() => browserChannel.lastFailure.reason), 'player-changed');
@@ -556,11 +560,29 @@ test('ratings without a URL video ID bind to the API song before delivery', { ti
   const page = await context.newPage();
   await page.goto(music);
   await page.waitForFunction(() => ready && cued);
-  await page.evaluate(() => { initialized = true; index = 0; playerBar.querySelector('.title').textContent = 'Shared title'; });
+  await page.evaluate(() => { playerBar.querySelector('.title').textContent = 'Shared title'; });
+  await waitFor(() => worker.evaluate(async () => {
+    const { player } = await management.check();
+    return player?.title === 'Shared title' && !player.playerTrackId;
+  }));
+  const captured = await worker.evaluate(async () => {
+    const { player } = await management.check();
+    return { playerId: player.id, trackKey: player.key };
+  });
+  await page.evaluate(() => { initialized = true; index = 0; });
   await waitFor(() => worker.evaluate(async () => {
     const { player } = await management.check();
     return player?.title === 'Shared title' && player.playerTrackId === 'aaaaaaaaaaa';
   }));
+  // The ID was unavailable when the popup displayed the input. Even an
+  // identical title and artist cannot bind that old input to a later ID.
+  for (const command of ['like', 'dislike']) {
+    const reasons = await worker.evaluate(async input => [
+      (await management.control(input)).reason, (await localPlayer.control(input)).reason,
+    ], { ...captured, command });
+    assert.deepEqual(reasons, ['player-not-ready', 'player-not-ready']);
+  }
+  assert.deepEqual(await page.evaluate(() => [document.body.dataset.like, document.body.dataset.dislike]), [undefined, undefined]);
   const stalePopup = await worker.evaluate(async () => {
     const { player } = await management.check();
     return management.control({ command: 'like', playerId: player.id, trackKey: player.key, playerTrackId: 'bbbbbbbbbbb' });

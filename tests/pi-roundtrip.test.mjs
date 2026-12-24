@@ -170,7 +170,7 @@ for (const protectedManifest of [false, true]) {
     await waitFor(() => volumeFeedback()?.value === 'YTM 없음');
     await waitFor(() => toggleImage('repeat') === 'imgs/actions/repeat/unavailable@2x.png' &&
       toggleImage('shuffle') === 'imgs/actions/shuffle/unavailable@2x.png');
-    const state = { title: 'SDK song', artist: 'Artist', playing: true, volume: 50, rating: 'INDIFFERENT' };
+    const state = { title: 'SDK song', artist: 'Artist', playerTrackId: 'bbbbbbbbbbb', playing: true, volume: 50, rating: 'INDIFFERENT' };
     await post('/sync', { token, clientId: 1, state });
     await waitFor(() => toggleImage() === pauseImage);
     await waitFor(() => dialFeedback()?.icon === pauseIcon && dialFeedback()?.value?.value === state.title);
@@ -223,7 +223,7 @@ for (const protectedManifest of [false, true]) {
     }
     for (const [name, type] of [['nowplaying', 'toggle'], ['toggle', 'toggle'], ['prev', 'prev'], ['next', 'next'], ['mute', 'mute'], ['like', 'like'], ['dislike', 'dislike']]) {
       await command('keyDown', name, {}, { type, amount: 0,
-        ...(['like', 'dislike'].includes(type) ? { trackKey: JSON.stringify([state.title, state.artist]) } : {}) });
+        ...(['like', 'dislike'].includes(type) ? { trackKey: JSON.stringify([state.title, state.artist]), playerTrackId: state.playerTrackId } : {}) });
     }
     assert.equal(toggleImage(), pauseImage, 'key presses must wait for confirmed browser playback state');
     assert.equal(toggleImage('mute'), 'imgs/actions/volume/key@2x.png', 'Mute key presses must wait for confirmed browser mute state');
