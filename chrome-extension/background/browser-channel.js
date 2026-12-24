@@ -3,6 +3,8 @@
   const { MUSIC_URL } = root.MusicDeckTabCommands;
   function createBrowserChannel({ chrome, client, tabCommands }) {
     const { post, pairedToken } = client;
+    // Ephemeral and local to this worker. A poll retry keeps the same ID.
+    const workerId = globalThis.crypto?.randomUUID?.();
     let browserListening = false;
     let browserRetryTimer = null;
     let browserChannelAvailable = null;
@@ -69,7 +71,7 @@
           let result;
           try {
             const tabs = await chrome.tabs.query({ url: MUSIC_URL + '*' });
-            result = await post('/browser-listen', { token, clientIds: tabs.map(tab => tab.id),
+            result = await post('/browser-listen', { token, workerId, clientIds: tabs.map(tab => tab.id),
               concurrent: true, repeat: true, shuffle: true, queueStartup: true, refreshPlayer: true }, 15500);
           }
           catch (error) {

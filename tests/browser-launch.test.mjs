@@ -33,7 +33,7 @@ function harness({ tabs = [], response = true, injectionFailures = 0, pageId } =
       if (pageId) return [{ result: pageId }];
     } },
   };
-  const context = vm.createContext({ chrome, AbortSignal, Date: { now: () => now },
+  const context = vm.createContext({ chrome, crypto: globalThis.crypto, AbortSignal, Date: { now: () => now },
     console: { warn: (...args) => warnings.push(args) },
     setTimeout(fn, ms) { now += ms; queueMicrotask(fn); } });
   loadExtension(context);
@@ -192,6 +192,25 @@ test('missing credentials are reported to the bridge without starting a browser 
   assert.ok(requests[0][0].endsWith('/status'));
   assert.equal(requests[0][1].token, '');
   assert.equal(h.calls.length, 0);
+});
+
+test('polls identify the running worker across retries without persisting its identity', async () => {
+  async function run() {
+    const h = harness();
+    await new Promise(resolve => setImmediate(resolve));
+    h.storage.bridgeToken = 'paired-token';
+    const polls = [];
+    h.context.fetch = async (url, options) => {
+      polls.push(JSON.parse(options.body).workerId);
+      return { ok: true, json: async () => ({}) };
+    };
+    await h.api.startBrowserListener();
+    await h.api.startBrowserListener();
+    assert.match(polls[0], /^[a-f0-9-]{36}$/);
+    assert.equal(polls[0], polls[1]);
+    return polls[0];
+  }
+  assert.notEqual(await run(), await run());
 });
 
 test('modern browser routing avoids per-tab HTTP polls, with fallback for older plugins', async () => {

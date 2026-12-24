@@ -12,11 +12,11 @@ function harness({ selected = null, history } = {}) {
     launch: async options => { launches.push(options); },
     setTimeout: (run, delay) => { const key = ++id; timers.set(key, { run, at: clock + delay }); return key; },
     clearTimeout: key => timers.delete(key) });
-  function channel(concurrent = false, repeat = false, queueStartup = false, clientIds, refreshPlayer = false) {
+  function channel(concurrent = false, repeat = false, queueStartup = false, clientIds, refreshPlayer = false, workerId) {
     const replies = [];
     let close;
     commands.listenBrowser({ reply: (data, status = 200) => replies.push({ data, status }), onClose: fn => { close = fn; } },
-      { concurrent, repeat, shuffle: repeat, queueStartup, clientIds, refreshPlayer });
+      { concurrent, repeat, shuffle: repeat, queueStartup, clientIds, refreshPlayer, workerId });
     return { replies, close };
   }
   return { commands, session, launches, timers, channel, select(entry) { selected = entry; }, async advance(ms) {
@@ -382,6 +382,32 @@ for (const gap of ['dropped poll', 'exit between polls']) {
     assert.equal(await old[0].result, true);
     await h.advance(40000);
     assert.equal(h.launches.length, 1);
+    assert.equal(h.commands.lastError, '');
+    assert.equal(h.timers.size, 0);
+  });
+}
+
+for (const type of ['open', 'toggle']) {
+  test(`reconnecting before ${type} releases lost deliveries even within the grace period`, async () => {
+    const h = harness();
+    const old = [];
+    for (let i = 0; i < (type === 'open' ? 1 : 8); i++) {
+      const poll = h.channel(true, true, true, [1], true, 'original');
+      const result = h.commands.request(type === 'open' ? 'open' : 'volume_delta', 4);
+      old.push({ result, id: poll.replies[0].data.commands[0].id });
+    }
+    const freshPoll = h.channel(true, true, true, [], true, 'restarted');
+    const input = h.commands.request(type);
+    assert.equal(freshPoll.replies.length, 1);
+    const [fresh] = freshPoll.replies[0].data.commands;
+    assert.equal(fresh.type, type);
+    assert.equal(fresh.nativeLaunched, false);
+    h.commands.acknowledge(fresh.id, true);
+    assert.equal(await input, true);
+    for (const item of old) {
+      h.commands.acknowledge(item.id, false, 'player-error');
+      assert.equal(await item.result, null);
+    }
     assert.equal(h.commands.lastError, '');
     assert.equal(h.timers.size, 0);
   });

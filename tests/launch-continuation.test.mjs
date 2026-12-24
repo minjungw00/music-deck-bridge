@@ -3,6 +3,27 @@ import assert from 'node:assert/strict';
 import { createBridgeFixture } from './helpers/bridge.mjs';
 const prefix = 'io.github.minjungw00.musicdeckbridge.';
 
+test('a legacy concurrent listener returning after silence can receive a new Open', async t => {
+  const { post } = await createBridgeFixture(t);
+  const { body: { token } } = await post('/pair', { pin: '654321' });
+  const press = () => post('/__test/event', { token, event: {
+    event: 'keyDown', action: prefix + 'open', context: 'open', payload: {},
+  } });
+  const listen = () => post('/browser-listen', { token, concurrent: true, clientIds: [] });
+  await press();
+  const [old] = (await listen()).body.commands;
+  await new Promise(resolve => setTimeout(resolve, 3200));
+  await post('/status', { token });
+  const poll = listen();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await press();
+  const [fresh] = (await poll).body.commands;
+  assert.notEqual(fresh.id, old.id);
+  assert.equal(fresh.type, 'open');
+  assert.equal(fresh.nativeLaunched, false);
+  await post('/browser-result', { token, id: fresh.id, ok: true });
+});
+
 test('a lost result between polls does not block a fresh launch after the contact grace period', async t => {
   const { post } = await createBridgeFixture(t);
   const { body: { token } } = await post('/pair', { pin: '654321' });

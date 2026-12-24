@@ -42,6 +42,7 @@ function createSessionService({ storage, activity, transitions, onChange, versio
   testPin, now = Date.now, pairing = createPairing({ testPin, now }) }) {
   let auth = storage.readAuth();
   let generation = 0;
+  let contactEpoch = 0;
   let lastExtensionContactAt = 0, pairingRequired = false, compatibility = null;
   function resetSession() {
     generation++;
@@ -81,10 +82,17 @@ function createSessionService({ storage, activity, transitions, onChange, versio
     get compatibility() { return compatibility; },
     get paired() { return Boolean(auth); },
     get access() { return { paired: Boolean(auth), browser: auth?.browser || 'chrome', generation, pairingRequired, online: extensionOnline(),
+      contactEpoch, contactUntil: lastExtensionContactAt + EXTENSION_ONLINE_MS,
       blocked: protocolBlocked(), errorCode: compatibility?.errorCode, updateRequired: compatibility?.updateRequired }; },
     get pin() { return pairing.pin; },
     get expiresAt() { return pairing.expiresAt; },
-    contact() { pairingRequired = false; lastExtensionContactAt = now(); },
+    contact() {
+      // Older extensions can send status or player state before their first
+      // poll after a restart. Remember the gap across those requests.
+      if (!extensionOnline()) contactEpoch++;
+      pairingRequired = false;
+      lastExtensionContactAt = now();
+    },
     clearMissingCredentials() { pairingRequired = false; },
     missingCredentials(origin) {
       if (auth?.origin !== origin || activity.browserPolling()) return;

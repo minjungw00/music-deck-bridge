@@ -130,6 +130,8 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
   }
 
   function listenBrowser(body, { players, commands }, channel) {
+    if (body.workerId !== undefined && (typeof body.workerId !== 'string' ||
+        !/^[a-f0-9-]{36}$/i.test(body.workerId))) return channel.reply({ error: 'Invalid worker ID' }, 400);
     // Reconcile after Chrome/worker restart too: tab-close notifications can be
     // lost when the whole browser exits, leaving a closed PWA preferred
     // until its old metadata lease expires.
@@ -140,7 +142,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       }
       players.reconcile(body.clientIds);
     }
-    return commands.listenBrowser(channel, { concurrent: body.concurrent === true,
+    return commands.listenBrowser(channel, { concurrent: body.concurrent === true, workerId: body.workerId,
       repeat: body.repeat === true, shuffle: body.shuffle === true,
       refreshPlayer: body.refreshPlayer === true, queueStartup: body.queueStartup === true, clientIds: body.clientIds });
   }

@@ -95,9 +95,13 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       ...(refreshPlayer && { refreshPlayer }),
       ...(playerKey ? { playerKey } : {}), ...(queueStartup ? { queueStartup: true } : {}) }] });
   }
-  function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, refreshPlayer = false, clientIds } = {}) {
+  function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, refreshPlayer = false, clientIds, workerId } = {}) {
     // One paired extension profile owns the browser-wide channel, even with no tabs.
-    browserChannel = { negotiated: true, concurrent, repeat, shuffle, refreshPlayer };
+    const { contactEpoch } = getSession();
+    const previous = browserChannel;
+    if (previous?.concurrent && (workerId || previous.workerId ?
+      workerId !== previous.workerId : contactEpoch !== previous.contactEpoch)) disconnectBrowser();
+    browserChannel = { negotiated: true, concurrent, repeat, shuffle, refreshPlayer, workerId, contactEpoch };
     browserWaiter?.reply({ commands: [] });
     const poll = createCommandPoll(channel, interrupted => {
       browserWaiter = null;
