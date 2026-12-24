@@ -227,7 +227,7 @@ test('overflow during a conflict cannot authorize an evicted song, and evidence 
     const state = await memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(api),
       rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id(api), observedTitle });
     assert.equal(Object.hasOwn(state, 'apiTitles'), false);
-    assert.equal(Object.hasOwn(state, 'unresolvedIds'), false);
+    assert.equal(Object.hasOwn(state, 'requiresTitle'), false);
     return state;
   };
   confirmed(await read('a', 'a', 'a'), 'a');
@@ -373,5 +373,21 @@ test('an unreadable page revokes the earlier rating epoch and cannot restart a l
     const recovered = await read('a');
     confirmed(recovered, 'a');
     if (initial) assert.notEqual(recovered.trackEpoch, original.trackEpoch);
+  }
+});
+
+test('an ID whose title was evicted before the first conflict requires fresh evidence', async () => {
+  for (const count of [7, 8, 12]) for (const url of [true, false]) {
+    const read = documentReader();
+    const show = (song, visible = song, apiTitle = song) => read(visible, url ? song : '', song, apiTitle);
+    confirmed(await show('c'), 'c');
+    for (const song of 'defghijklmno'.slice(0, count)) confirmed(await show(song), song);
+    blocked(await show('c', 'b', ''));
+    confirmed(await show('x', 'x', ''), 'x');
+    blocked(await show('c', 'b', ''));
+    if (count < 8) confirmed(await show('c', 'c', ''), 'c');
+    else blocked(await show('c', 'c', ''));
+    confirmed(await show('c'), 'c');
+    confirmed(await show('c', 'c', ''), 'c');
   }
 });

@@ -34,38 +34,44 @@
     return { ...state, playerTrackId: id, retainedPlayerId: true };
   }
   // Only API titles are evidence. Prefer keeping unresolved titles when
-  // making room for the current song. An evicted conflict still needs its
-  // own API title, even after another song has been confirmed.
+  // making room for the current song. A discarded title must not turn a
+  // known ID into a first sighting, even if it was previously confirmed.
   const TITLE_LIMIT = 8;
   function playerTitle(observation) {
     const raw = observation?.observedTitle;
     return typeof raw === 'string' ? normalizeText(raw.replace(/\s+/g, ' ')) : '';
   }
 
-  function rememberTitle(apiTitles, unresolvedIds, id, title, phase) {
-    if (!id || !title) return { apiTitles, unresolvedIds };
-    const pending = new Set(unresolvedIds);
+  function rememberTitle(apiTitles, requiresTitle, id, title, phase) {
+    if (!id || !title) return { apiTitles, requiresTitle };
+    const pending = new Set(requiresTitle);
     if (phase === 'confirmed') pending.delete(id);
     else pending.add(id);
+    const titles = retainTitle(apiTitles, pending, id, title);
+    return { apiTitles: titles, requiresTitle: [...pending] };
+  }
+
+  function retainTitle(apiTitles, pending, id, title) {
     const titles = [{ id, title }, ...apiTitles.filter(entry => entry.id !== id)];
     if (titles.length > TITLE_LIMIT) {
       const oldest = titles.findLastIndex(entry => !pending.has(entry.id));
-      titles.splice(oldest > 0 ? oldest : TITLE_LIMIT, 1);
+      const [evicted] = titles.splice(oldest > 0 ? oldest : TITLE_LIMIT, 1);
+      pending.add(evicted.id);
     }
-    return { apiTitles: titles, unresolvedIds: [...pending] };
+    return titles;
   }
 
   // A failed read may coincide with the only observation of a new title.
   // Merge those observations into the recovered guard, oldest first.
   function recoverEvidence(previous, missed) {
-    let apiTitles = (previous?.apiTitles ?? []).filter(entry => !missed.unresolvedIds.includes(entry.id));
-    const pending = new Set([...(previous?.unresolvedIds ?? []), ...missed.unresolvedIds]);
+    let apiTitles = (previous?.apiTitles ?? []).filter(entry => !missed.requiresTitle.includes(entry.id));
+    const pending = new Set([...(previous?.requiresTitle ?? []), ...missed.requiresTitle]);
     for (const { id, title } of missed.apiTitles.toReversed()) {
-      apiTitles = rememberTitle(apiTitles, pending, id, title, 'unreadable').apiTitles;
+      apiTitles = retainTitle(apiTitles, pending, id, title);
     }
     const sawApi = missed.sawApi || previous?.candidate?.sawApi === true;
     return { phase: 'unreadable', confirmed: previous?.confirmed, candidate: { sawApi },
-      apiTitles, unresolvedIds: [...pending] };
+      apiTitles, requiresTitle: [...pending] };
   }
 
   // Title, location and player data can change in any order. Compare each
@@ -87,12 +93,12 @@
   function resolveTrack(previous, snapshot, observation, nextEpoch) {
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
-    const { apiTitles = [], unresolvedIds = [] } = previous ?? {};
+    const { apiTitles = [], requiresTitle = [] } = previous ?? {};
     const apiTitle = api && (playerTitle(observation) || apiTitles.find(entry => entry.id === api)?.title);
     const candidate = { title: snapshot?.trackConfirmed === false ? '' : title, url, api };
     const last = previous?.confirmed;
-    const phase = classifyTrack(last, candidate, apiTitle, unresolvedIds.includes(api));
-    const evidence = rememberTitle(apiTitles, unresolvedIds, api, apiTitle, phase);
+    const phase = classifyTrack(last, candidate, apiTitle, requiresTitle.includes(api));
+    const evidence = rememberTitle(apiTitles, requiresTitle, api, apiTitle, phase);
     if (phase !== 'confirmed') {
       candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
       return { phase, confirmed: last, candidate, ...evidence };
@@ -157,7 +163,7 @@
         // Supersede late responses without writing over the page's evidence.
         // The next observation retries the read, including on a returning tab.
         const api = normalizeTrackId(observation?.observedTrackId);
-        const evidence = rememberTitle(missed?.apiTitles ?? [], missed?.unresolvedIds ?? [],
+        const evidence = rememberTitle(missed?.apiTitles ?? [], missed?.requiresTitle ?? [],
           api, playerTitle(observation), 'unreadable');
         const record = { documentId, phase: 'unreadable', sawApi: !!api || missed?.sawApi === true, ...evidence };
         entries.set(tabId, { record, revision: started });
