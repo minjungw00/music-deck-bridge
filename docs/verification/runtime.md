@@ -97,6 +97,16 @@ A focused comparison opened a new fixture tab through Dislike and immediately re
 
 Windows Edge 159.0.4402.78 passed the paired controls and layout fixtures. Firefox 159 passed the layout fixture. A temporary Firefox extension using the development ZIP with a test driver passed compact Repeat and Shuffle, volume restoration at 27%, a four-point increase, delayed slider updates and browser switching with the Chromium package. These tests used local player fixtures. Live-site checks in Firefox and Edge, a new signed Firefox installation and physical hardware checks remain separate. No signing submission was made.
 
+On December 24, build `1.4.0-dev+g6919622264ea.local20261224115356533` passed package checksum verification. At `6919622`, 464 Node tests, 11 Python tests, 11 Chromium browser tests, seven Windows Edge tests and six Firefox layout tests passed, along with static and local Firefox package checks. The Chromium run included the cold-tab case. A passing run does not resolve the earlier intermittent deadline observation.
+
+Using local fixture pages, simulated Deck keys and both paired and standalone Chromium popup commands produced the following results.
+
+- Replacing the player during Previous produced `player-changed` and zero Play requests. The loaded track could pause with an empty queue.
+- The active slider read 27%. A four-point key input reached 31% and the popup set 37% in separate runs. The hidden duplicate stayed at 82%.
+- Changing the song during menu opening with no initial API track ID produced zero Repeat inputs. With the original song and a 150 ms opening delay, Repeat reached ALL and the menu closed.
+
+The temporary Firefox package with a local test driver also passed compact Repeat and Shuffle, 27% mute restoration, the four-point adjustment, delayed rendering and Firefox → Chromium → Firefox target switching. These results cover simulated players and inputs. The updated build has no signed-in site, signed XPI or hardware verification.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.

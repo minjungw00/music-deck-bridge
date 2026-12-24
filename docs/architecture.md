@@ -135,7 +135,7 @@ For Play/Toggle in UNSTARTED with an available track ID but no ready media, disp
 
 If the player is already BUFFERING (`3`), explicit Play waits for observed playback. A Toggle issued during buffering uses `pauseVideo()` when a valid track ID and the selected API support it. If playback then starts on the same API, track and queue position, the explicit Pause can be retried once. A later playback input cancels that retry. Completion requires an observed paused state within the original deadline. Commands on loaded media and buffering players without an eligible Pause API keep the site-button path.
 
-After observed navigation, its first eligible UNSTARTED destination can start one such recovery sequence. A later target change cannot rearm destination retries. The existing one-shot playback checks still apply to ordinary paused/cued targets. Without navigation/restart evidence, recovery does not add retries or invent a successful navigation result.
+After observed navigation, its first eligible UNSTARTED destination can start one such recovery sequence. A later target change cannot rearm destination retries. Replacing the player bar or API cancels navigation recovery. An explicit PAUSED state after observed playback also stops recovery, even across a track change. Without navigation/restart evidence, recovery does not add retries or invent a successful navigation result.
 
 ### Extension credentials and page access
 
