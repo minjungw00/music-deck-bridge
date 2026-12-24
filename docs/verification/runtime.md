@@ -6,6 +6,7 @@ Evidence through December 24, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Fresh profiles](#fresh-profiles-and-signed-firefox-1302) | Signed Firefox restored 26% after mute. Both browsers lost Repeat and Shuffle in narrow windows and recovered when widened. | New Windows browser and Virtual Stream Deck profiles, signed-in Music tabs, signed Firefox 1.3.0.2 and unpacked Chrome. |
 | [Windows Virtual Stream Deck](#december-24-windows-virtual-stream-deck) | Switching between Chrome and Firefox isolated playback. A Firefox autoplay warning cleared after recovery on a different key. | Signed-in Music tabs, real toolbar popups and virtual keys. Firefox used a temporary build and a signed baseline. |
 | [Multiple browsers](#december-24-multiple-browsers) | Switching the Deck target isolated playback, mute, navigation and shuffle. | Temporary Chromium and Firefox profiles, local player fixtures and simulated Deck events. |
 | [Windows Chrome and Firefox](#december-23-signed-in-chrome-and-firefox) | The popup explained Firefox's autoplay block. Dislike, undo, Shuffle and track navigation passed on both browsers. | Signed-in site, actual toolbar popups and simulated Deck key events. |
@@ -54,6 +55,21 @@ Windows Stream Deck 8.0.0.24582 ran the packaged plugin from `1.4.0-dev+g0c00bc6
 During automation, a click intended for an offscreen inspector field landed in the underlying Chrome Music page. Chrome was subsequently playing without a corresponding plugin playback trace. The click is a plausible cause. A direct site Pause held for over a minute. The test driver then checked visibility and window ownership before clicking. Chrome ended paused at 33 seconds instead of the original 68. The original track identity was unavailable, so the position was not reset. Firefox remained paused at 24 seconds.
 
 The temporary pairing was removed. Plugin and Chrome files, all 26 profile manifests, credentials, port configuration and selected target matched the pre-test snapshot. Both signed-in players reconnected at their initial volumes with Repeat and Shuffle off.
+
+#### Fresh profiles and signed Firefox 1.3.0.2
+
+Stream Deck 8.0.0.24582 started with the packaged plugin from `0c00bc6`, a new two-page Virtual Stream Deck profile and no bridge credentials, configuration or track cache. The 118 plugin files and 59 Chrome files matched staging. Firefox 162.0.2 installed the signed XPI byte-for-byte. Compared with the development ZIP, the XPI added signatures and changed the manifest version to 1.3.0.2 and minimum Firefox version to 142.0.
+
+Separate PINs from the inspector paired fresh Chrome 159.0.8154.59 and Firefox profiles through the toolbar popups. Adding Firefox left Chrome selected. Open reached the Premium page in each browser before sign-in. After the maintainer signed in, each popup muted only its own paused player. Open and connection settings had equal left and right insets of 29 pixels in Chrome and 30 in Firefox.
+
+- Virtual Mute restored 27% in Chrome and 26% in Firefox. A four-point increase reached 31% in Chrome and 30% in Firefox. Volume Down returned both to their test levels. Both tabs finished at the initial 100%, paused, with likes undone, Repeat off and Shuffle off.
+- With Chrome at 1894 pixels and Firefox at 1676 pixels of outer window width, the site hid the queue buttons. The bridge reported no mode and the corresponding keys returned `repeat-unavailable` and `shuffle-unavailable`. Widening the windows restored the controls. Both players cycled Repeat and toggled Shuffle independently. The inspector retained the failure across targets and marked a successful retry as recovered. The exact layout breakpoint was not measured.
+
+All 12 key actions were exercised on a separate headless Edge 159.0.4402.78 profile with the unpacked extension and a local player model. A direct page Pause 0.4 seconds after Next held for 65 seconds without another play request. The model stayed paused for nine seconds after reload. Stream Deck restarted with all three connections and the selected Edge target intact. Current Track still toggled the model. Removing the Edge connection left the other two usable.
+
+After Firefox closed, the inspector showed that credentials were retained. Both test browsers were launched again with their explicit profile paths. Open reached active players without new PINs and Firefox Repeat worked again. After relaunch the Firefox tab title was unavailable to UI automation. The bridge reported all three Repeat transitions. This did not test launching a closed default browser from a key, signed-in playback or track navigation, physical controls or the reporter's environment.
+
+The temporary profiles were removed. The original plugin and Chrome files, 26 profile manifests, authentication, port configuration and selected browser matched the initial snapshot.
 
 ### December 24 multiple browsers
 
