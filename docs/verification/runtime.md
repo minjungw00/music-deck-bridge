@@ -71,6 +71,14 @@ After Firefox closed, the inspector showed that credentials were retained. Both 
 
 The temporary profiles were removed. The original plugin and Chrome files, 26 profile manifests, authentication, port configuration and selected browser matched the initial snapshot.
 
+#### Compact player follow-up
+
+On December 24, the signed-in Windows Chrome tab stayed paused at 33 seconds and 27%. The installed extension's queue and rating selectors matched `0c00bc6`. Measurements below use the page viewport in CSS pixels at device pixel ratio 1.75. Browser zoom and docking DevTools affect the available width. Only Chrome was inspected at these breakpoints.
+
+- The site's `max-width: 1149px` rule hid the usual Repeat, Shuffle and volume controls. At 799px the player still exposed `repeatMode` and `shuffleOn` while the bridge reported neither. Opening the controls menu exposed `#expand-repeat.repeat` and the bridge cycled Repeat back to off. The menu's `#expand-shuffle` lacked the `.shuffle` class. Clicking it changed `shuffleOn` from false to true and back while the bridge continued reporting no mode.
+- The rating controls were visible at 936px and hidden at 934px. At 799px the Like request failed with `player-not-ready` while the page retained the original rating. Previous and the menu opener were visible at 618px and hidden at 614px. Play/Pause and Next stayed visible at both widths. Playback and navigation were not triggered.
+- After shrinking to 275px and widening again, a hidden `.top-player-bar` preceded the visible player bar. Both passed the 1.3.0 button eligibility checks. The development volume function from `0c00bc6`, executed directly on the page, failed to mute at 799px and 1189px. An in-memory comparison changing only the bar lookups to select the visible bar muted and restored 27% at both widths. This does not establish when the duplicate first appears or explain the reporter's automatic playback.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.
