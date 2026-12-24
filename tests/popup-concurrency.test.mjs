@@ -586,3 +586,24 @@ test('paired and standalone popups explain layout restrictions per command and c
     h.close();
   }
 });
+
+test('a legacy bridge zero needs matching live layout evidence before the popup hides it', async () => {
+  const player = { id: '1', key: 'song', title: 'Song', volume: 0 };
+  const status = { ok: true, active: true, popupControls: true, popupVolume: true, player };
+  const h = harness();
+  await h.ready();
+  for (const [change, hidden] of [
+    [{}, true], [{ id: '2' }, false], [{ key: 'other' }, false],
+    [{ controlIssues: { volume: 'ambiguous' } }, true], [{ volume: 0, controlIssues: {} }, false],
+  ]) {
+    h.setLocal({ ...status, mode: 'local', player: {
+      ...player, volume: null, controlIssues: { volume: 'hidden' }, ...change,
+    } });
+    await h.tick();
+    h.take('check').resolve(status);
+    await flush();
+    assert.equal(h.element('volumeValue').textContent, hidden ? '—' : '0%');
+    assert.equal(h.element('volumeSlider').disabled, hidden);
+  }
+  h.close();
+});

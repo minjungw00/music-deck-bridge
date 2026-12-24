@@ -1,10 +1,21 @@
 'use strict';
 (function (root) {
+  const unreadableVolume = issue => issue === 'hidden' || issue === 'ambiguous';
+
   function selectStatus(bridgeStatus, localStatus) {
     const paired = bridgeStatus?.ok && bridgeStatus.active ? bridgeStatus : null;
     const liveBridge = paired && !paired.playerStale ? paired : null;
     const controlledBridge = liveBridge?.popupControls === true && liveBridge.popupVolume === true ? liveBridge : null;
     const localPlayer = localStatus?.ok && localStatus.active ? localStatus : null;
+    // Some plugins report zero without forwarding layout issues. Trust only
+    // a live observation of the same tab and track, keeping the bridge route.
+    const bridge = controlledBridge?.player;
+    const local = localPlayer?.player;
+    const issue = local?.controlIssues?.volume;
+    if (bridge?.volume === 0 && !bridge.controlIssues?.volume && unreadableVolume(issue) &&
+        bridge.id && bridge.id === local.id && bridge.key && bridge.key === local.key && local.volume === null) {
+      return { ...controlledBridge, player: { ...bridge, controlIssues: { ...bridge.controlIssues, volume: issue } } };
+    }
     const saved = localStatus?.ok && localStatus.savedPlayer ? localStatus : null;
     return controlledBridge || localPlayer || liveBridge || saved || paired || localStatus;
   }
@@ -14,7 +25,7 @@
     const player = result?.ok && result.active && result.player ? { ...result.player, mode: result.mode || 'bridge' } :
       saved ? { ...saved, id: 'saved', mode: 'saved', playing: false } : null;
     // Older plugins substitute zero when no slider can be read.
-    if (['hidden', 'ambiguous'].includes(player?.controlIssues?.volume)) player.volume = null;
+    if (unreadableVolume(player?.controlIssues?.volume)) player.volume = null;
     if (saved || result?.playerStale) delete player?.controlIssues;
     return {
       player,
