@@ -27,6 +27,12 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `7e7c01a`, local models looped 8, 9 and 14 songs three times in each update order. Previously a title-first return after eight other songs could stay blocked, and a stale label after a long detour could expose the wrong rating and restore ID. Both cases now recover when the correct label appears. The 192- and 270-case models passed with the current write acknowledgement format.
+
+Chromium and Windows Edge completed a nine-song loop without API titles. After both page writes failed and worker memory was cleared, the extension rejected a stale Like, withheld the restore ID, removed the session record on recovery and applied a fresh Like once. Two earlier Chromium tests timed out and passed with unchanged deadlines. Node tests also reproduced and verified fixes for restart during failed cleanup and overlapping updates.
+
+The first instrumented Firefox run failed at startup because packaging removed the storage permission. After retaining it, a temporary Firefox 159 extension confirmed session recovery, cleanup and one fresh Like. Firefox still uses extension-origin IndexedDB for pairing. Final checks passed for 645 Node, 35 Chromium, 31 Windows Edge, 14 Firefox page and 11 Python tests, the project checks and the local Firefox package. These checks used local Music pages and simulated input, without a signed-in player or physical Deck.
+
 Through `7c0d2ec`, Chromium and Windows Edge rejected a stale bar title after a detour with no API titles. A failed guard write followed by a worker memory reset also left ratings and restores disabled until the right title appeared. A fresh Like applied once. A temporary instrumented Firefox extension reproduced both recoveries. A separate 192-case model varied URL availability, title source, detour length, worker replacement and write failures. The earlier 270-case model also passed.
 
 A Chromium navigation test initially counted two messages. Chromium reordered object fields, triggering a redundant backup on all five sampled normal writes. An explicit write acknowledgement reduced that count to zero. The original navigation test passed unchanged. Final local checks passed for 638 Node, 34 Chromium, 30 Windows Edge, 14 Firefox page and 11 Python tests, the project checks and the local Firefox package. These used simulated Music pages and Deck input.

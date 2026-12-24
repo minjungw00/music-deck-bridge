@@ -183,13 +183,15 @@ The extension captures a visible player-bar title before checking the pairing or
 
 The popup and sync use one decision per tab and document. The isolated content script keeps a copy across worker suspension. The page ID protects replacement documents, and ordered writes prevent older observations from replacing newer ones.
 
-Each document keeps up to eight titles by song ID. A confirmed player-bar title can reject a mismatched label after a detour. Only an API title can confirm a change of ID alone or replace a conflicting title. A partial observation never supplies a new bar title for this history.
+Each document caches up to eight API titles by song ID, giving priority to the current song and unresolved titles. IDs whose API titles leave the cache require a fresh matching API title. Only an API title can confirm an ID change with an unchanged label or replace a conflicting title.
 
-The current title and unresolved titles have priority. An in-memory set preserves unresolved IDs and IDs whose API titles left the cache. If the title of one of those IDs is missing, confirmation requires a fresh matching API title. Other songs can still be confirmed independently. An undisputed bar-only title can expire so a queue without API titles can loop. The ID set can grow with the document's distinct songs. The history stays out of profile storage and bridge messages.
+When only the player bar supplies a title, confirmation stores a SHA-256 digest of the page ID, song ID and normalized title. It can reject a different label even after a long detour. A matching digest alone cannot confirm an ambiguous transition. A partial observation never adds a digest, and an API title supersedes it. The digests and ID set can grow with the document's distinct songs. The comparison history stays out of persistent storage and bridge messages.
 
 Only the matching document can report an empty record. A missing or failed read suspends ratings and restores without overwriting the page copy. The worker retries on the next observation, merges API titles received during the interruption and issues a new rating epoch on confirmation.
 
 If the isolated script fails to acknowledge a write, the worker sends the same record to the top-frame content script. Only an active receiver in the original document accepts this extension message. The worker withholds ratings and restores until a write succeeds and retries on the next observation. Both paths use the same in-memory page copy.
+
+If both writes fail, the background keeps the latest constraints in `storage.session` by tab and page ID, without a rating epoch. A restarted worker checks that record before reading the page. During recovery it updates the session copy first, writes the page, then deletes the session copy. Ratings and restores wait for all three steps. Closing the tab also removes pending records. The session ends with the browser.
 
 | Observation | Decision |
 | --- | --- |
