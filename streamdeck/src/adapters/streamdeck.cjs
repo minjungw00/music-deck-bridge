@@ -1,9 +1,27 @@
 'use strict';
 const { join } = require('node:path');
+const { channel } = require('node:diagnostics_channel');
 const { PLUGIN_ID, ACTION_NAMES } = require('../domain/actions.cjs');
 const { resolve: resolveLanguage } = require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/language.js');
 
-function createDeckAdapter({ onEvent, onConnected, log, isTest = false }) {
+// The SDK owns the WebSocket and exposes device disconnects only. Observe
+// its loopback transport during registration, without opening another socket.
+async function connectHost(streamDeck, onClose) {
+  const port = Number(process.argv[process.argv.indexOf('-port') + 1]);
+  const clients = channel('net.client.socket');
+  function observe({ socket }) {
+    socket.once('connect', () => {
+      if (socket.remoteAddress === '127.0.0.1' && socket.remotePort === port) {
+        socket.once('close', onClose);
+      }
+    });
+  }
+  clients.subscribe(observe);
+  try { await streamDeck.connect(); }
+  finally { clients.unsubscribe(observe); }
+}
+
+function createDeckAdapter({ onEvent, onConnected, onDisconnected, log, isTest = false }) {
   let streamDeck, sdOnline = false, locale = 'en';
   let labels = {};
   function actionLabel(action, command) {
@@ -64,10 +82,17 @@ function createDeckAdapter({ onEvent, onConnected, log, isTest = false }) {
     }
     streamDeck.devices.onDeviceDidDisconnect(({ device }) =>
       onEvent({ event: 'deviceDidDisconnect', device: device.id }));
-    void streamDeck.connect().then(() => {
+    void connectHost(streamDeck, () => {
+      sdOnline = false;
+      onDisconnected();
+    }).then(() => {
       sdOnline = true;
       onConnected();
-    }).catch(error => { log(`Stream Deck connection error: ${error.message}`); process.exitCode = 1; });
+    }).catch(error => {
+      log(`Stream Deck connection error: ${error.message}`);
+      process.exitCode = 1;
+      onDisconnected();
+    });
   }
 
   return { send: sendStream, connect: connectDeck, actionLabel,

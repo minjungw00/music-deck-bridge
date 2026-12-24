@@ -532,7 +532,7 @@ for (const protectedManifest of [false, true]) {
     assert.equal(edgeError.recentDeckFailure.browser, 'edge');
     assert.equal(edgeError.lastCommandError, 'autoplay-blocked');
     origin = firefoxOrigin;
-    await post('/sync', { token: pair.token, clientId: 1, state: { ...state, title: 'Firefox song', volume: 67 } });
+    await post('/sync', { token: pair.token, clientId: 1, browserCommands: true, state: { ...state, title: 'Firefox song', volume: 67 } });
     send('sendToPlugin', 'toggle', { type: 'select-browser', browser: 'firefox' });
     await waitFor(() => dialFeedback()?.value?.value === 'Firefox song' && volumeFeedback()?.value === '67%');
     const switched = await connection('toggle');
@@ -541,8 +541,18 @@ for (const protectedManifest of [false, true]) {
     origin = 'chrome-extension://' + 'a'.repeat(32);
     await post('/unpair', { token: edge.token });
     assert.equal((await connection('trackdial')).recentDeckFailure, null);
+    // Leave a delivered command waiting for its browser ACK. A lost host
+    // must release the listener without waiting for the command timeout.
+    origin = firefoxOrigin;
+    send('keyDown', 'toggle', {});
+    const [pending] = (await post('/browser-listen', { token: pair.token })).commands;
+    assert.equal(pending.type, 'toggle');
+    const closed = once(proc, 'close', { signal: AbortSignal.timeout(2500) });
     await closePeer(peer);
     assert.equal(peerClose?.code, 1000, diagnostics());
+    await closed;
+    assert.equal(proc.exitCode, 0, diagnostics());
+    assert.equal(storage.readPairings().selected, 'firefox');
     assert.deepEqual(errors, [], diagnostics());
   });
 }

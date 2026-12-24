@@ -10,6 +10,7 @@ function createPortService({ initialPort, savePort, bindPort, notifyPortChange, 
   let bridgeOnline = false;
   let portError = '';
   let pendingOperation = Promise.resolve();
+  let closing;
   const retiringListeners = new Map();
   function enqueue(task) {
     const operation = pendingOperation.then(task);
@@ -31,6 +32,7 @@ function createPortService({ initialPort, savePort, bindPort, notifyPortChange, 
   function changePort(value) {
     // Startup and changes from every inspector/popup share one listener lifecycle.
     return enqueue(async () => {
+      if (closing) return { ok: false, error: 'Bridge is shutting down.' };
       const next = portNumber(value);
       if (next === null) return { ok: false, error: 'Port must be an integer between 1024 and 65535.' };
       if (next === currentPort && bridgeOnline) return { ok: true, port: next, unchanged: true };
@@ -44,6 +46,10 @@ function createPortService({ initialPort, savePort, bindPort, notifyPortChange, 
       } else {
         try { server = await bindPort(next); }
         catch (error) { return { ok: false, error: `Cannot listen on ${next}: ${error.code || error.message}` }; }
+      }
+      if (closing) {
+        server.close();
+        return { ok: false, error: 'Bridge is shutting down.' };
       }
       try { savePort(next); }
       catch (error) {
@@ -67,12 +73,28 @@ function createPortService({ initialPort, savePort, bindPort, notifyPortChange, 
 
   return {
     change: changePort,
+    close() {
+      return closing ??= enqueue(() => {
+        const close = server => {
+          server.close();
+          server.closeAllConnections?.();
+        };
+        if (bridgeServer) close(bridgeServer);
+        bridgeServer = null;
+        bridgeOnline = false;
+        for (const { server, timer } of retiringListeners.values()) {
+          clearTimeout(timer);
+          close(server);
+        }
+        retiringListeners.clear();
+      });
+    },
     get port() { return currentPort; },
     get online() { return bridgeOnline; },
     get error() { return portError; },
     start() {
       return enqueue(async () => {
-        if (bridgeOnline) return;
+        if (bridgeOnline || closing) return;
         try {
           bridgeServer = await bindPort(currentPort);
           bridgeOnline = true;

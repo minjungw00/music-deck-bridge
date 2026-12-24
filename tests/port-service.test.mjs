@@ -38,6 +38,33 @@ function harness({ delayStartup = false } = {}) {
 }
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
+test('shutdown closes the active and retiring listeners and blocks reopening', async () => {
+  const h = harness();
+  await h.ports.start();
+  await h.ports.change(17865);
+  assert.equal(h.bound.size, 2);
+  await h.ports.close();
+  await h.ports.close();
+  assert.equal(h.ports.online, false);
+  assert.equal(h.bound.size, 0);
+  await h.ports.start();
+  assert.equal((await h.ports.change(17866)).ok, false);
+  assert.equal(h.bound.size, 0);
+});
+
+test('shutdown during startup retires the late listener without saving a queued port', async () => {
+  const h = harness({ delayStartup: true });
+  const startup = h.ports.start();
+  await flush();
+  const change = h.ports.change(17865);
+  const closed = h.ports.close();
+  h.resolveStartup();
+  await Promise.all([startup, closed]);
+  assert.equal((await change).ok, false);
+  assert.equal(h.bound.size, 0);
+  assert.deepEqual(h.saved, []);
+});
+
 test('port changes wait for startup and retire the correct listeners before reverting', async () => {
   const h = harness({ delayStartup: true });
   const startup = h.ports.start();

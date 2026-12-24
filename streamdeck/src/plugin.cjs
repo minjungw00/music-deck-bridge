@@ -21,9 +21,9 @@ const version = require('../../package.json').version;
 const isTest = process.env.MUSIC_DECK_BRIDGE_DEV_TEST === '1';
 
 const displayed = new Map();
-let updateTimer = null;
+let updateTimer = null, marqueeTimer, refreshTimer, stopping = false;
 function drawSoon() {
-  if (updateTimer) return;
+  if (stopping || updateTimer) return;
   updateTimer = setTimeout(() => {
     updateTimer = null;
     for (const { lastTrack, session, players } of browsers.all) {
@@ -69,7 +69,7 @@ const browsers = createBrowserSessions({ storage, createRuntime,
     drawSoon();
   } });
 const deck = createDeckAdapter({ onEvent: event => controller.handle(event),
-  onConnected: drawSoon, log, isTest });
+  onConnected: drawSoon, onDisconnected: shutdown, log, isTest });
 const transport = createHttpBridge({ browsers, version, isTest,
   getPorts: () => ports, onDeckEvent: event => controller.handle(event) });
 const ports = createPortService({ initialPort: storage.readPort(), savePort: storage.savePort,
@@ -96,14 +96,29 @@ const renderer = createRenderer({ displayed, covers: {
     setFeedback: (context, payload) => deck.send({ event: 'setFeedback', context, payload }),
   } });
 
+function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  clearTimeout(updateTimer);
+  clearInterval(marqueeTimer);
+  clearInterval(refreshTimer);
+  for (const { commands, lastTrack } of browsers.all) {
+    commands.shutdown();
+    lastTrack.flush();
+  }
+  void ports.close();
+  // Do not let an in-flight artwork download outlive the host indefinitely.
+  setTimeout(() => process.exit(process.exitCode ?? 0), 1000).unref();
+}
+
 try {
   if (isTest) browsers.current.session.generatePin();
   void ports.start();
-  const marqueeTimer = setInterval(() => {
+  marqueeTimer = setInterval(() => {
     if (needsMarquee(displayed, actionName)) drawSoon();
   }, MARQUEE_STEP_MS);
   marqueeTimer.unref();
   // Refresh displays as inactive player leases expire.
-  setInterval(() => { if (displayed.size || [...browsers.all].some(target => target.lastTrack.hasPending)) drawSoon(); }, 2000).unref();
+  refreshTimer = setInterval(() => { if (displayed.size || [...browsers.all].some(target => target.lastTrack.hasPending)) drawSoon(); }, 2000).unref();
   deck.connect();
-} catch (error) { log(`Startup failure: ${error.stack}`); process.exitCode = 1; }
+} catch (error) { log(`Startup failure: ${error.stack}`); process.exitCode = 1; shutdown(); }

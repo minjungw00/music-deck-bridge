@@ -233,6 +233,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       legacy.clearQueue();
       for (const request of pending) request.finish(false, 'command-superseded');
     },
+    shutdown() { cancel({ error: 'Bridge unavailable' }, 503, 'command-superseded'); },
     reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; history?.reset(); },
     block(compatibility) {
       actionResults = new WeakMap();
