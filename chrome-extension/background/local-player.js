@@ -89,8 +89,11 @@
         const ok = await tabCommands.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
           amount, issuedAt: Date.now() - (now() - started), source: 'standalone', preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: !!savedId && command === 'toggle',
           ...(savedId && { savedTrackId: savedId }), ...targetFields(command, selected.player), ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
-        async () => {
-          if (matches(await check(), selected.player)) return true;
+        async confirm => {
+          // The dispatcher polls between steps and requests confirmation
+          // before activation and each delivery. Only those boundaries need
+          // a fresh tab scan. The ordinary dispatch deadline still applies.
+          if (!confirm || matches(await check(), selected.player)) return true;
           diagnostic.reason = 'player-changed'; return false;
         }, diagnostic);
         return { ok, ...(ok && diagnostic.queueReordered && { queueReordered: true }),

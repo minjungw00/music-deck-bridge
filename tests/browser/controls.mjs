@@ -905,3 +905,25 @@ test('the last MAIN dispatch rejects a rating after leaving and returning to the
     assert.equal(await page.evaluate(kind => document.body.dataset[kind], kind), '1');
   }
 });
+
+test('a saved mute with slow observations still rechecks the song within the normal dispatch budget',
+  { timeout: 15000 }, async t => {
+    const { context, worker, music, waitFor } = await pairedControlFixture(t);
+    const page = await context.newPage();
+    await page.goto(music + 'watch?v=aaaaaaaaaaa');
+    await page.waitForFunction(() => ready && cued);
+    await page.evaluate(() => { initialized = true; });
+    await waitFor(() => worker.evaluate(async () => (await management.check()).player?.trackEpoch));
+    const result = await worker.evaluate(async () => {
+      const inject = chrome.scripting.executeScript.bind(chrome.scripting);
+      chrome.scripting.executeScript = async options => {
+        if (options.world === 'MAIN' && options.args?.[0] === 'state') {
+          await new Promise(resolve => setTimeout(resolve, 260));
+        }
+        return inject(options);
+      };
+      return localPlayer.savedControl({ command: 'mute', trackKey: 'aaaaaaaaaaa' });
+    });
+    assert.equal(result.ok, true, result.reason);
+    assert.deepEqual(await page.evaluate(() => [muted, document.body.dataset.mute, playing]), [true, '1', false]);
+  });
