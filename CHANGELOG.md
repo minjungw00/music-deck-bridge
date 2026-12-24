@@ -2,11 +2,11 @@
 
 ## 1.4.0-dev
 
-- Stop Previous and Next recovery when the site pauses during buffering. Confirm Pause across temporary startup states, including loaded players that report an unstarted state while paused.
+- Stop Previous and Next recovery when the site pauses during buffering, including when the same loaded track reports an unstarted state. Confirm Pause across temporary startup states.
 - Detect unexpected mute and delayed slider rollback after volume changes. Check the intermediate steps of a queued dial rotation without delaying every step for a second render.
-- Release local ports and pending commands when the Stream Deck host disconnects. Allow a fresh Deck input to reopen a browser that disconnected before confirming a previous command.
+- Release local ports and pending commands when the Stream Deck host disconnects. Allow fresh Deck inputs to reopen a browser even if it exited between polls with all eight command slots occupied. Expire blocked inputs before they can launch the browser late.
 - Restore the exact slider value after a bridge mute and unmute when the player and gain are unchanged, including across layout switches and delayed slider updates. A new manual adjustment cancels restoration.
-- Keep the original level for a user retry when the site ignores unmute. Wait for late rounding before applying the next dial step.
+- Keep the original level when the site ignores unmute or rejects an adjustment while the same mute remains in effect. Wait for late rounding before applying the next dial step.
 - Report rejected volume changes and use the displayed percentage for subsequent adjustments and mute cycles.
 - Verify that the media actually changed mute state even when track or volume information is unavailable.
 - Support mute and unmute while the compact player menu is closed.
