@@ -21,7 +21,7 @@ function harness(saved = null) {
     const state = states.get(options.target.tabId);
     if (options.world === 'MAIN') return [{ result: { playing: state.playing, muted: state.muted === true,
       observedTrackId: state.observedTrackId ?? state.trackId } }];
-    return [{ result: state }];
+    return [{ documentId: state.documentId, result: state }];
   } } };
   const tabCommands = { async perform(command, allowed) {
     assert.equal(service.controlling(command.preferredTabId), command.type !== 'open');
@@ -189,5 +189,63 @@ test('standalone checks retain a missing API ID for one document only', async ()
   state.observedTrackId = '';
   assert.equal((await h.service.check()).player.playerTrackId, 'aaaaaaaaaaa');
   state.pageId = 'two';
+  assert.equal((await h.service.check()).player.playerTrackId, undefined);
+});
+
+test('a missing title or another selected tab cannot erase a rating target on the same page', async () => {
+  const h = harness();
+  const state = h.states.get(2);
+  Object.assign(state, { pageId: 'one', trackId: '', observedTrackId: 'aaaaaaaaaaa' });
+  const { player } = await h.service.check();
+  state.title = '';
+  assert.equal((await h.service.check()).player.id, '1');
+  h.tabs[0].discarded = true;
+  assert.equal((await h.service.check()).active, false);
+  state.title = player.title;
+  state.observedTrackId = '';
+  const restored = (await h.service.check()).player;
+  assert.equal(restored.playerTrackId, player.playerTrackId);
+  h.beforeDispatch(() => { state.observedTrackId = 'bbbbbbbbbbb'; });
+  const result = await h.service.control({ command: 'dislike', playerId: restored.id, trackKey: restored.key,
+    playerTrackId: restored.playerTrackId });
+  assert.equal(result.reason, 'player-changed');
+  assert.equal(h.inputs[0].playerTrackId, 'aaaaaaaaaaa');
+});
+
+test('a saved API ID can reopen as a URL ID while preserving song and playlist checks', async () => {
+  for (const command of ['repeat', 'shuffle', 'like', 'dislike', 'toggle']) {
+    for (const change of ['none', 'song', ...(commandPolicy.isQueueControl(command) ? ['playlist'] : [])]) {
+      const saved = { title: 'Saved', artist: 'Artist', playerTrackId: 'bbbbbbbbbbb', playlistId: 'PLfirst' };
+      const h = harness(saved);
+      const live = h.states.get(2);
+      Object.assign(live, { title: saved.title, playlistId: change === 'playlist' ? 'PLsecond' : 'PLfirst',
+        trackId: change === 'song' ? 'ccccccccccc' : saved.playerTrackId, repeatMode: 'NONE', shuffleEnabled: false });
+      h.tabs.length = 0;
+      h.beforeDispatch(() => { if (!h.tabs.length) h.tabs.push({ id: 2 }); });
+      const reply = await h.service.savedControl({ command, trackKey: JSON.stringify([saved.title, saved.artist]),
+        ...commandPolicy.targetFields(command, saved) });
+      assert.equal(h.inputs[0].videoId, saved.playerTrackId);
+      assert.equal(h.inputs[0].playlistId, saved.playlistId);
+      if (change === 'none') {
+        assert.equal(reply.ok, true);
+        assert.equal(h.inputs[1].playerKey, live.trackId);
+        if (commandPolicy.isRatingCommand(command)) assert.equal(h.inputs[1].trackKey, live.trackId);
+        if (commandPolicy.isQueueControl(command)) assert.equal(h.inputs[1].playlistId, saved.playlistId);
+      } else {
+        assert.equal(reply.reason, 'player-changed');
+        assert.equal(h.inputs.length, 1);
+      }
+    }
+  }
+});
+
+test('a new browser document clears the remembered rating ID even before content script startup', async () => {
+  const h = harness();
+  const state = h.states.get(2);
+  Object.assign(state, { documentId: 'one', trackId: '', observedTrackId: 'aaaaaaaaaaa' });
+  await h.service.check();
+  state.observedTrackId = '';
+  assert.equal((await h.service.check()).player.playerTrackId, 'aaaaaaaaaaa');
+  state.documentId = 'two';
   assert.equal((await h.service.check()).player.playerTrackId, undefined);
 });
