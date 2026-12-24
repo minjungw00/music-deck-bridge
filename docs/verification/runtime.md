@@ -6,6 +6,7 @@ Evidence through December 24, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Responsive controls](#responsive-controls-in-140-dev) | The fallback track key stayed stable across two collapses. The popup and dial distinguish unknown volume from zero. | Signed-in Windows Chrome for identity. Local player fixtures for the new volume displays. |
 | [Fresh profiles](#fresh-profiles-and-signed-firefox-1302) | Signed Firefox restored 26% after mute. Both browsers lost Repeat and Shuffle in narrow windows and recovered when widened. | New Windows browser and Virtual Stream Deck profiles, signed-in Music tabs, signed Firefox 1.3.0.2 and unpacked Chrome. |
 | [Windows Virtual Stream Deck](#december-24-windows-virtual-stream-deck) | Switching between Chrome and Firefox isolated playback. A Firefox autoplay warning cleared after recovery on a different key. | Signed-in Music tabs, real toolbar popups and virtual keys. Firefox used a temporary build and a signed baseline. |
 | [Multiple browsers](#december-24-multiple-browsers) | Switching the Deck target isolated playback, mute, navigation and shuffle. | Temporary Chromium and Firefox profiles, local player fixtures and simulated Deck events. |
@@ -106,6 +107,12 @@ Using local fixture pages, simulated Deck keys and both paired and standalone Ch
 - Changing the song during menu opening with no initial API track ID produced zero Repeat inputs. With the original song and a 150 ms opening delay, Repeat reached ALL and the menu closed.
 
 The temporary Firefox package with a local test driver also passed compact Repeat and Shuffle, 27% mute restoration, the four-point adjustment, delayed rendering and Firefox → Chromium → Firefox target switching. These results cover simulated players and inputs. The updated build has no signed-in site, signed XPI or hardware verification.
+
+**December 24 follow-up on volume and track identity.** With the extension from `d1a891c` and the existing plugin, the paused, signed-in Windows Chrome tab retained the same title, artist and fallback key through wide → 614 → 789 → 614 CSS px → wide. The old plugin reported 27%, 0%, 27%, 0%, 27%. The original extension files and window layout were restored.
+
+Build `1.4.0-dev+g108f70ffb32d.local20261224130645499` passed checksum verification. With a local player and simulated SDK host on Windows, Chrome 159's toolbar popup and the packaged plugin's dial feedback showed 27% → — → 0% → 50%. Firefox 162 with a temporary pairing driver passed the same dial checks. The new Chrome popup also passed with the installed plugin binary in isolation, while that binary still sent 0% to the dial for an unreadable slider. No hardware, signed Firefox update or live site volume display was verified on this build.
+
+At `108f70f`, 466 Node tests and the 12-test Chromium rerun passed. One earlier Chromium run rejected delayed unmute and left an unacknowledged Repeat menu open. Both cases passed three more runs each. Separate monitoring measured wall-clock jumps of +1762 and +1659 ms relative to monotonic time. Injecting +1762 ms into temporary page fixtures reproduced both failures. The original failing run had no clock trace, so the cause remains unconfirmed.
 
 ### December 24 multiple browsers
 
