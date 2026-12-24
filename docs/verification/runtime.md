@@ -37,6 +37,12 @@ Follow-up through `8330a49` reproduced three gaps. A paired Chromium fixture kep
 
 The follow-up passed 563 Node tests, 20 Chromium checks, 16 Windows Edge checks, 13 Playwright Firefox page checks, 11 Python tests and the project and Firefox package checks. Chromium and Edge ran paired rating tests. Firefox ran the page function on a fixture without installing a signed extension. These checks used simulated inputs and local pages.
 
+Through `744529c`, paired Chromium and Edge tests covered two further changes during delivery. With no video ID in the URL and unchanged labels, changing the API song blocked both ratings. Switching playlists as the compact menu opened blocked Repeat and Shuffle. Both cases previously clicked the replacement target and reported success. Each unchanged target received one click. Stale popup IDs also returned `player-changed`.
+
+The first cold-start test timed out because the fixture never restored the saved API ID. With a delayed ID, the test verified zero early clicks and one rating after a match while paused. A separate popup rating timed out after navigation. Its exact cause was unconfirmed. The test now checks the popup's destination ID before requesting a successful rating and separately checks rejection of stale IDs.
+
+Local checks passed 568 Node tests, 23 Chromium checks, 19 Windows Edge checks, 14 Playwright Firefox page checks and 11 Python tests. Project and Firefox package checks passed. These runs used local player fixtures. Signed-in Music, hardware and installation of a new signed Firefox build remain unverified for these changes.
+
 ### December 25 Pause, volume and disconnects
 
 The earlier Windows installation from `c7fa9b9` used fresh pairings, signed Firefox 1.3.0.3 and separate Virtual and Plus profiles. All 40 files in the seven original profiles matched their backups. Six maintainer inputs on the Plus changed Firefox volume through 26 → 0 → 26 → 30 → 26 → 0 → 26% while Chrome stayed at 27%. One unexpected Chrome mute during background automation did not recur in three repeats. Its cause and the cause of the Stream Deck app's failure to exit remain unknown.

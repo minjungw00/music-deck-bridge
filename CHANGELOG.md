@@ -2,7 +2,8 @@
 
 ## 1.4.0-dev
 
-- Check the actual player ID before applying Like or Dislike when the address bar still shows the previous song.
+- Check the player ID before Like or Dislike even when the address bar shows the previous song or omits the video ID.
+- Cancel Repeat and Shuffle if the playlist changes while the compact menu opens.
 - Refuse ambiguous Music tabs. Keep Repeat and Shuffle from moving to an unrelated tab when the original closes between polls.
 - Apply the last contact to all eligible inputs when multiple reconnect timers run late.
 - Separate reconnects and native launches from command completion. Report expired waiting inputs, keep disabled-control diagnostics and ignore late launch failures after delivery.

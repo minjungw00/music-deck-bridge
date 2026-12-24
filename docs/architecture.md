@@ -259,9 +259,11 @@ Previous may restart the same song. At its beginning, an unchanged ID/position w
 
 ### Song ratings
 
-Like and Dislike target the active player bar. With no live player, the Deck captures the paired browser's last confirmed song. A missing identity rejects the input. The content script checks the song key and watches for the expected rating change. With a video ID, the top-frame `MAIN` function checks the URL and the actual player API ID in the same task as the click. A disagreement stops the input. A missing API ID permits only a bounded readiness retry. For a song identified by normalized title and artist alone, the content script checks the key and clicks synchronously. The site handles rating persistence and cancelling a repeated rating.
+Like and Dislike target the active player bar. With no live player, the Deck captures the paired browser's last confirmed song. A missing identity rejects the input. The content script checks the song key and watches for the expected rating change. When the URL lacks a video ID, the live and saved snapshots keep any ID observed through the player API alongside the title and artist key. With either ID, the top-frame `MAIN` function checks the live API ID in the same task as the click. A captured URL ID must still be present. Any conflicting URL or API ID stops the input. A temporarily missing API ID permits only a bounded readiness retry. If neither source supplied an ID at capture, the content script checks the normalized title and artist and clicks synchronously. This fallback cannot distinguish two songs with identical labels. The site handles rating persistence and cancelling a repeated rating.
 
 ### Queue targets
+
+The popup and Deck carry the observed playlist ID through delivery. The page checks it before opening the compact menu, while waiting for rendering, immediately before the click and during confirmation. Losing or changing a captured ID cancels the pending action.
 
 A short gap between polls preserves the original tab binding for Repeat and Shuffle. If that tab vanishes during the gap, the plugin reports `player-changed` even when a different tab shows the same playlist. A reconciled restart with one replacement tab can bind to that tab only with a captured playlist ID, checked again on the destination. A cold input with no previous player or a restart with no Music tab can still start Music. When the URL supplies no playlist ID, a cold input cannot verify queue identity across a restart.
 
