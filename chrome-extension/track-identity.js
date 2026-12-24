@@ -33,13 +33,23 @@
     if (!id || state.title !== previous.title || state.artist !== previous.artist) return state;
     return { ...state, playerTrackId: id, retainedPlayerId: true };
   }
+  // Only explicit API pairs enter this document's isolated, serializable
+  // history. A missing title or an intervening ID cannot overwrite a pair.
+  const TITLE_LIMIT = 8;
+  function rememberTitle(titles, id, rawTitle) {
+    if (!id || typeof rawTitle !== 'string') return titles;
+    const title = normalizeText(rawTitle.replace(/\s+/g, ' '));
+    if (!title || (titles[0]?.id === id && titles[0].title === title)) return titles;
+    return [{ id, title }, ...titles.filter(entry => entry.id !== id)].slice(0, TITLE_LIMIT);
+  }
+
   // Title, location and player data can change in any order. Compare each
   // observation to the last accepted pair, never to the last partial read.
-  function classifyTrack(confirmed, candidate) {
-    const { title, url, api, apiTitle } = candidate;
+  function classifyTrack(confirmed, { title, url, api }, apiTitle, needsTitle) {
     if (!title && !url && !api) return 'empty';
     if ((url && api && url !== api) || (title && apiTitle && title !== apiTitle)) return 'conflicted';
     if (!title || !api) return confirmed ? 'unresolved' : 'observing';
+    if (needsTitle && !apiTitle) return 'unresolved';
     if (confirmed && !apiTitle) {
       const newId = api !== confirmed.id;
       const newTitle = title !== confirmed.title;
@@ -52,22 +62,23 @@
   function resolveTrack(previous, snapshot, observation, nextEpoch) {
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
-    const old = previous?.candidate;
-    // Title evidence belongs to the API ID. URL changes during an API
-    // gap neither disprove it nor bind it to the next ID.
-    const titleId = api || old?.titleId || '';
-    const rawTitle = observation?.observedTitle;
-    const apiTitle = (api && typeof rawTitle === 'string' && normalizeText(rawTitle.replace(/\s+/g, ' '))) ||
-      (titleId && old?.titleId === titleId ? old.apiTitle : '');
-    const candidate = { title: snapshot?.trackConfirmed === false ? '' : title, url, api, apiTitle, titleId };
+    const prior = previous?.apiTitles ?? [];
+    const apiTitles = rememberTitle(prior, api, observation?.observedTitle);
+    const apiTitle = apiTitles.find(entry => entry.id === api)?.title;
+    const candidate = { title: snapshot?.trackConfirmed === false ? '' : title, url, api };
     const last = previous?.confirmed;
-    const phase = classifyTrack(last, candidate);
+    const phase = classifyTrack(last, candidate, apiTitle, previous?.candidate?.needsTitle);
     if (phase !== 'confirmed') {
-      return { phase, confirmed: last, candidate };
+      // An eviction during a disputed transition must not promote the
+      // forgotten pairing. Wait for corroboration before confirming again.
+      const evicted = apiTitles !== prior && prior.length === TITLE_LIMIT && !prior.some(entry => entry.id === api);
+      candidate.needsTitle = evicted || previous?.candidate?.needsTitle === true;
+      candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
+      return { phase, confirmed: last, candidate, apiTitles };
     }
     const same = previous?.phase === 'confirmed' && last?.id === api && last.title === title && last.artist === artist;
     const confirmed = { id: api, title, artist, epoch: same ? last.epoch : nextEpoch() };
-    return { phase, confirmed };
+    return { phase, confirmed, apiTitles };
   }
 
   function projectTrack(decision, snapshot, observation) {
@@ -80,7 +91,7 @@
     const { trackId, playerTrackId, retainedPlayerId, trackEpoch, ...live } = merged;
     // At startup a queue can already respond before Music identifies its
     // first song. Its observed modes can be displayed without a restore ID.
-    const startup = decision.phase === 'observing' && !decision.candidate.titleId && !decision.candidate.url;
+    const startup = decision.phase === 'observing' && !decision.candidate.sawApi && !decision.candidate.url;
     return { ...live, displayOnly: true, rating: null, ...(startup && { queueOnly: true }) };
   }
 
@@ -146,8 +157,7 @@
       loadingUrl(id, page) {
         const record = entries.get(id)?.record;
         if (record?.documentId !== page || record?.phase !== 'observing') return '';
-        const { api, url, titleId } = record.candidate;
-        return !api && !titleId ? url : '';
+        return record.candidate.sawApi ? '' : record.candidate.url;
       },
       pending: (id, page) => {
         const record = entries.get(id)?.record;

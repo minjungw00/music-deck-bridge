@@ -164,3 +164,84 @@ test('a conflict never transfers its API title to a different song', async () =>
   blocked(await read('b', '', ''));
   confirmed(await read('b', 'b', 'b'), 'b');
 });
+
+test('a different API ID cannot erase a title conflict or poison the recovered song', async () => {
+  for (const intermediate of ['a', 'd']) for (const withTitle of [true, false]) {
+    const read = documentReader();
+    confirmed(await read('a', 'a', 'a', 'a'), 'a');
+    blocked(await read('b', 'c', 'c', 'c'));
+    blocked(await read('b', 'c', intermediate, withTitle ? intermediate : undefined));
+    blocked(await read('b', '', ''));
+    for (let i = 0; i < 100; i++) blocked(await read('b', 'c', 'c'));
+    const recovered = await read('c', 'c', 'c');
+    confirmed(recovered, 'c');
+    for (let i = 0; i < 100; i++) {
+      assert.equal((await read('c', 'c', 'c')).trackEpoch, recovered.trackEpoch);
+    }
+  }
+});
+
+test('independent API titles survive a confirmed detour, and new direct evidence replaces only its own title', async () => {
+  const read = documentReader();
+  confirmed(await read('a', '', 'a', 'a'), 'a');
+  blocked(await read('b', '', 'c', 'c'));
+  blocked(await read('b', '', 'd', 'd'));
+  confirmed(await read('a', '', 'a'), 'a');
+  blocked(await read('b', '', 'c'));
+  blocked(await read('b', '', 'd'));
+  const renamed = await read('b', '', 'c', 'b');
+  assert.equal(tracks.knownTrackId(renamed), id('c'));
+  assert.equal((await read('b', '', 'c')).trackEpoch, renamed.trackEpoch);
+  blocked(await read('c', '', 'd'));
+  confirmed(await read('d', '', 'd'), 'd');
+});
+
+test('title evidence survives a worker restart but stays in its own document', async () => {
+  const pages = new Map();
+  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [page, record] }) {
+    if (record) pages.set(page, structuredClone(record));
+    return [{ result: structuredClone(pages.get(page)) }];
+  } });
+  const read = (page, title, api, observedTitle) => memory.observe(1, page, {
+    pageId: page, title, trackId: id('c'), rating: 'LIKE', volume: 37, playing: true,
+  }, memory.begin(), { observedTrackId: id(api), observedTitle });
+  blocked(await read('one', 'b', 'c', 'c'));
+  blocked(await read('one', 'b', 'd', 'd'));
+  memory.clear();
+  blocked(await read('one', 'b', 'c'));
+  assert.equal(tracks.knownTrackId(await read('two', 'b', 'c')), id('c'));
+  blocked(await read('one', 'b', 'c'));
+  confirmed(await read('one', 'c', 'c'), 'c');
+});
+
+test('overflow during a conflict cannot authorize an evicted song, and evidence stays off the wire', async () => {
+  let guard;
+  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+    if (record) guard = structuredClone(record);
+    return [{ result: guard }];
+  } });
+  const read = async (title, api, observedTitle) => {
+    const state = await memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(api),
+      rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id(api), observedTitle });
+    assert.equal(Object.hasOwn(state, 'apiTitles'), false);
+    return state;
+  };
+  confirmed(await read('a', 'a', 'a'), 'a');
+  for (const song of 'cdefghijkl') blocked(await read('b', song, song));
+  assert.equal(guard.apiTitles.length, 8);
+  assert.equal(guard.apiTitles.some(entry => entry.id === id('c')), false);
+  memory.clear();
+  blocked(await read('b', 'c'));
+  confirmed(await read('c', 'c', 'c'), 'c');
+  confirmed(await read('m', 'm'), 'm');
+});
+
+test('late and blank API titles cannot rewrite a newer ID-specific correction', async () => {
+  const read = documentReader();
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
+  blocked(await read('b', 'c', 'c', 'old'));
+  blocked(await read('b', 'c', 'c', 'c', 4));
+  assert.equal(await read('b', 'c', 'c', 'b', 3), null);
+  blocked(await read('b', 'c', 'c', '  ', 5));
+  confirmed(await read('c', 'c', 'c', undefined, 6), 'c');
+});

@@ -927,3 +927,43 @@ test('a saved mute with slow observations still rechecks the song within the nor
     assert.equal(result.ok, true, result.reason);
     assert.deepEqual(await page.evaluate(() => [muted, document.body.dataset.mute, playing]), [true, '1', false]);
   });
+
+test('ratings and saved restores remain blocked when the API briefly reports a different ID', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa');
+  await page.waitForFunction(() => ready && cued);
+  const live = () => worker.evaluate(async () => (await management.check()).player);
+  await waitFor(async () => (await live())?.key === 'aaaaaaaaaaa');
+  // Use a volume change as a marker that each observation has reached the
+  // bridge, even when the visible title and disabled rating stay unchanged.
+  async function observe(track, title, apiTitle, volume) {
+    await page.evaluate(({ track, title, apiTitle, volume }) => {
+      initialized = true;
+      index = track;
+      history.replaceState(null, '', '/watch?v=' + tracks[2]);
+      playerBar.querySelector('.title').textContent = title;
+      playerTitle = apiTitle;
+      slider.setAttribute('aria-valuenow', slider.value = volume);
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    }, { track, title, apiTitle, volume });
+    await waitFor(async () => (await live())?.volume === volume);
+  }
+  await observe(2, 'Second', 'Third', 31);
+  await observe(0, 'Second', '', 32);
+  await observe(3, 'Second', 'Fourth', 33);
+  await worker.evaluate(() => lastPlayer.identities.clear());
+  await observe(2, 'Second', '', 34);
+  assert.equal((await live()).rating, null);
+  for (const type of ['like', 'dislike']) await expectBlockedRating(worker, waitFor, type);
+  const saved = await worker.evaluate(async () => lastPlayer.get());
+  assert.equal(saved.displayOnly, true);
+  assert.equal(saved.trackId, '');
+  assert.equal(saved.playerTrackId, undefined);
+  assert.deepEqual(await page.evaluate(() => [document.body.dataset.like, document.body.dataset.dislike]), [undefined, undefined]);
+  await observe(2, 'Third', '', 35);
+  assert.equal((await live()).key, 'ccccccccccc');
+  assert.equal((await worker.evaluate(() => lastPlayer.get())).trackId, 'ccccccccccc');
+  assert.equal(await press('like'), 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+});
