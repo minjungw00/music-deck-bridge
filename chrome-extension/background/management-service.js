@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { isPopupCommand, isVolumeAdjustment } = root.MusicDeckCommandPolicy;
+  const { targetFields, isPopupCommand, isVolumeAdjustment } = root.MusicDeckCommandPolicy;
   function createManagementService({ client, browserChannel, lastPlayer, translate = () => '' }) {
     const { post, pairedToken, configuredPort, setLocalPort, validPort } = client;
     let pending = Promise.resolve();
@@ -86,7 +86,8 @@
       },
     };
     const controlToken = serialize(() => pairedToken());
-    async function control({ command, playerId, trackKey, amount }) {
+    async function control(input) {
+      const { command, playerId, trackKey, amount } = input;
       if (!isPopupCommand(command, amount)) {
         throw new Error(translate('controlFailed') || 'Could not control the player.');
       }
@@ -94,7 +95,7 @@
       // queue. Outcome confirmation must not block status, unpair or later Pause.
       const token = await controlToken();
       if (!token) return { ok: false, reason: 'pairing-required' };
-      return post('/control', { token, command, playerId, trackKey,
+      return post('/control', { token, command, playerId, trackKey, ...targetFields(command, input),
         ...(isVolumeAdjustment(command) ? { amount } : {}) }, 50000);
     }
     // Include reads: status can update compatibility/port, and both reads must

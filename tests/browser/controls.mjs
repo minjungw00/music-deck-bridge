@@ -415,7 +415,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
   }
 });
 
-async function pairedRatingFixture(t) {
+async function pairedControlFixture(t) {
   let context;
   t.after(() => context?.close());
   const bridge = await createBridgeFixture(t);
@@ -446,11 +446,21 @@ async function pairedRatingFixture(t) {
       await new Promise(resolve => setTimeout(resolve, 35));
     }
   };
-  return { context, worker, music, waitFor };
+  const press = async type => {
+    const count = await worker.evaluate(async type => {
+      const before = results.length;
+      await post('/__test/event', { token: await pairedToken(), event: { event: 'keyDown',
+        action: 'io.github.minjungw00.musicdeckbridge.' + type, context: type, payload: {} } });
+      return before;
+    }, type);
+    await waitFor(() => worker.evaluate(n => results.length > n, count));
+    return worker.evaluate(n => results[n], count);
+  };
+  return { context, worker, music, waitFor, press };
 }
 
 test('two discarded Music tabs never accept a rating based on tab order', { timeout: 30000 }, async t => {
-  const { context, worker, music, waitFor } = await pairedRatingFixture(t);
+  const { context, worker, music, waitFor } = await pairedControlFixture(t);
   const selected = () => worker.evaluate(async () => (await management.check()).player?.key);
   for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb']) {
     const page = await context.newPage();
@@ -482,7 +492,7 @@ test('two discarded Music tabs never accept a rating based on tab order', { time
 });
 
 test('Deck ratings cannot follow the old URL when the player has advanced', { timeout: 25000 }, async t => {
-  const { context, worker, music, waitFor } = await pairedRatingFixture(t);
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
   const page = await context.newPage();
   await page.goto(music + 'watch?v=aaaaaaaaaaa');
   await page.waitForFunction(() => ready && cued);
@@ -494,15 +504,44 @@ test('Deck ratings cannot follow the old URL when the player has advanced', { ti
       playerBar.querySelector('.title').textContent = i ? 'Another song' : 'Fixture song';
     }, i);
     for (const type of ['like', 'dislike']) {
-      const count = await worker.evaluate(async type => {
-        const before = results.length;
-        await post('/__test/event', { token: await pairedToken(), event: { event: 'keyDown',
-          action: 'io.github.minjungw00.musicdeckbridge.' + type, context: type, payload: {} } });
-        return before;
-      }, type);
-      await waitFor(() => worker.evaluate(n => results.length > n, count));
-      assert.equal(await worker.evaluate(n => results[n], count), i ? 'player-changed' : 'ok');
+      assert.equal(await press(type), i ? 'player-changed' : 'ok');
       assert.equal(await page.evaluate(type => Number(document.body.dataset[type] || 0), type), i ? 0 : 1);
+    }
+  }
+});
+
+test('a compact queue click cannot follow a playlist change while opening the menu', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa&list=PLfirst');
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; });
+  await waitFor(() => worker.evaluate(async () => (await management.check()).player?.key === 'aaaaaaaaaaa'));
+  for (const type of ['repeat', 'shuffle']) {
+    for (const change of [true, false]) {
+      await page.evaluate(() => history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst'));
+      await page.evaluate(installCompactMenu);
+      await page.evaluate(change => {
+        window.queueClicks = [];
+        for (const kind of ['repeat', 'shuffle']) {
+          playerBar.querySelector('#expand-' + kind).addEventListener('click', () => queueClicks.push(kind));
+        }
+        const opener = playerBar.querySelector('.expand-button');
+        const open = opener.onclick;
+        opener.onclick = () => {
+          const opening = playerBar.querySelector('#expanding-menu').hasAttribute('aria-hidden');
+          open();
+          if (opening && change) {
+            history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLsecond');
+            playerBar.queue.getItems = () => ['a', 'other'];
+          }
+        };
+      }, change);
+      await page.evaluate(() => document.dispatchEvent(new Event('yt-navigate-finish')));
+      await waitFor(() => worker.evaluate(async () => (await management.check()).player?.playlistId === 'PLfirst'));
+      assert.equal(await press(type), change ? 'player-changed' : 'ok');
+      assert.deepEqual(await page.evaluate(() => queueClicks), change ? [] : [type]);
+      await page.evaluate(() => restoreLayout());
     }
   }
 });

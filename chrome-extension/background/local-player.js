@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
-  const { isStandaloneCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
-  const { mergePlaybackObservation, normalizeControlIssues } = root.MusicDeckTrackIdentity;
+  const { matchesTarget, targetFields, isStandaloneCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
+  const { normalizePlaylistId, mergePlaybackObservation, normalizeControlIssues } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
@@ -26,6 +26,7 @@
       if (!state) return null;
       const record = root.MusicDeckLastPlayer.normalize(state);
       return record && { ...record, ...normalizeControlIssues(state.controlIssues),
+        ...(normalizePlaylistId(state.playlistId) && { playlistId: state.playlistId }),
         pageId: data.pageId, id: String(tab.id), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }
@@ -57,12 +58,14 @@
       if (command === 'shuffle' && player.shuffleEnabled === null) return 'shuffle-unavailable';
       return '';
     }
-    async function control({ command, amount, playerId, trackKey }, playFromSaved = false) {
+    async function control(input, playFromSaved = false) {
+      const { command, amount, playerId, trackKey } = input;
       if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
       const started = now();
-      const matches = result => result.player?.id === String(playerId) && result.player?.key === trackKey;
+      const matches = (result, target) => result.player?.id === String(playerId) && result.player?.key === trackKey &&
+        matchesTarget(command, target, result.player);
       const selected = await check();
-      if (!matches(selected)) return { ok: false, reason: 'player-changed' };
+      if (!matches(selected, input)) return { ok: false, reason: 'player-changed' };
       const reason = unavailable(command, selected.player);
       if (reason) return { ok: false, reason };
       const tabId = Number(playerId);
@@ -73,9 +76,9 @@
         // Reuse the exact same bounded dispatch/confirmation engine as bridge inputs.
         const ok = await tabCommands.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
           amount, issuedAt: Date.now() - (now() - started), source: 'standalone', preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: playFromSaved && command === 'toggle',
-          ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
+          ...targetFields(command, selected.player), ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
         async () => {
-          if (matches(await check())) return true;
+          if (matches(await check(), selected.player)) return true;
           diagnostic.reason = 'player-changed'; return false;
         }, diagnostic);
         return { ok, ...(ok && diagnostic.queueReordered && { queueReordered: true }),

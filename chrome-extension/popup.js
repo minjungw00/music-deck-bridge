@@ -283,7 +283,7 @@ async function executeControl(command, player, extra = {}) {
   try {
     const type = { local: 'local-control', saved: 'saved-control', bridge: 'control' }[player.mode];
     const result = await extensionApi.runtime.sendMessage({ type, command,
-      playerId: player.id, trackKey: player.key, ...extra });
+      playerId: player.id, trackKey: player.key, ...MusicDeckCommandPolicy.targetFields(command, player), ...extra });
     if (closed || request !== latestControl) return result;
     if (!result?.ok) {
       const message = result?.reason === 'autoplay-blocked' ? t('controlAutoplay') :

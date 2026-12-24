@@ -126,3 +126,17 @@ test('live control issues are bounded, scoped by observation source and absent o
   h.tabs.length = 0;
   assert.equal((await h.service.check()).savedPlayer.controlIssues, undefined);
 });
+
+test('standalone queue commands keep the displayed playlist through selection and dispatch', async () => {
+  const h = harness();
+  const state = h.states.get(2);
+  Object.assign(state, { playlistId: 'PLA', repeatMode: 'NONE' });
+  const { player } = await h.service.check();
+  const input = { command: 'repeat', playerId: player.id, trackKey: player.key, playlistId: 'PLA' };
+  state.playlistId = 'PLB';
+  assert.equal((await h.service.control(input)).reason, 'player-changed');
+  assert.equal(h.inputs.length, 0);
+  state.playlistId = 'PLA';
+  assert.equal((await h.service.control(input)).ok, true);
+  assert.equal(h.inputs[0].playlistId, 'PLA');
+});

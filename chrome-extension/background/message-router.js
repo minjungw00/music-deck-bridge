@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { isPlaybackCommand, isVolumeCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
+  const { isQueueControl, isPlaybackCommand, isVolumeCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
   function createMessageRouter({ chrome, client, pageControls, management, players, localPlayer, diagnostics }) {
     const { playerPlayback } = pageControls;
     const managementMethods = Object.freeze({ __proto__: null, pair: 'pair', check: 'check',
@@ -35,6 +35,11 @@
         if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
         const args = [msg.command, msg.expiresAt, msg.dispatchOnly === true,
           msg.queueStartup === true, msg.trace === true, msg.dispatchBy ?? null, msg.originTime ?? null];
+        if (isQueueControl(msg.command) && msg.playlistId != null) {
+          const playlistId = root.MusicDeckTrackIdentity.normalizePlaylistId(msg.playlistId);
+          if (!playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
+          args.push(false, playlistId);
+        }
         return runPlayback(target, args, respond);
       }
       if (msg?.type === 'player-playback-result' && mainFrame && Number.isSafeInteger(msg.pending) && msg.pending > 0) {

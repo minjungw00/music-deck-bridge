@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { normalizeTrackId, normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
+  const { normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
   const { ticks, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   // MutationObserver delivers a whole batch after the site has already
@@ -36,11 +36,12 @@
         result = await changeVolume(message);
       } else if (isPlaybackCommand(message.type) || message.type === 'playback-result') {
         const originTime = globalThis.performance?.timeOrigin;
+        const playlistId = isQueueControl(message.type) && normalizePlaylistId(scopedTrack.playlistId);
         const request = message.type === 'playback-result'
           ? { type: 'player-playback-result', originTime, pending: message.pending }
           : { type: 'player-playback', originTime, command: message.type, dispatchBy: message.dispatchBy,
               expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
-              ...(queueStartup && { queueStartup }), ...(message.trace === true && { trace: true }) };
+              ...(playlistId && { playlistId }), ...(queueStartup && { queueStartup }), ...(message.trace === true && { trace: true }) };
         result = await chrome.runtime.sendMessage(request) || { ok: false, reason: 'playback-unconfirmed' };
       } else {
         result = { ok: false };

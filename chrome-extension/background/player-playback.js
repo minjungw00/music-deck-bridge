@@ -3,7 +3,7 @@
   // Chrome serializes this function into MAIN. All helpers must stay inside it;
   // the worker module only publishes its entry point, never page data.
   async function playerPlayback(type, argument, dispatchOnly = false, queueStartup = false, trace = false,
-    dispatchBy, originTime, moreVolume = false) {
+    dispatchBy, originTime, moreVolume = false, playlistId) {
     if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {
       return controlPlayerVolume(type, argument, dispatchBy, originTime);
     }
@@ -310,11 +310,15 @@
       const start = ticks(), wall = Date.now();
       return limit => Date.now() < limit && ticks() - start < limit - wall;
     }
+    function currentPlaylist() {
+      return globalThis.location ? new URLSearchParams(location.search).get('list') || '' : '';
+    }
     function scheduleQueueChange() {
       // Both commands share one menu. Bind the target now but read the mode
       // only once any earlier transaction has finished cleaning up.
       const beforeDeadline = deadlineGuard();
       const target = readPlayer();
+      target.playlistId = playlistId ?? currentPlaylist();
       if (!target.videoId) target.pendingTrack = pendingTrack(target.bar);
       const next = (control.menuDispatch || Promise.resolve()).then(() => changeQueueControl(target, beforeDeadline));
       control.menuDispatch = next.catch(() => {});
@@ -324,9 +328,10 @@
       const expires = Number(expiresAt) || Infinity;
       const dispatchLimit = Math.min(expires, dispatchBy || Infinity);
       const diagnostic = {};
+      const changed = { ok: false, reason: 'player-changed' };
+      if (target.playlistId !== currentPlaylist()) return changed;
       const before = readQueueControl(type, diagnostic);
       const unavailable = { ok: false, reason: `${type}-unavailable`, diagnostic };
-      const changed = { ok: false, reason: 'player-changed' };
       const timeout = { ok: false, reason: 'command-timeout' };
       if (!beforeDeadline(dispatchLimit)) return timeout;
       if (!before) {
@@ -338,7 +343,7 @@
         const current = readPlayer();
         // Shuffling can move the current song to another queue index.
         const moved = confirmedInput && type === 'shuffle' && target.key && target.key === current.key;
-        return current.bar === bar && current.playable &&
+        return currentPlaylist() === target.playlistId && current.bar === bar && current.playable &&
           (!target.pendingTrack || samePendingTrack(target, current)) &&
           samePlayer(moved ? { ...target, index: undefined } : target, current);
       };
@@ -378,6 +383,7 @@
         // Some player variants shuffle locally without retaining an on/off mode.
         const order = type === 'shuffle' && !mode ? queueItems(owner) : null;
         if (!beforeDeadline(dispatchLimit)) return timeout;
+        if (currentPlaylist() !== target.playlistId) return changed;
         dispatched = true;
         button.click();
         const deadline = ticks() + 1200;

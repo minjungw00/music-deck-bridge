@@ -12,6 +12,15 @@
 
   const isRatingCommand = type => ratingCommands.has(type);
   const isQueueControl = type => queueControls.has(type);
+  // A popup may still display a snapshot from before a track or queue
+  // change. Preserve any extra identity supplied with that input.
+  function targetFields(type, player) {
+    if (isQueueControl(type) && player?.playlistId) return { playlistId: player.playlistId };
+    return {};
+  }
+  function matchesTarget(type, input, player) {
+    return Object.entries(targetFields(type, input)).every(([key, value]) => player?.[key] === value);
+  }
   const isVolumeAdjustment = type => volumeAdjustments.has(type);
   const isVolumeCommand = type => type === 'mute' || isVolumeAdjustment(type);
   // The content script can request explicit Play on startup. Only Toggle
@@ -72,7 +81,7 @@
     }
     return { current, deadlines, issued, expiresAt };
   }
-  const api = Object.freeze({ ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
+  const api = Object.freeze({ targetFields, matchesTarget, ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
     isVolumeCommand, isPlaybackCommand, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;

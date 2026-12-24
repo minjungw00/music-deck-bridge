@@ -483,3 +483,21 @@ test('rating dispatch requires matching URL and player IDs, a current rating and
   assert.equal((await send()).ok, true);
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
 });
+
+test('a queue request retains its playlist through compact rendering and rejects an earlier change', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(800);
+  const perform = () => page.evaluate(() =>
+    run('repeat', Date.now() + 2000, false, false, false, null, null, false, 'PLfirst'));
+  await page.evaluate(() => history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLsecond'));
+  assert.equal((await perform()).reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
+  await page.evaluate(() => {
+    history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst');
+    openerButton.addEventListener('click', () => queueMicrotask(() => {
+      history.replaceState({}, '', '/watch?v=aaaaaaaaaaa');
+    }), { once: true });
+  });
+  assert.equal((await perform()).reason, 'player-changed');
+  assert.deepEqual(await logs(), ['open']);
+});

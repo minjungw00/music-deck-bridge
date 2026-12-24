@@ -1,7 +1,7 @@
 'use strict';
 const { monotonicNow } = require('../domain/clock.cjs');
 const { normalizeVolume, normalizePlayerControls } = require('../../../chrome-extension/player-fields.js');
-const { normalizeTrackIdentity, trackKey, normalizeControlIssues, observedVolume } = require('../../../chrome-extension/track-identity.js');
+const { normalizePlaylistId, normalizeTrackIdentity, trackKey, normalizeControlIssues, observedVolume } = require('../../../chrome-extension/track-identity.js');
 const { choosePlayer, LIVE_MS } = require('../../../chrome-extension/player-priority.js');
 const PLAYER_STALE_MS = 35000;
 // Polls keep a tab alive even when it has stopped reporting media.
@@ -19,7 +19,7 @@ function normalizeState(data, timestamp = monotonicNow()) {
   const identity = normalizeTrackIdentity({ title: String(s.title ?? ''), artist: String(s.artist ?? ''), trackId: s.trackId });
   return {
     ...identity,
-    ...(typeof s.playlistId === 'string' && /^[a-zA-Z0-9_-]{1,180}$/.test(s.playlistId) ? { playlistId: s.playlistId } : {}),
+    ...(normalizePlaylistId(s.playlistId) ? { playlistId: s.playlistId } : {}),
     ...(typeof s.pageId === 'string' && /^[a-f0-9-]{36}$/.test(s.pageId) ? { pageId: s.pageId } : {}),
     ...(typeof s.workerId === 'string' && /^[a-f0-9-]{36}$/.test(s.workerId) ? { workerId: s.workerId } : {}),
     cover: typeof s.cover === 'string' ? s.cover.slice(0, 4096) : '',

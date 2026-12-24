@@ -1,7 +1,7 @@
 'use strict';
 const http = require('node:http');
 const protocol = require('../../../chrome-extension/protocol.js');
-const { isPopupCommand, isRatingCommand, isVolumeAdjustment } = require('../../../chrome-extension/command-policy.js');
+const { matchesTarget, isPopupCommand, isRatingCommand, isVolumeAdjustment } = require('../../../chrome-extension/command-policy.js');
 const { validOrigin } = require('../domain/credentials.cjs');
 const { isPlayerStale, trackKey } = require('../domain/player-state.cjs');
 const LOCALHOST = '127.0.0.1';
@@ -110,7 +110,8 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     const player = chosen && playerInfo(chosen);
     // Bind popup operations to the displayed player and track. Never apply a
     // late rating to a different song or silently select a different tab.
-    if (!player || String(body.playerId) !== player.id || body.trackKey !== player.key) {
+    if (!player || String(body.playerId) !== player.id || body.trackKey !== player.key ||
+        (path === '/control' && !matchesTarget(body.command, body, player))) {
       return channel.reply({ ok: false, reason: 'player-changed' });
     }
     if (path === '/artwork') {
@@ -171,6 +172,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
   }
   function playerInfo([id, state]) {
     return { id: String(id), key: trackKey(state),
+      ...(state.playlistId && { playlistId: state.playlistId }),
       title: state.title, artist: state.artist, playing: state.playing, rating: state.rating, volume: state.volume, muted: state.muted,
       ...(state.controlIssues && { controlIssues: state.controlIssues }),
       repeatMode: state.repeatMode, shuffleEnabled: state.shuffleEnabled, coverKey: state.cover };
