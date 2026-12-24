@@ -552,3 +552,28 @@ test('a late Open failure cannot overwrite a newer player command result', async
   assert.equal(h.element('controlFeedback').textContent, 'controlFailed');
   h.close();
 });
+
+test('paired and standalone popups explain layout restrictions per command and clear them on resize', async () => {
+  for (const mode of ['local', 'bridge']) {
+    const player = { title: 'Track', id: '1', key: 'song', rating: 'LIKE', volume: 27,
+      controlIssues: { like: 'hidden', prev: 'disabled', volume: 'ambiguous', next: 'bogus' } };
+    const status = { ok: true, active: true, mode, popupControls: true, popupVolume: true, player };
+    const h = harness(mode === 'local' ? { local: status } : {});
+    h.take('get-port').resolve({ ok: true, port: 17864 });
+    h.take('check').resolve(mode === 'bridge' ? status : { ok: false });
+    await flush();
+    assert.equal(h.element('like').disabled, true);
+    assert.match(h.element('like').attrs.title, /controlHidden/);
+    assert.equal(h.element('dislike').disabled, false);
+    assert.equal(h.element('next').disabled, false);
+    assert.equal(h.element('volumeSlider').disabled, true);
+    assert.match(h.element('previous').attrs.title, /controlDisabled/);
+    delete player.controlIssues;
+    await h.tick();
+    h.take('check').resolve(mode === 'bridge' ? status : { ok: false });
+    await flush();
+    assert.equal(h.element('like').disabled, false);
+    assert.equal(h.element('volumeSlider').disabled, false);
+    h.close();
+  }
+});

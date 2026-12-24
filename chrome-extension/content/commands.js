@@ -52,7 +52,11 @@
           if (!state.title) { result = { ok: false, retry: true }; break; }
           if (message.trackKey ? message.trackKey !== keyFor(state) : !message.allowCurrentTrack) break;
           const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
-          if (!button || disabled) { result = { ok: false, retry: true, diagnostic }; break; }
+          if (!button || disabled) {
+            result = state.trackConfirmed && diagnostic.button === 'hidden'
+              ? { ok: false, reason: 'player-not-ready', diagnostic } : { ok: false, retry: true, diagnostic };
+            break;
+          }
           const target = message.type.toUpperCase();
           const expected = state.rating === target ? 'INDIFFERENT' : target;
           const until = Math.min(message.expiresAt || Infinity, Date.now() + 1200);
@@ -95,7 +99,11 @@
           if (message.type !== 'mute' && siteVolume() === null) { result = { ok: false, retry: true }; break; }
           if (message.type === 'mute') {
             const { disabled, diagnostic } = metadata.muteControl();
-            if (disabled) { result = { ok: false, retry: true, diagnostic }; break; }
+            if (disabled) {
+              result = diagnostic?.button === 'hidden' && el.readyState > 0
+                ? { ok: false, reason: 'player-not-ready', diagnostic } : { ok: false, retry: true, diagnostic };
+              break;
+            }
           }
           const operation = volumeCommands.then(async () => {
             if (!isActive()) return { ok: false };

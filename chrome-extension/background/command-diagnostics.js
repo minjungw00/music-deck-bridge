@@ -59,7 +59,7 @@
         disabledBy: allowed(data.disabledBy, ['button', 'ancestor']),
         buttonCount: Number.isInteger(data.buttonCount) && data.buttonCount >= 0 ? Math.min(100, data.buttonCount) : null,
         queue: allowed(data.queue, ['ready', 'empty', 'error', 'unknown']),
-        button: allowed(data.button, ['missing', 'hidden', 'disabled', 'enabled']),
+        button: allowed(data.button, ['missing', 'hidden', 'disabled', 'enabled', 'ambiguous']),
         queueReady: flag(data.queueReady),
         readinessRetries: count(data.readinessRetries, 1000),
         startupAttempts: count(data.startupAttempts, 4) });

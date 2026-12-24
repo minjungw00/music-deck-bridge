@@ -969,10 +969,21 @@ test('a bar-only aria flag allows explicit playback of a confirmed track without
   assert.equal(h.plays(), 1);
 });
 
-test('an inherited flag cannot authorize restricted, hidden, ambiguous or explicitly disabled playback', async () => {
+test('a loaded player with a hidden toggle fails without retry or API input', async () => {
+  const h = harness({ initialState: 2 });
+  markBarDisabled(h);
+  h.player.audio.paused = true;
+  h.buttons['.play-pause-button'].hidden = true;
+  const result = await h.send('toggle');
+  assert.equal(result.reason, 'player-not-ready');
+  assert.equal(result.diagnostic.button, 'hidden');
+  assert.equal(result.retry, undefined);
+  assert.deepEqual([h.plays(), h.clicks()], [0, 0]);
+});
+
+test('an inherited flag cannot authorize restricted, ambiguous or explicitly disabled playback', async () => {
   for (const block of [
     h => h.disablePlayButton(true),
-    h => { h.buttons['.play-pause-button'].hidden = true; },
     h => { h.api.getPlayerResponse = () => ({ playabilityStatus: { status: 'ERROR' } }); },
     h => { h.api.getAdState = () => 1; },
     h => { h.player.audio.paused = false; },

@@ -244,5 +244,17 @@
   },
   "launchBrowser": {
     "message": "Browser nach der Kopplung"
+  },
+  "controlHidden": {
+    "message": "Dieses Steuerelement ist ausgeblendet. Verbreitere das YouTube Music-Fenster."
+  },
+  "controlDisabled": {
+    "message": "YouTube Music hat dieses Steuerelement deaktiviert."
+  },
+  "controlMissing": {
+    "message": "Steuerelement nicht gefunden. Prüfe, ob der Player geladen ist."
+  },
+  "controlAmbiguous": {
+    "message": "Mehrere Wiedergabeleisten sind sichtbar. Warte, bis sich das Layout stabilisiert hat."
   }
 }

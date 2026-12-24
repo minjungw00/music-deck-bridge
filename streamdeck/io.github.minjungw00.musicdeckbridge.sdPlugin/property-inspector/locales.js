@@ -2,6 +2,10 @@
 (function (root) {
   root.MusicDeckInspectorStrings = {
   "en": {
+    "controlHidden": "This control is hidden. Widen the YouTube Music window.",
+    "controlDisabled": "YouTube Music has disabled this control.",
+    "controlMissing": "This control is unavailable. Check that the player has loaded.",
+    "controlAmbiguous": "Multiple players are visible. Wait for the layout to settle.",
     "titleRow": "Text display",
     "truncate": "Truncate",
     "scroll": "Scroll left",
@@ -114,6 +118,10 @@
     "linkedGapInvalid": "Enter a whole percent from 0 to 100 for each gap."
   },
   "ko": {
+    "controlHidden": "버튼이 숨겨져 있습니다. YouTube Music 창을 넓혀 주세요.",
+    "controlDisabled": "YouTube Music에서 이 기능을 비활성화했습니다.",
+    "controlMissing": "버튼을 찾을 수 없습니다. 플레이어가 로드됐는지 확인하세요.",
+    "controlAmbiguous": "재생바가 여러 개 보입니다. 화면이 정리된 뒤 다시 시도하세요.",
     "titleRow": "텍스트 표시",
     "truncate": "말줄임",
     "scroll": "왼쪽으로 스크롤",
@@ -226,6 +234,10 @@
     "linkedGapInvalid": "가로·세로 간격에 0~100 사이의 정수를 입력하세요."
   },
   "zh_CN": {
+    "controlHidden": "此按钮已隐藏。请加宽 YouTube Music 窗口。",
+    "controlDisabled": "YouTube Music 已停用此功能。",
+    "controlMissing": "找不到按钮。请检查播放器是否已加载。",
+    "controlAmbiguous": "显示了多个播放栏。请等布局稳定后再试。",
     "titleRow": "文字显示",
     "truncate": "省略长文字",
     "scroll": "向左滚动",
@@ -338,6 +350,10 @@
     "linkedGapInvalid": "每个间距请输入 0 到 100 之间的整数。"
   },
   "zh_TW": {
+    "controlHidden": "這個按鈕已隱藏。請加寬 YouTube Music 視窗。",
+    "controlDisabled": "YouTube Music 已停用這項功能。",
+    "controlMissing": "找不到按鈕。請確認播放器是否已載入。",
+    "controlAmbiguous": "畫面上有多個播放列。請等版面穩定後再試。",
     "titleRow": "文字顯示",
     "truncate": "省略長文字",
     "scroll": "向左捲動",
@@ -450,6 +466,10 @@
     "linkedGapInvalid": "每個間距請輸入 0 到 100 之間的整數。"
   },
   "ja": {
+    "controlHidden": "ボタンが非表示です。YouTube Music のウィンドウを広げてください。",
+    "controlDisabled": "YouTube Music でこの操作は無効になっています。",
+    "controlMissing": "ボタンが見つかりません。プレーヤーの読み込みを確認してください。",
+    "controlAmbiguous": "再生バーが複数表示されています。表示が安定してから再試行してください。",
     "titleRow": "テキスト表示",
     "truncate": "省略表示",
     "scroll": "左にスクロール",
@@ -562,6 +582,10 @@
     "linkedGapInvalid": "それぞれの間隔に 0～100 の整数を入力してください。"
   },
   "es": {
+    "controlHidden": "El botón está oculto. Amplía la ventana de YouTube Music.",
+    "controlDisabled": "YouTube Music ha desactivado este control.",
+    "controlMissing": "No se encuentra el botón. Comprueba si se ha cargado el reproductor.",
+    "controlAmbiguous": "Se ven varias barras de reproducción. Espera a que se estabilice la interfaz.",
     "titleRow": "Visualización de texto",
     "truncate": "Acortar",
     "scroll": "Desplazar a la izquierda",
@@ -674,6 +698,10 @@
     "linkedGapInvalid": "Introduce un porcentaje entero entre 0 y 100 para cada separación."
   },
   "fr": {
+    "controlHidden": "Ce bouton est masqué. Élargissez la fenêtre YouTube Music.",
+    "controlDisabled": "YouTube Music a désactivé ce bouton.",
+    "controlMissing": "Bouton introuvable. Vérifiez que le lecteur est chargé.",
+    "controlAmbiguous": "Plusieurs barres de lecture sont visibles. Attendez que l’affichage se stabilise.",
     "titleRow": "Affichage du texte",
     "truncate": "Tronquer",
     "scroll": "Défiler vers la gauche",
@@ -786,6 +814,10 @@
     "linkedGapInvalid": "Saisissez un pourcentage entier de 0 à 100 pour chaque écart."
   },
   "de": {
+    "controlHidden": "Dieses Steuerelement ist ausgeblendet. Verbreitere das YouTube Music-Fenster.",
+    "controlDisabled": "YouTube Music hat dieses Steuerelement deaktiviert.",
+    "controlMissing": "Steuerelement nicht gefunden. Prüfe, ob der Player geladen ist.",
+    "controlAmbiguous": "Mehrere Wiedergabeleisten sind sichtbar. Warte, bis sich das Layout stabilisiert hat.",
     "titleRow": "Textanzeige",
     "truncate": "Kürzen",
     "scroll": "Nach links scrollen",

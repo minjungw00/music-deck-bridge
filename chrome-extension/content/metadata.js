@@ -112,7 +112,7 @@
     function selectButton(candidates) {
       const visible = candidates.filter(({ button }) => !button.hidden &&
         !button.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
-        button.checkVisibility?.({ visibilityProperty: true }) !== false);
+        button.checkVisibility?.({ visibilityProperty: true }) !== false && button.getClientRects?.().length !== 0);
       function lock({ button, renderer }) {
         const aria = button.getAttribute('aria-disabled');
         if (button.disabled || button.hasAttribute?.('disabled') || aria === 'true') return 'button';
@@ -148,19 +148,23 @@
       }
       return selectButton(candidates);
     }
-    function ratingState(bar) {
-      const like = ratingControl('like', bar);
-      const value = like.renderer?.getAttribute('like-status');
+    function ratingState(like, dislike) {
+      if (like.disabled && dislike.disabled) return null;
+      const value = (like.disabled ? dislike : like).renderer?.getAttribute('like-status');
       if (['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(value)) return value;
       const liked = like.button?.getAttribute('aria-pressed');
-      const disliked = ratingControl('dislike', bar).button?.getAttribute('aria-pressed');
+      const disliked = dislike.button?.getAttribute('aria-pressed');
       if (liked === 'true') return 'LIKE';
       if (disliked === 'true') return 'DISLIKE';
       return liked === 'false' && disliked === 'false' ? 'INDIFFERENT' : null;
     }
     function current() {
-      const bar = activeBar();
+      const { bar, ambiguous } = resolveBar();
       const el = media(bar);
+      const like = ratingControl('like', bar), dislike = ratingControl('dislike', bar);
+      const issues = {};
+      if (like.disabled) issues.like = ambiguous ? 'ambiguous' : like.diagnostic.button;
+      if (dislike.disabled) issues.dislike = ambiguous ? 'ambiguous' : dislike.diagnostic.button;
       const meta = mediaMetadata();
       const playerTitle = text(bar, '.title.ytmusic-player-bar') || text(bar, '.title');
       const title = playerTitle || meta?.title || '';
@@ -169,7 +173,8 @@
         text(bar, '.byline').split(' • ')[0] || meta?.artist || '';
       return {
         pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,
-        title, artist, ...getCoverWithFallback(bar), rating: ratingState(bar),
+        title, artist, ...getCoverWithFallback(bar), rating: ratingState(like, dislike),
+        ...(Object.keys(issues).length && { controlIssues: issues }),
         trackConfirmed: Boolean(playerTitle),
         trackId: new URL(location.href).searchParams.get('v') || '',
         playing: el ? !el.paused && !el.ended : false,

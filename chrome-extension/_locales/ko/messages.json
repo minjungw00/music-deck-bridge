@@ -244,5 +244,17 @@
   },
   "launchBrowser": {
     "message": "연결 후 실행할 브라우저"
+  },
+  "controlHidden": {
+    "message": "버튼이 숨겨져 있습니다. YouTube Music 창을 넓혀 주세요."
+  },
+  "controlDisabled": {
+    "message": "YouTube Music에서 이 기능을 비활성화했습니다."
+  },
+  "controlMissing": {
+    "message": "버튼을 찾을 수 없습니다. 플레이어가 로드됐는지 확인하세요."
+  },
+  "controlAmbiguous": {
+    "message": "재생바가 여러 개 보입니다. 화면이 정리된 뒤 다시 시도하세요."
   }
 }

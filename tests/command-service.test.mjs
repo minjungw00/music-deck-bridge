@@ -428,3 +428,18 @@ test('late live requests expire before a browser poll can dispatch them', async 
   h.commands.acknowledge(command.id, true);
   assert.equal(await fresh, true, 'a dispatched command still has time to confirm');
 });
+
+test('a layout hint belongs to the browser and input that failed', async () => {
+  const history = createDeckHistory();
+  const track = { title: 'Song', artist: '', controlIssues: { prev: 'hidden' }, lastMediaSyncAt: 1000 };
+  const h = harness({ selected: ['4', track], history: history.forBrowser('firefox') });
+  const action = { action: 'io.github.minjungw00.musicdeckbridge.prev' };
+  const poll = h.channel();
+  const result = h.commands.request('prev', 0, { action });
+  track.controlIssues.prev = 'disabled';
+  await h.advance(50);
+  h.commands.acknowledge(poll.replies[0].data.commands[0].id, false, 'player-not-ready');
+  assert.equal(await result, false);
+  assert.equal(history.latest.controlIssue, 'hidden');
+  assert.equal(history.latest.browser, 'firefox');
+});

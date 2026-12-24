@@ -19,11 +19,16 @@
       dispatch: Promise.resolve(), results: new Map() };
     if (type === 'result') return await readCompletion(expiresAt);
     if (type === 'state') {
-      const state = readPlayer();
+      const scope = resolveBar();
+      const state = readPlayer(scope);
       const playbackConfirmed = state.playable && started(state);
+      const repeat = {}, shuffle = {};
+      const repeatMode = readQueueControl('repeat', repeat, scope)?.mode ?? null;
+      const shuffleEnabled = readQueueControl('shuffle', shuffle, scope)?.mode ?? null;
+      const issues = controlIssues(state, repeat.button, shuffle.button, scope);
       return { observedTrackId: state.videoId,
         playing: state.playing, playbackConfirmed, muted: state.muted,
-        repeatMode: readQueueControl('repeat')?.mode ?? null, shuffleEnabled: readQueueControl('shuffle')?.mode ?? null,
+        repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
         ...playbackTime(state) };
     }
     if (type === 'repeat' || type === 'shuffle') {
@@ -109,8 +114,8 @@
     }
     function disabled(element) { return Boolean(disabledBy(element)); }
     function usable(button) { return button && !hidden(button) && !disabled(button); }
-    function findButton(selector) {
-      const matches = [...(activeBar()?.querySelectorAll(selector) || [])];
+    function findButton(selector, { bar } = resolveBar()) {
+      const matches = [...(bar?.querySelectorAll(selector) || [])];
       const visible = matches.filter(item => !hidden(item));
       const button = visible.find(item => !disabled(item));
       const lock = !button && visible.length ? disabledBy(visible[0]) : null;
@@ -118,8 +123,38 @@
         barOnly: lock === 'bar' && visible.length === 1,
         status: button ? 'enabled' : visible.length ? 'disabled' : matches.length ? 'hidden' : 'missing' };
     }
-    function readQueueControl(command, details = {}) {
-      const { bar, ambiguous } = resolveBar();
+    function controlIssues(state, repeat, shuffle, scope) {
+      const { bar, ambiguous } = scope;
+      const issues = {};
+      function record(action, status) {
+        if (ambiguous) issues[action] = 'ambiguous';
+        else if (status !== 'enabled') issues[action] = status;
+      }
+      record('repeat', repeat);
+      record('shuffle', shuffle);
+      record('prev', findButton('.previous-button', scope).status);
+      record('next', findButton('.next-button', scope).status);
+      const toggle = findButton('.play-pause-button', scope);
+      record('toggle', toggle.barOnly && canUsePlaybackApi(state) ? 'enabled' : toggle.status);
+      const { slider } = volumeSliders(bar);
+      record('volume', !slider ? 'missing' : disabled(slider) ? 'disabled' : 'enabled');
+      const mute = findButton('.volume, #expand-volume', scope);
+      const api = apiFor(bar);
+      const compact = mute.status === 'hidden' && usable(bar?.querySelector('.expand-button')) &&
+        typeof api?.mute === 'function' && typeof api?.unMute === 'function';
+      record('mute', compact ? 'enabled' : mute.status);
+      return issues;
+    }
+    function volumeSliders(bar) {
+      const sliders = [...(bar?.querySelectorAll('#volume-slider, #expand-volume-slider') || [])]
+        .filter(item => item.isConnected !== false);
+      const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
+      return { slider, sliders };
+    }
+    function collapsed(menu) {
+      return menu?.hidden || menu?.getAttribute('aria-hidden') === 'true';
+    }
+    function readQueueControl(command, details = {}, { bar, ambiguous } = resolveBar()) {
       const buttons = [...(bar?.querySelectorAll(`yt-icon-button.${command}, #expand-${command}`) || [])];
       const visible = buttons.filter(item => !hidden(item));
       details.buttonCount = buttons.length;
@@ -133,8 +168,8 @@
         const menu = button.closest('#expanding-menu, ytmusic-player-expanding-menu');
         let opener;
         if (!visible.length) {
-          if (!menu?.hidden || button.id !== 'expand-' + command || button.hidden ||
-              button.closest('[inert], [aria-hidden="true"]') || button.closest('[hidden]') !== menu) continue;
+          if (!collapsed(menu) || button.id !== 'expand-' + command || button.hidden ||
+              button.closest('[inert]') || button.closest('[hidden], [aria-hidden="true"]') !== menu) continue;
           opener = bar.querySelector('.expand-button');
           if (!opener || hidden(opener)) continue;
         }
@@ -219,7 +254,7 @@
             await wait();
             if (Date.now() >= dispatchLimit) return timeout;
             if (interrupted || !matches() || !button.isConnected || !menu.contains(button) ||
-                !bar.contains(opener) || !usable(opener) || menu.hidden) return changed;
+                !bar.contains(opener) || !usable(opener) || collapsed(menu)) return changed;
             if (hidden(button) && Date.now() < until && !disabled(button)) continue;
             const route = readQueueControl(type, diagnostic);
             if (route?.owner !== owner || route.button !== button || route.mode !== mode ||
@@ -298,7 +333,7 @@
 
     // Never bootstrap navigation or guess a toggle from stale media.
     function canUsePlaybackApi(state) {
-      if (navigation || !state.ready || !state.apiReady ||
+      if (type === 'next' || type === 'prev' || !state.ready || !state.apiReady ||
           !/^[\w-]{11}$/.test(state.videoId) || !(state.media?.readyState >= 2) ||
           state.media.ended || state.media.error || state.media.paused !== !state.playing ||
           ![-1, 1, 2].includes(state.state)) return false;
@@ -312,6 +347,7 @@
     function waitForButton(state, primed = false) {
       // Stay in this document with the original sequence. Never return a
       // re-dispatchable request after a preparatory Play.
+      if (state.ready && findButton(selector).status === 'hidden') return { result: failure('player-not-ready') };
       if (navigation && started(state)) waitingPlayer = state;
       if (primed && !dispatchOnly) return { result: failure('player-not-ready') };
       return { result: { ok: false, retry: true } };
@@ -697,8 +733,7 @@
       return Number.isFinite(duration) && duration > 0 ? { positionSeconds: position, durationSeconds: duration } : null;
     }
 
-    function readPlayer() {
-      const bar = activeBar();
+    function readPlayer({ bar } = resolveBar()) {
       const barApi = bar?.playerApi;
       const api = [barApi, apiFor(bar)]
         .find(item => typeof item?.getPlayerState === 'function');
@@ -749,7 +784,6 @@
           (dispatchBy && Date.now() >= dispatchBy)) return false;
       const bar = activeBar();
       if (!bar) return false;
-      const selector = '#volume-slider, #expand-volume-slider';
       const slot = Symbol.for('music-deck-bridge.volume');
       const control = volumeControl();
       const saved = bar[slot];
@@ -812,10 +846,9 @@
       }
 
       function volumeControl() {
-        const sliders = [...bar.querySelectorAll(selector)].filter(item => item.isConnected !== false);
-        const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
+        const { slider, sliders } = volumeSliders(bar);
         const current = Number(slider?.value);
-        if (!slider || slider.disabled || slider.getAttribute?.('aria-disabled') === 'true' ||
+        if (!slider || disabled(slider) ||
             !Number.isFinite(current)) return null;
         const aria = slider.getAttribute('aria-valuenow');
         const displayed = aria == null || aria === '' ? null : Number(aria);

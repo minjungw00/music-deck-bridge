@@ -114,3 +114,29 @@ setTimeout(()=>{cued=true;},900);
 const slider=document.querySelector('#volume-slider');slider.value=50;
 slider.addEventListener('change',()=>{slider.setAttribute('aria-valuenow',slider.value);record('volume_delta');});
 </script></body></html>`;
+
+// Simulate Music's accessibility state while the collapsed menu still has a box.
+export function installCompactMenu() {
+  const hidden = [...playerBar.querySelectorAll('.repeat, .shuffle, ytmusic-like-button-renderer')];
+  for (const item of hidden) item.style.visibility = 'hidden';
+  const opener = document.createElement('button');
+  opener.className = 'expand-button';
+  opener.textContent = 'Menu';
+  const menu = document.createElement('ytmusic-player-expanding-menu');
+  menu.id = 'expanding-menu';
+  menu.setAttribute('aria-hidden', 'true');
+  menu.innerHTML = '<yt-icon-button class="repeat" id="expand-repeat">Repeat</yt-icon-button>' +
+    '<yt-icon-button class="expand-shuffle" id="expand-shuffle">Shuffle</yt-icon-button>';
+  opener.onclick = () => {
+    if (menu.hasAttribute('aria-hidden')) menu.removeAttribute('aria-hidden');
+    else menu.setAttribute('aria-hidden', 'true');
+  };
+  menu.firstElementChild.onclick = repeat;
+  menu.lastElementChild.onclick = shuffle;
+  playerBar.append(opener, menu);
+  window.restoreLayout = () => {
+    opener.remove();
+    menu.remove();
+    for (const item of hidden) item.style.visibility = '';
+  };
+}

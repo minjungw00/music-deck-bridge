@@ -22,7 +22,7 @@ function createPlayerRegistry({ onChange, onObserved = () => {}, now = Date.now 
       const state = chosen?.[1];
       const signature = JSON.stringify(state ? [chosen[0], state.title, state.artist, state.trackId,
         state.cover, state.coverFallback, state.playing, state.volume, state.muted, state.rating, state.repeatMode,
-        state.shuffleEnabled, state.positionSeconds, state.durationSeconds] : []);
+        state.shuffleEnabled, state.controlIssues, state.positionSeconds, state.durationSeconds] : []);
       if (signature !== selectedSignature) { selectedSignature = signature; onChange(); }
       onObserved(chosen);
       return chosen && chosen[0] === clientId;

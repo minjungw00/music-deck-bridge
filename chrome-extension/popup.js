@@ -1,12 +1,12 @@
 'use strict';
 const extensionApi = globalThis.browser ?? globalThis.chrome;
-const { selectStatus, describePlayer, commandPlayer, buttonState } = MusicDeckPopupPlayer;
+const { selectStatus, describePlayer, commandPlayer, buttonState, issueKey } = MusicDeckPopupPlayer;
 const $ = id => document.getElementById(id);
 const asset = path => extensionApi.runtime.getURL?.(path) || path;
 const language = extensionApi.i18n.getMessage('uiLanguageCode') || 'en';
 const text = Object.fromEntries(
   ["heading","subtitle","companionHint","installPlugin","guide","pin","connect","refresh","forget","portLabel","savePort","portHint","portInvalid","portSaved","portLocal","invalid","checking","fail","connected","unknown","player","app","tab","current","waiting","artwork","stale","paired","removed","nowPlayingLabel","playerWaiting","settingsSummary","connectionStatusLabel","previous","next","play","pause","likeLabel","dislikeLabel","controlFailed","controlAutoplay","controlChanged","controlUpdate","volumeLabel","mute","unmute","openPlayer","openPlayerFailed",
-    "repeatLabel","repeatOff","repeatAll","repeatOne","shuffleLabel","shuffleOff","shuffleOn","queueReordered","lastTrackLabel","openStreamDeck"]
+    "controlHidden","controlDisabled","controlMissing","controlAmbiguous","repeatLabel","repeatOff","repeatAll","repeatOne","shuffleLabel","shuffleOff","shuffleOn","queueReordered","lastTrackLabel","openStreamDeck"]
     .map(key => [key, extensionApi.i18n.getMessage(key)])
 );
 const coverMessages = new Map([
@@ -61,7 +61,9 @@ function updateControls() {
     button.setAttribute('data-unavailable', String(state.unavailable));
     button.setAttribute('aria-busy', String(state.busy));
   }
-  volume.render(!enabled || !volumeSupported || !Number.isFinite(currentPlayer?.volume));
+  const hint = text[issueKey('volume', currentPlayer)];
+  $('volumeSlider').setAttribute('title', hint || text.volumeLabel);
+  volume.render(!enabled || !volumeSupported || Boolean(hint) || !Number.isFinite(currentPlayer?.volume));
   renderButtonLabelsAndIcons(currentPlayer);
 }
 function renderButtonLabelsAndIcons(currentPlayer) {
@@ -73,8 +75,11 @@ function renderButtonLabelsAndIcons(currentPlayer) {
   for (const [id, label] of [['previous', text.previous], ['next', text.next], ['playPause', playing ? text.pause : text.play],
     ['mute', currentPlayer?.muted ? text.unmute : text.mute], ['like', text.likeLabel], ['dislike', text.dislikeLabel],
     ['repeat', repeatLabel], ['shuffle', shuffleLabel]]) {
-    $(id).setAttribute('aria-label', label);
-    $(id).setAttribute('title', label);
+    const command = controlButtons[id];
+    const hint = text[issueKey(command, playerFor(command))];
+    const description = hint ? label + ' · ' + hint : label;
+    $(id).setAttribute('aria-label', description);
+    $(id).setAttribute('title', description);
   }
   $('playIcon').hidden = playing;
   $('pauseIcon').hidden = !playing;
@@ -89,7 +94,8 @@ function renderButtonLabelsAndIcons(currentPlayer) {
   updateIcon('repeatIcon', `icons/controls/repeat-${repeat?.toLowerCase() || 'unavailable'}.png`);
   updateIcon('shuffleIcon', `icons/controls/shuffle-${shuffle == null ? 'unavailable' : shuffle ? 'on' : 'off'}.png`);
   updateIcon('muteIcon', `icons/controls/${currentPlayer?.muted ? 'mute' : 'volume'}.png`);
-  $('volumeLabel').textContent = text.volumeLabel;
+  const hint = text[issueKey('volume', currentPlayer)];
+  $('volumeLabel').textContent = hint ? text.volumeLabel + ' · ' + hint : text.volumeLabel;
 }
 
 function clearArtwork() {

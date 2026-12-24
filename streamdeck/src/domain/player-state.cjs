@@ -1,6 +1,6 @@
 'use strict';
 const { normalizeVolume, normalizePlayerControls } = require('../../../chrome-extension/player-fields.js');
-const { normalizeTrackIdentity, trackKey } = require('../../../chrome-extension/track-identity.js');
+const { normalizeTrackIdentity, trackKey, normalizeControlIssues } = require('../../../chrome-extension/track-identity.js');
 const { choosePlayer, LIVE_MS } = require('../../../chrome-extension/player-priority.js');
 const PLAYER_STALE_MS = 35000;
 function normalizePlaybackTime({ positionSeconds, durationSeconds }) {
@@ -25,6 +25,7 @@ function normalizeState(data, timestamp = Date.now()) {
     volumeReported: volume !== null,
     standalone: s.standalone === true,
     ...normalizePlayerControls(s),
+    ...normalizeControlIssues(s.controlIssues),
     ...normalizePlaybackTime(s),
     lastSeen: timestamp, lastMediaSyncAt: timestamp,
   };

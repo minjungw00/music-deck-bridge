@@ -244,5 +244,17 @@
   },
   "launchBrowser": {
     "message": "Navigateur à ouvrir après association"
+  },
+  "controlHidden": {
+    "message": "Ce bouton est masqué. Élargissez la fenêtre YouTube Music."
+  },
+  "controlDisabled": {
+    "message": "YouTube Music a désactivé ce bouton."
+  },
+  "controlMissing": {
+    "message": "Bouton introuvable. Vérifiez que le lecteur est chargé."
+  },
+  "controlAmbiguous": {
+    "message": "Plusieurs barres de lecture sont visibles. Attendez que l’affichage se stabilise."
   }
 }

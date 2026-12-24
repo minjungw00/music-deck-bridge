@@ -43,3 +43,17 @@ test('English and Korean localized action-list names are bundled',()=>{
   assert.equal(ko[id].Name,'현재 곡');
   assert.equal(en[id].Name,'Now Playing');
 });
+
+test('only a change in valid control availability refreshes an otherwise identical player', () => {
+  let changes = 0;
+  const registry = createPlayerRegistry({ onChange() { changes++; } });
+  const sync = controlIssues => registry.sync('1', { title: 'Same', controlIssues });
+  sync();
+  sync({ like: 'hidden', unknown: 'hidden', prev: 'invalid' });
+  assert.deepEqual(registry.selected()[1].controlIssues, { like: 'hidden' });
+  sync({ like: 'hidden' });
+  assert.equal(changes, 2);
+  sync();
+  assert.equal(changes, 3);
+  assert.equal(registry.selected()[1].controlIssues, undefined);
+});

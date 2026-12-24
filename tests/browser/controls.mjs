@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { resolve, join } from 'node:path';
 import { createBridgeFixture } from '../helpers/bridge.mjs';
-import { fixture } from '../helpers/music-page.mjs';
+import { fixture, installCompactMenu } from '../helpers/music-page.mjs';
 
 test('paired controls survive partial player state and ignore inactive duplicate controls', { timeout: 60000 }, async t => {
   const bridge = await createBridgeFixture(t);
@@ -63,6 +63,17 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await waitForPlayer(p => p?.title === 'Fixture song' && !p.muted);
     assert.equal(await music.evaluate(() => document.body.dataset.wrongPlayer), undefined);
     await music.evaluate(() => document.querySelector('#inactive').remove());
+    await music.evaluate(installCompactMenu);
+    await waitForPlayer(p => p?.controlIssues?.like === 'hidden' && p.rating === null &&
+      p.repeatMode === 'NONE' && p.shuffleEnabled === false);
+    for (const [command, field, value] of [['repeat', 'repeatMode', 'ALL'], ['repeat', 'repeatMode', 'ONE'],
+      ['repeat', 'repeatMode', 'NONE'], ['shuffle', 'shuffleEnabled', true], ['shuffle', 'shuffleEnabled', false]]) {
+      await control(command);
+      await waitForPlayer(player => player?.[field] === value);
+      assert.equal(await music.evaluate(() => playerBar.querySelector('#expanding-menu').getAttribute('aria-hidden')), 'true');
+    }
+    await music.evaluate(() => restoreLayout());
+    await waitForPlayer(p => p?.rating === 'INDIFFERENT' && !p.controlIssues?.like);
     // Music maps several slider positions to one player gain. The closed
     // compact menu exposes an expander but neither mute button is visible.
     await music.evaluate(() => {
@@ -255,7 +266,9 @@ test('paired controls survive partial player state and ignore inactive duplicate
     assert.equal(await worker.evaluate(() => performBrowserCommand({ type: 'next', expiresAt: Date.now() + 250 })), false);
     assert.equal(await worker.evaluate(() => browserChannel.lastFailure.reason), 'player-not-ready');
     assert.equal(await music.evaluate(() => index), 2);
+    await waitForPlayer(player => player?.rating === null && player.controlIssues?.like === 'disabled');
     await music.evaluate(() => playerBar.removeAttribute('disabled'));
+    await waitForPlayer(player => player?.rating === 'LIKE' && !player.controlIssues?.like);
     await control('like');
     // The rating is unavailable while the rest of the player works. Its
     // deadline must not delay transport, or move a click across a reload.

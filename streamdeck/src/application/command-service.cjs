@@ -147,12 +147,16 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const source = !popup && actionName(action?.action || '');
     const deck = ACTION_NAMES.includes(source);
     const result = { error: '' };
+    let issue;
     function recordFailure(error) {
       // A session reset also settles pending requests. Those cancellations
       // must not replace a real failure from another browser.
       const current = getSession();
       if (deck && current.paired && session.generation === current.generation) {
+        const unavailable = ['player-rejected', 'player-not-ready', 'repeat-unavailable', 'shuffle-unavailable'].includes(error);
+        if (issue && unavailable) result.controlIssue = issue;
         result.recovery = history?.fail({ at: now(), action: source, command: type, error,
+          ...(issue && unavailable && { controlIssue: issue }),
           updateRequired: current.updateRequired }, amount);
       }
       return error;
@@ -163,6 +167,8 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const entry = selectedEntry();
     const confirmRecovery = history?.begin(type, entry, deck, amount);
     const state = entry?.[1];
+    const control = type === 'volume_delta' || type === 'volume_set' ? 'volume' : type;
+    if (state?.title && !stale(state)) issue = state.controlIssues?.[control];
     if (popup && stale(state) && !canRefresh(state)) {
       result.error = 'player-not-ready';
       return false;
@@ -252,6 +258,10 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       if (session.pairingRequired) return 'pairing-required';
       const result = actionResults.get(action);
       return result?.recovery?.recovered ? '' : result?.error || '';
+    },
+    controlIssueFor(action) {
+      const result = actionResults.get(action);
+      return result?.recovery?.recovered ? undefined : result?.controlIssue;
     },
     queueReorderedFor(action) { return actionResults.get(action)?.queueReordered === true; },
     get lastError() { return lastCommandError; },

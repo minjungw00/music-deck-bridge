@@ -244,5 +244,17 @@
   },
   "launchBrowser": {
     "message": "Browser to launch after pairing"
+  },
+  "controlHidden": {
+    "message": "This control is hidden. Widen the YouTube Music window."
+  },
+  "controlDisabled": {
+    "message": "YouTube Music has disabled this control."
+  },
+  "controlMissing": {
+    "message": "This control is unavailable. Check that the player has loaded."
+  },
+  "controlAmbiguous": {
+    "message": "Multiple players are visible. Wait for the layout to settle."
   }
 }

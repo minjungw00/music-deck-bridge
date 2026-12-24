@@ -244,5 +244,17 @@
   },
   "launchBrowser": {
     "message": "接続後に起動するブラウザー"
+  },
+  "controlHidden": {
+    "message": "ボタンが非表示です。YouTube Music のウィンドウを広げてください。"
+  },
+  "controlDisabled": {
+    "message": "YouTube Music でこの操作は無効になっています。"
+  },
+  "controlMissing": {
+    "message": "ボタンが見つかりません。プレーヤーの読み込みを確認してください。"
+  },
+  "controlAmbiguous": {
+    "message": "再生バーが複数表示されています。表示が安定してから再試行してください。"
   }
 }

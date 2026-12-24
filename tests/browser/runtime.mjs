@@ -231,6 +231,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       before = await worker.evaluate(() => acknowledgments.length);
       await postEvent(type);
       const ack = await until(async () => (await worker.evaluate(() => acknowledgments))[before], `${launch} then ${type} ACK`);
+      if (!ack.ok) t.diagnostic(JSON.stringify({ launch, type, failure: await worker.evaluate(() => browserChannel.lastFailure) }));
       assert.equal(ack.ok, true, JSON.stringify(ack));
       assert.equal(await page.evaluate(type => Number(document.body.dataset[type]), type), clicks+1, 'navigate once');
       assert.equal(await page.evaluate(() => document.querySelector('#movie_player').getPlayerState()), 1, 'destination is playing before ACK');
@@ -480,6 +481,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       await until(() => music.evaluate(desired => playing === desired, desired), 'standalone playback');
       await until(() => popupEvaluate('!document.getElementById("playPause").disabled'), 'standalone playback completion');
     }
+    await until(() => popupEvaluate('playback.player?.mode === "local" && !document.getElementById("volumeSlider").disabled'), 'standalone volume ready');
     await popupEvaluate('(() => { const slider=document.getElementById("volumeSlider"); slider.value=37; slider.dispatchEvent(new Event("input",{bubbles:true})); slider.dispatchEvent(new Event("change",{bubbles:true})); })()');
     await until(() => music.evaluate(() => Number(document.querySelector('#volume-slider').value) === 37), 'standalone volume');
     await until(() => popupEvaluate('!volume.sending'), 'standalone volume completion');
@@ -498,7 +500,14 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     assert.equal(recoveredPlayer.muted, true);
     assert.equal(recoveredPlayer.playing, true);
     assert.equal(recoveredPlayer.rating, 'LIKE');
-  } catch (error) { t.diagnostic(`Last toolbar popup status: ${popupStatus}`); throw error; }
+  } catch (error) {
+    t.diagnostic(`Last toolbar popup status: ${popupStatus}`);
+    const controls = await popupEvaluate(`[playback.player?.mode, playback.player?.controlIssues,
+      document.getElementById("volumeSlider").disabled, volume.sending, volume.editing,
+      document.getElementById("controlFeedback").textContent]`).catch(() => null);
+    t.diagnostic(`Toolbar controls: ${JSON.stringify(controls)}`);
+    throw error;
+  }
   finally {
     await popupSession.send('Target.closeTarget', { targetId: popup.targetId });
     await popupSession.detach();

@@ -216,6 +216,8 @@ A title shown in the YouTube Music player bar can replace the record before play
 
 **Repeat** and **Shuffle** use the controls available in the selected YouTube Music player. Both are available as Stream Deck keys and in the Chrome popup, including standalone popup use. The popup groups track navigation and playback in the first row, ratings and queue controls in the second, and volume in the third. When Chrome is disconnected, the Stream Deck action settings place **Chrome connection** and **Local server port** first.
 
+In **1.4.0-dev**, pressing Repeat or Shuffle in a narrow YouTube Music window can briefly open the player menu. A menu you opened stays open. Hover over an unavailable popup control or check the recent error in Stream Deck settings. If the control is hidden, widen the YouTube Music window.
+
 ## Updating
 
 Back up Stream Deck profiles before changing installations. Keep `%APPDATA%\MusicDeckBridge`: authentication (`auth.json`) and the shared port (`config.json`) are stored separately from the plugin. Ordinary updates should retain them and Stream Deck profiles. A changed extension ID requires new PIN pairing.

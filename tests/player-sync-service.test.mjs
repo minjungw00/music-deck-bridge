@@ -165,3 +165,11 @@ test('the final confirmed selection is applied after an earlier publication in t
   await h.sync('after-close');
   assert.equal(h.requests.length, 2, 'a closed tab cannot submit another snapshot');
 });
+
+test('a MAIN result from a replacement document cannot overwrite control availability', async () => {
+  const h = harness({ observe: async () => [{ documentId: 'new', result: { controlIssues: { prev: 'hidden' } } }] });
+  const pending = h.players.synchronize('sync', { title: 'Same' }, { tab: { id: 7 }, documentId: 'old', frameId: 0 });
+  await flush();
+  assert.equal(h.requests.length, 0);
+  await pending;
+});

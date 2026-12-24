@@ -19,7 +19,7 @@ Start with the [English installation guide](installation.en.md) or [한국어 �
 | Set up, build, test and package | [Development](development.md) / [Contributing](../CONTRIBUTING.md) |
 | Select a development target or promote a release | [Versioning](versioning.md) |
 | Understand modules, storage and request flow | [Architecture](architecture.md) |
-| Review the proposed behavior of controls across player layouts | [Responsive player controls](responsive-controls.md) |
+| Review how controls adapt to player layouts | [Responsive player controls](responsive-controls.md) |
 | Change identities or wire compatibility | [Protocol](protocol.md) |
 | Reproduce icons and documentation artwork | [Branding](branding.md) / [Artwork](assets/README.md) |
 | Prepare listing copy, screenshots and submissions | [Store submission guide](../store-assets/README.md) |

@@ -168,7 +168,8 @@ test('missing or disabled rating controls are left alone', async () => {
     const result = await scenario(false, { ...options, commands: ['like', 'dislike'].map(type =>
       ({ type, trackKey: JSON.stringify(['Sample song', 'Artist']) })) });
     assert.deepEqual(result.ratingClicks, []);
-    assert.equal(result.lastState.rating, options.ratingsAvailable === false ? null : 'INDIFFERENT');
+    assert.equal(result.lastState.rating, null);
+    assert.equal(result.lastState.controlIssues.like, options.ratingsAvailable === false ? 'missing' : 'disabled');
   }
 });
 

@@ -244,5 +244,17 @@
   },
   "launchBrowser": {
     "message": "配对后启动的浏览器"
+  },
+  "controlHidden": {
+    "message": "此按钮已隐藏。请加宽 YouTube Music 窗口。"
+  },
+  "controlDisabled": {
+    "message": "YouTube Music 已停用此功能。"
+  },
+  "controlMissing": {
+    "message": "找不到按钮。请检查播放器是否已加载。"
+  },
+  "controlAmbiguous": {
+    "message": "显示了多个播放栏。请等布局稳定后再试。"
   }
 }

@@ -68,6 +68,12 @@ The 1.3.0 development extension advertises `repeat: true` and `shuffle: true` on
 
 `/status` advertises `popupQueueControls: true` and includes both fields in the player snapshot. When advertised, `/control` also accepts `repeat` and `shuffle` with the same selected player and track checks. The popup can control the matching player locally when a paired older plugin lacks this capability. Both capabilities are additive under protocol 1.
 
+### Live control availability
+
+In 1.4.0-dev, `/sync` state, the `/status` player and standalone popup snapshots may include `controlIssues`. This map replaces the previous observation. Allowed keys are `prev`, `next`, `toggle`, `mute`, `volume`, `like`, `dislike`, `repeat` and `shuffle`. Values are `hidden`, `disabled`, `missing` or `ambiguous`. Ignore unknown entries. Omitted entries preserve the older behavior. Last-track storage excludes the map. The plugin can keep a single issue with a failed Deck input to explain it after a browser switch.
+
+A usable compact menu action reports the same Repeat or Shuffle value as its desktop counterpart. A rating may be known when just one of the two buttons is available. Check each button separately. The [layout rules](responsive-controls.md) preserve the existing command types, failure codes and protocol version.
+
 ## Authentication and failure behavior
 
 For `/pair`, the PIN is verified before compatibility. Incompatible pairing returns HTTP 409 without consuming the PIN or saving a new token. Authenticated routes verify origin/token before negotiation; an unrelated request cannot overwrite the active pair's compatibility state. Explicit `/unpair` remains available even for incompatible components.

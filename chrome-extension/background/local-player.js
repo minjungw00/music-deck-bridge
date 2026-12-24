@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { isStandaloneCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
-  const { mergePlaybackObservation } = root.MusicDeckTrackIdentity;
+  const { mergePlaybackObservation, normalizeControlIssues } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = Date.now, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
@@ -12,18 +12,21 @@
       const target = { tabId: tab.id, frameIds: [0] };
       const read = () => chrome.scripting.executeScript({ target, world: 'ISOLATED', func: () =>
         globalThis.MusicDeckContentMetadata?.create({ document, window, location, navigator }).current() || null });
-      let data = (await read())[0]?.result;
-      if (!data) {
+      let isolated = (await read())[0];
+      if (!isolated?.result) {
         await chrome.scripting.executeScript({ target, world: 'ISOLATED', files: ['artwork-policy.js', 'content/metadata.js'] });
-        data = (await read())[0]?.result;
+        isolated = (await read())[0];
       }
+      const data = isolated?.result;
       if (!data?.title) return null;
       const observed = await chrome.scripting.executeScript({ target, world: 'MAIN',
         func: pageControls.playerPlayback, args: ['state'] });
+      if (isolated.documentId && observed[0]?.documentId && isolated.documentId !== observed[0].documentId) return null;
       const state = mergePlaybackObservation(data, observed[0]?.result);
       if (!state) return null;
       const record = root.MusicDeckLastPlayer.normalize(state);
-      return record && { ...record, pageId: data.pageId, id: String(tab.id), playing: state.playing === true,
+      return record && { ...record, ...normalizeControlIssues(state.controlIssues),
+        pageId: data.pageId, id: String(tab.id), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }
     async function check() {

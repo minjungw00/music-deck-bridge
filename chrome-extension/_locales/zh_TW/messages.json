@@ -244,5 +244,17 @@
   },
   "launchBrowser": {
     "message": "配對後啟動的瀏覽器"
+  },
+  "controlHidden": {
+    "message": "這個按鈕已隱藏。請加寬 YouTube Music 視窗。"
+  },
+  "controlDisabled": {
+    "message": "YouTube Music 已停用這項功能。"
+  },
+  "controlMissing": {
+    "message": "找不到按鈕。請確認播放器是否已載入。"
+  },
+  "controlAmbiguous": {
+    "message": "畫面上有多個播放列。請等版面穩定後再試。"
   }
 }

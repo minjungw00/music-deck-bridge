@@ -111,3 +111,18 @@ test('saved popup commands reopen the saved video and dispatch to its live track
   assert.equal((await h.service.savedControl({ ...request, command: 'like' })).reason, 'player-changed');
   assert.equal(h.inputs.length, 2, 'a stale rating cannot reach the new track');
 });
+
+test('live control issues are bounded, scoped by observation source and absent on saved players', async () => {
+  const controlIssues = { like: 'hidden', next: 'disabled', mute: 'private' };
+  const h = harness({ title: 'Saved', controlIssues });
+  const song = h.states.get(2);
+  song.controlIssues = controlIssues;
+  const merged = trackIdentity.mergePlaybackObservation(song, { controlIssues: {
+    shuffle: 'ambiguous', like: 'disabled', next: 'missing', volume: 'private', other: 'disabled' } });
+  assert.deepEqual(merged.controlIssues, { like: 'hidden', shuffle: 'ambiguous', next: 'missing' });
+  assert.deepEqual((await h.service.check()).player.controlIssues, { like: 'hidden' });
+  delete song.controlIssues;
+  assert.equal((await h.service.check()).player.controlIssues, undefined);
+  h.tabs.length = 0;
+  assert.equal((await h.service.check()).savedPlayer.controlIssues, undefined);
+});

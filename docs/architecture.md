@@ -157,7 +157,7 @@ Test-only `/__test/*` routes and deterministic PIN/port overrides are enabled on
 
 ## Player selection and state
 
-The [responsive player controls proposal](responsive-controls.md) covers selecting controls within a chosen Music document. The behavior below describes the current implementation.
+The [responsive player controls](responsive-controls.md) select one visible player bar within the chosen Music document. A layout change triggers observation and can change which actions are available. Only an explicit command may open the compact menu.
 
 ### Player lifecycle
 

@@ -169,6 +169,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
   function playerInfo([id, state]) {
     return { id: String(id), key: trackKey(state),
       title: state.title, artist: state.artist, playing: state.playing, rating: state.rating, volume: state.volume, muted: state.muted,
+      ...(state.controlIssues && { controlIssues: state.controlIssues }),
       repeatMode: state.repeatMode, shuffleEnabled: state.shuffleEnabled, coverKey: state.cover };
   }
   function bindPort(port) {

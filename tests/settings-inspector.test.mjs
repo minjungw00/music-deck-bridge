@@ -200,6 +200,9 @@ test('the dial inspector distinguishes key failure history from current dial war
     at, browser:'edge', label:'다음 곡', error:'protocol-incompatible', updateRequired:'plugin' } } });
   assert.match(failureTitle.textContent, /Microsoft Edge/);
   assert.match(failureHint.textContent, /플러그인/);
+  pi.subscribers.connection({ payload: { ...payload, recentDeckFailure: {
+    at, browser:'firefox', label:'좋아요', error:'player-not-ready', controlIssue:'hidden' } } });
+  assert.match(failureHint.textContent, /창을 넓혀/);
   pi.subscribers.connection({ payload: { ...payload, browser:'edge', recentDeckFailure:null } });
   assert.equal(recentFailure.hidden, true);
   assert.equal(recentFailure.open, false);

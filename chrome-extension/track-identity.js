@@ -11,15 +11,28 @@
   function trackKey({ title, artist, trackId }) {
     return trackId || JSON.stringify([title, artist]);
   }
+  // Only live snapshots carry control availability. Ignore arbitrary page data
+  // and keep a deterministic order for the registry's change signature.
+  function normalizeControlIssues(issues, ratings = issues) {
+    const result = {};
+    for (const key of ['prev', 'next', 'toggle', 'mute', 'volume', 'repeat', 'shuffle', 'like', 'dislike']) {
+      const source = key === 'like' || key === 'dislike' ? ratings : issues;
+      const value = source?.[key];
+      if (['hidden', 'disabled', 'missing', 'ambiguous'].includes(value)) result[key] = value;
+    }
+    return Object.keys(result).length ? { controlIssues: result } : {};
+  }
   function mergePlaybackObservation(snapshot, observation) {
     if (!observation) return snapshot;
     const { observedTrackId, ...playback } = observation;
     const capturedId = normalizeTrackId(snapshot?.trackId);
     const playerId = normalizeTrackId(observedTrackId);
     if (capturedId && playerId && capturedId !== playerId) return null;
-    return { ...snapshot, ...playback };
+    const merged = { ...snapshot, ...playback };
+    delete merged.controlIssues;
+    return Object.assign(merged, normalizeControlIssues(playback.controlIssues, snapshot?.controlIssues ?? null));
   }
-  const api = Object.freeze({ normalizeTrackId, normalizeTrackIdentity, trackKey, mergePlaybackObservation });
+  const api = Object.freeze({ normalizeTrackId, normalizeTrackIdentity, trackKey, normalizeControlIssues, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;
 })(globalThis);

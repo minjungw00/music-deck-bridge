@@ -244,5 +244,17 @@
   },
   "launchBrowser": {
     "message": "Navegador al vincular"
+  },
+  "controlHidden": {
+    "message": "El botón está oculto. Amplía la ventana de YouTube Music."
+  },
+  "controlDisabled": {
+    "message": "YouTube Music ha desactivado este control."
+  },
+  "controlMissing": {
+    "message": "No se encuentra el botón. Comprueba si se ha cargado el reproductor."
+  },
+  "controlAmbiguous": {
+    "message": "Se ven varias barras de reproducción. Espera a que se estabilice la interfaz."
   }
 }

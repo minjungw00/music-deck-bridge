@@ -67,7 +67,34 @@ test('responsive controls stay on one bar and serialize compact menu interaction
   await page.evaluate(() => { menu.hidden = true; openerButton.disabled = true; });
   assert.equal((await state()).repeatMode, null);
   await page.evaluate(() => { openerButton.disabled = false; });
+  // Music can leave a rendered box during the closing animation. Its
+  // accessibility state marks the menu closed before the CSS transition ends.
+  await page.evaluate(() => {
+    menu.hidden = false;
+    menu.setAttribute('aria-hidden', 'true');
+    openerButton.onclick = () => {
+      const open = menu.getAttribute('aria-hidden') === 'true';
+      if (open) menu.removeAttribute('aria-hidden');
+      else menu.setAttribute('aria-hidden', 'true');
+      log.push(open ? 'open' : 'close');
+    };
+  });
+  assert.equal((await state()).shuffleEnabled, false);
+  assert.equal((await page.evaluate(() => run('shuffle'))).ok, true);
+  assert.deepEqual(await logs(), ['open', 'expand-shuffle', 'close']);
+  await page.evaluate(() => {
+    menu.removeAttribute('aria-hidden');
+    menu.hidden = true;
+    openerButton.onclick = () => { menu.hidden = !menu.hidden; log.push(menu.hidden ? 'close' : 'open'); };
+  });
+  await width(936);
+  assert.equal((await state()).rating, 'LIKE');
+  await width(935);
+  assert.equal((await state()).rating, null);
+  assert.equal(await page.evaluate(() => read().controlIssues.like), 'hidden');
   await width(615);
+  assert.equal((await state()).controlIssues.prev, 'hidden');
+  assert.equal((await state()).controlIssues.repeat, 'hidden');
   assert.equal((await page.evaluate(() => run('repeat'))).ok, false);
   assert.deepEqual(await logs(), []);
   await width(616);
@@ -85,9 +112,25 @@ test('responsive controls stay on one bar and serialize compact menu interaction
     assert.ok(!(await logs()).some(item => item.includes('repeat')), action);
     await page.evaluate(() => { menu.hidden = true; menu.removeAttribute('disabled'); });
   }
+  // A missing acknowledgement never reopens the menu or retries the input.
+  const unconfirmed = await page.evaluate(() => {
+    document.getElementById('expand-repeat').onclick = () => log.push('ignored');
+    return run('repeat', Date.now() + 1800, false, true);
+  });
+  assert.equal(unconfirmed.reason, 'playback-unconfirmed');
+  assert.equal(unconfirmed.retry, undefined);
+  assert.deepEqual(await logs(), ['open', 'ignored', 'close']);
+  await page.evaluate(() => {
+    menu.hidden = true;
+    window.pending = run('repeat', Date.now() + 2000, false, true, false, Date.now() + 30);
+  });
+  await page.waitForFunction(() => log.length > 0);
+  assert.equal((await page.evaluate(() => pending)).reason, 'command-timeout');
+  assert.deepEqual(await logs(), ['open']);
   await width(1150);
   await page.evaluate(() => { document.body.append(bar.cloneNode(true)); });
   assert.equal((await state()).title, '');
+  assert.equal((await state()).controlIssues.toggle, 'ambiguous');
   assert.equal((await page.evaluate(() => run('repeat'))).ok, false);
   assert.deepEqual(await logs(), []);
 });

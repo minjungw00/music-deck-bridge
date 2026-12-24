@@ -247,7 +247,10 @@ function storeFailed(browser) {
 }
 // Store launches use the guide selection independently of the Deck target.
 guideBrowser.addEventListener('change', showGuide);
-function commandHint(error, browser, compatibility) {
+function commandHint(error, browser, compatibility, issue = compatibility?.controlIssue) {
+  if (['hidden', 'disabled', 'missing', 'ambiguous'].includes(issue)) {
+    return t('control' + issue[0].toUpperCase() + issue.slice(1));
+  }
   if (error === 'autoplay-blocked') return t(browser === 'firefox' ? 'firefoxAutoplay' : 'commandAutoplay');
   if (['pairing-required', 'authorization-lost'].includes(error)) return t('commandPairing');
   if (['extension-unavailable', 'browser-api-failed', 'bridge-unavailable'].includes(error)) return t('commandExtension');
@@ -300,10 +303,11 @@ function showConnection(payload) {
   prioritizeConnection(connected);
   const queueError = connected && queueKey ? payload[queueKey + 'Error'] : null;
   const error = queueError ? null : payload.lastCommandError;
+  const queueIssue = queueError === queueKey + '-unavailable' ? payload.controlIssues?.[queueKey] : null;
   const compatibility = payload.compatibility;
   const commandStatus = compatibility?.compatible === false || payload.pairingRequired ? '' :
-    queueError ? commandHint(queueError, browser, compatibility) :
-    error ? `${t('commandFailed')} ${commandHint(error, browser, compatibility)} (${error})` : '';
+    queueError ? commandHint(queueError, browser, compatibility, queueIssue) :
+    error ? `${t('commandFailed')} ${commandHint(error, browser, compatibility, payload.lastControlIssue)} (${error})` : '';
   if ($('commandStatus').textContent !== commandStatus) $('commandStatus').textContent = commandStatus;
   showRecentFailure(payload.recentDeckFailure);
   $('versionInfo').textContent = `${t('pluginLabel')} ${payload.pluginVersion || '—'} · ${t('extensionLabel')} ${compatibility?.extensionVersion || '—'} · ${t('protocolLabel')} ${compatibility?.negotiatedProtocolVersion || '—'}${compatibility?.legacy ? ` (${t('legacyProtocol')})` : ''}`;

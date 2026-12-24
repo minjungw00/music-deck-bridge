@@ -59,17 +59,20 @@ function createInspectorController({ displayed, current, browsers, ports, output
     const chosen = players.selected();
     const access = session.access;
     const failure = browsers?.recentDeckFailure;
+    const playerStale = Boolean(chosen) && now() - chosen[1].lastMediaSyncAt >= PLAYER_STALE_MS;
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,
         targets: browsers?.targets, selectionFailed: request.selectionFailed,
         browser: session.paired ? access.browser : null, pairingRequired: access?.pairingRequired === true,
         extensionOnline: session.extensionOnline(), playerActive: Boolean(chosen),
-        playerStale: Boolean(chosen) && now() - chosen[1].lastMediaSyncAt > PLAYER_STALE_MS,
+        playerStale,
+        ...(!playerStale && chosen?.[1].controlIssues && { controlIssues: chosen[1].controlIssues }),
         pin: session.pin, expiresAt: session.expiresAt,
         serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error,
-        lastCommandError: commands.errorFor(item),
+        lastCommandError: commands.errorFor(item), lastControlIssue: commands.controlIssueFor?.(item),
         recentDeckFailure: failure ? { id: failure.id, recovered: failure.recovered,
           at: failure.at, error: failure.error, browser: failure.browser,
+          ...(failure.controlIssue && { controlIssue: failure.controlIssue }),
           updateRequired: failure.updateRequired,
           label: output.actionLabel(failure.action, failure.command) } : null,
         repeatError: commands.repeatError, shuffleError: commands.shuffleError,

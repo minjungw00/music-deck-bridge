@@ -44,7 +44,7 @@
         return { tabId: Number.isSafeInteger(tab?.id) && tab.id >= 0 ? tab.id : null, observedAt };
       } catch { return undefined; }
     }
-    async function syncTrack(tab, input, state, { tab: source, frameId }) {
+    async function syncTrack(tab, input, state, { tab: source, frameId, documentId }) {
       const token = await pairedToken();
       const bridge = !!token && !client.blocked();
       let foreground;
@@ -53,6 +53,7 @@
         try {
           const observed = await chrome.scripting.executeScript({ target: { tabId: source.id, frameIds: [0] },
             world: 'MAIN', func: playerPlayback, args: ['state'] });
+          if (documentId && observed[0]?.documentId && documentId !== observed[0].documentId) return pairedIdle;
           if (observed[0]?.result) {
             const merged = mergePlaybackObservation(state, observed[0].result);
             if (!merged) {
