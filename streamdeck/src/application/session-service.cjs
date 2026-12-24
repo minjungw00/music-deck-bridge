@@ -80,7 +80,7 @@ function createSessionService({ storage, activity, transitions, onChange, versio
     checkProtocol: body => applyCompatibility(protocolInfo(body)),
     get compatibility() { return compatibility; },
     get paired() { return Boolean(auth); },
-    get access() { return { paired: Boolean(auth), browser: auth?.browser || 'chrome', generation, pairingRequired,
+    get access() { return { paired: Boolean(auth), browser: auth?.browser || 'chrome', generation, pairingRequired, online: extensionOnline(),
       blocked: protocolBlocked(), errorCode: compatibility?.errorCode, updateRequired: compatibility?.updateRequired }; },
     get pin() { return pairing.pin; },
     get expiresAt() { return pairing.expiresAt; },

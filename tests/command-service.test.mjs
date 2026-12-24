@@ -356,6 +356,73 @@ test('a dropped idle poll lets a new Deck input launch after a lost ACK without 
   assert.equal(h.timers.size, 0);
 });
 
+for (const gap of ['dropped poll', 'exit between polls']) {
+  test(`a new input after ${gap} is independent of eight lost acknowledgments`, async () => {
+    const h = harness({ selected: ['1', { title: 'Song', pageId: 'old', lastMediaSyncAt: 1000 }] });
+    const old = [];
+    for (let i = 0; i < 8; i++) {
+      const poll = h.channel(true, true, true, [1]);
+      const result = h.commands.request('volume_delta', 4);
+      old.push({ result, id: poll.replies[0].data.commands[0].id });
+    }
+    if (gap === 'dropped poll') h.channel(true).close();
+    await h.advance(5000);
+    if (gap === 'exit between polls') h.session.online = false;
+    const fresh = h.commands.request('toggle');
+    await h.advance(2000);
+    assert.equal(h.launches.length, 1);
+    const poll = h.channel(true, true, true, []);
+    assert.equal(poll.replies.length, 1);
+    const [next] = poll.replies[0].data.commands;
+    assert.equal(next.type, 'toggle');
+    assert.equal(next.nativeLaunched, true);
+    h.commands.acknowledge(next.id, true);
+    assert.equal(await fresh, true);
+    h.commands.acknowledge(old[0].id, true);
+    assert.equal(await old[0].result, true);
+    await h.advance(40000);
+    assert.equal(h.launches.length, 1);
+    assert.equal(h.commands.lastError, '');
+    assert.equal(h.timers.size, 0);
+  });
+}
+
+test('Open coalesces within the new connection only', async () => {
+  const h = harness();
+  const poll = h.channel(true);
+  const old = h.commands.request('open');
+  const [first] = poll.replies[0].data.commands;
+  h.channel(true).close();
+  const fresh = [h.commands.request('open'), h.commands.request('open')];
+  await h.advance(2000);
+  assert.equal(h.launches.length, 1);
+  const [next] = h.channel(true, true, true, []).replies[0].data.commands;
+  assert.notEqual(next.id, first.id);
+  assert.equal(next.type, 'open');
+  h.commands.acknowledge(next.id, true);
+  assert.deepEqual(await Promise.all(fresh), [true, true]);
+  h.commands.acknowledge(first.id, true);
+  assert.equal(await old, true);
+  assert.equal(h.timers.size, 0);
+});
+
+test('an old delivery timing out cannot promote a blocked Toggle to startup Play', async () => {
+  const h = harness({ selected: ['1', { title: 'Song', pageId: 'old', lastMediaSyncAt: 1000 }] });
+  h.channel(true);
+  const old = h.commands.request('volume_delta', 4);
+  await h.advance(5000);
+  h.session.online = true;
+  const blocked = h.commands.request('toggle');
+  await h.advance(40000);
+  await h.advance(2000);
+  assert.deepEqual(h.launches, []);
+  const poll = h.channel(true, true, true, []);
+  assert.equal(poll.replies.length, 0);
+  assert.equal(await old, false);
+  assert.equal(await blocked, false);
+  poll.close();
+});
+
 test('a delivered command never triggers native fallback or replay after timeout', async () => {
   const h = harness(), input = h.commands.request('next');
   const a = h.channel();

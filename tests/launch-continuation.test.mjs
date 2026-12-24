@@ -3,6 +3,32 @@ import assert from 'node:assert/strict';
 import { createBridgeFixture } from './helpers/bridge.mjs';
 const prefix = 'io.github.minjungw00.musicdeckbridge.';
 
+test('a lost result between polls does not block a fresh launch after the contact grace period', async t => {
+  const { post } = await createBridgeFixture(t);
+  const { body: { token } } = await post('/pair', { pin: '654321' });
+  const press = name => post('/__test/event', { token, event: {
+    event: 'keyDown', action: prefix + name, context: name, payload: {},
+  } });
+  const listen = clientIds => post('/browser-listen', { token, concurrent: true, clientIds });
+  await post('/sync', { token, clientId: 1, browserCommands: true,
+    state: { title: 'Song', pageId: 'original', playing: true, volume: 27 } });
+  await press('volumeup');
+  const [old] = (await listen([1])).body.commands;
+  assert.equal(old.type, 'volume_delta');
+  // Exit before sending a result or starting another poll.
+  await new Promise(resolve => setTimeout(resolve, 3200));
+  await press('toggle');
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  const { body: { commands } } = await listen([]);
+  assert.equal(commands.length, 1);
+  const [fresh] = commands;
+  assert.notEqual(fresh.id, old.id);
+  assert.equal(fresh.type, 'toggle');
+  assert.equal(fresh.nativeLaunched, true);
+  assert.equal(fresh.pageId, undefined);
+  await post('/browser-result', { token, id: fresh.id, ok: true });
+});
+
 test('cold-start requests retain all button and dial inputs through startup and cancel on re-pairing', async t => {
   const bridge = await createBridgeFixture(t, { prefix: 'music-deck-launch-' });
   const post = bridge.post;

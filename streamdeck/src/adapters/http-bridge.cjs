@@ -56,7 +56,8 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       return sendHttp(res, 401, { error: 'Not paired, or extension ID changed' }, origin);
     }
     const { session, commands } = target;
-    session.contact();
+    // Injected Deck inputs do not prove that the extension is still online.
+    if (!(isTest && req.url === '/__test/event')) session.contact();
     if (req.url === '/unpair') {
       browsers.unpair(target);
       return sendHttp(res, 200, { ok: true }, origin);
