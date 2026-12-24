@@ -187,13 +187,13 @@ The popup and sync use one decision per tab and document. The isolated content s
 | --- | --- |
 | No title or ID | Empty. Keep any prior confirmation as a comparison point. |
 | First incomplete observation | Observe until the player bar and API supply the missing fields. |
-| URL and API IDs disagree, or the API title contradicts the visible title | Block the disputed song. Losing the API title alone cannot settle that conflict. |
+| URL and API IDs disagree, or the API title contradicts the visible title | Block the disputed song. Keep the API title with its ID across missing readings and URL changes. Apply it only to that same ID. |
 | Only the title has changed, or only the ID has changed without a corroborating API title | Keep the candidate separate from the last confirmed pair. Repeated reads cannot promote it. |
 | Visible title and API ID agree with available evidence | Confirm the song. Without an API title, accept a change when both the title and ID have moved from the confirmed pair. |
 
 An unresolved observation immediately withdraws the rating and saved-song target. The same player can still handle transport, volume and available queue controls. The stores may show the title, cover and measured volume. A queue ready before the first song can also supply its observed Repeat and Shuffle values. These records cannot start a new saved command.
 
-A new tab publishes its URL provisionally while the worker checks the player. A saved command already opening that exact song can wait within its ten-second restore window. A different saved target or a conflicting observation cancels the command. A provisional record cannot start a new restore.
+A new tab publishes its URL provisionally while the worker checks the player. Repeated reads of the same unopposed URL keep the original restore waiting within its ten-second window. A different saved target or a conflicting observation cancels the command. A provisional record cannot start a new restore. Standalone commands check the selection initially and again before activation and delivery. Intermediate deadline polls do not rescan every player.
 
 The extension's observation model selects a candidate independently of profile storage. A repeated provisional observation can select the remaining player after a tab closes while retaining that player's richer confirmed fields.
 
@@ -278,6 +278,8 @@ Previous may restart the same song. At its beginning, an unchanged ID/position w
 Like and Dislike capture the confirmed song and its live `trackEpoch`. The epoch changes when a confirmation is lost and regained, even on a return to the same song. It stays out of saved records. The content script checks the epoch, ID and labels before dispatch. With no live player the Deck may capture the saved confirmed song ID. It cannot borrow that ID for an unresolved live player.
 
 A URL-less player carries its API ID alongside the title and artist key. In the same task as the click, the top-frame `MAIN` function checks the live API ID, captured URL ID when present, visible title and any API title. A missing API ID permits a bounded retry only before the click.
+
+For a confirmed live selection the content script registers a one-use listener with a random event name. Just before clicking, `MAIN` dispatches that cancelable event synchronously. Only the active listener for the original epoch calls `preventDefault()`. An unanswered event stops the click. The event has no song data or epoch, triggers no command, and the content script removes the listener when the request settles.
 
 After the expected change, a read-only check confirms that the ID still matches. An absent ID leaves the result unconfirmed. A different ID rejects it. Neither outcome repeats the click. Music can render the next rating before the next title. A Dislike in the same mutation batch must precede a change of song labels and still pass the ID check. An immediate skip can therefore leave a real Dislike unconfirmed. After Previous, Next or Dislike, popup ratings wait for a fresh snapshot from the displayed source.
 

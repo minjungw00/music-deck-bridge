@@ -3,8 +3,8 @@
 ## 1.4.0-dev
 
 - Check the player title, URL and player ID together across track changes and worker restarts. Keep transport and volume available while Like, Dislike and saved-song restores wait for a confirmed song.
-- Cancel a delayed rating if the selection changed, even when Music returns to the original song.
-- Wait for a matching saved song to finish loading before applying popup commands. Cancel if the saved target changes.
+- Keep conflicting title evidence when both the URL and player ID disappear. Check the selection again immediately before a rating click, even when Music returns to the original song.
+- Keep a saved popup command waiting while the same song loads. Avoid duplicate player checks that could cause a delayed mute to time out. Cancel if the saved target changes.
 - Require a song ID for Like and Dislike. Enable the buttons once Music identifies the song, even when another song has the same title and artist.
 - Share song IDs between sync and the popup for the same document. Prevent a closed tab from supplying the ID of a different song with matching labels.
 - Check the displayed song before reopening Music and again before applying saved commands. Leave the last track visible when its ID is uncertain and keep Open YouTube Music available.
