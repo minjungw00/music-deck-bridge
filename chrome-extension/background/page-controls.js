@@ -125,7 +125,10 @@
         return Date.now() - stableSince < 140;
       }
       stableSince = null;
-      if (!active || active.current <= 0) return true;
+      // A visible button normally renders a positive value after unmute.
+      // The closed compact menu's API can leave the desktop mute's zero
+      // indefinitely, even after the original gain is confirmed above.
+      if (!active || active.current < 0 || (button && active.current === 0)) return true;
       // Music can render the rounded value again after handling change.
       // Allow one repeat of that value, never chase unrelated changes.
       rounded ??= active.current;

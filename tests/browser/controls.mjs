@@ -104,11 +104,20 @@ test('paired controls survive partial player state and ignore inactive duplicate
       playerBar.querySelector('#expand-volume-slider').remove();
       slider.style.display = '';
     });
+    // A desktop mute zeros the slider. In a closed compact menu the API
+    // unmutes the media without ever updating that zero.
+    await control('volume_set', 27);
+    await control('mute');
+    assert.equal(await music.evaluate(() => slider.value), 0);
     await music.evaluate(() => {
       playerBar.querySelector('.volume').style.display = 'none';
       playerBar.insertAdjacentHTML('beforeend',
         '<button class="expand-button">Controls</button><button id="expand-volume" style="display:none">Mute</button>');
     });
+    await control('mute');
+    assert.deepEqual(await music.evaluate(() => [muted, slider.value]), [false, 27]);
+    await control('volume_delta', 4);
+    assert.equal(await music.evaluate(() => slider.value), 31);
     const tryMute = () => worker.evaluate(() => performBrowserCommand({ type: 'mute', expiresAt: Date.now() + 450 }));
     await music.evaluate(() => { playerBar.querySelector('.expand-button').disabled = true; });
     assert.equal(await tryMute(), false, 'a disabled compact menu must stay disabled');
