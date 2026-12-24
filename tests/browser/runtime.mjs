@@ -159,10 +159,16 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   await secondTab.close();
   await until(async () => await selectedTrack() === 'aaaaaaaaaaa', 'the remaining Music tab is selected after closure');
   await firstTab.close();
+  async function closeForInput(type) {
+    for (const page of browser.pages()) if (page.url().startsWith(musicURL)) await page.close();
+    if (type === 'like' || type === 'dislike') {
+      await until(async () => !await selectedTrack(), 'closed rating target retired');
+    }
+  }
   // Every input starts with zero music tabs. Real tab navigation, script injection,
   // runtime messaging, token validation and result ACKs are used without API mocks.
   for (const type of ['toggle', 'nowplaying', 'prev', 'next', 'mute', 'like', 'dislike', 'volume_delta', 'open']) {
-    for (const page of browser.pages()) if (page.url().startsWith(musicURL)) await page.close();
+    await closeForInput(type);
     const before = await worker.evaluate(() => acknowledgments.length);
     await postEvent(type);
     const ack = await until(async () => (await worker.evaluate(() => acknowledgments))[before], `${type} ACK`);
@@ -219,7 +225,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   // The page model ignores navigation before first playback and cues (pauses)
   // each destination, exposing failures hidden by the old track-ID-only ACK.
   for (const launch of ['toggle', 'nowplaying', 'prev', 'next', 'mute', 'like', 'dislike', 'volume_delta', 'open']) {
-    for (const page of browser.pages()) if (page.url().startsWith(musicURL)) await page.close();
+    await closeForInput(launch);
     let before = await worker.evaluate(() => acknowledgments.length);
     await postEvent(launch);
     assert.equal((await until(async () => (await worker.evaluate(() => acknowledgments))[before], `${launch} launch ACK`)).ok, true);

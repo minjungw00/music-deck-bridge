@@ -191,6 +191,7 @@
         ...(Object.keys(issues).length && { controlIssues: issues }),
         trackConfirmed: Boolean(playerTitle),
         trackId: new URL(location.href).searchParams.get('v') || '',
+        playlistId: new URL(location.href).searchParams.get('list') || '',
         playing: el ? !el.paused && !el.ended : false,
         playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
         muted: el ? !!el.muted : false,

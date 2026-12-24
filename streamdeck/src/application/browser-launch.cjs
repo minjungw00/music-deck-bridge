@@ -15,7 +15,7 @@ function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout
       // A final ACK may have removed the delivery while the next poll is
       // still outstanding. The grace timer owns launch until that gap ends.
       if (request.state === 'delivered' || request.gapUntil) return false;
-      if (!request.popup && (request.queueStartup || !isQueueControl(request.type))) needed = true;
+      if (!request.target.popup && (request.target.queueStartup || !isQueueControl(request.type))) needed = true;
     }
     return needed;
   }

@@ -3,12 +3,13 @@ const { createCommandPoll } = require('./command-poll.cjs');
 const { createBrowserLaunch } = require('./browser-launch.cjs');
 const { EXTENSION_ONLINE_MS } = require('./session-service.cjs');
 const crypto = require('node:crypto');
-const { dispatchBudget, isBrowserCommand, isRatingCommand, isVolumeAdjustment, isQueueControl } =
+const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeAdjustment, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
-const { isPlayerStale, trackKey } = require('../domain/player-state.cjs');
+const { captureTarget, restoreBatch, deliveryPlan } = require('../domain/command-target.cjs');
+const { isPlayerStale } = require('../domain/player-state.cjs');
 const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
 const { ACTION_NAMES, actionName } = require('../domain/actions.cjs');
-const COMMAND_ERRORS = new Set(['pairing-required', 'extension-unavailable', 'command-timeout',
+const COMMAND_ERRORS = new Set(['target-ambiguous', 'target-update-required', 'pairing-required', 'extension-unavailable', 'command-timeout',
   'authorization-lost', 'injection-unavailable', 'receiver-unavailable', 'delivery-uncertain',
   'player-rejected', 'player-not-ready', 'browser-api-failed', 'bridge-unavailable', 'command-failed',
   'autoplay-blocked', 'player-error', 'playback-unconfirmed', 'command-superseded', 'protocol-incompatible',
@@ -16,7 +17,7 @@ const COMMAND_ERRORS = new Set(['pairing-required', 'extension-unavailable', 'co
   'shuffle-update-required', 'shuffle-unavailable']);
 
 // A channel port supplies reply(data, status) and onClose(callback); no HTTP objects enter this service.
-function createCommandService({ getSession, selectedEntry, launch, log, history, tracePlayback = false,
+function createCommandService({ getSession, selectedEntry, savedTrack = () => null, launch, log, history, tracePlayback = false,
   now = Date.now, newId = () => crypto.randomBytes(12).toString('hex'),
   setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
   const legacy = createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout, clearTimeout });
@@ -39,24 +40,6 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   function playbackTrace(request, stage, result) {
     if (tracePlayback && request.type === 'toggle') {
       log(`Playback trace ${JSON.stringify({ id: request.id, stage, ...(result ? { result } : {}) })}`);
-    }
-  }
-  function canRestore(type, popup, pageId) {
-    return Boolean(pageId && !popup && !isRatingCommand(type) && !isQueueControl(type));
-  }
-  function prepareStartupBatch(clientIds, restarted, workerId) {
-    // A worker can reconnect before the native launch delay elapses.
-    // Bind the whole batch once, before the first reply consumes the poll.
-    if (!clientIds || (!restarted && !startup.tabPending)) return;
-    for (const item of browserRequests.values()) {
-      if (item.state !== 'queued' || item.live || item.popup) continue;
-      if (workerId && item.sourceWorkerId === workerId && item.pageId) continue;
-      if (clientIds.length === 0) item.startup = true;
-      else if (restarted && clientIds.length === 1 && canRestore(item.type, item.popup, item.pageId)) {
-        item.preferredTabId = clientIds[0];
-        item.restoredTab = true;
-        item.startup = true;
-      }
     }
   }
   function disconnectBrowser() {
@@ -124,46 +107,27 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const pending = [...browserRequests.values()];
     const request = browserWaiter?.concurrent ? pending.find(item => item.state === 'queued' && !item.duplicateOf) : pending[0];
     if (!browserWaiter || !request || request.state === 'delivered' || request.duplicateOf) return;
-    // The browser poll has reconciled closed tabs, including those that could
-    // not report their closure before Chrome exited. Keep the track binding
-    // if the original tab is still present after a brief polling gap.
-    const selected = request.queueStartup ? selectedEntry() : null;
-    const selectedTabId = selected ? Number(selected[0]) : null;
-    const queueStartup = request.queueStartup && (!request.playerKey ||
-      !(browserWaiter.clientIds?.includes(request.preferredTabId) ?? (selectedTabId === request.preferredTabId)));
-    if (isQueueControl(request.type) && (!supports(request.type) || (queueStartup && !browserWaiter.queueStartup))) {
-      return request.finish(false, `${request.type}-update-required`);
-    }
+    const plan = deliveryPlan(request, browserWaiter, selectedEntry);
+    if (plan.error) return request.finish(false, plan.error);
     if (browserWaiter.concurrent && pending.filter(item => item.state === 'delivered').length >= 8) return;
-    if ((request.live || (!request.startup && !queueStartup && request.pageId)) &&
+    if (plan.live &&
         now() - request.issuedAt >= dispatchBudget(request.type)) {
       return request.finish(false, 'command-timeout');
     }
-    const preferredTabId = queueStartup ? selectedTabId : request.preferredTabId;
-    const playerKey = queueStartup ? undefined : request.playerKey;
-    const refreshPlayer = Boolean(playerKey && request.refreshPlayer);
-    if (refreshPlayer && (!browserChannel?.refreshPlayer || !request.pageId)) return request.finish(false, 'player-not-ready');
     request.state = 'delivered';
     request.gapUntil = 0;
     clearTimeout(request.dispatchTimer);
     playbackTrace(request, 'bridge-delivered');
     const nativeLaunched = startup.consumeLaunch();
-    const checkResume = !nativeLaunched && browserWaiter.restarted && request.restoredTab && request.type === 'toggle';
+    const checkResume = !nativeLaunched && browserWaiter.restarted && request.route === 'restored' && request.type === 'toggle';
     // An idle long poll can outlive the contact grace period. Count from
     // delivery while the channel is still attached.
     browserWaiter.onDelivery?.();
     browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount,
-      issuedAt: request.issuedAt, source: request.popup ? 'popup' : 'deck',
-      ...(request.startup && { startup: true }),
-      ...(request.restoredTab && { restoredTab: true }),
-      ...(checkResume && { resumeFromPageId: request.pageId }),
-      expiresAt: request.expiresAt, nativeLaunched,
-      ...(request.pageId && !queueStartup && !request.startup ? { pageId: request.pageId } : {}),
-      preferredTabId, ...(request.trackKey ? { trackKey: request.trackKey } : {}),
-      ...(refreshPlayer && { refreshPlayer }),
-      ...(playerKey ? { playerKey } : {}), ...(queueStartup ? { queueStartup: true } : {}) }] });
+      ...plan.fields, issuedAt: request.issuedAt, expiresAt: request.expiresAt, nativeLaunched,
+      ...(checkResume && { resumeFromPageId: request.target.pageId }) }] });
   }
-  function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, refreshPlayer = false, clientIds, workerId } = {}) {
+  function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, refreshPlayer = false, strictTargets = false, clientIds, workerId } = {}) {
     // One paired extension profile owns the browser-wide channel, even with no tabs.
     const { contactEpoch } = getSession();
     const previous = browserChannel;
@@ -171,7 +135,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const restarted = previous?.concurrent && (workerId || previous.workerId ?
       workerId !== previous.workerId : contactEpoch !== previous.contactEpoch);
     if (restarted) disconnectBrowser();
-    prepareStartupBatch(clientIds, restarted, workerId);
+    restoreBatch(browserRequests.values(), { clientIds, restarted, workerId }, startup.tabPending);
     // A reused tab ID survives reconciliation. Keep only the exact snapshot
     // left by the previous worker until the new one publishes its own state.
     let restoring;
@@ -188,7 +152,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       browserWaiter = null;
       if (interrupted && concurrent) disconnectBrowser();
     }, { setTimeout, clearTimeout });
-    browserWaiter = { concurrent, clientIds, queueStartup, restarted, reply: poll.reply, onDelivery: channel.onDelivery };
+    browserWaiter = { concurrent, clientIds, repeat, shuffle, queueStartup, strictTargets, refreshPlayer, restarted, reply: poll.reply, onDelivery: channel.onDelivery };
     poll.start();
     flushBrowserRequest();
   }
@@ -231,11 +195,15 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       return false;
     }
     const isQueue = isQueueControl(type);
-    const queueStartup = isQueue && !playerKey && (!state?.title || !browserWaiter);
+    const target = captureTarget(type, entry, { popup, playerKey, savedTrack, stale: stale(state), listening: !!browserWaiter });
+    if (isRatingCommand(type) && !target.trackKey) {
+      result.error = lastCommandError = recordFailure('player-not-ready');
+      return false;
+    }
+    const { pageId, queueStartup } = target;
     if (isQueue) {
       const error = queueStartup ? (session.paired ? '' : 'pairing-required') : queueError(type, state);
       if (error) { result.error = lastCommandError = recordFailure(error); return false; }
-      if (state?.title) playerKey = trackKey(state);
     }
     // Keep existing controls available when paired with a legacy extension.
     if (type !== 'open' && !isQueue && !browserChannel && entry && !playerKey) {
@@ -265,19 +233,16 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     let resolve;
     const promise = new Promise(done => { resolve = done; });
     const issuedAt = now();
-    const pageId = type !== 'open' && state?.title ? state.pageId : undefined;
-    const restoredTab = canRestore(type, popup, pageId) && browserChannel?.restoring === state;
-    const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.startup));
+    const restoredTab = pageId && !popup && canRestoreTab(type) && browserChannel?.restoring === state;
+    const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
     const timeout = isQueue && !queueStartup ? 4000 : 45000;
     const request = {
       id: newId(), type, amount, promise, result, state: 'queued', order: ++latestRequest,
-      popup, issuedAt, startup: restoredTab || (!state?.title && !popup), restoredTab, duplicateOf, gapUntil,
+      target, issuedAt, duplicateOf, gapUntil,
+      route: restoredTab ? 'restored' : target.cold ? 'startup' : 'live',
+      restoredId: restoredTab ? target.tabId : undefined,
       live: waiting.length > 0 && !cold,
-      expiresAt: issuedAt + timeout, preferredTabId: entry ? Number(entry[0]) : null,
-      // Capture the page on input, never from a later poll after a reload.
-      pageId, sourceWorkerId: state?.workerId,
-      playerKey, queueStartup, refreshPlayer: stale(state),
-      trackKey: isRatingCommand(type) && state?.title ? trackKey(state) : null,
+      expiresAt: issuedAt + timeout,
       finish(ok, reason = 'command-failed') {
         if (!['queued', 'delivered'].includes(request.state)) return;
         clearTimeout(request.timer);
@@ -361,9 +326,9 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     get polling() { return Boolean(browserWaiter) || legacy.polling; },
     cancelDeck() {
       history?.cancelPlaybackCheck();
-      for (const old of detached.values()) if (!old.popup) old.finish(false, 'command-superseded');
+      for (const old of detached.values()) if (!old.target.popup) old.finish(false, 'command-superseded');
       // Detach the whole batch before finishing any item, since finish can dispatch the next one.
-      const pending = [...browserRequests.values()].filter(request => !request.popup);
+      const pending = [...browserRequests.values()].filter(request => !request.target.popup);
       for (const request of pending) browserRequests.delete(request.id);
       startup.reset();
       legacy.clearQueue();

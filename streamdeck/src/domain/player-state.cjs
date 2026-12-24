@@ -18,6 +18,7 @@ function normalizeState(data, timestamp = Date.now()) {
   const identity = normalizeTrackIdentity({ title: String(s.title ?? ''), artist: String(s.artist ?? ''), trackId: s.trackId });
   return {
     ...identity,
+    ...(typeof s.playlistId === 'string' && /^[a-zA-Z0-9_-]{1,180}$/.test(s.playlistId) ? { playlistId: s.playlistId } : {}),
     ...(typeof s.pageId === 'string' && /^[a-f0-9-]{36}$/.test(s.pageId) ? { pageId: s.pageId } : {}),
     ...(typeof s.workerId === 'string' && /^[a-f0-9-]{36}$/.test(s.workerId) ? { workerId: s.workerId } : {}),
     cover: typeof s.cover === 'string' ? s.cover.slice(0, 4096) : '',

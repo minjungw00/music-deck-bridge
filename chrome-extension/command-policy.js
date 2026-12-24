@@ -29,7 +29,30 @@
   // Limits apply to dispatch on an existing player. Confirmation and cold
   // startup have independent deadlines.
   const dispatchBudget = type => isVolumeCommand(type) ? 1000 : 2000;
-  const api = Object.freeze({ dispatchBudget, isRatingCommand, isQueueControl, isVolumeAdjustment,
+  const canRestoreTab = type => transport.includes(type) || isVolumeCommand(type);
+  // Only Open may choose a window for the user. A control needs a unique
+  // candidate or affirmative evidence linking it to the captured player.
+  function resolveTab(command, tabs, replacementId) {
+    const { type, preferredTabId: id, pageId, playerKey, trackKey } = command;
+    const direct = tabs.find(tab => tab.id === id);
+    if (type === 'open') return { tab: direct || tabs.find(tab => tab.active) || tabs[0] };
+    if (isRatingCommand(type) && !trackKey) return { error: 'player-not-ready' };
+    if (command.source === 'deck' && !playerKey && !trackKey && canRestoreTab(type)) {
+      const sleeping = direct || tabs.find(tab => tab.id === replacementId);
+      if (sleeping?.discarded) return { tab: sleeping, waking: true };
+    }
+    if (direct) return { tab: direct };
+    // A tab can close before its final sync reaches the bridge. Only a Deck
+    // transport or volume input can open an empty browser in that interval.
+    if (!tabs.length && !command.restoredTab && command.source === 'deck' &&
+        !playerKey && !trackKey && canRestoreTab(type)) return { create: true };
+    if (pageId || command.restoredTab || playerKey || (Number.isInteger(id) && !command.startup)) {
+      return { error: 'player-changed' };
+    }
+    if (tabs.length > 1) return { error: 'target-ambiguous' };
+    return { tab: tabs[0] };
+  }
+  const api = Object.freeze({ dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
     isVolumeCommand, isPlaybackCommand, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -53,7 +53,7 @@ function createRuntime(storage, pairing, history) {
       if (state.cover && !image) void covers.load(state.cover, state.coverFallback);
     }
   } });
-  const commands = createCommandService({ selectedEntry: players.selected, log, history,
+  const commands = createCommandService({ selectedEntry: players.selected, savedTrack: () => lastTrack.snapshot, log, history,
     tracePlayback: version.endsWith('-dev'),
     getSession: () => session.access, launch: isTest ? async () => {} : launchBrowser });
   const covers = createCoverStore({ selectedSource: () => players.selected()?.[1].cover,

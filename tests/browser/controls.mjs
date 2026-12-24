@@ -410,3 +410,63 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await context.close();
   }
 });
+
+test('two discarded Music tabs never accept a rating based on tab order', { timeout: 30000 }, async t => {
+  const bridge = await createBridgeFixture(t);
+  const extension = resolve(process.env.MDB_TEST_EXTENSION || 'chrome-extension');
+  const browser = process.env.MDB_TEST_BROWSER || 'chrome';
+  const context = await chromium.launchPersistentContext(join(bridge.directory, 'profile'), {
+    channel: browser === 'edge' ? 'msedge' : 'chromium', headless: true,
+    executablePath: process.env.MDB_TEST_EXECUTABLE || undefined,
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+  });
+  t.after(() => context.close());
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  await worker.evaluate(async ({ port, browser }) => {
+    await setLocalPort(port);
+    if (!(await management.pair({ pin: '654321', browser })).ok) throw Error('pairing failed');
+    const original = fetch;
+    globalThis.results = [];
+    globalThis.fetch = async (url, options) => {
+      if (url.endsWith('/browser-result')) results.push(JSON.parse(options.body).reason || 'ok');
+      return original(url, options);
+    };
+  }, { port: bridge.port, browser });
+  const music = 'https://music.youtube.com/';
+  await context.route(music + '**', route => route.fulfill({ contentType: 'text/html', body: fixture() }));
+  const waitFor = async check => {
+    const end = performance.now() + 5000;
+    while (!await check()) {
+      assert.ok(performance.now() < end, 'timed out waiting for worker');
+      await new Promise(resolve => setTimeout(resolve, 35));
+    }
+  };
+  const selected = () => worker.evaluate(async () => (await management.check()).player?.key);
+  for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb']) {
+    const page = await context.newPage();
+    await page.goto(music + 'watch?v=' + id);
+    await page.bringToFront();
+    await waitFor(async () => await selected() === id);
+  }
+  await context.newPage();
+  await worker.evaluate(async () => {
+    for (const tab of await chrome.tabs.query({ url: 'https://music.youtube.com/*' })) {
+      if (!(await chrome.tabs.discard(tab.id)).discarded) throw Error('not discarded');
+    }
+  });
+  await waitFor(async () => !await selected());
+  for (const [i, type] of ['like', 'dislike'].entries()) {
+    await worker.evaluate(async ({ type, i }) => {
+      if (i) {
+        const tabs = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+        await chrome.tabs.move(tabs[1].id, { index: 0 });
+      }
+      await post('/__test/event', { token: await pairedToken(), event: { event: 'keyDown',
+        action: 'io.github.minjungw00.musicdeckbridge.' + type, context: type, payload: {} } });
+    }, { type, i });
+    await waitFor(() => worker.evaluate(i => results.length > i, i));
+    assert.equal(await worker.evaluate(i => results[i], i), 'target-ambiguous');
+    assert.deepEqual(await worker.evaluate(async () =>
+      (await chrome.tabs.query({ url: 'https://music.youtube.com/*' })).map(tab => tab.discarded)), [true, true]);
+  }
+});

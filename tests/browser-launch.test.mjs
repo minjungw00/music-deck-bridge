@@ -76,7 +76,7 @@ test('slow startup retries check in with the bridge before its contact grace exp
 test('every control opens a missing player and then performs its original input', async () => {
   for (const type of ['open', 'toggle', 'prev', 'next', 'mute', 'volume_delta', 'like', 'dislike']) {
     const h = harness({ injectionFailures: 1 });
-    assert.equal(await h.api.performBrowserCommand({ id: type, type, amount: 8 }), true);
+    assert.equal(await h.api.performBrowserCommand({ id: type, type, amount: 8, ...(['like', 'dislike'].includes(type) && { trackKey: 'song' }) }), true);
     const creates = h.calls.filter(c => c[0] === 'create');
     assert.equal(creates.length, 1);
     assert.equal(creates[0][1].url, 'https://music.youtube.com/');
@@ -183,7 +183,7 @@ test('discarded, frozen and loading players receive the requested input after re
 
 test('commands wait for readiness with a deadline and never retry an ambiguous delivery', async () => {
   const waiting = harness({ response: () => ({ ok: false, retry: true }) });
-  assert.equal(await waiting.api.performBrowserCommand({ type: 'like' }), false);
+  assert.equal(await waiting.api.performBrowserCommand({ type: 'like', trackKey: 'song' }), false);
   assert.ok(waiting.calls.filter(c => c[0] === 'message').length > 1);
   const failed = harness({ response: () => { throw Error('Reply lost'); } });
   assert.equal(await failed.api.performBrowserCommand({ type: 'next' }), false);
@@ -295,13 +295,13 @@ test('a transient browser-channel failure reconnects without waiting for a maint
   assert.equal(attempts, 2);
 });
 
-test('newly opened players use their restored current track while existing players keep stale-track protection', async () => {
+test('new and existing players both enforce the captured song', async () => {
   for (const existing of [false, true]) {
     const h = harness({ tabs: existing ? [{ id: 1, windowId: 10 }] : [] });
     assert.equal(await h.api.performBrowserCommand({ type: 'like', trackKey: 'previous-track' }), true);
     const input = h.calls.find(c => c[0] === 'message')[2].command;
-    assert.equal(input.trackKey, existing ? 'previous-track' : undefined);
-    assert.equal(input.allowCurrentTrack, !existing);
+    assert.equal(input.trackKey, 'previous-track');
+    assert.ok(!input.allowCurrentTrack);
   }
 });
 
@@ -512,7 +512,7 @@ test('an accepted navigation never returns to tab dispatch on an old receiver re
 test('readiness expiry retains one bounded diagnostic with no raw DOM fields', async () => {
   const h = harness({ tabs: [{ id: 7 }], response: () => ({ ok: false, retry: true,
     diagnostic: { button: 'missing', queueReady: false, title: 'PRIVATE' } }) });
-  assert.equal(await h.api.performBrowserCommand({ id: 'rating', type: 'like' }), false);
+  assert.equal(await h.api.performBrowserCommand({ id: 'rating', type: 'like', trackKey: 'song' }), false);
   const failure = h.api.failure();
   assert.equal(failure.reason, 'player-not-ready');
   assert.equal(failure.command, 'like');
@@ -546,7 +546,7 @@ test('a retry or queued command cannot move to another document in the same tab'
     } });
     h.context.chrome.scripting.executeScript = async () => [{ result: page }];
     const diagnostic = {};
-    const ok = await h.api.performBrowserCommand({ type: 'like', preferredTabId: 7,
+    const ok = await h.api.performBrowserCommand({ type: 'like', preferredTabId: 7, trackKey: 'song',
       ...(queued && { pageId: 'original' }) }, undefined, diagnostic);
     assert.equal(ok, false);
     assert.equal(diagnostic.reason, 'player-changed');
@@ -571,7 +571,7 @@ test('a pending rating allows transport through but keeps later ratings in order
       return { ok: true, json: async () => ({}) };
     }
     const type = incoming.shift();
-    return { ok: true, json: async () => type ? { commands: [{ id: type, type, preferredTabId: 1 }] } : {} };
+    return { ok: true, json: async () => type ? { commands: [{ id: type, type, preferredTabId: 1, ...(type !== 'next' && { trackKey: 'song' }) }] } : {} };
   };
   const listening = h.api.startBrowserListener();
   try {
@@ -596,7 +596,7 @@ test('live dispatch budgets include time already spent queued and keep confirmat
   for (const [type, budget] of [['like', 2000], ['toggle', 2000], ['volume_delta', 1000]]) {
     const h = harness({ tabs: [{ id: 1 }] });
     const now = h.context.Date.now();
-    const input = { type, preferredTabId: 1, issuedAt: now - budget - 10, expiresAt: now + 40000 };
+    const input = { type, ...(type === 'like' && { trackKey: 'song' }), preferredTabId: 1, issuedAt: now - budget - 10, expiresAt: now + 40000 };
     assert.equal(await h.api.performBrowserCommand(input), false);
     assert.ok(!h.calls.some(c => c[0] === 'message'));
     assert.equal(h.api.failure().reason, 'command-timeout');
@@ -605,5 +605,52 @@ test('live dispatch budgets include time already spent queued and keep confirmat
     const receipt = h.calls.find(c => c[0] === 'message')[2];
     assert.equal(receipt.dispatchBy, now - 250 + budget);
     assert.ok(receipt.expiresAt > receipt.dispatchBy);
+  }
+});
+
+test('tab order never resolves an ambiguous Deck input, including after memory discard', async () => {
+  const pair = [{ id: 1, discarded: true }, { id: 2, discarded: true }];
+  for (const tabs of [pair, [...pair].reverse(), [{ id: 1 }, { id: 2, active: true }]]) {
+    for (const type of ['toggle', 'prev', 'next', 'mute', 'volume_delta', 'repeat', 'shuffle', 'like', 'dislike']) {
+      const h = harness({ tabs, pageId: 'new' });
+      const diagnostic = {};
+      const input = { type, source: 'deck', startup: true, trackKey: 'bbbbbbbbbbb' };
+      assert.equal(await h.api.performBrowserCommand(input, undefined, diagnostic), false, type);
+      assert.equal(diagnostic.reason, 'target-ambiguous');
+      assert.deepEqual(h.calls.map(([name]) => name), ['query']);
+    }
+  }
+});
+
+test('a lost bound tab never turns a rating into a request for the current song', async () => {
+  for (const tabs of [[], [{ id: 2, active: true }]]) {
+    const h = harness({ tabs, pageId: 'new' });
+    const diagnostic = {};
+    const input = { source: 'deck', type: 'like', trackKey: 'bbbbbbbbbbb', pageId: 'old', preferredTabId: 1 };
+    assert.equal(await h.api.performBrowserCommand(input, undefined, diagnostic), false);
+    assert.equal(diagnostic.reason, 'player-changed');
+    assert.deepEqual(h.calls.map(([name]) => name), ['query']);
+  }
+});
+
+test('a rating without a known song cannot start or mutate a player', async () => {
+  for (const tabs of [[], [{ id: 1 }]]) {
+    const h = harness({ tabs });
+    const diagnostic = {};
+    assert.equal(await h.api.performBrowserCommand({ source: 'deck', type: 'like' }, undefined, diagnostic), false);
+    assert.equal(diagnostic.reason, 'player-not-ready');
+    assert.ok(!h.calls.some(([name]) => ['create', 'message', 'update'].includes(name)));
+  }
+});
+
+test('only an empty browser permits a Deck transport or volume input to release a closed page', async () => {
+  for (const type of ['toggle', 'volume_delta']) {
+    for (const tabs of [[], [{ id: 2 }]]) {
+      const h = harness({ tabs, pageId: 'new' });
+      const input = { type, source: 'deck', preferredTabId: 1, pageId: 'old' };
+      const empty = !tabs.length;
+      assert.equal(await h.api.performBrowserCommand(input), empty);
+      assert.deepEqual(h.calls.filter(c => c[0] === 'message').map(c => c[2].pageId), empty ? ['new'] : []);
+    }
   }
 });

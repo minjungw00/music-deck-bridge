@@ -22,9 +22,10 @@
     async function command(message) {
       if (!message || typeof message.type !== 'string' || !isActive()) return { ok: false };
       const queueStartup = message.queueStartup === true && isQueueControl(message.type);
-      const scopedTrack = message.playerKey || queueStartup ? current() : null;
+      const scopedTrack = message.playerKey || isQueueControl(message.type) ? current() : null;
       if (queueStartup && !scopedTrack.trackConfirmed) return { ok: false, retry: true };
-      if (message.playerKey && keyFor(scopedTrack) !== message.playerKey) {
+      if ((message.playerKey && keyFor(scopedTrack) !== message.playerKey) ||
+          (message.playlistId && scopedTrack?.playlistId !== message.playlistId)) {
         scheduleSync(60);
         return { ok: false, reason: 'player-changed' };
       }
@@ -54,9 +55,10 @@
     }
 
     async function rateTrack(message, state) {
-      if (!state.title) return { ok: false, retry: true };
+      if (!message.trackKey) return { ok: false, reason: 'player-not-ready' };
+      if (!state.title || !state.trackConfirmed) return { ok: false, retry: true };
       const key = keyFor(state);
-      if (message.trackKey ? message.trackKey !== key : !message.allowCurrentTrack) return { ok: false };
+      if (message.trackKey !== key) return { ok: false, reason: 'player-changed' };
       const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
       if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);
       const target = message.type.toUpperCase();

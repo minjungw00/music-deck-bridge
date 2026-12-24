@@ -3,20 +3,20 @@ import assert from 'node:assert/strict';
 import { createCommandService } from '../streamdeck/src/application/command-service.cjs';
 import { createDeckHistory } from '../streamdeck/src/application/deck-history.cjs';
 
-function harness({ selected = null, history } = {}) {
+function harness({ selected = null, history, savedTrack } = {}) {
   let clock = 1000, id = 0;
   const timers = new Map(), launches = [];
   const session = { paired: true, generation: 1, blocked: false, pairingRequired: false };
-  const commands = createCommandService({ getSession: () => session, selectedEntry: () => selected, history,
+  const commands = createCommandService({ getSession: () => session, selectedEntry: () => selected, history, savedTrack,
     now: () => clock, newId: () => String(++id), log() {},
     launch: async options => { launches.push(options); },
     setTimeout: (run, delay) => { const key = ++id; timers.set(key, { run, at: clock + delay }); return key; },
     clearTimeout: key => timers.delete(key) });
-  function channel(concurrent = false, repeat = false, queueStartup = false, clientIds, refreshPlayer = false, workerId) {
+  function channel(concurrent = false, repeat = false, queueStartup = false, clientIds, refreshPlayer = false, workerId, strictTargets = true) {
     const replies = [];
     let close;
     commands.listenBrowser({ reply: (data, status = 200) => replies.push({ data, status }), onClose: fn => { close = fn; } },
-      { concurrent, repeat, shuffle: repeat, queueStartup, clientIds, refreshPlayer, workerId });
+      { concurrent, repeat, shuffle: repeat, queueStartup, clientIds, refreshPlayer, workerId, strictTargets });
     return { replies, close };
   }
   return { commands, session, launches, timers, channel, select(entry) { selected = entry; }, async advance(ms) {
@@ -926,4 +926,26 @@ test('a layout hint belongs to the browser and input that failed', async () => {
   assert.equal(await result, false);
   assert.equal(history.latest.controlIssue, 'hidden');
   assert.equal(history.latest.browser, 'firefox');
+});
+
+test('a cold Deck rating captures the saved song once and requires target support', async () => {
+  for (const strictTargets of [true, false]) {
+    let saved = { title: 'B', trackId: 'bbbbbbbbbbb' };
+    const h = harness({ savedTrack: () => saved });
+    const input = h.commands.request('like');
+    saved = { title: 'A', trackId: 'aaaaaaaaaaa' };
+    const poll = h.channel(true, true, true, [1], true, 'worker', strictTargets);
+    if (strictTargets) {
+      const [command] = poll.replies[0].data.commands;
+      assert.equal(command.trackKey, 'bbbbbbbbbbb');
+      h.commands.acknowledge(command.id, true);
+      assert.equal(await input, true);
+    } else {
+      assert.equal(poll.replies.length, 0);
+      assert.equal(await input, false);
+      assert.equal(h.commands.lastError, 'target-update-required');
+      poll.close();
+    }
+    assert.equal(h.timers.size, 0);
+  }
 });

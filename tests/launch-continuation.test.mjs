@@ -135,6 +135,9 @@ test('cold-start requests retain all button and dial inputs through startup and 
     } });
     assert.equal(result.status, 200);
   }
+  await post('/sync', { token, clientId: 7, browserCommands: true,
+    state: { title: 'Song', trackId: 'aaaaaaaaaaa', trackConfirmed: true } });
+  await post('/player-closed', { token, clientId: 7 });
   const types = ['prev', 'next', 'mute', 'like', 'dislike', 'toggle', 'open'];
   for (const name of types) await event(name);
   await event('open'); // Launch-only duplicates coalesce; functional inputs remain ordered.
@@ -142,12 +145,13 @@ test('cold-start requests retain all button and dial inputs through startup and 
   await new Promise(resolve => setTimeout(resolve, 2200));
   const seen = new Set();
   for (const [index, type] of types.entries()) {
-    const result = await post('/browser-listen', { token });
+    const result = await post('/browser-listen', { token, strictTargets: true });
     assert.equal(result.status, 200);
     const commands = result.body.commands;
     assert.equal(commands.length, 1);
     const command = commands[0];
     assert.equal(command.type, type);
+    if (['like', 'dislike'].includes(type)) assert.equal(command.trackKey, 'aaaaaaaaaaa');
     assert.equal(command.nativeLaunched, index === 0);
     assert.equal(command.preferredTabId, null);
     assert.ok(command.expiresAt > Date.now());
@@ -161,7 +165,7 @@ test('cold-start requests retain all button and dial inputs through startup and 
   await event('volume', 'dialDown');
   await event('trackdial', 'touchTap');
   for (const [type, amount] of [['volume_delta', 6], ['prev', 0], ['prev', 0], ['prev', 0], ['mute', 0], ['toggle', 0]]) {
-    const { body: { commands } } = await post('/browser-listen', { token });
+    const { body: { commands } } = await post('/browser-listen', { token, strictTargets: true });
     assert.equal(commands[0].type, type);
     assert.equal(commands[0].amount, amount);
     await post('/browser-result', { token, id: commands[0].id, ok: true });

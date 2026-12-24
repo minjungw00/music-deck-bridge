@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
+  const { resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
 
@@ -17,18 +17,6 @@
     function onReplaced(added, removed) {
       replacements.set(removed, { added, at: Date.now() });
       if (replacements.size > 64) replacements.delete(replacements.keys().next().value);
-    }
-    function discardedTarget(command, tabs) {
-      if (command.source !== 'deck' || command.playerKey || command.trackKey ||
-          isRatingCommand(command.type) || isQueueControl(command.type) || command.type === 'open') return;
-      const id = command.preferredTabId;
-      const direct = tabs.find(tab => tab.id === id);
-      if (direct) return direct.discarded ? direct : undefined;
-      // No queued Deck request outlives its 45-second startup allowance.
-      const replacement = replacements.get(id);
-      if (replacement && Date.now() - replacement.at < 45000) {
-        return tabs.find(tab => tab.id === replacement.added && tab.discarded);
-      }
     }
     async function performBrowserCommand(command, stillPaired = async () => true, diagnostic = {}, onAccepted = () => {}) {
       if (!isBrowserCommand(command?.type)) return false;
@@ -91,20 +79,21 @@
         return failed(reason);
       };
       if (!await allowed()) return denied();
-      const query = () => chrome.tabs.query({ url: MUSIC_URL + '*' });
-      const select = tabs => tabs.find(tab => tab.id === command.preferredTabId) || tabs.find(tab => tab.active) || tabs[0];
-      const tabs = await query();
-      const waking = discardedTarget(command, tabs);
-      let tab = waking || select(tabs);
-      // A closed tab can still be in the bridge snapshot when a new Deck
-      // input intentionally opens Music. Pin the newly created page on injection.
-      let pageId = tab && !waking ? command.pageId : undefined;
+      const tabs = await chrome.tabs.query({ url: MUSIC_URL + '*' });
+      const replacement = replacements.get(command.preferredTabId);
+      const decision = resolveTab(command, tabs, replacement && Date.now() - replacement.at < 45000
+        ? replacement.added : undefined);
+      let tab = decision.tab;
+      let pageId = decision.waking || decision.create ? undefined : command.pageId;
       function changedDocument() {
         recordFailure(command.type, { reason: 'player-changed', diagnostic: { documentChanged: true } });
         return failed('player-changed');
       }
-      if (!waking && (pageId || command.restoredTab) && (!tab || tab.id !== command.preferredTabId)) return changedDocument();
-      if (command.playerKey && (!tab || tab.id !== command.preferredTabId)) return failed('player-changed');
+      if (decision.error === 'player-changed') return changedDocument();
+      if (decision.error) {
+        recordFailure(command.type, { reason: decision.error });
+        return failed(decision.error);
+      }
       let opened = command.nativeLaunched === true;
       if (!tab) {
         if (!await allowed(true)) return denied();
@@ -138,7 +127,7 @@
           const injected = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] },
             files: contentScripts, world: 'ISOLATED' });
           const currentPage = injected?.[0]?.result;
-          if ((command.restoredTab || waking) && !currentPage) return changedDocument();
+          if ((command.restoredTab || decision.waking) && !currentPage) return changedDocument();
           if (pageId && currentPage !== pageId) return changedDocument();
           if (typeof currentPage === 'string') pageId = currentPage;
         } catch { diagnostic.reason = 'injection-unavailable'; await retryLater(); continue; }
@@ -156,11 +145,11 @@
         let result;
         let accepted = false;
         try {
-          const trackKey = !opened && (!resuming || command.pageId) ? command.trackKey : undefined;
+          const { trackKey, playlistId } = command;
           result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
             expiresAt, dispatchBy: deadline, dispatchOnly: true, command: {
               type,
-              amount: command.amount, trackKey, allowCurrentTrack: !trackKey,
+              amount: command.amount, trackKey, playlistId,
               ...(group?.moreVolume && isVolumeAdjustment(type) && { moreVolume: true }),
               ...(command.playerKey ? { playerKey: command.playerKey } : {}),
               ...(queueStartup ? { queueStartup: true } : {}),

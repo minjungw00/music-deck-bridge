@@ -244,7 +244,7 @@ test('dispatch receipts and repeated final-result reads do not replay a browser 
 
 test('a rating requested while opening acts on the restored song once', async () => {
   const input = { type: 'bridge-command', id: 'like-once',
-    command: { type: 'like', allowCurrentTrack: true } };
+    command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } };
   const result = await scenario(false, { commands: [], browserInputs: [{ message: input }, { message: input }] });
   assert.deepEqual(result.ratingClicks, ['like']);
   assert.ok(result.browserResponses.every(response => response.ok));
@@ -262,14 +262,14 @@ test('untrusted and expired browser messages do not operate the player', async (
 test('rating readiness identifies unavailable controls without exposing metadata', async () => {
   for (const available of [false, true]) {
     const result = await scenario(false, { commands: [], ratingsAvailable: available, ratingsDisabled: true,
-      browserInputs: [{ message: { type: 'bridge-command', id: 'rating', command: { type: 'like', allowCurrentTrack: true } } }] });
+      browserInputs: [{ message: { type: 'bridge-command', id: 'rating', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } } }] });
     assert.equal(result.browserResponses[0].diagnostic.button, available ? 'disabled' : 'missing');
     assert.equal(result.ratingClicks.length, 0);
   }
 });
 
 test('a disabled rating container is distinguished from a missing or hidden button', async () => {
-  const message = { type: 'bridge-command', command: { type: 'like', allowCurrentTrack: true } };
+  const message = { type: 'bridge-command', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } };
   const result = await scenario(false, { commands: [], browserInputs: [
     { message, before: ({ renderer }) => { renderer.disabled = true; } },
     { message, before: ({ ratingButtons }) => { ratingButtons.like.hidden = true; } },
@@ -280,7 +280,7 @@ test('a disabled rating container is distinguished from a missing or hidden butt
 
 test('an ignored rating click fails without re-toggling', async () => {
   let clicks = 0;
-  const message = { type: 'bridge-command', command: { type: 'like', allowCurrentTrack: true } };
+  const message = { type: 'bridge-command', command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } };
   const result = await scenario(false, { commands: [], browserInputs: [{ message,
     before: ({ ratingButtons }) => { message.expiresAt = Date.now() + 150; ratingButtons.like.click = () => clicks++; } }] });
   assert.equal(result.browserResponses[0].reason, 'playback-unconfirmed');
@@ -291,7 +291,7 @@ test('an ignored rating click fails without re-toggling', async () => {
 test('rating confirmation reads aria-pressed when the renderer omits like-status', async () => {
   const result = await scenario(false, { ariaOnly: true, commands: [],
     browserInputs: ['like', 'dislike', 'dislike'].map(type => ({
-      message: { type: 'bridge-command', command: { type, allowCurrentTrack: true } },
+      message: { type: 'bridge-command', command: { type, trackKey: JSON.stringify(['Sample song', 'Artist']) } },
     })) });
   assert.ok(result.browserResponses.every(response => response.ok));
   assert.deepEqual(result.ratingClicks, ['like', 'dislike', 'dislike']);
@@ -336,8 +336,24 @@ test('a clock jump during a failed volume command reports expiry without retryin
 test('an expired dispatch cannot click a rating even with time left to confirm', async () => {
   const r = await scenario(false, { commands: [], browserInputs: [
     { message: { type: 'bridge-command', dispatchBy: 1, expiresAt: Date.now()+5000,
-      command: { type: 'like', allowCurrentTrack: true } } },
+      command: { type: 'like', trackKey: JSON.stringify(['Sample song', 'Artist']) } } },
   ] });
   assert.equal(r.browserResponses[0].reason, 'command-timeout');
   assert.deepEqual(r.ratingClicks, []);
+});
+
+test('an old unbound rating message cannot authorize a newly selected track', async () => {
+  const result = await scenario(false, { commands: [], browserInputs: [
+    { message: { type: 'bridge-command', command: { type: 'like', allowCurrentTrack: true } } },
+  ] });
+  assert.equal(result.browserResponses[0].reason, 'player-not-ready');
+  assert.deepEqual(result.ratingClicks, []);
+});
+
+test('a queue command cannot cross a playlist change, including during startup', async () => {
+  const { browserResponses } = await scenario(false, { commands: [], browserInputs: [false, true].map(queueStartup => ({
+    before: ({ location }) => { location.href = 'https://music.youtube.com/watch?v=aaaaaaaaaaa&list=PLother'; },
+    message: { type: 'bridge-command', command: { type: 'shuffle', queueStartup, playlistId: 'PLoriginal' } },
+  })) });
+  assert.deepEqual(browserResponses.map(r => r.reason), ['player-changed', 'player-changed']);
 });

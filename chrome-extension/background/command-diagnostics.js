@@ -10,7 +10,7 @@
     'SecurityError', 'AbortError', 'NotSupportedError', 'Other'];
   const traceReasons = new Set(['command-superseded', 'command-timeout', 'player-changed', 'player-not-ready',
     'playback-unconfirmed', 'autoplay-blocked', 'player-error']);
-  const failureReasons = new Set([...traceReasons, 'delivery-uncertain', 'repeat-unavailable',
+  const failureReasons = new Set([...traceReasons, 'target-ambiguous', 'delivery-uncertain', 'repeat-unavailable',
     'shuffle-unavailable', 'receiver-unavailable', 'injection-unavailable']);
 
   const flag = value => typeof value === 'boolean' ? value : null;
