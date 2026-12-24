@@ -1079,3 +1079,17 @@ test('a nine-song title-first loop rejects stale ratings and recovers through tw
     assert.equal(await press('like'), 'ok');
     assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
   });
+
+test('a pending label cannot follow two rapid skips to a new rating target', { timeout: 30000 }, async t => {
+  const { worker, page, live, observe, waitFor, press } = await trackTransitionFixture(t);
+  await observe(0, 'Second', '', 51, 1);
+  await observe(2, 'Second', '', 52);
+  assert.equal((await live()).rating, null);
+  for (const type of ['like', 'dislike']) await expectBlockedRating(worker, waitFor, type);
+  assert.equal((await worker.evaluate(() => lastPlayer.get())).trackId, '');
+  assert.deepEqual(await page.evaluate(() => [document.body.dataset.like, document.body.dataset.dislike]), [undefined, undefined]);
+  await observe(2, 'Third', '', 53);
+  assert.equal((await live()).key, 'ccccccccccc');
+  assert.equal(await press('like'), 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+});

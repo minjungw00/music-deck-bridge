@@ -80,7 +80,7 @@
     const sawApi = missed.sawApi || previous?.candidate?.sawApi === true;
     const barKeys = { ...previous?.barKeys };
     for (const id of missed.requiresTitle) delete barKeys[id];
-    return { phase: 'unreadable', confirmed: previous?.confirmed, candidate: { sawApi },
+    return { phase: 'unreadable', confirmed: previous?.confirmed, candidate: { ...previous?.candidate, sawApi },
       titlesById, requiresTitle: [...pending], barKeys };
   }
 
@@ -102,6 +102,20 @@
     return 'confirmed';
   }
 
+  // A title seen while the URL and player are catching up can rule out
+  // a second skip. It never confirms a song or enters the title history.
+  function pendingLabel(previous, { title, url, api }, known, barMismatch) {
+    const pending = previous?.candidate?.pendingLabel;
+    if (!title || pending?.title === title) return pending;
+    const last = previous?.confirmed;
+    if (title === last?.title) return pending;
+    const ids = new Set([url, api].filter(id => id && id !== last?.id));
+    if (ids.size !== 1) return;
+    const [id] = ids;
+    if (id === api && (barMismatch || (known && known.title !== title))) return;
+    return { id, title };
+  }
+
   function resolveTrack(previous, snapshot, observation, labelKey, nextEpoch) {
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
@@ -113,7 +127,9 @@
     let barKeys = previous?.barKeys ?? {};
     const priorKey = barKeys[api];
     const mismatch = !known && priorKey && priorKey !== labelKey;
-    const phase = classifyTrack(last, candidate, known, requiresTitle.includes(api), mismatch);
+    const pending = pendingLabel(previous, candidate, known, mismatch);
+    const skipped = pending?.title === candidate.title && pending.id !== api;
+    const phase = classifyTrack(last, candidate, known, requiresTitle.includes(api) || skipped, mismatch);
     if (known && priorKey) {
       barKeys = { ...barKeys };
       delete barKeys[api];
@@ -122,6 +138,7 @@
     }
     const evidence = { ...rememberTitle(titlesById, requiresTitle, known, phase), barKeys };
     if (phase !== 'confirmed') {
+      if (pending) candidate.pendingLabel = pending;
       candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
       return { phase, confirmed: last, candidate, ...evidence };
     }

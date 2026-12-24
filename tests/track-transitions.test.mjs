@@ -637,3 +637,35 @@ test('superseded observations carry pending cleanup through the whole write queu
   confirmed(await read('doc', 'c', 'c'), 'c');
   assert.equal(pending.size, 0);
 });
+
+test('a pending label cannot follow a second ID before the first transition settles', async () => {
+  for (const [url, api] of [['b', 'a'], ['a', 'b'], ['b', '']]) {
+    for (const destination of ['b', 'c']) for (const withUrl of [false, true]) {
+      const read = documentReader();
+      confirmed(await read('a', 'a', 'a'), 'a');
+      blocked(await read('b', url, api));
+      blocked(await read('', '', ''));
+      const next = title => read(title, withUrl ? destination : '', destination);
+      if (destination !== 'b') for (let i = 0; i < 3; i++) blocked(await next('b'));
+      confirmed(await next(destination), destination);
+    }
+  }
+});
+
+test('a pending label survives a restart and a matching API title can settle a shared name', async () => {
+  let guard;
+  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+    if (record) guard = structuredClone(record);
+    return guardResult(guard, record);
+  } });
+  const read = (title, url, api, observedTitle) => memory.observe(1, 'doc', {
+    pageId: 'page', title, trackId: id(url), rating: 'LIKE', volume: 37, playing: true,
+  }, memory.begin(), { observedTrackId: id(api), observedTitle });
+  confirmed(await read('a', 'a', 'a'), 'a');
+  blocked(await read('b', 'b', 'a', 'a'));
+  memory.clear();
+  blocked(await read('b', 'c', 'c'));
+  memory.clear();
+  blocked(await read('b', 'c', 'c'));
+  assert.equal(tracks.knownTrackId(await read('b', 'c', 'c', 'b')), id('c'));
+});
