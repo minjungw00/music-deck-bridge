@@ -64,7 +64,26 @@ test('paired controls survive partial player state and ignore inactive duplicate
       };
     });
     await control('volume_set', 27);
+    const tryMute = () => worker.evaluate(() => performBrowserCommand({ type: 'mute', expiresAt: Date.now() + 450 }));
+    for (const [type, amount] of [['volume_delta', 4], ['volume_set', 31]]) {
+      await music.evaluate(() => {
+        slider.addEventListener('change', event => {
+          event.stopImmediatePropagation();
+          slider.value = 27;
+        }, { once: true, capture: true });
+      });
+      assert.equal(await worker.evaluate(({ type, amount }) => performBrowserCommand({
+        type, amount, expiresAt: Date.now() + 600,
+      }), { type, amount }), false, type + ' was rejected by the page');
+      assert.equal(await music.evaluate(() => slider.value), 27);
+    }
     await control('mute');
+    await music.evaluate(() => {
+      playerBar.querySelector('.volume').addEventListener('click', event => event.stopImmediatePropagation(),
+        { once: true, capture: true });
+    });
+    assert.equal(await tryMute(), false, 'ignored unmute must fail without a second click');
+    assert.equal(await music.evaluate(() => muted), true);
     await control('mute');
     assert.equal(await music.evaluate(() => slider.value), 27);
     await control('volume_delta', 4);
@@ -90,7 +109,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
             for (const item of [menu, slider]) item.setAttribute('aria-valuenow', value);
           };
           menu.addEventListener('change', () => render(menu.value));
-          menu.addEventListener('change', () => setTimeout(() => render(25), 80), { once: true });
+          menu.addEventListener('change', () => setTimeout(() => render(25), 250), { once: true });
           playerBar.append(menu);
           render(25);
         }, 420);
@@ -118,7 +137,6 @@ test('paired controls survive partial player state and ignore inactive duplicate
     assert.deepEqual(await music.evaluate(() => [muted, slider.value]), [false, 27]);
     await control('volume_delta', 4);
     assert.equal(await music.evaluate(() => slider.value), 31);
-    const tryMute = () => worker.evaluate(() => performBrowserCommand({ type: 'mute', expiresAt: Date.now() + 450 }));
     await music.evaluate(() => { playerBar.querySelector('.expand-button').disabled = true; });
     assert.equal(await tryMute(), false, 'a disabled compact menu must stay disabled');
     await music.evaluate(() => {
