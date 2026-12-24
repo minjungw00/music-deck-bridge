@@ -46,6 +46,8 @@ The [Deck controller](../streamdeck/src/application/deck-controller.cjs) manages
 
 [Browser sessions](../streamdeck/src/application/browser-sessions.cjs) routes authenticated requests by origin and token. Browsers may share the same Chromium extension ID and tab numbers. Each pairing owns a command service, player registry, artwork cache, protocol state and last-track record. The PIN, rate limit, port and persisted Deck selection are shared. Selecting another browser cancels pending Deck commands and launch timers on the old channel. Commands already delivered may finish there. The extension popup continues to address its own browser.
 
+The [file store](../streamdeck/src/adapters/file-store.cjs) reads single-browser and multi-browser credentials into the same pairing map. Startup leaves the file untouched. The next pairing or selection change writes the map and records which browser owns the original `last-track.json`. Each session sees only its own credentials and track through the browser session adapter.
+
 A session coordinator cancels polls/inputs and resets player/artwork state through explicit service methods. The session service publishes pairing/access flags, a browser choice and a generation number to command delivery; it does not expose the stored token or assign command error fields.
 
 Credential writes/deletion must succeed before the active pairing is replaced/revoked. A compatible pairing candidate's protocol information is calculated without changing the active session and committed only after its credentials are saved; failed storage preserves the existing compatibility/blocking state, diagnostics and pending inputs. Player selection and command deadlines accept an injected clock for deterministic tests.

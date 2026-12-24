@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `2865bbc`, Chromium paired the plugin from `v1.3.0` with the development extension and the development plugin with the released extension. Both combinations negotiated protocol 1 and applied Mute, Unmute, Repeat and Shuffle to the local player. The development plugin withheld both Deck ratings from the released extension and delivered the next four controls. Storage tests opened single Chrome, Edge and Firefox pairings, verified the original file stayed unchanged on startup, added a second browser and checked authentication and track ownership after restart.
+
+This refactor passed 573 Node tests, 23 Chromium checks, 19 Windows Edge checks, 11 Python tests, project checks and local Firefox package validation. The browser runs used temporary profiles and simulated Music pages. No signed Firefox update or hardware test was performed. The four previously observed edge cases involving missing IDs, saved playlists, rating confirmation and delayed popup refresh remain outside this refactor.
+
 Before the target checks, a discarded Music tab could receive Like while a different song was saved. With the new worker, reversing the order of two discarded tabs produced `target-ambiguous` in both orders. The paired Chromium and Edge regression tests kept both tabs discarded for Like and Dislike. A separate test sent a captured key to verify that a rating observed only after a title change cannot confirm the original request.
 
 Deterministic tests crossed four acknowledgment timings, four restored tab lists, three wall-clock offsets and two reconnect timings. All 96 sequences preserved input order, isolated late and duplicate replies and released timers. Delayed launch and readiness tests reproduced a native launch after expiry, a late launch error rejecting a delivered command and a lost disabled-control diagnosis. Each case passed after correction.

@@ -52,6 +52,10 @@ Standalone popup messages (`player-status`, `local-control`) remain inside the e
 
 ### Optional channel announcement and player refresh
 
+The worker and plugin share the list of browser capabilities in [protocol.js](../chrome-extension/protocol.js). Each flag requires an explicit boolean `true`. A peer can advertise a subset. Intermediate development builds follow the same rules as released peers.
+
+On a concurrent channel, the plugin compares the worker ID across polls. For peers that omit the ID, the plugin tracks gaps in contact, including when a status or sync request precedes the next poll. A change between these identity sources also starts a new connection. A tab number alone cannot establish that the same document survived a restart.
+
 With protocol 1, `browserCommands: true` on `/sync` tells the plugin to wait for the first browser poll and its final command result. The poll still determines which controls are supported. Without an announcement or poll the legacy tab queue remains available.
 
 `refreshPlayer: true` on `/browser-listen` lets the plugin request a fresh observation for a bound popup or queue command after 35 seconds without a media update. The plugin reports this ability as `canRefreshPlayer` on `/status`. A command marked `refreshPlayer` requires the original document to publish a confirmed track before the extension rechecks the selected tab and song. Missing, changed or expired targets fail without input.
