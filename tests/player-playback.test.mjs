@@ -736,6 +736,32 @@ test('buffering playback settles before navigation without an extra Play request
   } finally { clearTimeout(timer); }
 });
 
+for (const command of ['prev', 'next']) {
+  for (const stage of ['before', 'after']) {
+    test(`site Pause during buffering ${stage} ${command} cancels navigation recovery`, async () => {
+      const h = harness({ initialState: stage === 'before' ? 3 : 1 });
+      const button = h.buttons[command === 'prev' ? '.previous-button' : '.next-button'];
+      const click = button.click;
+      if (stage === 'after') button.click = () => { click(); h.setState(3); };
+      const read = h.api.getPlayerState;
+      let bufferingSeen = false;
+      h.api.getPlayerState = () => {
+        if (read() === 3) bufferingSeen = true;
+        return read();
+      };
+      const receipt = await h.send(command, Date.now() + 900, true);
+      await until(() => bufferingSeen);
+      h.player.audio.paused = true;
+      h.setState(2);
+      const result = await h.result(receipt.pending);
+      assert.equal(h.plays(), 0);
+      assert.equal(h.clicks(), stage === 'before' ? 0 : 1);
+      assert.equal(h.state(), 2);
+      assert.equal(result.reason, 'command-superseded');
+    });
+  }
+}
+
 test('an ignored buffering toggle recovers Pause once after the same player starts', async () => {
   let pauses = 0;
   const h = harness({ initialState: 3, pause(confirm) { if (++pauses === 2) confirm(); } });
@@ -747,6 +773,33 @@ test('an ignored buffering toggle recovers Pause once after the same player star
   assert.equal(h.state(), 2);
   assert.equal(pauses, 2);
   assert.equal(h.clicks(), 0);
+});
+
+for (const intermediate of [-1, 0, 5]) {
+  test(`Pause waits through transient state ${intermediate} and corrects resumed buffering once`, async () => {
+    const h = harness({ initialState: 3, pause(confirm) {
+      if (h.pauses() === 2) return confirm();
+      h.setState(intermediate);
+      h.player.audio.paused = true;
+    } });
+    const receipt = await h.send('toggle', Date.now() + 800, true);
+    await until(() => h.pauses() === 1);
+    h.setState(1);
+    h.player.audio.paused = false;
+    assert.equal((await h.result(receipt.pending)).ok, true);
+    assert.equal(h.state(), 2);
+    assert.equal(h.pauses(), 2);
+  });
+}
+
+test('Pause cannot succeed on an ended API state even when the media is paused', async () => {
+  const h = harness({ initialState: 1, pause() {
+    h.setState(0);
+    h.player.audio.paused = true;
+  } });
+  const result = await h.send('toggle', Date.now() + 250);
+  assert.equal(result.reason, 'playback-unconfirmed');
+  assert.equal(h.pauses(), 1);
 });
 
 test('a buffering Pause that takes effect immediately sends a single explicit request', async () => {
