@@ -114,6 +114,10 @@ Build `1.4.0-dev+g108f70ffb32d.local20261224130645499` passed checksum verificat
 
 At `108f70f`, 466 Node tests and the 12-test Chromium rerun passed. One earlier Chromium run rejected delayed unmute and left an unacknowledged Repeat menu open. Both cases passed three more runs each. Separate monitoring measured wall-clock jumps of +1762 and +1659 ms relative to monotonic time. Injecting +1762 ms into temporary page fixtures reproduced both failures. The original failing run had no clock trace, so the cause remains unconfirmed.
 
+**Duplicate bars and clock changes.** At `2de1568`, 469 Node, 11 Python, 14 Chromium, 10 Windows Edge and nine Firefox tests passed. The local Firefox package check and development package checksums passed. In isolated Windows Chrome 159 and Firefox 162 profiles with the packaged plugin and a simulated SDK host, a fixture exposed two visible bars and a separate media element at 65%. Dial feedback in both browsers and the Chrome toolbar popup showed 50% → — → 50% as the duplicate appeared and disappeared. Firefox used a temporary pairing driver. These checks used no signed-in player or physical Deck.
+
+With a simulated +1762 ms adjustment and four seconds remaining at entry, the delayed slider returned to 27% and compact Repeat completed once. With a one-second cutoff, the same jump expired the operation and blocked further corrections or menu clicks. Moving the clock back did not extend the original time allowance. These tests do not establish the cause of the earlier intermittent failures.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.
