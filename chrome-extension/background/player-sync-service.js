@@ -1,7 +1,8 @@
 'use strict';
 (function (root) {
-  const { mergePlaybackObservation, normalizeTrackIdentity, retainPlayerId } = root.MusicDeckTrackIdentity;
+  const { mergePlaybackObservation, normalizeTrackIdentity, createTrackMemory } = root.MusicDeckTrackIdentity;
   function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer }) {
+    const identities = lastPlayer?.identities ?? createTrackMemory();
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
     const removedTabs = new Set(), tabs = new Map();
@@ -17,7 +18,7 @@
         tab = { pending: new Set(), latest: null, publication: null, closed: false };
         tabs.set(source.id, tab);
       }
-      const input = { captured: sender.frameId === 0 && state?.trackConfirmed === true };
+      const input = { revision: identities.begin(), captured: sender.frameId === 0 && state?.trackConfirmed === true };
       tab.latest = input;
       // Commit the visible title even if MAIN enrichment loses a closing tab.
       if (input.captured) void lastPlayer?.observe(source, state, true);
@@ -74,12 +75,10 @@
           }
         } catch { /* Keep the DOM snapshot if the page is navigating. */ }
         foreground = await readingForeground;
-        if (tab.latest === input && state?.title) {
-          const page = documentId ?? state.pageId;
-          const identity = retainPlayerId(normalizeTrackIdentity(state), tab.page === page ? tab.identity : null);
-          tab.page = page;
-          tab.identity = identity;
-          if (identity.playerTrackId) state = { ...state, playerTrackId: identity.playerTrackId };
+        if (tab.latest === input && !tab.closed && state?.title) {
+          const identity = await identities.observe(source.id, documentId ?? state.pageId,
+            normalizeTrackIdentity(state), input.revision, state.pageId);
+          if (identity.retainedPlayerId) state = { ...state, playerTrackId: identity.playerTrackId, retainedPlayerId: true };
         }
         if (tab.latest === input && !tab.closed) void lastPlayer?.observe(source, state, false, foreground);
       }
@@ -106,6 +105,7 @@
       if (removedTabs.size > 1024) removedTabs.delete(removedTabs.values().next().value);
       const tab = tabs.get(tabId);
       if (tab) tab.closed = true;
+      identities.remove(tabId);
       lastPlayer?.remove(tabId);
       void (async () => {
         if (tab) await Promise.allSettled(tab.pending);

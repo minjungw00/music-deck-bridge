@@ -2,14 +2,15 @@
 (function (root) {
   const STORAGE_KEY = 'lastTrack';
   const { normalizeVolume, normalizePlayerControls } = root.MusicDeckPlayerFields;
-  const { normalizeTrackIdentity, trackKey, retainPlayerId, observedVolume } = root.MusicDeckTrackIdentity;
+  const { normalizeTrackIdentity, trackKey, retainPlayerId, createTrackMemory, observedVolume } = root.MusicDeckTrackIdentity;
   const { acceptForeground, choosePlayer, LIVE_MS } = root.MusicDeckPlayerPriority;
   function normalize(state) {
     const identity = normalizeTrackIdentity(state);
     if (!identity.title) return null;
     const source = state.coverKey || state.cover;
     const coverKey = typeof source === 'string' && source.length <= 4096 ? root.MusicDeckArtworkPolicy.parse(source)?.href || '' : '';
-    return { key: trackKey(identity), ...identity, coverKey,
+    const pageId = typeof state.pageId === 'string' && /^[a-f0-9-]{36}$/.test(state.pageId) ? state.pageId : '';
+    return { key: trackKey(identity), ...identity, coverKey, ...(pageId && { pageId }),
       volume: normalizeVolume(observedVolume(state)), muted: state.muted === true, ...normalizePlayerControls(state) };
   }
 
@@ -20,7 +21,7 @@
       if (!Number.isInteger(id)) return;
       foreground = acceptForeground(foreground, focus);
       const entry = players.get(id);
-      const previous = entry?.record;
+      const previous = entry?.pageId === state?.pageId ? entry?.record : null;
       const record = retainPlayerId(normalize(state), previous);
       const sameSong = previous?.key === record?.key && previous?.playerTrackId === record?.playerTrackId;
       if (!record || !(state.trackConfirmed || (state.playbackConfirmed ?? state.playing) || sameSong)) {
@@ -29,7 +30,7 @@
       }
       const seen = now();
       const sameQueue = previous?.playlistId === record.playlistId;
-      if (provisional && entry && previous.key === record.key && sameQueue) {
+      if (provisional && previous && previous.key === record.key && sameQueue) {
         entry.seen = seen;
       } else {
         if (sameSong) {
@@ -38,7 +39,7 @@
             if (record[field] == null || record[field] === '') record[field] = previous[field];
           }
         }
-        players.set(id, { record, seen, standalone: state.standalone === true, playing: state.playing === true });
+        players.set(id, { record, seen, pageId: state.pageId, standalone: state.standalone === true, playing: state.playing === true });
       }
       for (const [tabId, player] of players) if (seen - player.seen >= LIVE_MS) players.delete(tabId);
       const selected = choosePlayer(players, foreground?.tabId, selectedId);
@@ -51,6 +52,7 @@
   }
 
   function create({ storage, ready, now = Date.now }) {
+    const identities = createTrackMemory(get);
     const observations = createObservations(now);
     let latest, written, reading, writing, clearing;
     let selectionRevision = 0;
@@ -95,7 +97,9 @@
           if (selectionRevision !== revision) return;
         }
         if (latest === undefined) return;
-        selected = retainPlayerId(selected, latest);
+        // Only the same content-script instance can recover an ID after a
+        // worker restart. Identical labels do not link different documents.
+        if (selected.pageId && selected.pageId === latest?.pageId) selected = retainPlayerId(selected, latest);
         if (selected.volume === null && latest?.key === selected.key && latest.playerTrackId === selected.playerTrackId &&
             latest.volume !== null) {
           selected = { ...selected, volume: latest.volume };
@@ -107,6 +111,7 @@
     function clear() {
       selectionRevision++;
       observations.clear();
+      identities.clear();
       latest = null;
       // Block new writes until deletion finishes and report a failure to Unpair.
       clearing ??= Promise.resolve(writing).catch(() => {}).then(async () => {
@@ -116,7 +121,7 @@
       }).finally(() => { clearing = null; });
       return clearing;
     }
-    return { get, observe, remove: observations.remove, clear };
+    return { get, observe, identities, remove: observations.remove, clear };
   }
   root.MusicDeckLastPlayer = Object.freeze({ create, normalize });
 })(globalThis);

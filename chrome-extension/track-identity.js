@@ -9,7 +9,8 @@
     const playlistId = normalizePlaylistId(state?.playlistId);
     const playerTrackId = !trackId && normalizeTrackId(state?.playerTrackId);
     return { title: normalizeText(state?.title), artist: normalizeText(state?.artist), trackId,
-      ...(playerTrackId && { playerTrackId }), ...(playlistId && { playlistId }) };
+      ...(playerTrackId && { playerTrackId }), ...(playlistId && { playlistId }),
+      ...(playerTrackId && state.retainedPlayerId === true && { retainedPlayerId: true }) };
   }
   // Snapshots are normalized at their boundary. Don't trim an already-clipped
   // title again: its last character can be a space used in existing wire keys.
@@ -19,13 +20,38 @@
   function knownTrackId(state) {
     return normalizeTrackId(state?.trackId) || normalizeTrackId(state?.playerTrackId);
   }
+  function restorableTrackId(state) {
+    return state?.retainedPlayerId ? '' : knownTrackId(state) || normalizeTrackId(state?.key);
+  }
   // Keep a known ID as a constraint across URL or playlist changes. Never
   // invent a URL key or carry a playlist over to the new observation.
   function retainPlayerId(state, previous) {
     if (!state?.title || state.trackId || state.playerTrackId) return state;
     const id = knownTrackId(previous);
     if (!id || state.title !== previous.title || state.artist !== previous.artist) return state;
-    return { ...state, playerTrackId: id };
+    return { ...state, playerTrackId: id, retainedPlayerId: true };
+  }
+  // Sync and standalone popup reads overlap. Order them at the start of
+  // each read, and keep only the last identity for each open document.
+  function createTrackMemory(readSaved) {
+    const entries = new Map();
+    let revision = 0, cleared = 0;
+    async function observe(tabId, documentId, identity, started, pageId) {
+      // After a worker restart the content script still has its random
+      // page ID. Never seed a different document from matching labels.
+      const saved = readSaved && pageId && !entries.has(tabId) && !knownTrackId(identity) ? await readSaved() : null;
+      const previous = entries.get(tabId);
+      const fallback = previous ? (previous.documentId === documentId ? previous : null) :
+        (pageId && saved?.pageId === pageId ? saved : null);
+      const current = retainPlayerId(identity, fallback);
+      if (started > cleared && started > (previous?.revision ?? 0)) {
+        const { title, artist, trackId, playerTrackId } = current;
+        entries.set(tabId, { documentId, title, artist, trackId, playerTrackId, revision: started });
+      }
+      return current;
+    }
+    return { begin: () => ++revision, observe, remove: id => entries.delete(id),
+      clear() { cleared = revision; entries.clear(); } };
   }
   // Only live snapshots carry control availability. Ignore arbitrary page data
   // and keep a deterministic order for the registry's change signature.
@@ -61,7 +87,7 @@
     if (merged.volume != null) merged.volume = observedVolume(merged);
     return merged;
   }
-  const api = Object.freeze({ normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, retainPlayerId, normalizeControlIssues,
+  const api = Object.freeze({ normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, restorableTrackId, retainPlayerId, createTrackMemory, normalizeControlIssues,
     unreadableVolume, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;

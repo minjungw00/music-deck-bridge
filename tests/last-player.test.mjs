@@ -283,7 +283,7 @@ test('a temporary API gap preserves the saved ID without transferring it to a di
   let data = {};
   const storage = { get: async () => data, set: async entry => { data = entry; } };
   const cache = openCache(storage);
-  const labels = track('', 'Same', { volume: 17 });
+  const labels = track('', 'Same', { volume: 17, pageId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' });
   await cache.observe({ id: 1 }, { ...labels, playerTrackId: 'aaaaaaaaaaa' });
   await cache.observe({ id: 1 }, labels);
   assert.equal((await cache.get()).playerTrackId, 'aaaaaaaaaaa');
@@ -292,4 +292,37 @@ test('a temporary API gap preserves the saved ID without transferring it to a di
   assert.equal((await restarted.get()).playerTrackId, 'aaaaaaaaaaa');
   await restarted.observe({ id: 1 }, { ...labels, title: 'Different' });
   assert.equal((await restarted.get()).playerTrackId, undefined);
+});
+
+test('matching labels cannot import an ID from another tab, document or a previous worker', async () => {
+  for (const change of ['tab', 'page', 'restart']) {
+    let data = {};
+    const storage = { get: async () => data, set: async value => { data = value; } };
+    let cache = openCache(storage);
+    const first = { pageId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', playlistId: 'PLfirst' };
+    await cache.observe({ id: 1 }, track('a', 'Same', first));
+    if (change === 'tab') cache.remove(1);
+    if (change === 'restart') cache = openCache(storage);
+    const second = track('', 'Same', { pageId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', playlistId: 'PLsecond' });
+    await cache.observe({ id: change === 'tab' ? 2 : 1 }, second);
+    const saved = await cache.get();
+    assert.equal(saved.playlistId, 'PLsecond');
+    assert.equal(saved.playerTrackId, undefined, change);
+  }
+});
+
+test('a restarted worker can constrain a first read only on the original page', async () => {
+  const page = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const cache = openCache({ get: async () => ({ lastTrack: track('a', 'Same', { pageId: page }) }) });
+  const memory = cache.identities;
+  const state = track('', 'Same');
+  const restored = await memory.observe(1, 'doc', state, memory.begin(), page);
+  assert.equal(restored.playerTrackId, 'aaaaaaaaaaa');
+  assert.equal(restored.retainedPlayerId, true);
+  assert.equal(trackIdentity.restorableTrackId(restored), '');
+  assert.equal((await memory.observe(2, 'other', state, memory.begin(), 'other')).playerTrackId, undefined);
+  const late = memory.begin();
+  await memory.observe(1, 'doc', track('b', 'Same'), memory.begin(), page);
+  await memory.observe(1, 'doc', track('a', 'Same'), late, page);
+  assert.equal((await memory.observe(1, 'doc', state, memory.begin(), page)).playerTrackId, 'bbbbbbbbbbb');
 });
