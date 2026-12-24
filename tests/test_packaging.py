@@ -77,7 +77,7 @@ class PackagingTests(unittest.TestCase):
         packaging_tool.stage("firefox", staging)
         manifest = json.loads((staging / "manifest.json").read_text())
         self.assertNotIn("version_name", manifest)
-        self.assertNotIn("storage", manifest["permissions"])
+        self.assertIn("storage", manifest["permissions"])
         self.assertNotIn("service_worker", manifest["background"])
         self.assertIn("gecko", manifest["browser_specific_settings"])
         scripts = manifest["background"]["scripts"]

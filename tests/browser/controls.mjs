@@ -1025,3 +1025,57 @@ test('a titleless return and a failed guard injection cannot revive a disputed r
   assert.equal(await press('like'), 'ok');
   assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
 });
+
+test('a nine-song title-first loop rejects stale ratings and recovers through two failed writes',
+  { timeout: 30000 }, async t => {
+    const { worker, page, live, observe, waitFor, press } = await trackTransitionFixture(t);
+    await page.evaluate(() => tracks.push(...[...'fghi'].map(ch => ch.repeat(11))));
+    let volume = 10;
+    for (let i = 1; i <= 9; i++) {
+      const title = i === 9 ? 'Fixture song' : 'Track ' + i;
+      await observe(i - 1, title, '', volume++);
+      assert.equal((await live()).rating, null);
+      await observe(i % 9, title, '', volume++);
+      assert.ok((await live()).trackEpoch);
+    }
+    await worker.evaluate(() => {
+      const inject = chrome.scripting.executeScript.bind(chrome.scripting);
+      const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+      globalThis.outage = true;
+      globalThis.failures = [0, 0];
+      chrome.scripting.executeScript = options => {
+        if (outage && options.func?.name === 'pageGuard' && options.args[1]) {
+          failures[0]++;
+          return Promise.reject(new Error('injection unavailable'));
+        }
+        return inject(options);
+      };
+      chrome.tabs.sendMessage = (id, message, options) => {
+        if (outage && message.type === 'bridge-guard') {
+          failures[1]++;
+          return Promise.reject(new Error('receiver unavailable'));
+        }
+        return send(id, message, options);
+      };
+    });
+    await observe(2, 'Incorrect title', 'Actual title', volume++);
+    assert.equal((await live()).rating, null);
+    await page.evaluate(() => { playerTitle = ''; });
+    const interrupted = await worker.evaluate(async () => {
+      const keys = Object.keys(await chrome.storage.session.get(null));
+      lastPlayer.identities.clear();
+      outage = false;
+      return { failures, pending: keys.some(key => key.startsWith('pendingTrackGuards.')) };
+    });
+    assert.ok(interrupted.failures.every(count => count > 0));
+    assert.equal(interrupted.pending, true);
+    await observe(2, 'Incorrect title', '', volume++);
+    await expectBlockedRating(worker, waitFor, 'like');
+    assert.equal((await worker.evaluate(() => lastPlayer.get())).trackId, '');
+    assert.equal(await worker.evaluate(async () =>
+      Object.keys(await chrome.storage.session.get(null)).some(key => key.startsWith('pendingTrackGuards.'))), false);
+    await observe(2, 'Actual title', '', volume++);
+    assert.equal((await live()).key, 'ccccccccccc');
+    assert.equal(await press('like'), 'ok');
+    assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+  });

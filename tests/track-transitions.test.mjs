@@ -526,3 +526,114 @@ test('a regular title-first loop cannot permanently disable a song after eight o
     last = song;
   }
 });
+
+function interruptedDocument() {
+  const pages = new Map(), pending = new Map();
+  const faults = { write: false, readSession: false, cleanup: false };
+  const session = {
+    async get(key) {
+      if (faults.readSession) throw new Error('session unavailable');
+      return structuredClone(key === null ? Object.fromEntries(pending) : { [key]: pending.get(key) });
+    },
+    async set(entries) {
+      for (const [key, value] of Object.entries(entries)) pending.set(key, structuredClone(value));
+    },
+    async remove(keys) {
+      if (faults.cleanup) throw new Error('cleanup failed');
+      for (const key of [keys].flat()) pending.delete(key);
+    },
+  };
+  const scripting = { async executeScript({ args: [page, record] }) {
+    if (record && faults.write) throw new Error('injection failed');
+    if (record) pages.set(page, structuredClone(record));
+    return guardResult(pages.get(page), record);
+  } };
+  const tabs = { async sendMessage() { throw new Error('no receiver'); } };
+  const start = () => tracks.createTrackMemory(null, scripting, tabs, session);
+  let worker = start();
+  return { faults, pending, restart() { worker = start(); }, close: tab => worker.remove(tab),
+    read: (page, title, song, observedTitle, tab = 1) => worker.observe(tab, page, {
+      pageId: page, title, trackId: id(song), rating: 'LIKE', volume: 37, playing: true,
+    }, worker.begin(), { observedTrackId: id(song), observedTitle }),
+  };
+}
+
+test('a worker restart after both page writes fail cannot revive an older saved song', async () => {
+  const { read, faults, pending, restart } = interruptedDocument();
+  confirmed(await read('one', 'a', 'a', 'a'), 'a');
+  assert.equal(pending.size, 0);
+  faults.write = true;
+  blocked(await read('one', 'b', 'c', 'c'));
+  restart();
+  faults.write = false;
+  blocked(await read('one', 'b', 'c'));
+  assert.equal(pending.size, 0);
+  restart();
+  confirmed(await read('one', 'c', 'c'), 'c');
+});
+
+test('recovery isolates documents, preserves the latest failed update and clears closed tabs', async () => {
+  const { read, faults, pending, restart, close } = interruptedDocument();
+  faults.write = true;
+  blocked(await read('doc', 'b', 'c', 'old'));
+  blocked(await read('doc', 'b', 'c', 'c'));
+  blocked(await read('other', 'b', 'c', 'other'));
+  blocked(await read('second-tab', 'b', 'c', 'c', 2));
+  restart();
+  faults.write = false;
+  confirmed(await read('new', 'b', 'b'), 'b');
+  blocked(await read('doc', 'b', 'c'));
+  confirmed(await read('doc', 'c', 'c'), 'c');
+  restart();
+  blocked(await read('other', 'c', 'c'));
+  assert.equal(tracks.knownTrackId(await read('other', 'other', 'c')), id('c'));
+  assert.ok(pending.size);
+  await close(2);
+  assert.equal(pending.size, 0);
+});
+
+test('failed session reads and cleanup withhold ratings until the worker can finish recovery', async () => {
+  const { read, faults, pending, restart } = interruptedDocument();
+  faults.write = true;
+  blocked(await read('doc', 'b', 'c', 'c'));
+  restart();
+  faults.write = false;
+  faults.readSession = true;
+  blocked(await read('doc', 'b', 'c'));
+  faults.readSession = false;
+  faults.cleanup = true;
+  blocked(await read('doc', 'c', 'c'));
+  faults.cleanup = false;
+  confirmed(await read('doc', 'c', 'c'), 'c');
+  assert.equal(pending.size, 0);
+});
+
+test('a restart during cleanup keeps the newer API title from the recovery attempt', async () => {
+  const { read, faults, pending, restart } = interruptedDocument();
+  faults.write = true;
+  blocked(await read('doc', 'wrong', 'c', 'old'));
+  restart();
+  faults.write = false;
+  faults.cleanup = true;
+  blocked(await read('doc', 'old', 'c', 'c'));
+  restart();
+  faults.cleanup = false;
+  blocked(await read('doc', 'old', 'c'));
+  assert.equal(pending.size, 0);
+  confirmed(await read('doc', 'c', 'c'), 'c');
+});
+
+test('superseded observations carry pending cleanup through the whole write queue', async () => {
+  const { read, faults, pending } = interruptedDocument();
+  faults.write = true;
+  blocked(await read('doc', 'old', 'c', 'old'));
+  faults.write = false;
+  faults.cleanup = true;
+  const [first, second, latest] = await Promise.all(['a', 'b', 'c'].map(title => read('doc', title, 'c', title)));
+  assert.equal(first, null);
+  assert.equal(second, null);
+  blocked(latest);
+  faults.cleanup = false;
+  confirmed(await read('doc', 'c', 'c'), 'c');
+  assert.equal(pending.size, 0);
+});

@@ -14,7 +14,8 @@ const contentScripts = extensionApi.runtime.getManifest().content_scripts[0].js;
 const tabCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts, blocked: bridgeClient.blocked });
 const browserChannel = MusicDeckBrowserChannel.create({ chrome: extensionApi, client: bridgeClient, tabCommands });
 const lastPlayer = MusicDeckLastPlayer.create({ storage: privateStorage || extensionApi.storage.local,
-  scripting: extensionApi.scripting, tabs: extensionApi.tabs, ready: bridgeClient.storageReady });
+  scripting: extensionApi.scripting, tabs: extensionApi.tabs, session: extensionApi.storage.session,
+  ready: bridgeClient.storageReady });
 const localCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts });
 const localPlayer = MusicDeckLocalPlayer.create({ chrome: extensionApi, pageControls: MusicDeckPageControls, lastPlayer,
   tabCommands: localCommands });

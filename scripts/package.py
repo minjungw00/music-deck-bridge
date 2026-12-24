@@ -66,7 +66,7 @@ def stage(component, output):
         manifest_path = output / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         del manifest["minimum_chrome_version"]
-        manifest["permissions"].remove("storage")
+        # Both browsers use storage.session for interrupted document writes.
         version = manifest.pop("version_name", manifest["version"])
         # Firefox rejects version_name. Preserve the display label on the wire.
         (output / "build-version.js").write_text(

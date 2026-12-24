@@ -157,8 +157,31 @@
     return { record: window.__MUSIC_DECK_BRIDGE_GUARD__ ?? null };
   }
 
-  function createTrackMemory(readSaved, scripting, tabs) {
+  // Storage.session outlives a worker but stays off disk. A failed write
+  // supersedes the old page copy until that page acknowledges a new one.
+  function recoveryStore(session) {
+    const key = tab => 'pendingTrackGuards.' + tab;
+    async function read(tab) {
+      const name = key(tab);
+      return (await session.get(name))[name] ?? {};
+    }
+    async function update(tab, page, record) {
+      const pages = await read(tab);
+      if (record) {
+        // Recovery data constrains a new decision. It cannot reauthorize
+        // an input issued before the interruption.
+        const { id, title, artist } = record.confirmed ?? {};
+        pages[page] = { ...record, phase: 'unresolved', confirmed: id ? { id, title, artist } : null };
+      } else delete pages[page];
+      if (Object.keys(pages).length) await session.set({ [key(tab)]: pages });
+      else await session.remove(key(tab));
+    }
+    return { read, update, remove: tab => session.remove(key(tab)) };
+  }
+
+  function createTrackMemory(readSaved, scripting, tabs, session) {
     const entries = new Map();
+    const recovery = session && recoveryStore(session);
     async function access(tabId, pageId, record) {
       const [result] = await scripting.executeScript({ target: { tabId, frameIds: [0] },
         world: 'ISOLATED', func: pageGuard, args: [pageId, record ?? null] });
@@ -185,9 +208,14 @@
     async function observe(tabId, documentId, snapshot, started, observation) {
       const pageId = snapshot?.pageId;
       const remember = scripting && pageId;
-      let stored;
-      if (remember && !current(entries.get(tabId), documentId)) {
-        try { stored = await access(tabId, pageId); }
+      let stored, interrupted;
+      const initial = entries.get(tabId);
+      if (remember && !current(initial, documentId)) {
+        try {
+          if (initial?.write) await initial.write;
+          if (recovery) interrupted = (await recovery.read(tabId))[pageId];
+          stored = interrupted ?? await access(tabId, pageId);
+        }
         catch { /* Missing results and rejected injections both require a later read. */ }
       }
       const saved = readSaved && pageId && !current(entries.get(tabId), documentId) &&
@@ -229,16 +257,32 @@
       const decision = resolveTrack(previous, snapshot, observation, labelKey,
         () => root.crypto?.randomUUID?.() || String(started));
       const record = { documentId, ...decision };
-      const next = { record, revision: started };
+      const next = { record, revision: started, recovering: Boolean(interrupted) };
       entries.set(tabId, next);
-      if (remember && (entry?.unsaved || JSON.stringify(record) !== JSON.stringify(last))) {
+      if (remember && (interrupted || entry?.unsaved || JSON.stringify(record) !== JSON.stringify(last))) {
         // Injections from a popup and a sync can finish out of order. Keep
         // the page's restart copy in the same order as the worker decisions.
         next.unsaved = true;
         next.write = (async () => {
           if (entry?.write) await entry.write;
+          // Carry pending cleanup through superseded writes as well.
+          if (entry?.record.documentId === documentId && entry?.recovering) next.recovering = true;
           if (entries.get(tabId) !== next) return;
-          next.unsaved = !await save(tabId, pageId, next);
+          try {
+            // A restart during cleanup will still read the session first.
+            // Keep that copy current until the page has acknowledged it.
+            if (next.recovering) await recovery.update(tabId, pageId, record);
+            if (!await save(tabId, pageId, next)) {
+              if (recovery && !next.recovering) {
+                await recovery.update(tabId, pageId, record);
+                next.recovering = true;
+              }
+              return;
+            }
+            if (next.recovering) await recovery.update(tabId, pageId, null);
+            next.recovering = false;
+            next.unsaved = false;
+          } catch { /* Retry a failed session write or cleanup on the next observation. */ }
         })();
         await next.write;
         delete next.write;
@@ -246,7 +290,15 @@
       if (entries.get(tabId) !== next) return null;
       return projectTrack(next.unsaved ? { phase: 'unresolved' } : decision, snapshot, observation);
     }
-    return { begin: () => ++revision, observe, remove: id => entries.delete(id),
+    async function remove(id) {
+      const entry = entries.get(id);
+      entries.delete(id);
+      if (!recovery) return;
+      if (entry?.write) await entry.write;
+      try { await recovery.remove(id); }
+      catch { /* The browser may already be shutting down. */ }
+    }
+    return { begin: () => ++revision, observe, remove,
       clear() { cleared = revision; entries.clear(); },
       loadingUrl(id, page) {
         const entry = entries.get(id);
