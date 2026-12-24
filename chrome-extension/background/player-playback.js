@@ -992,7 +992,7 @@
 
       async function adjustVolume() {
         if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !control) return false;
-        saved?.cancel();
+        if (saved?.restoring) saved.cancel();
         // An ignored change can leave our property assignment in place. Use the
         // percentage published to the Deck as the base for the next dial step.
         const base = control.displayed;
@@ -1001,7 +1001,22 @@
         const initial = muteState();
         const expectUnmuted = next > 0 && !initial.muted && !initial.apiMuted;
         if (!inTime()) return false;
-        writeVolume(control, next);
+        let accepted = false;
+        try {
+          writeVolume(control, next);
+          accepted = await confirmAdjustment(initial, next, expectUnmuted);
+          return accepted;
+        } finally {
+          // Keep the original percentage only for an ignored write during
+          // the same mute. Never re-arm a snapshot cancelled by user input.
+          if (saved && bar[slot] === saved) {
+            const current = observation();
+            if (accepted || activeBar() !== bar || !current?.muted || !matches(saved, current) ||
+                volumeControl()?.displayed !== base) saved.cancel();
+          }
+        }
+      }
+      async function confirmAdjustment(initial, next, expectUnmuted) {
         // Check each step before advancing a queued dial burst. Wait for
         // delayed rollback on the last step only. Never retry a write.
         const until = ticks() + 120;

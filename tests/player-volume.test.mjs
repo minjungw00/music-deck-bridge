@@ -243,6 +243,28 @@ test('restore waits for a delayed site unmute without clicking twice', async () 
   assert.equal(p.state.muteClicks, 2);
 });
 
+for (const [command, amount] of [['volume_delta', 4], ['volume_set', 31]]) {
+  test(`a rejected ${command} while muted preserves the original level only for an unchanged player`, async () => {
+    for (const mode of ['ignored', 'gain', 'manual', 'track', 'accepted']) {
+      const p = roundedPlayer();
+      await p.send();
+      const change = p.slider.dispatchEvent;
+      p.slider.dispatchEvent = () => {
+        p.display(mode === 'accepted' ? p.slider.value : 0);
+        if (mode === 'gain') p.media.volume = 0.09;
+        if (mode === 'manual') p.slider.dispatchInput();
+        if (mode === 'track') p.api.getVideoData = () => ({ video_id: 'bbbbbbbbbbb' });
+      };
+      const result = await p.request({ type: 'player-volume', command, amount });
+      assert.equal(result.ok, mode === 'accepted');
+      p.slider.dispatchEvent = change;
+      await p.send();
+      assert.equal(p.slider.value, mode === 'ignored' ? 27 : 25, mode);
+      assert.equal(p.state.muteClicks, 2);
+    }
+  });
+}
+
 test('a failed unmute preserves the exact level for a later explicit retry only', async () => {
   for (const intervening of ['none', 'input', 'track', 'gain', 'manual cycle']) {
     const p = roundedPlayer();
