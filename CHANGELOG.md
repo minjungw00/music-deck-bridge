@@ -2,6 +2,9 @@
 
 ## 1.4.0-dev
 
+- Share song IDs between sync and the popup for the same document. Prevent a closed tab from supplying the ID of a different song with matching labels.
+- Check the displayed song before reopening Music and again before applying saved commands. Leave the last track visible when its ID is uncertain and keep Open YouTube Music available.
+
 - Wait for a fresh popup selection after Previous, Next or Dislike before enabling ratings.
 - Check the player ID before and after Like or Dislike, even if the address bar omits it. Keep a known song ID across playlist changes and brief gaps in popup metadata. A Dislike shown before the next title still needs to match the song ID.
 - Reopen a saved track with its playlist even if only the player API supplied the song ID. Cancel Repeat and Shuffle if the playlist changes during restore or while the compact menu opens.

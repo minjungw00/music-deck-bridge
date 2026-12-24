@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `7926a9e`, an unpaired Chromium popup opened during an API gap retained the ID from sync and made zero clicks after the song changed. A second tab with identical labels and a different playlist inherited no ID. Stale saved Like, Repeat and Play requests opened no tab. A switch after the last worker check left playback, mute and repeat unchanged. Both URL and API-only IDs still reopened the intended video and playlist. Windows Edge also passed the first-read and late-switch tests.
+
+The final runs passed 595 Node, 28 Chromium, 24 Windows Edge, 14 Firefox page and 11 Python checks, plus project and local Firefox package checks. Two earlier Chromium runs failed on startup volume and Repeat, then on a compact-menu timeout. Wall-clock jumps were observed, but causality is unresolved. The isolated responsive suite and the full rerun passed with unchanged deadlines and assertions. Browser tests used temporary profiles, local fixtures and simulated Deck input. Firefox checks covered page code only.
+
 Through `77fbaca`, Chromium recorded zero clicks on a different song after a URL video or playlist parameter disappeared during an API gap, and after a standalone popup read missed the title. Both URL and API-only saved IDs reopened the same video and playlist on the local server and changed Repeat from NONE to ALL. Chromium and Windows Edge rejected a successor's Dislike rendered before its title. A real rating and an immediate API switch within one batch also returned `player-changed` in Chromium. The click was never repeated.
 
 All 587 Node, 26 Chromium, 22 Windows Edge, 14 Firefox page and 11 Python checks passed, along with project checks and local Firefox package validation. These tests used temporary profiles, local player fixtures and simulated Deck input. Firefox page checks did not exercise the extension worker.
