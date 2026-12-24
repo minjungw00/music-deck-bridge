@@ -122,6 +122,8 @@ With a simulated +1762 ms adjustment and four seconds remaining at entry, the de
 
 The final runs passed 471 Node, 11 Python, 15 Chromium, 11 Windows Edge and 10 Firefox tests. Two earlier Chromium runs passed the missing-slider checks but later failed on compact unmute (`player-rejected`) and volume assignment (`command-timeout`). Four instrumented repetitions passed. The intermittent failures remain unexplained. No signed-in site, signed Firefox update or hardware verification was performed for this build.
 
+**Storage read failures.** At `b65e6f6`, isolated Windows Chrome 159 and Firefox 162 profiles retained 27% after one or repeated simulated read failures with no slider. Tests used the packaged cache module with Chrome local storage and Firefox IndexedDB, a temporary Firefox driver and fresh cache instances. Recovery preserved 27% while updating Repeat, accepted a subsequent 0% and cleared the record on request. The 474 Node, 15 Chromium and 11 Python tests passed, along with local Firefox validation and package checksums. These checks did not reproduce an operating system storage outage or exercise live Music playback.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.
