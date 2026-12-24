@@ -731,6 +731,34 @@ for (const id of [1, 2]) {
   });
 }
 
+for (const delay of [450, 1990]) {
+  test(`restored tabs receive the entire batch after an early reconnect at ${delay} ms`, async () => {
+    for (const id of [1, 2]) {
+      const h = withOriginalTab();
+      const types = ['toggle', 'volume_delta', 'next', 'toggle'];
+      const inputs = types.map(type => h.commands.request(type, type === 'volume_delta' ? 4 : 0));
+      await h.advance(delay);
+      for (const [index, type] of types.entries()) {
+        const poll = h.channel(true, true, true, [id], true, 'new');
+        assert.equal(poll.replies.length, 1);
+        const [command] = poll.replies[0].data.commands;
+        assert.equal(command.type, type);
+        assert.equal(command.pageId, undefined);
+        assert.equal(command.preferredTabId, id);
+        assert.equal(command.restoredTab, true);
+        assert.equal(command.startup, true);
+        assert.equal(command.nativeLaunched, false);
+        assert.equal(command.resumeFromPageId, index === 0 ? originalPage : undefined);
+        h.commands.acknowledge(command.id, true);
+      }
+      assert.deepEqual(await Promise.all(inputs), types.map(() => true));
+      await h.advance(3000);
+      assert.deepEqual(h.launches, []);
+      assert.equal(h.timers.size, 0);
+    }
+  });
+}
+
 test('startup cannot redirect an old input to an ambiguous restoration or detach a live page', async () => {
   for (const [worker, ids] of [['original', [1]], ['new', [2, 3]]]) {
     const h = withOriginalTab();

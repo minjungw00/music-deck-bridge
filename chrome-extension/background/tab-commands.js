@@ -103,7 +103,6 @@
         deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
         if (group) onAccepted();
       }
-      const type = command.type === 'toggle' && opened ? 'play' : command.type;
       let retries = 0, lastRetry;
       function notReady() {
         recordFailure(command.type, { reason: 'player-not-ready', diagnostic: {
@@ -130,6 +129,9 @@
         }
         // Recheck the selected tab and track after any forced publication.
         if (!await allowed(true)) return denied();
+        // A worker restart alone does not mean that Music was reloaded.
+        const restored = command.restoredTab && command.resumeFromPageId && command.resumeFromPageId !== pageId;
+        const type = command.type === 'toggle' && (opened || restored) ? 'play' : command.type;
         let result;
         let accepted = false;
         try {

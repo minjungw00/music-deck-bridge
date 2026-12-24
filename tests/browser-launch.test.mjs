@@ -288,6 +288,19 @@ test('native startup reuses its music tab and still performs the requested input
   assert.equal(h.calls.find(c => c[0] === 'message')[2].command.type, 'play');
 });
 
+test('early startup uses Play on a restored document and keeps Toggle on the original document', async () => {
+  for (const pageId of ['new-document', 'original']) {
+    const h = harness({ tabs: [{ id: 7 }], pageId });
+    for (const resumeFromPageId of ['original', undefined]) {
+      const ok = await h.api.performBrowserCommand({ type: 'toggle', preferredTabId: 7,
+        nativeLaunched: false, startup: true, restoredTab: true, resumeFromPageId });
+      assert.equal(ok, true);
+    }
+    const sent = h.calls.filter(c => c[0] === 'message').map(c => c[2].command.type);
+    assert.deepEqual(sent, [pageId === 'original' ? 'toggle' : 'play', 'toggle']);
+  }
+});
+
 test('a restored tab must still exist at injection and supplies the new document identity', async () => {
   for (const tabs of [[], [{ id: 8 }], [{ id: 7 }, { id: 8, active: true }]]) {
     const h = harness({ tabs, pageId: 'new-document' });

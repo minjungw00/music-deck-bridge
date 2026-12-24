@@ -665,19 +665,21 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   // Restoring a watch URL distinguishes session restoration from opening a
   // new Music home tab. The launcher is still the bridge's test substitute.
   holdStartup = false;
-  const beforeRestore = browser.pages().find(page => page.url().startsWith(musicURL));
-  await beforeRestore.goto(watch);
-  const lastWorker = browser.serviceWorkers()[0];
-  await until(() => lastWorker.evaluate(async token =>
-    (await post('/status', { token })).player?.key === 'aaaaaaaaaaa', token), 'watch tab published before restart');
-  await browser.close();
-  browser = null;
-  await postEvent('toggle');
-  await new Promise(resolve => setTimeout(resolve, 2200));
-  browser = await launchBrowser(true);
-  const resumed = await until(() => browser.pages().find(page => page.url() === watch), 'session restored the watch tab');
-  await resumed.waitForLoadState();
-  await until(() => resumed.evaluate(() => playing), 'startup input reached the restored tab');
-  assert.deepEqual(await resumed.evaluate(() => playbackInputs.slice()), ['play']);
-  assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
+  for (const delay of [50, 2200]) {
+    const beforeRestore = browser.pages().find(page => page.url().startsWith(musicURL));
+    await beforeRestore.goto(watch);
+    const lastWorker = browser.serviceWorkers()[0];
+    await until(() => lastWorker.evaluate(async token =>
+      (await post('/status', { token })).player?.key === 'aaaaaaaaaaa', token), 'watch tab published before restart');
+    await browser.close();
+    browser = null;
+    await postEvent('toggle');
+    await new Promise(resolve => setTimeout(resolve, delay));
+    browser = await launchBrowser(true);
+    const resumed = await until(() => browser.pages().find(page => page.url() === watch), 'session restored the watch tab');
+    await resumed.waitForLoadState();
+    await until(() => resumed.evaluate(() => playing), 'startup input reached the restored tab');
+    assert.deepEqual(await resumed.evaluate(() => playbackInputs.slice()), ['play']);
+    assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
+  }
 });

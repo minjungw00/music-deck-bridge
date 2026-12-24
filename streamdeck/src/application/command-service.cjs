@@ -41,16 +41,22 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       log(`Playback trace ${JSON.stringify({ id: request.id, stage, ...(result ? { result } : {}) })}`);
     }
   }
-  function bindRestoredTab(item, clientIds) {
-    // A restarted browser can restore Music before its first poll. Only
-    // transport and volume inputs may follow a single restored tab.
-    if (clientIds?.length !== 1 || item.popup || !item.pageId ||
-        isRatingCommand(item.type) || isQueueControl(item.type)) return;
-    item.preferredTabId = clientIds[0];
-    item.restoredTab = true;
-    item.startup = true;
+  function prepareStartupBatch(clientIds, restarted) {
+    // A worker can reconnect before the native launch delay elapses.
+    // Bind the whole batch once, before the first reply consumes the poll.
+    if (!clientIds || (!restarted && !startup.tabPending)) return;
+    for (const item of browserRequests.values()) {
+      if (item.state !== 'queued' || item.live || item.popup) continue;
+      if (clientIds.length === 0) item.startup = true;
+      else if (restarted && clientIds.length === 1 && item.pageId &&
+          !isRatingCommand(item.type) && !isQueueControl(item.type)) {
+        item.preferredTabId = clientIds[0];
+        item.restoredTab = true;
+        item.startup = true;
+      }
+    }
   }
-  function disconnectBrowser(clientIds) {
+  function disconnectBrowser() {
     const pending = [...browserRequests.values()];
     const delivered = pending.some(item => item.state === 'delivered');
     // A final ACK can settle the old delivery without opening the next
@@ -70,8 +76,6 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
         clearTimeout(item.dispatchTimer);
         item.dispatchTimer = undefined;
         item.duplicateOf = undefined;
-        if (clientIds?.length === 0) item.startup = true;
-        else bindRestoredTab(item, clientIds);
         item.live = false;
         item.gapUntil = 0;
         browserRequests.set(item.id, item);
@@ -125,13 +129,6 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       return request.finish(false, `${request.type}-update-required`);
     }
     if (browserWaiter.concurrent && pending.filter(item => item.state === 'delivered').length >= 8) return;
-    // A browser launch may have been triggered with a stale last tab. Treat
-    // the entire batch queued before the first empty poll as startup inputs.
-    if (startup.tabPending && browserWaiter.clientIds?.length === 0) {
-      for (const item of pending) {
-        if (item.state === 'queued' && !item.popup) item.startup = true;
-      }
-    }
     if ((request.live || (!request.startup && !queueStartup && request.pageId)) &&
         now() - request.issuedAt >= dispatchBudget(request.type)) {
       return request.finish(false, 'command-timeout');
@@ -145,6 +142,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     clearTimeout(request.dispatchTimer);
     playbackTrace(request, 'bridge-delivered');
     const nativeLaunched = startup.consumeLaunch();
+    const checkResume = !nativeLaunched && browserWaiter.restarted && request.restoredTab && request.type === 'toggle';
     // An idle long poll can outlive the contact grace period. Count from
     // delivery while the channel is still attached.
     browserWaiter.onDelivery?.();
@@ -152,6 +150,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
       issuedAt: request.issuedAt, source: request.popup ? 'popup' : 'deck',
       ...(request.startup && { startup: true }),
       ...(request.restoredTab && { restoredTab: true }),
+      ...(checkResume && { resumeFromPageId: request.pageId }),
       expiresAt: request.expiresAt, nativeLaunched,
       ...(request.pageId && !queueStartup && !request.startup ? { pageId: request.pageId } : {}),
       preferredTabId, ...(request.trackKey ? { trackKey: request.trackKey } : {}),
@@ -165,20 +164,14 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     browserWaiter?.reply({ commands: [] });
     const restarted = previous?.concurrent && (workerId || previous.workerId ?
       workerId !== previous.workerId : contactEpoch !== previous.contactEpoch);
-    if (restarted) {
-      disconnectBrowser(clientIds);
-      if (startup.tabPending) {
-        for (const item of browserRequests.values()) {
-          if (item.state === 'queued' && !item.live) bindRestoredTab(item, clientIds);
-        }
-      }
-    }
+    if (restarted) disconnectBrowser();
+    prepareStartupBatch(clientIds, restarted);
     browserChannel = { negotiated: true, concurrent, repeat, shuffle, refreshPlayer, workerId, contactEpoch };
     const poll = createCommandPoll(channel, interrupted => {
       browserWaiter = null;
       if (interrupted && concurrent) disconnectBrowser();
     }, { setTimeout, clearTimeout });
-    browserWaiter = { concurrent, clientIds, queueStartup, reply: poll.reply, onDelivery: channel.onDelivery };
+    browserWaiter = { concurrent, clientIds, queueStartup, restarted, reply: poll.reply, onDelivery: channel.onDelivery };
     poll.start();
     flushBrowserRequest();
   }
