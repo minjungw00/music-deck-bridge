@@ -39,7 +39,9 @@ The revised page function ran directly in the existing Chrome and Firefox tabs. 
 
 In Chrome, changing the page width from 799 to 1353 CSS pixels while muted preserved 27% on unmute. In the reverse direction, the compact API unmuted the media at unchanged gain but left the slider at zero. After the correction, the same transition restored 27% and the next four points reached 31%. Firefox also passed the 27% to 31% check at a fixed width. These checks ran the page function directly. Chrome returned to 27% at 68 seconds and Firefox to 26% at 24 seconds, both paused.
 
-The Chromium integration test used the unpacked extension, local bridge and a fixture player. It covered a replacement slider rendered after 420 ms, another rounded update 80 ms after correction, a closed compact menu with a zero slider, disabled controls and an ignored unmute. Node cases included incomplete metadata, manual input, rejected writes and command deadlines. The full run passed 444 Node tests and five browser tests.
+On the subsequent retry and confirmation revision, the page function ran on both signed-in sites while paused. Unmute restored 27%. Consecutive steps of +4, −1 and −3 reached 31%, 30% and 27%. The slider property and displayed percentage agreed at each step. Both windows and original player states were restored.
+
+The Chromium integration test used the unpacked extension, local bridge and a fixture player. It covered a replacement slider rendered after 420 ms, a second rounded update after 250 ms (80 ms on the preceding revision), a closed compact menu with a zero slider, disabled controls, rejected adjustments and an explicit retry after an ignored unmute. Node cases included second renders at 80, 250 and 420 ms, incomplete metadata, manual input, rejected writes and command deadlines. The full run passed 454 Node tests and five browser tests. The delayed updates and rejections were simulated.
 
 ### December 24 multiple browsers
 

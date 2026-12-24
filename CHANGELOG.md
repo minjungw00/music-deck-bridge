@@ -3,6 +3,8 @@
 ## 1.4.0-dev
 
 - Restore the exact slider value after a bridge mute and unmute when the player and gain are unchanged, including across layout switches and delayed slider updates. A new manual adjustment cancels restoration.
+- Keep the original level for a user retry when the site ignores unmute. Wait for late rounding before applying the next dial step.
+- Report rejected volume changes and use the displayed percentage for subsequent adjustments and mute cycles.
 - Verify that the media actually changed mute state even when track or volume information is unavailable.
 - Support mute and unmute while the compact player menu is closed.
 - Recheck the original tab, page and song before sending popup, Repeat or Shuffle commands when background updates are delayed.
