@@ -37,6 +37,7 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
     },
   };
   const bar = Object.assign(new EventTarget(), {
+    querySelector: () => null,
     querySelectorAll: selector => selector === '.volume, #expand-volume' ? [button] :
       available && selector === '#volume-slider, #expand-volume-slider' ? sliders : [],
   });
@@ -47,8 +48,9 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
       bar.dispatchEvent(event);
     };
   }
+  const controls = bar.querySelectorAll;
   const page = { document: { querySelector: selector => available && selector === 'ytmusic-player-bar' ? bar : null,
-    querySelectorAll: selector => selector === 'video, audio' ? [audio] : [] }, Event,
+    querySelectorAll: selector => selector === 'video, audio' ? [audio] : selector === 'ytmusic-player-bar' && available ? [bar] : [] }, Event,
     setTimeout, clearTimeout, AbortController, Date: date };
   const scriptCalls = [];
   // MAIN-world globals persist across injections in a real document.
@@ -75,8 +77,14 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
     setQueue(queue) { bar.queue = queue; },
     setNavigator(properties) { page.navigator = properties; },
     setUserActivation(activation) { page.navigator = { userActivation: activation }; },
-    setDocument(document) { page.document = { ...document,
-      querySelector: selector => selector === 'ytmusic-player-bar' ? bar : document.querySelector(selector) }; },
+    setDocument(document) {
+      bar.querySelectorAll = selector => selector === '.volume, #expand-volume' ||
+        selector === '#volume-slider, #expand-volume-slider' ? controls(selector) :
+        document.querySelectorAll('ytmusic-player-bar ' + selector);
+      page.document = { ...document,
+        querySelectorAll: selector => selector === 'ytmusic-player-bar' ? [bar] : document.querySelectorAll(selector),
+        querySelector: selector => selector === 'ytmusic-player-bar' ? bar : document.querySelector(selector) };
+    },
     contentSliders: available ? sliders.map(slider => ({
       getAttribute: name => name === 'aria-valuenow' ? String(slider.value) : null,
       getClientRects: () => slider.getClientRects(),

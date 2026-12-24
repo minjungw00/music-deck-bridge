@@ -7,8 +7,9 @@ const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve()
 function harness({ observe = true } = {}) {
   const events = new EventTarget(), document = new EventTarget();
   const intervals = new Map(), timeouts = new Map(), snapshots = [], observers = [];
-  let nextId = 0, bar = {}, listens = 0;
-  document.querySelectorAll = () => [];
+  const createBar = () => ({ querySelector: () => null, querySelectorAll: () => [] });
+  let nextId = 0, bar = createBar(), listens = 0;
+  document.querySelectorAll = selector => selector === 'ytmusic-player-bar' ? [bar] : [];
   document.querySelector = selector => selector === 'ytmusic-player-bar' ? bar : null;
   const sandbox = {
     document, window: { matchMedia: () => ({ matches: false }) },
@@ -33,7 +34,7 @@ function harness({ observe = true } = {}) {
   loadContent(sandbox);
   return { intervals, timeouts, snapshots, observers,
     get listens() { return listens; }, get bar() { return bar; },
-    replaceBar() { bar = {}; },
+    replaceBar() { bar = createBar(); },
     mutate() { for (const observer of observers) if (observer.target === bar) observer.callback([]); },
     event(type, persisted = false) {
       const event = new Event(type); Object.defineProperty(event, 'persisted', { value: persisted });
@@ -86,4 +87,16 @@ test('periodic synchronization resumes even when MutationObserver is unavailable
   assert.equal(h.snapshots.length, before + 1);
   h.event('pagehide');
   assert.equal(h.intervals.size, 0);
+});
+
+test('resize coalesces observations and follows a replacement player', async () => {
+  const h = harness(); await flush();
+  h.replaceBar();
+  h.event('resize'); h.event('resize');
+  assert.equal(h.timeouts.size, 1);
+  await h.runTimeouts();
+  assert.equal(h.observers[0].target, h.bar);
+  h.mutate(); await h.runTimeouts();
+  assert.equal(h.snapshots.length, 3);
+  h.event('pagehide');
 });

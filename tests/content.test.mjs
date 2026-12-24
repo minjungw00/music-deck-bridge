@@ -38,6 +38,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
     document:{
       addEventListener(event,handler){eventHandlers[event]=handler;},
       querySelectorAll(selector){
+        if(selector==='ytmusic-player-bar') return [bar];
         if(selector==='video, audio') return [audio];
         if(selector==='ytmusic-player-bar ytmusic-like-button-renderer') return ratingsAvailable ? [renderer] : [];
         if(selector==='ytmusic-player-bar .play-pause-button') return [playBtn];
@@ -72,6 +73,11 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
     setInterval(callback){interval=callback;return 1;},clearInterval(){},
     setTimeout,clearTimeout,addEventListener(event,handler){eventHandlers[event]=handler;},
     console,URL,Date,Promise,
+  };
+  const bar = {
+    querySelector: selector => sandbox.document.querySelector('ytmusic-player-bar ' + selector),
+    querySelectorAll: selector => sandbox.document.querySelectorAll(
+      selector.split(', ').map(item => 'ytmusic-player-bar ' + item).join(', ')),
   };
   player.setDocument(sandbox.document);
   loadContent(sandbox);

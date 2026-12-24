@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  function startContentRuntime({ chrome, document, events, current, createCommands, pageId }) {
+  function startContentRuntime({ chrome, document, events, current, activeBar, createCommands, pageId }) {
     let active = true;
     const command = createCommands({ isActive: () => active, scheduleSync });
     const browserRequests = new Map();
@@ -71,12 +71,13 @@
     async function synchronize() {
       if (!active || inFlight) return;
       inFlight = true;
+      if (observer && observedBar !== activeBar()) observePlayerBar();
       lastSynced = Date.now();
       try {
         const state = current();
         submittedTrack = selection(state);
         const result = await chrome.runtime.sendMessage({ type: 'sync', state });
-        if (result?.paired && Array.isArray(result.commands)) {
+        if (active && result?.paired && Array.isArray(result.commands)) {
           for (const c of result.commands) void command(c).catch(() => {});
         }
       } catch { /* Service worker or PWA restarting. */ }
@@ -117,16 +118,17 @@
     let clock = null;
     let observedBar;
     const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
-      if (!observedBar) observePlayerBar();
-      if (observedBar) scheduleSync(40);
+      if (observedBar || activeBar()) scheduleSync(40);
     });
     function observePlayerBar() {
-      observedBar = document.querySelector('ytmusic-player-bar');
+      observedBar = activeBar();
       observer?.disconnect();
       if (observedBar) observer?.observe(observedBar, { childList: true, subtree: true, characterData: true, attributes: true,
-        attributeFilter: ['src', 'title', 'aria-label', 'style', 'aria-valuenow', 'aria-pressed', 'like-status',
+        attributeFilter: ['class', 'aria-hidden', 'inert', 'src', 'title', 'aria-label', 'style', 'aria-valuenow', 'aria-pressed', 'like-status',
           'aria-disabled', 'disabled', 'hidden', 'icon', 'shuffle-on'] });
-      else if (document.body) observer?.observe(document.body, { childList: true, subtree: true });
+      // Observe direct replacement without watching mutations across the whole site.
+      if (observedBar?.parentElement) observer.observe(observedBar.parentElement, { childList: true });
+      if (!observedBar && document.body) observer?.observe(document.body, { childList: true, subtree: true });
     }
     function startSynchronization() {
       // Re-query the player bar when a cached document resumes.
@@ -164,6 +166,7 @@
         startSynchronization();
       }
     });
+    events.addEventListener('resize', () => scheduleSync(40));
     events.addEventListener('focus', () => scheduleSync(20));
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) scheduleSync(20);

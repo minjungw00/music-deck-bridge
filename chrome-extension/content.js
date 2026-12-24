@@ -7,7 +7,7 @@
   window.__MUSIC_DECK_BRIDGE_RUNNING__ = true;
   const chrome = globalThis.browser ?? globalThis.chrome;
   const metadata = MusicDeckContentMetadata.create({ document, window, location, navigator });
-  MusicDeckContentRuntime.start({ chrome, document, events: globalThis, current: metadata.current, pageId,
+  MusicDeckContentRuntime.start({ chrome, document, events: globalThis, current: metadata.current, activeBar: metadata.activeBar, pageId,
     createCommands: options => MusicDeckContentCommands.create({ ...options, chrome, document, metadata }) });
   return pageId;
 })();

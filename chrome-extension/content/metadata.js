@@ -2,13 +2,26 @@
 (function (root) {
   function createMetadataReader({ document, window, location, navigator }) {
     const eligibleArt = source => root.MusicDeckArtworkPolicy.parse(source, location.href) !== null;
-    function media() {
-      const all = [...document.querySelectorAll('video, audio')];
+    function resolveBar() {
+      const bars = [...document.querySelectorAll('ytmusic-player-bar')].filter(bar =>
+        bar.isConnected !== false && !bar.hidden && !bar.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
+        bar.checkVisibility?.({ visibilityProperty: true }) !== false && bar.getClientRects?.().length !== 0);
+      if (bars.length < 2) return { bar: bars[0] };
+      const owners = bars.filter(bar => bar.querySelector('#movie_player') ||
+        [...bar.querySelectorAll('video, audio')].some(media => media.readyState > 0));
+      return owners.length === 1 ? { bar: owners[0] } : { ambiguous: true };
+    }
+    function activeBar() { return resolveBar().bar; }
+    function media(bar = activeBar()) {
+      const all = [...document.querySelectorAll('video, audio')].filter(item => {
+        const owner = item.closest?.('ytmusic-player-bar');
+        return !owner || owner === bar;
+      });
       return all.find(el => el.readyState > 0 && !el.paused) ||
         all.find(el => el.readyState > 0 && Number.isFinite(el.duration)) || all[0] || null;
     }
-    function text(selector) {
-      return document.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() || '';
+    function text(bar, selector) {
+      return bar?.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() || '';
     }
     function improveCoverResolution(source) {
       if (!eligibleArt(source)) return '';
@@ -61,22 +74,22 @@
       try { return typeof navigator === 'undefined' ? null : navigator.mediaSession?.metadata || null; }
       catch { return null; }
     }
-    function getCoverWithFallback() {
+    function getCoverWithFallback(bar) {
       const selectors = [
-        'ytmusic-player-bar #thumbnail',
-        'ytmusic-player-bar .thumbnail-image-wrapper',
-        'ytmusic-player-bar .thumbnail',
-        'ytmusic-player-bar .image',
-        'ytmusic-player-bar img',
+        '#thumbnail',
+        '.thumbnail-image-wrapper',
+        '.thumbnail',
+        '.image',
+        'img',
       ];
       let raw = '';
       for (const selector of selectors) {
-        raw = getArtFromElement(document.querySelector(selector));
+        raw = getArtFromElement(bar?.querySelector(selector));
         if (raw) break;
       }
       const meta = mediaMetadata();
-      const title = text('ytmusic-player-bar .title.ytmusic-player-bar') ||
-        text('ytmusic-player-bar .title');
+      const title = text(bar, '.title.ytmusic-player-bar') ||
+        text(bar, '.title');
       // Avoid using stale Media Session artwork immediately after track changes.
       const metaMatches = !raw || !title || !meta?.title || title.trim() === String(meta.title).trim();
       if (metaMatches) {
@@ -89,8 +102,8 @@
       }
       return { cover: improveCoverResolution(raw), coverFallback: raw };
     }
-    function siteVolume() {
-      const sliders = [...document.querySelectorAll('ytmusic-player-bar #volume-slider, ytmusic-player-bar #expand-volume-slider')];
+    function siteVolume(bar = activeBar()) {
+      const sliders = [...(bar?.querySelectorAll('#volume-slider, #expand-volume-slider') || [])];
       const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
       const value = slider?.getAttribute('aria-valuenow');
       return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
@@ -116,17 +129,18 @@
           disabledBy: status === 'disabled' ? lock(visible[0]) : null } };
     }
     function muteControl() {
-      const buttons = document.querySelectorAll('ytmusic-player-bar .volume, ytmusic-player-bar #expand-volume');
+      const bar = activeBar();
+      const buttons = bar?.querySelectorAll('.volume, #expand-volume') || [];
       const control = selectButton([...buttons].map(button => ({ button })));
       if (control.diagnostic.button !== 'hidden') return control;
       // In a closed compact player both buttons are hidden by layout.
       // MAIN rechecks the player and uses its explicit mute API.
-      const opener = document.querySelector('ytmusic-player-bar .expand-button');
+      const opener = bar?.querySelector('.expand-button');
       return opener && !selectButton([{ button: opener }]).disabled ? { disabled: false } : control;
     }
-    function ratingControl(kind) {
+    function ratingControl(kind, bar = activeBar()) {
       const candidates = [];
-      for (const renderer of document.querySelectorAll('ytmusic-player-bar ytmusic-like-button-renderer')) {
+      for (const renderer of bar?.querySelectorAll('ytmusic-like-button-renderer') || []) {
         const buttons = renderer.querySelectorAll(`#button-shape-${kind} button, #${kind}-button button, .${kind} button`);
         for (const button of buttons.length ? buttons : renderer.querySelectorAll(`#${kind}-button, .${kind}`)) {
           candidates.push({ button, renderer });
@@ -134,33 +148,34 @@
       }
       return selectButton(candidates);
     }
-    function ratingState() {
-      const like = ratingControl('like');
+    function ratingState(bar) {
+      const like = ratingControl('like', bar);
       const value = like.renderer?.getAttribute('like-status');
       if (['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(value)) return value;
       const liked = like.button?.getAttribute('aria-pressed');
-      const disliked = ratingControl('dislike').button?.getAttribute('aria-pressed');
+      const disliked = ratingControl('dislike', bar).button?.getAttribute('aria-pressed');
       if (liked === 'true') return 'LIKE';
       if (disliked === 'true') return 'DISLIKE';
       return liked === 'false' && disliked === 'false' ? 'INDIFFERENT' : null;
     }
     function current() {
-      const el = media();
+      const bar = activeBar();
+      const el = media(bar);
       const meta = mediaMetadata();
-      const playerTitle = text('ytmusic-player-bar .title.ytmusic-player-bar') || text('ytmusic-player-bar .title');
+      const playerTitle = text(bar, '.title.ytmusic-player-bar') || text(bar, '.title');
       const title = playerTitle || meta?.title || '';
-      const artist = [...document.querySelectorAll('ytmusic-player-bar .byline a')]
+      const artist = [...(bar?.querySelectorAll('.byline a') || [])]
         .map(a => a.textContent?.trim()).filter(Boolean).join(', ') ||
-        text('ytmusic-player-bar .byline').split(' • ')[0] || meta?.artist || '';
+        text(bar, '.byline').split(' • ')[0] || meta?.artist || '';
       return {
         pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,
-        title, artist, ...getCoverWithFallback(), rating: ratingState(),
+        title, artist, ...getCoverWithFallback(bar), rating: ratingState(bar),
         trackConfirmed: Boolean(playerTitle),
         trackId: new URL(location.href).searchParams.get('v') || '',
         playing: el ? !el.paused && !el.ended : false,
         playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
         muted: el ? !!el.muted : false,
-        volume: siteVolume() ?? (el ? Math.round(el.volume * 100) : null),
+        volume: siteVolume(bar) ?? (el ? Math.round(el.volume * 100) : null),
         ...(el?.readyState > 0 && Number.isFinite(el.duration) && el.duration > 0 && Number.isFinite(el.currentTime)
           ? { positionSeconds: el.currentTime, durationSeconds: el.duration } : {}),
         standalone: window.matchMedia('(display-mode: standalone)').matches ||
@@ -168,7 +183,7 @@
           window.matchMedia('(display-mode: window-controls-overlay)').matches,
       };
     }
-    return { current, media, siteVolume, ratingControl, muteControl };
+    return { current, activeBar, media, siteVolume, ratingControl, muteControl };
   }
   root.MusicDeckContentMetadata = Object.freeze({ create: createMetadataReader });
 })(globalThis);

@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   function createMessageRouter({ chrome, client, pageControls, management, players, localPlayer, diagnostics }) {
-    const { playerPlayback, controlPlayerVolume } = pageControls;
+    const { playerPlayback } = pageControls;
     const managementMethods = Object.freeze({ __proto__: null, pair: 'pair', check: 'check',
       'get-port': 'getPort', 'set-port': 'setPort', unpair: 'unpair', control: 'control', artwork: 'artwork' });
     function runPlayback(target, args, respond) {
@@ -40,8 +40,8 @@
         chrome.scripting.executeScript({
           target,
           world: 'MAIN',
-          func: controlPlayerVolume,
-          args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, msg.dispatchBy ?? null, msg.originTime ?? null],
+          func: playerPlayback,
+          args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, false, false, false, msg.dispatchBy ?? null, msg.originTime ?? null],
         }).then(results => respond({ ok: results[0]?.result === true }))
           .catch(() => respond({ ok: false }));
         return true;

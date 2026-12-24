@@ -47,6 +47,22 @@ test('paired controls survive partial player state and ignore inactive duplicate
       }
     };
     await waitForPlayer(player => player?.key);
+    // A responsive layout can leave a complete but hidden bar before the live one.
+    await music.evaluate(() => {
+      const ghost = document.createElement('ytmusic-player-bar');
+      ghost.id = 'inactive';
+      ghost.style.visibility = 'hidden';
+      ghost.innerHTML = '<span class="title">Wrong player</span><button class="volume"></button>';
+      ghost.onclick = () => { document.body.dataset.wrongPlayer = 'clicked'; };
+      playerBar.before(ghost);
+    });
+    await control('mute');
+    await waitForPlayer(p => p?.title === 'Fixture song' && p.muted);
+    await music.evaluate(() => playerBar.after(document.querySelector('#inactive')));
+    await control('mute');
+    await waitForPlayer(p => p?.title === 'Fixture song' && !p.muted);
+    assert.equal(await music.evaluate(() => document.body.dataset.wrongPlayer), undefined);
+    await music.evaluate(() => document.querySelector('#inactive').remove());
     // Music maps several slider positions to one player gain. The closed
     // compact menu exposes an expander but neither mute button is visible.
     await music.evaluate(() => {

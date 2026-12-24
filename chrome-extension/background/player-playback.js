@@ -2,8 +2,13 @@
 (function (root) {
   // Chrome serializes this function into MAIN. All helpers must stay inside it;
   // the worker module only publishes its entry point, never page data.
-  async function playerPlayback(type, expiresAt, dispatchOnly = false, queueStartup = false, trace = false,
+  async function playerPlayback(type, argument, dispatchOnly = false, queueStartup = false, trace = false,
     dispatchBy, originTime) {
+    // Only the validated volume message supplies an amount instead of a deadline.
+    if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {
+      return controlPlayerVolume(type, argument, dispatchBy, originTime);
+    }
+    const expiresAt = argument;
     // Also guard frame-based injection on browsers without a document target.
     if (originTime && originTime !== globalThis.performance?.timeOrigin) {
       return { ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } };
@@ -21,7 +26,14 @@
         repeatMode: readQueueControl('repeat')?.mode ?? null, shuffleEnabled: readQueueControl('shuffle')?.mode ?? null,
         ...playbackTime(state) };
     }
-    if (type === 'repeat' || type === 'shuffle') return await changeQueueControl();
+    if (type === 'repeat' || type === 'shuffle') {
+      // Both commands share one menu. Bind the target now but read the mode
+      // only once any earlier transaction has finished cleaning up.
+      const target = readPlayer();
+      const next = (control.menuDispatch || Promise.resolve()).then(() => changeQueueControl(target));
+      control.menuDispatch = next.catch(() => {});
+      return next;
+    }
     if (!['play', 'toggle', 'next', 'prev'].includes(type)) return { ok: false };
 
     const navigation = type === 'next' || type === 'prev';
@@ -60,6 +72,27 @@
     function started(state) {
       return Number.isFinite(state.state) ? state.state === 1 : state.playing && state.media?.readyState >= 2;
     }
+    function resolveBar() {
+      const bars = [...document.querySelectorAll('ytmusic-player-bar')].filter(bar =>
+        bar.isConnected !== false && !bar.hidden && !bar.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
+        bar.checkVisibility?.({ visibilityProperty: true }) !== false && bar.getClientRects?.().length !== 0);
+      if (bars.length < 2) return { bar: bars[0] };
+      const owners = bars.filter(bar => bar.querySelector('#movie_player') ||
+        [...bar.querySelectorAll('video, audio')].some(media => media.readyState > 0));
+      return owners.length === 1 ? { bar: owners[0] } : { ambiguous: true };
+    }
+    function activeBar() { return resolveBar().bar; }
+    function mediaFor(bar) {
+      return [...document.querySelectorAll('video, audio')].filter(item => {
+        const owner = item.closest?.('ytmusic-player-bar');
+        return !owner || owner === bar;
+      });
+    }
+    function apiFor(bar) {
+      const api = bar?.querySelector?.('#movie_player') || document.querySelector('#movie_player');
+      const owner = api?.closest?.('ytmusic-player-bar');
+      return !owner || owner === bar ? api : null;
+    }
     function hidden(element) {
       return element.hidden || element.closest?.('[hidden], [inert], [aria-hidden="true"]') ||
         (element.checkVisibility ? !element.checkVisibility({ visibilityProperty: true }) :
@@ -77,8 +110,7 @@
     function disabled(element) { return Boolean(disabledBy(element)); }
     function usable(button) { return button && !hidden(button) && !disabled(button); }
     function findButton(selector) {
-      const path = 'ytmusic-player-bar ' + selector;
-      const matches = [...document.querySelectorAll(path)];
+      const matches = [...(activeBar()?.querySelectorAll(selector) || [])];
       const visible = matches.filter(item => !hidden(item));
       const button = visible.find(item => !disabled(item));
       const lock = !button && visible.length ? disabledBy(visible[0]) : null;
@@ -87,30 +119,36 @@
         status: button ? 'enabled' : visible.length ? 'disabled' : matches.length ? 'hidden' : 'missing' };
     }
     function readQueueControl(command, details = {}) {
-      const repeat = command === 'repeat';
-      const owners = document.querySelectorAll('ytmusic-player-bar, ytmusic-player-controls');
-      details.button = 'missing';
-      details.buttonCount = 0;
-      for (const owner of owners) {
-        const buttons = [...owner.querySelectorAll(`yt-icon-button.${command}`)];
-        details.buttonCount += buttons.length;
-        const locked = repeat ? owner.isRepeatButtonDisabled === true :
-          owner.isShuffleDisabled === true || owner.isShuffleButtonDisabled === true;
-        for (const button of buttons) {
-          if (hidden(button)) {
-            if (details.button === 'missing') details.button = 'hidden';
-            continue;
-          }
-          const lock = disabledBy(button);
-          if (locked || lock) {
-            details.button = 'disabled';
-            details.disabledBy = locked || lock === 'button' ? 'button' : 'ancestor';
-            continue;
-          }
-          details.disabledBy = null;
-          details.button = 'enabled';
-          const mode = repeat ? owner.repeatMode : shuffleMode(owner, button);
-          if (repeat ? ['NONE', 'ALL', 'ONE'].includes(mode) : typeof mode === 'boolean') return { owner, button, mode };
+      const { bar, ambiguous } = resolveBar();
+      const buttons = [...(bar?.querySelectorAll(`yt-icon-button.${command}, #expand-${command}`) || [])];
+      const visible = buttons.filter(item => !hidden(item));
+      details.buttonCount = buttons.length;
+      details.button = ambiguous ? 'ambiguous' : buttons.length ? 'hidden' : 'missing';
+      for (const button of visible.length ? visible : buttons) {
+        const nested = button.closest('ytmusic-player-controls');
+        const owner = nested && (command === 'repeat' ? nested.repeatMode != null : nested.shuffleOn != null)
+          ? nested : bar;
+        const locked = [bar, nested].some(item => command === 'repeat' ? item?.isRepeatButtonDisabled === true :
+          item?.isShuffleDisabled === true || item?.isShuffleButtonDisabled === true);
+        const menu = button.closest('#expanding-menu, ytmusic-player-expanding-menu');
+        let opener;
+        if (!visible.length) {
+          if (!menu?.hidden || button.id !== 'expand-' + command || button.hidden ||
+              button.closest('[inert], [aria-hidden="true"]') || button.closest('[hidden]') !== menu) continue;
+          opener = bar.querySelector('.expand-button');
+          if (!opener || hidden(opener)) continue;
+        }
+        const lock = disabledBy(button) || (opener && disabledBy(opener));
+        if (locked || lock) {
+          details.button = 'disabled';
+          details.disabledBy = locked || lock === 'button' ? 'button' : 'ancestor';
+          continue;
+        }
+        const mode = command === 'repeat' ? owner.repeatMode : shuffleMode(owner, button);
+        details.button = 'enabled';
+        details.disabledBy = null;
+        if (command === 'repeat' ? ['NONE', 'ALL', 'ONE'].includes(mode) : typeof mode === 'boolean') {
+          return { bar, owner, button, mode, menu, opener };
         }
       }
       return null;
@@ -141,24 +179,77 @@
       }
       return true;
     }
-    async function changeQueueControl() {
-      const deadline = Math.min(Number(expiresAt) || Infinity, Date.now() + 1200);
+    async function changeQueueControl(target) {
+      const expires = Number(expiresAt) || Infinity;
+      const dispatchLimit = Math.min(expires, dispatchBy || Infinity);
       const diagnostic = {};
       const before = readQueueControl(type, diagnostic);
-      if (Date.now() >= deadline) return { ok: false, reason: `${type}-unavailable` };
-      if (!before) return { ok: false, reason: `${type}-unavailable`, diagnostic, ...(queueStartup ? { retry: true } : {}) };
-      // Some player variants shuffle locally without retaining an on/off mode.
-      const order = type === 'shuffle' && !before.mode ? queueItems(before.owner) : null;
-      before.button.click();
-      while (Date.now() < deadline) {
-        const after = readQueueControl(type);
-        if (after?.owner === before.owner) {
-          if (after.mode !== before.mode) return { ok: true };
-          if (order && reordered(order, queueItems(after.owner))) return { ok: true, queueReordered: true };
-        }
-        await wait();
+      const unavailable = { ok: false, reason: `${type}-unavailable`, diagnostic };
+      const changed = { ok: false, reason: 'player-changed' };
+      const timeout = { ok: false, reason: 'command-timeout' };
+      if (Date.now() >= dispatchLimit) return timeout;
+      if (!before) {
+        if (queueStartup && (diagnostic.button === 'missing' || !target.ready)) unavailable.retry = true;
+        return unavailable;
       }
-      return { ok: false, reason: 'playback-unconfirmed' };
+      const { bar, button, opener, menu, owner, mode } = before;
+      const matches = (confirmedInput = false) => {
+        const current = readPlayer();
+        // Shuffling can move the current song to another queue index.
+        const moved = confirmedInput && type === 'shuffle' && target.key && target.key === current.key;
+        return activeBar() === bar && current.playable &&
+          samePlayer(moved ? { ...target, index: undefined } : target, current);
+      };
+      if (!target.playable || !matches()) return changed;
+      let interrupted = false, dispatched = false;
+      const interrupt = () => { interrupted = true; };
+      const onInput = event => { if (event.isTrusted) interrupt(); };
+      const listeners = opener ? new AbortController() : null;
+      try {
+        if (opener) {
+          const options = { capture: true, signal: listeners.signal };
+          for (const name of ['pointerdown', 'keydown', 'wheel', 'click', 'pagehide']) {
+            window.addEventListener(name, onInput, options);
+          }
+          window.addEventListener('resize', interrupt, options);
+          const until = Math.min(dispatchLimit, Date.now() + 480);
+          opener.click();
+          // Give the site a render turn. Never toggle the opener to retry.
+          for (;;) {
+            await wait();
+            if (Date.now() >= dispatchLimit) return timeout;
+            if (interrupted || !matches() || !button.isConnected || !menu.contains(button) ||
+                !bar.contains(opener) || !usable(opener) || menu.hidden) return changed;
+            if (hidden(button) && Date.now() < until && !disabled(button)) continue;
+            const route = readQueueControl(type, diagnostic);
+            if (route?.owner !== owner || route.button !== button || route.mode !== mode ||
+                route.menu !== menu) return unavailable;
+            break;
+          }
+        }
+        // Some player variants shuffle locally without retaining an on/off mode.
+        const order = type === 'shuffle' && !mode ? queueItems(owner) : null;
+        if (Date.now() >= dispatchLimit) return timeout;
+        dispatched = true;
+        button.click();
+        const deadline = Math.min(expires, Date.now() + 1200);
+        while (Date.now() < deadline) {
+          if (!matches(true)) return changed;
+          const after = readQueueControl(type);
+          if (after?.owner === owner) {
+            if (after.mode !== mode) return { ok: true };
+            if (order && reordered(order, queueItems(owner))) return { ok: true, queueReordered: true };
+          }
+          await wait();
+        }
+        return { ok: false, reason: 'playback-unconfirmed' };
+      } finally {
+        listeners?.abort();
+        if (opener && !interrupted && Date.now() < (dispatched ? expires : dispatchLimit) && matches(dispatched) &&
+            bar.contains(menu) && !hidden(menu) && bar.querySelector('.expand-button') === opener && usable(opener)) {
+          try { opener.click(); } catch { /* Cleanup cannot change the command result. */ }
+        }
+      }
     }
     function playButton() { return findButton('.play-pause-button').button; }
     function canStart(state) {
@@ -174,7 +265,11 @@
         /^[\w-]{11}$/.test(state.key) && typeof state.api?.pauseVideo === 'function';
     }
     function wait() { return new Promise(resolve => setTimeout(resolve, 80)); }
-    function error(state) { return superseded() ? 'command-superseded' : events.failure(state); }
+    function error(state) {
+      if (superseded()) return 'command-superseded';
+      if (resolveBar().ambiguous) return 'player-changed';
+      return events.failure(state);
+    }
 
     async function requestPlay(state, initializing = false) {
       if (!state.ready && canStart(state)) {
@@ -603,12 +698,12 @@
     }
 
     function readPlayer() {
-      const bar = document.querySelector('ytmusic-player-bar');
+      const bar = activeBar();
       const barApi = bar?.playerApi;
-      const api = [barApi, document.querySelector('#movie_player')]
+      const api = [barApi, apiFor(bar)]
         .find(item => typeof item?.getPlayerState === 'function');
       const apiSource = !api ? 'none' : api === barApi ? 'player-bar' : 'movie-player';
-      const all = [...document.querySelectorAll('video, audio')];
+      const all = mediaFor(bar);
       const media = all.find(item => item.readyState > 0 && !item.paused) ||
         all.find(item => item.readyState > 0 && Number.isFinite(item.duration)) || all[0];
       // Optional observations must not invalidate unrelated controls. A failed
@@ -646,7 +741,227 @@
         key: videoId || mediaSource,
         time: position || 0, position };
     }
+
+    // Runs in the page's MAIN world: Polymer slider properties belong to the site,
+    // and are not visible through the content script's isolated DOM wrappers.
+    async function controlPlayerVolume(type, amount, dispatchBy, originTime) {
+      if ((originTime && originTime !== globalThis.performance?.timeOrigin) ||
+          (dispatchBy && Date.now() >= dispatchBy)) return false;
+      const bar = activeBar();
+      if (!bar) return false;
+      const selector = '#volume-slider, #expand-volume-slider';
+      const slot = Symbol.for('music-deck-bridge.volume');
+      const control = volumeControl();
+      const saved = bar[slot];
+      const deadline = ms => Math.min(dispatchBy || Infinity, Date.now() + ms);
+      const wait = () => new Promise(resolve => setTimeout(resolve, 16));
+      if (type !== 'mute') return adjustVolume();
+
+      const target = muteTarget();
+      if (!target) return false;
+      const { before, button } = target;
+      const muting = !before.muted;
+      const restore = saved && !saved.restoring && matches(saved, before) && !muting;
+      if (restore) saved.restoring = true;
+      else saved?.cancel();
+      const canRemember = muting && before.complete && control?.displayed > 0 && control.displayed <= 100;
+      const entry = canRemember ? remember(before) : restore && saved;
+
+      // Keep the content script's volume queue ordered through a delayed
+      // transition. Never repeat a click or write after a newer user input.
+      const until = deadline(restore ? 800 : 350);
+      const waitForSlider = restore && sliderConfirmation(entry.value, button, until);
+      function samePlayer(state) {
+        return state?.media === before.media && state.api === before.api &&
+          activeBar() === bar;
+      }
+      let keep = false;
+      try {
+        if (button) button.click();
+        else if (muting) before.api.mute();
+        else before.api.unMute();
+        while ((!entry || bar[slot] === entry) && Date.now() < until) {
+          const after = before.media.muted === muting && observation();
+          if (after) {
+            if (!samePlayer(after)) return false;
+            if (!entry || !matches(entry, after)) break;
+            if (muting) {
+              keep = true;
+              break;
+            }
+            entry.sawUnmute = true;
+            if (!waitForSlider()) break;
+          }
+          await wait();
+        }
+        const final = observation();
+        if (restore && bar[slot] === entry && matches(entry, final) &&
+            !confirmed(volumeControl(), entry.value)) return false;
+        return samePlayer(final) && final.muted === muting;
+      } finally {
+        // An ignored click leaves the original mute in effect. Only an explicit
+        // subsequent command may retry it, while the same mute is still intact.
+        if (restore && bar[slot] === entry && !entry.sawUnmute && before.media.muted) {
+          const current = observation();
+          if (samePlayer(current) && matches(entry, current)) {
+            entry.restoring = false;
+            keep = true;
+          }
+        }
+        if (entry && !keep) entry.cancel();
+      }
+
+      function volumeControl() {
+        const sliders = [...bar.querySelectorAll(selector)].filter(item => item.isConnected !== false);
+        const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
+        const current = Number(slider?.value);
+        if (!slider || slider.disabled || slider.getAttribute?.('aria-disabled') === 'true' ||
+            !Number.isFinite(current)) return null;
+        const aria = slider.getAttribute('aria-valuenow');
+        const displayed = aria == null || aria === '' ? null : Number(aria);
+        return { slider, sliders, current, displayed };
+      }
+      function confirmed(active, value) {
+        return active?.current === value && active.displayed === value;
+      }
+
+      function writeVolume({ slider, sliders }, next) {
+        // A slider's 5-point step would round away the dial's 1–4 point steps.
+        for (const item of sliders) item.step = 1;
+        slider.value = next;
+        // Use the same handler as a mouse/keyboard change. The site owns its volume
+        // curve, saved volume, mute state and both desktop/compact slider displays.
+        slider.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+
+      async function adjustVolume() {
+        if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !control) return false;
+        saved?.cancel();
+        // An ignored change can leave our property assignment in place. Use the
+        // percentage published to the Deck as the base for the next dial step.
+        const base = control.displayed;
+        if (!Number.isFinite(base) || base < 0 || base > 100) return false;
+        const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : base + amount));
+        const until = deadline(120);
+        writeVolume(control, next);
+        // Let the site's change handler settle. Never resend a relative input.
+        do {
+          await wait();
+          if (activeBar() !== bar) return false;
+          if (confirmed(volumeControl(), next)) return true;
+        } while (Date.now() < until);
+        return false;
+      }
+
+      function muteTarget() {
+        const visible = item => !item.hidden && !item.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
+          item.checkVisibility?.({ visibilityProperty: true }) !== false;
+        const enabled = item => !item.disabled && item.getAttribute('aria-disabled') !== 'true' &&
+          !item.closest?.('[disabled], [hidden], [inert], [aria-hidden="true"]') &&
+          (!item.closest?.('[aria-disabled="true"]') ||
+            (item.getAttribute('aria-disabled') === 'false' && item.closest('[aria-disabled="true"]') === bar &&
+             !bar.parentElement?.closest('[aria-disabled="true"]')));
+        const buttons = [...bar.querySelectorAll('.volume, #expand-volume')];
+        const button = buttons.find(item => visible(item) && enabled(item));
+
+        const before = observation();
+        if (!before) return null;
+        if (!button) {
+          // Never click a hidden control or bypass a disabled one. Only a live
+          // compact player with its menu closed can use this fallback.
+          const opener = bar.querySelector('.expand-button');
+          if (!opener || !visible(opener) || !enabled(opener) || buttons.some(visible) ||
+              !buttons.some(enabled) || !before.complete || !before.media.readyState ||
+              typeof before.api.mute !== 'function' || typeof before.api.unMute !== 'function') return null;
+        }
+        return { before, button };
+      }
+
+      // The slider and player use different scales. Capture the exact UI value,
+      // never infer a percentage from the media gain or the player's integer.
+      function observation() {
+        const all = mediaFor(bar);
+        const media = all.find(el => el.readyState > 0 && !el.paused) ||
+          all.find(el => el.readyState > 0 && Number.isFinite(el.duration)) || all[0];
+        if (typeof media?.muted !== 'boolean') return null;
+        const api = apiFor(bar);
+        const state = { media, api, muted: media.muted, source: media.currentSrc, volume: media.volume };
+        // A visible button can still be verified from the media element alone.
+        // Only a complete player observation permits writing a saved percentage.
+        try { state.apiMuted = api?.isMuted?.(); } catch { /* optional */ }
+        if (typeof state.apiMuted === 'boolean' && state.apiMuted !== state.muted) return null;
+        try {
+          state.track = api?.getVideoData?.()?.video_id;
+          state.gain = api?.getVolume?.();
+        } catch { /* optional */ }
+        state.complete = state.apiMuted === state.muted && Boolean(state.track) &&
+          Number.isFinite(state.gain) && Number.isFinite(state.volume);
+        return state;
+      }
+      function matches(a, b) {
+        return b?.complete && a.media === b.media && a.api === b.api && a.track === b.track &&
+          a.source === b.source && a.gain === b.gain && a.volume === b.volume;
+      }
+
+      function remember(before) {
+        const controller = new AbortController();
+        const entry = bar[slot] = { ...before, value: control.displayed, cancel() {
+          controller.abort();
+          if (bar[slot] === entry) delete bar[slot];
+        } };
+        const options = { signal: controller.signal };
+        // The compact menu can replace the slider while muted.
+        const cancelOnInput = event => {
+          if (event.composedPath().some(item => item.id === 'volume-slider' || item.id === 'expand-volume-slider')) {
+            entry.cancel();
+          }
+        };
+        for (const name of ['input', 'pointerdown', 'keydown']) {
+          bar.addEventListener(name, cancelOnInput, { ...options, capture: true });
+        }
+        before.media.addEventListener('emptied', entry.cancel, options);
+        before.media.addEventListener('volumechange', () => {
+          if (before.media.volume !== before.volume || (!before.media.muted && !entry.restoring)) entry.cancel();
+          else if (!before.media.muted) entry.sawUnmute = true;
+          else if (entry.sawUnmute) entry.cancel();
+        }, options);
+        return entry;
+      }
+
+      function sliderConfirmation(value, button, until) {
+        let stableSince = null;
+        let rounded;
+        let writes = 0;
+        return function waitForSlider() {
+          const active = volumeControl();
+          if (active?.current === value) {
+            if (!confirmed(active, value)) {
+              stableSince = null;
+              return true;
+            }
+            stableSince ??= Date.now();
+            // A second render can follow several hundred ms after the first
+            // apparent success. Hold the volume queue while another correction
+            // is possible. Never schedule a write after returning to the caller.
+            const settleMs = writes < 2 ? 500 : 140;
+            return Date.now() - stableSince < settleMs;
+          }
+          stableSince = null;
+          // A visible button normally renders a positive value after unmute.
+          // The closed compact menu's API can leave the desktop mute's zero
+          // indefinitely, even after the original gain is confirmed above.
+          if (!active || active.current < 0 || (button && active.current === 0)) return true;
+          // Music can render the rounded value again after handling change.
+          // Allow one repeat of that value, never chase unrelated changes.
+          rounded ??= active.current;
+          if (active.current !== rounded || writes >= 2 || Date.now() >= until) return false;
+          writeVolume(active, value);
+          writes++;
+          return true;
+        };
+      }
+    }
   }
 
-  root.MusicDeckPlayerPlayback = Object.freeze({ run: playerPlayback });
+  root.MusicDeckPageControls = Object.freeze({ playerPlayback });
 })(globalThis);
