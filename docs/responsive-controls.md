@@ -11,6 +11,7 @@ Use a verified site API when its behavior matches the action. Keep the site's co
 ## Selecting one player
 
 1. Preserve the existing browser session, tab, document and track checks. The Deck addresses its selected browser. A popup addresses its own browser. A layout change never authorizes another target.
+   When the URL lacks a video ID, pair the title with the artist credit before the first byline separator (` • `). Preserve collaborators and their punctuation. Album and year fields can disappear in compact layouts.
 2. Enumerate connected `ytmusic-player-bar` roots. Exclude inert, hidden, accessibility-hidden and CSS-hidden roots, including hidden ancestors. Check for a rendered box. Do not require focus, viewport intersection or a foreground tab.
 3. If several roots remain, prefer a single owner of a loaded media element or `#movie_player`. The existing track checks still apply. When identity evidence is partial, accept a single eligible root under the existing readiness rules. If two plausible roots remain, report ambiguity. Never break ties by DOM order, title alone, or by trying a second player.
 4. Resolve the bar's controls, nested player controls, menu, rating renderer, sliders, title, byline and artwork within that scope. Associate detached controls only with positive evidence of ownership. Deduplicate nested matches. Preserve the existing media and Media Session fallbacks when no root is usable. Matching metadata alone cannot authorize a click.

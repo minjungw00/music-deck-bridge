@@ -108,6 +108,38 @@ test('the popup offers the same loaded-track Pause and Play as the Deck with no 
   assert.deepEqual(result, [[[false, true, false], [false, true, true]], true]);
 });
 
+test('a linked album does not change the artist or fallback key when the bar collapses', async t => {
+  const { page, width } = await openPlayer(t);
+  const artists = 'Artist A & Artist B';
+  const readIdentity = () => page.evaluate(() => {
+    const { artist, title, trackId } = read();
+    return [artist, MusicDeckTrackIdentity.trackKey({ artist, title, trackId })];
+  });
+  await page.evaluate(() => {
+    bar.insertAdjacentHTML('beforeend', '<span class="byline"></span>');
+    const compact = matchMedia('(max-width:615px)');
+    const render = () => {
+      const byline = bar.querySelector('.byline');
+      if (compact.matches) byline.textContent = 'Artist A & Artist B';
+      else byline.innerHTML = '<a href="/channel/a">Artist A</a> &amp; <a href="/channel/b">Artist B</a>' +
+        '<span>&nbsp;•&nbsp;</span><a href="/browse/album">Album</a> • 2026';
+    };
+    compact.addEventListener('change', render);
+    render();
+  });
+  const expected = [artists, JSON.stringify(['Song', artists])];
+  for (const size of [1150, 615, 616, 614, 1200]) {
+    await width(size);
+    assert.deepEqual(await readIdentity(), expected, String(size));
+  }
+  await page.evaluate(() => {
+    bar.querySelector('.byline').textContent = 'Other artist • Album • 2026';
+  });
+  assert.deepEqual(await readIdentity(), ['Other artist', JSON.stringify(['Song', 'Other artist'])]);
+  assert.equal((await page.evaluate(playerKey => execute({ type: 'like', playerKey }), expected[1])).reason,
+    'player-changed');
+});
+
 test('volume reads and writes use the same eligible slider across layout changes', async t => {
   const { page, width, logs, state } = await openPlayer(t);
   await width(799);

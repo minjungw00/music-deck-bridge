@@ -43,13 +43,13 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
         if(selector==='ytmusic-player-bar ytmusic-like-button-renderer') return ratingsAvailable ? [renderer] : [];
         if(selector==='ytmusic-player-bar .play-pause-button') return [playBtn];
         if(selector==='ytmusic-player-bar .next-button') return [nextBtn];
-        if(selector==='ytmusic-player-bar .byline a') return [{textContent:'Artist'}];
         if(selector==='ytmusic-player-bar #volume-slider, ytmusic-player-bar #expand-volume-slider') return player.contentSliders;
         return [];
       },
       querySelector(selector){
         return {
           'ytmusic-player-bar .title.ytmusic-player-bar':{textContent:title},
+          'ytmusic-player-bar .byline':{textContent:'Artist • Album • 2026'},
           'ytmusic-player-bar #thumbnail':thumb,
           'ytmusic-player-bar .play-pause-button':playBtn,
           'ytmusic-player-bar .next-button':nextBtn,

@@ -184,9 +184,9 @@
       const volumeStatus = {};
       const volume = siteVolume(bar, volumeStatus);
       const title = playerTitle || meta?.title || '';
-      const artist = [...(bar?.querySelectorAll('.byline a') || [])]
-        .map(a => a.textContent?.trim()).filter(Boolean).join(', ') ||
-        text(bar, '.byline').split(' • ')[0] || meta?.artist || '';
+      // The wide bar also links the album. Keep the artist credit, including
+      // separators between collaborators, identical to the compact byline.
+      const artist = text(bar, '.byline').split(' • ', 1)[0] || meta?.artist || '';
       return {
         pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,
         title, artist, ...getCoverWithFallback(bar), rating: ratingState(like, dislike),

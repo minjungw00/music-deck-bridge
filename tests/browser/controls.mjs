@@ -47,6 +47,26 @@ test('paired controls survive partial player state and ignore inactive duplicate
       }
     };
     await waitForPlayer(player => player?.key);
+    // No URL video ID. The wide bar adds a linked album after the artist.
+    const original = await worker.evaluate(async () => (await management.check()).player);
+    assert.equal(original.key, JSON.stringify(['Fixture song', 'Fixture artist']));
+    await music.evaluate(() => {
+      playerBar.querySelector('.byline').innerHTML =
+        '<a href="/channel/a">Fixture artist</a> • <a href="/browse/b">Album</a> • 2026';
+      slider.setAttribute('aria-valuenow', slider.value = 27);
+    });
+    await waitForPlayer(p => p?.volume === 27);
+    const identities = () => worker.evaluate(async () =>
+      [(await management.check()).player.key, (await localPlayer.check()).player.key]);
+    assert.deepEqual(await identities(), [original.key, original.key]);
+    const adjust = amount => worker.evaluate(
+      input => management.control({ command: 'volume_set', ...input }),
+      { playerId: original.id, trackKey: original.key, amount });
+    assert.equal((await adjust(31)).ok, true);
+    await music.evaluate(() => { playerBar.querySelector('.byline').textContent = 'Fixture artist'; });
+    await waitForPlayer(p => p?.volume === 31);
+    assert.deepEqual(await identities(), [original.key, original.key]);
+    assert.equal((await adjust(27)).ok, true);
     // Losing the slider must clear the live percentage even with a saved player.
     await music.evaluate(() => { slider.hidden = true; });
     await waitForPlayer(p => p?.controlIssues?.volume === 'hidden');
