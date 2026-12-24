@@ -58,6 +58,7 @@
       diagnostics.recordTrace(traceId, 'extension-received');
       const queueStartup = isQueueControl(command.type) && command.queueStartup === true;
       let deadline = expiresAt;
+      let retries = 0, lastRetry;
       const retryLater = () => wait(Math.min(200, Math.max(0, deadline - current())));
       // A loading tab can hold the next browser poll until the first player
       // receipt. Recheck authorization during retries to keep contact live.
@@ -74,6 +75,9 @@
       const denied = () => {
         const reason = blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed'].includes(diagnostic.reason) ? diagnostic.reason :
           current() >= deadline ? 'command-timeout' : 'authorization-lost';
+        // The last observation is authoritative when time runs out before
+        // a readiness retry can send an input. A first dispatch timeout is distinct.
+        if (reason === 'command-timeout' && diagnostic.reason === 'player-not-ready') return notReady();
         recordFailure(command.type, { reason });
         return failed(reason);
       };
@@ -112,7 +116,6 @@
         deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
         if (group) onAccepted();
       }
-      let retries = 0, lastRetry;
       function notReady() {
         recordFailure(command.type, { reason: 'player-not-ready', diagnostic: {
           phase: 'prepare', source: 'observation', ...lastRetry, readinessRetries: retries } });

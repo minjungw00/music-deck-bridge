@@ -401,7 +401,11 @@ test('paired controls survive partial player state and ignore inactive duplicate
         rate('DISLIKE');
       };
     });
-    const mistaken = await worker.evaluate(() => performBrowserCommand({ type: 'dislike' }));
+    await waitForPlayer(player => player?.title === 'Next song');
+    const mistaken = await worker.evaluate(async () => {
+      const { player } = await management.check();
+      return performBrowserCommand({ type: 'dislike', preferredTabId: Number(player.id), trackKey: player.key });
+    });
     assert.equal(mistaken, false);
     assert.equal(await worker.evaluate(() => browserChannel.lastFailure.reason), 'player-changed');
     assert.equal(await music.evaluate(() => document.body.dataset.dislike), '2');
@@ -412,15 +416,16 @@ test('paired controls survive partial player state and ignore inactive duplicate
 });
 
 test('two discarded Music tabs never accept a rating based on tab order', { timeout: 30000 }, async t => {
+  let context;
+  t.after(() => context?.close());
   const bridge = await createBridgeFixture(t);
   const extension = resolve(process.env.MDB_TEST_EXTENSION || 'chrome-extension');
   const browser = process.env.MDB_TEST_BROWSER || 'chrome';
-  const context = await chromium.launchPersistentContext(join(bridge.directory, 'profile'), {
+  context = await chromium.launchPersistentContext(join(bridge.directory, 'profile'), {
     channel: browser === 'edge' ? 'msedge' : 'chromium', headless: true,
     executablePath: process.env.MDB_TEST_EXECUTABLE || undefined,
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
-  t.after(() => context.close());
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   await worker.evaluate(async ({ port, browser }) => {
     await setLocalPort(port);

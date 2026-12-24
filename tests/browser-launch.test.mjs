@@ -685,3 +685,19 @@ test('a wall rollback in transit cannot renew the live or overall dispatch windo
     assert.equal(h.calls.some(c => c[0] === 'message'), false);
   }
 });
+
+test('an expired readiness retry keeps the confirmed disabled-control reason without another input', async () => {
+  const h = harness({ tabs: [{ id: 3 }], response: () => ({
+    ok: false, retry: true, diagnostic: { button: 'disabled', disabledBy: 'ancestor' },
+  }) });
+  let checks = 0;
+  const start = h.context.Date.now();
+  const ok = await h.api.performBrowserCommand({ type: 'next', expiresAt: start + 250 }, async confirm => {
+    if (confirm && ++checks === 2) h.context.Date.now = () => start + 260;
+    return true;
+  });
+  assert.equal(ok, false);
+  assert.equal(h.calls.filter(c => c[0] === 'message').length, 1);
+  assert.equal(h.api.failure().reason, 'player-not-ready');
+  assert.equal(h.api.failure().button, 'disabled');
+});
