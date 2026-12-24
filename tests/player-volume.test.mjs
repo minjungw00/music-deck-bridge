@@ -143,6 +143,30 @@ test('restore waits for a delayed site unmute without clicking twice', async () 
   assert.equal(p.state.muteClicks, 2);
 });
 
+test('a failed unmute preserves the exact level for a later explicit retry only', async () => {
+  for (const intervening of ['none', 'input', 'track', 'gain', 'manual cycle']) {
+    const p = roundedPlayer();
+    await p.send();
+    const click = p.button.click;
+    p.button.click = () => { p.state.muteClicks++; };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 80 });
+      assert.equal(result.ok, false);
+      assert.equal(p.media.muted, true);
+      assert.equal(p.state.muteClicks, 2 + attempt);
+    }
+    p.button.click = click;
+    if (intervening === 'input') p.slider.dispatchInput();
+    if (intervening === 'track') p.api.getVideoData = () => ({ video_id: 'bbbbbbbbbbb' });
+    if (intervening === 'gain') p.media.volume = 0.12;
+    if (intervening === 'manual cycle') { click(); click(); }
+    await p.send();
+    assert.equal(p.slider.value, intervening === 'none' ? 27 : 25, intervening);
+    await p.send('volume_delta', 4);
+    assert.equal(p.slider.value, intervening === 'none' ? 31 : 29, intervening);
+  }
+});
+
 test('restore waits for a late slider render on a replacement control', async () => {
   const p = roundedPlayer();
   await p.send();

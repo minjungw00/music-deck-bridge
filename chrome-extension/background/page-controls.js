@@ -91,6 +91,8 @@
       before.media.addEventListener('emptied', entry.cancel, options);
       before.media.addEventListener('volumechange', () => {
         if (before.media.volume !== before.volume || (!before.media.muted && !entry.restoring)) entry.cancel();
+        else if (!before.media.muted) entry.sawUnmute = true;
+        else if (entry.sawUnmute) entry.cancel();
       }, options);
       return entry;
     }
@@ -155,6 +157,7 @@
             keep = true;
             break;
           }
+          entry.sawUnmute = true;
           if (!waitForSlider()) break;
         }
         await new Promise(resolve => setTimeout(resolve, 16));
@@ -164,6 +167,15 @@
           volumeControl()?.current !== entry.value) return false;
       return samePlayer(final) && final.muted === muting;
     } finally {
+      // An ignored click leaves the original mute in effect. Only an explicit
+      // subsequent command may retry it, while the same mute is still intact.
+      if (restore && bar[slot] === entry && !entry.sawUnmute && before.media.muted) {
+        const current = observation();
+        if (samePlayer(current) && matches(entry, current)) {
+          entry.restoring = false;
+          keep = true;
+        }
+      }
       if (entry && !keep) entry.cancel();
     }
   }
