@@ -226,14 +226,14 @@ test('overflow during a conflict cannot authorize an evicted song, and evidence 
   const read = async (title, api, observedTitle) => {
     const state = await memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(api),
       rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id(api), observedTitle });
-    assert.equal(Object.hasOwn(state, 'apiTitles'), false);
+    assert.equal(Object.hasOwn(state, 'titlesById'), false);
     assert.equal(Object.hasOwn(state, 'requiresTitle'), false);
     return state;
   };
   confirmed(await read('a', 'a', 'a'), 'a');
   for (const song of 'cdefghijkl') blocked(await read('b', song, song));
-  assert.equal(guard.apiTitles.length, 8);
-  assert.equal(guard.apiTitles.some(entry => entry.id === id('c')), false);
+  assert.equal(guard.titlesById.length, 8);
+  assert.equal(guard.titlesById.some(entry => entry.id === id('c')), false);
   memory.clear();
   confirmed(await read('l', 'l'), 'l');
   blocked(await read('b', 'c'));
@@ -389,5 +389,41 @@ test('an ID whose title was evicted before the first conflict requires fresh evi
     else blocked(await show('c', 'c', ''));
     confirmed(await show('c'), 'c');
     confirmed(await show('c', 'c', ''), 'c');
+  }
+});
+
+test('an accepted bar title constrains its own ID across detours without an API title', async () => {
+  for (const url of [true, false]) for (const detourFirst of [true, false]) {
+    let guard;
+    const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+      if (record) guard = structuredClone(record);
+      return guardResult(guard);
+    } });
+    const read = (title, api, observedTitle) => memory.observe(1, 'doc', {
+      pageId: 'p', title, trackId: url ? id(api) : '', rating: 'LIKE', volume: 37, playing: true,
+    }, memory.begin(), { observedTrackId: id(api), observedTitle });
+    const original = await read('c', 'c');
+    confirmed(original, 'c');
+    if (!detourFirst) blocked(await read('b', 'c'));
+    confirmed(await read('d', 'd'), 'd');
+    memory.clear();
+    blocked(await read('b', 'c'));
+    blocked(await read('b', 'c', '  '));
+    const corrected = await read('c', 'c');
+    confirmed(corrected, 'c');
+    assert.notEqual(corrected.trackEpoch, original.trackEpoch);
+    blocked(await read('b', 'c'));
+    assert.equal(tracks.knownTrackId(await read('b', 'c', 'b')), id('c'));
+    blocked(await read('c', 'c'));
+  }
+});
+
+test('a bar title cannot corroborate an ID-only switch or break a long titleless queue', async () => {
+  const read = documentReader();
+  confirmed(await read('a', 'a', 'a'), 'a');
+  assert.equal(tracks.knownTrackId(await read('a', 'b', 'b', 'a')), id('b'));
+  blocked(await read('a', 'a', 'a'));
+  for (let cycle = 0; cycle < 2; cycle++) {
+    for (const song of 'cdefghijklmnop') confirmed(await read(song, song, song), song);
   }
 });

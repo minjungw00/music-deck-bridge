@@ -33,30 +33,32 @@
     if (!id || state.title !== previous.title || state.artist !== previous.artist) return state;
     return { ...state, playerTrackId: id, retainedPlayerId: true };
   }
-  // Only API titles are evidence. Prefer keeping unresolved titles when
-  // making room for the current song. A discarded title must not turn a
-  // known ID into a first sighting, even if it was previously confirmed.
+  // A confirmed bar title can rule out a different label for that ID.
+  // Only a player title can corroborate an otherwise ambiguous change.
   const TITLE_LIMIT = 8;
   function playerTitle(observation) {
     const raw = observation?.observedTitle;
     return typeof raw === 'string' ? normalizeText(raw.replace(/\s+/g, ' ')) : '';
   }
 
-  function rememberTitle(apiTitles, requiresTitle, id, title, phase) {
-    if (!id || !title) return { apiTitles, requiresTitle };
+  function rememberTitle(titlesById, requiresTitle, pair, phase) {
+    if (!pair) return { titlesById, requiresTitle };
+    const { id } = pair;
     const pending = new Set(requiresTitle);
     if (phase === 'confirmed') pending.delete(id);
     else pending.add(id);
-    const titles = retainTitle(apiTitles, pending, id, title);
-    return { apiTitles: titles, requiresTitle: [...pending] };
+    const titles = retainTitle(titlesById, pending, pair);
+    return { titlesById: titles, requiresTitle: [...pending] };
   }
 
-  function retainTitle(apiTitles, pending, id, title) {
-    const titles = [{ id, title }, ...apiTitles.filter(entry => entry.id !== id)];
+  function retainTitle(titlesById, pending, pair) {
+    const titles = [pair, ...titlesById.filter(entry => entry.id !== pair.id)];
     if (titles.length > TITLE_LIMIT) {
       const oldest = titles.findLastIndex(entry => !pending.has(entry.id));
       const [evicted] = titles.splice(oldest > 0 ? oldest : TITLE_LIMIT, 1);
-      pending.add(evicted.id);
+      // A queue whose API never supplies titles must still be able to loop.
+      // Pending conflicts remain in the set even when their label is gone.
+      if (!evicted.barOnly) pending.add(evicted.id);
     }
     return titles;
   }
@@ -64,24 +66,25 @@
   // A failed read may coincide with the only observation of a new title.
   // Merge those observations into the recovered guard, oldest first.
   function recoverEvidence(previous, missed) {
-    let apiTitles = (previous?.apiTitles ?? []).filter(entry => !missed.requiresTitle.includes(entry.id));
+    let titlesById = (previous?.titlesById ?? []).filter(entry => !missed.requiresTitle.includes(entry.id));
     const pending = new Set([...(previous?.requiresTitle ?? []), ...missed.requiresTitle]);
-    for (const { id, title } of missed.apiTitles.toReversed()) {
-      apiTitles = retainTitle(apiTitles, pending, id, title);
+    for (const pair of missed.titlesById.toReversed()) {
+      titlesById = retainTitle(titlesById, pending, pair);
     }
     const sawApi = missed.sawApi || previous?.candidate?.sawApi === true;
     return { phase: 'unreadable', confirmed: previous?.confirmed, candidate: { sawApi },
-      apiTitles, requiresTitle: [...pending] };
+      titlesById, requiresTitle: [...pending] };
   }
 
   // Title, location and player data can change in any order. Compare each
   // observation to the last accepted pair, never to the last partial read.
-  function classifyTrack(confirmed, { title, url, api }, apiTitle, needsTitle) {
+  function classifyTrack(confirmed, { title, url, api }, pair, needsTitle) {
     if (!title && !url && !api) return 'empty';
-    if ((url && api && url !== api) || (title && apiTitle && title !== apiTitle)) return 'conflicted';
+    if (url && api && url !== api) return 'conflicted';
+    if (title && pair && title !== pair.title) return pair.barOnly ? 'transitioning' : 'conflicted';
     if (!title || !api) return confirmed ? 'unresolved' : 'observing';
-    if (needsTitle && !apiTitle) return 'unresolved';
-    if (confirmed && !apiTitle) {
+    if (needsTitle && !pair) return 'unresolved';
+    if (confirmed && (!pair || pair.barOnly)) {
       const newId = api !== confirmed.id;
       const newTitle = title !== confirmed.title;
       // Without a player title, a change on just one side is ambiguous.
@@ -93,12 +96,14 @@
   function resolveTrack(previous, snapshot, observation, nextEpoch) {
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
-    const { apiTitles = [], requiresTitle = [] } = previous ?? {};
-    const apiTitle = api && (playerTitle(observation) || apiTitles.find(entry => entry.id === api)?.title);
+    const { titlesById = [], requiresTitle = [] } = previous ?? {};
+    const direct = playerTitle(observation);
+    const known = api && (direct ? { id: api, title: direct } : titlesById.find(entry => entry.id === api));
     const candidate = { title: snapshot?.trackConfirmed === false ? '' : title, url, api };
     const last = previous?.confirmed;
-    const phase = classifyTrack(last, candidate, apiTitle, requiresTitle.includes(api));
-    const evidence = rememberTitle(apiTitles, requiresTitle, api, apiTitle, phase);
+    const phase = classifyTrack(last, candidate, known, requiresTitle.includes(api));
+    const pair = known || (phase === 'confirmed' && { id: api, title, barOnly: true });
+    const evidence = rememberTitle(titlesById, requiresTitle, pair, phase);
     if (phase !== 'confirmed') {
       candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
       return { phase, confirmed: last, candidate, ...evidence };
@@ -163,8 +168,9 @@
         // Supersede late responses without writing over the page's evidence.
         // The next observation retries the read, including on a returning tab.
         const api = normalizeTrackId(observation?.observedTrackId);
-        const evidence = rememberTitle(missed?.apiTitles ?? [], missed?.requiresTitle ?? [],
-          api, playerTitle(observation), 'unreadable');
+        const title = playerTitle(observation);
+        const evidence = rememberTitle(missed?.titlesById ?? [], missed?.requiresTitle ?? [],
+          api && title && { id: api, title }, 'unreadable');
         const record = { documentId, phase: 'unreadable', sawApi: !!api || missed?.sawApi === true, ...evidence };
         entries.set(tabId, { record, revision: started });
         return projectTrack(record, snapshot, observation);
