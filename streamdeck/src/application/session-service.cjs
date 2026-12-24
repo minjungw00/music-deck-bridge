@@ -1,4 +1,5 @@
 'use strict';
+const { monotonicNow } = require('../domain/clock.cjs');
 const { supportedBrowser } = require('../launch-browser.cjs');
 const crypto = require('node:crypto');
 const protocol = require('../../../chrome-extension/protocol.js');
@@ -39,7 +40,7 @@ function createPairing({ testPin, now = Date.now } = {}) {
 }
 
 function createSessionService({ storage, activity, transitions, onChange, version,
-  testPin, now = Date.now, pairing = createPairing({ testPin, now }) }) {
+  testPin, now = monotonicNow, pairing = createPairing({ testPin, now: now === monotonicNow ? Date.now : now }) }) {
   let auth = storage.readAuth();
   let generation = 0;
   let contactEpoch = 0;

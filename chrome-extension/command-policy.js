@@ -52,7 +52,27 @@
     if (tabs.length > 1) return { error: 'target-ambiguous' };
     return { tab: tabs[0] };
   }
-  const api = Object.freeze({ dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
+  const ticks = () => globalThis.performance?.now?.() ?? Date.now();
+  // Anchor the sender's deadline once at receipt, before any local queueing.
+  // Each receiving process owns a different performance time origin.
+  function receiveBudget(command) {
+    const received = Date.now(), start = ticks();
+    const remaining = Number.isFinite(command.remainingMs) ? command.remainingMs : Infinity;
+    const limit = Number(command.expiresAt) || received + 30000;
+    const sent = Math.max(received, limit - remaining);
+    const issued = Number.isFinite(command.issuedAt) ? Math.min(received, command.issuedAt - (sent - received)) : received;
+    const expiresAt = Math.min(limit, received + Math.min(remaining, 30000));
+    function current() {
+      if (Date.now() - received >= 30000) return expiresAt;
+      return received + (ticks() - start);
+    }
+    function deadlines(dispatchBy) {
+      const offset = Date.now() - current();
+      return { expiresAt: expiresAt + offset, dispatchBy: dispatchBy + offset };
+    }
+    return { current, deadlines, issued, expiresAt };
+  }
+  const api = Object.freeze({ ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
     isVolumeCommand, isPlaybackCommand, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;

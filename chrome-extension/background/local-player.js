@@ -3,7 +3,7 @@
   const { isStandaloneCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
   const { mergePlaybackObservation, normalizeControlIssues } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
-    now = Date.now, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+    now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
     let sequence = 0;
     let opening = null, resuming = null;
@@ -59,7 +59,7 @@
     }
     async function control({ command, amount, playerId, trackKey }, playFromSaved = false) {
       if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
-      const issuedAt = Date.now();
+      const started = now();
       const matches = result => result.player?.id === String(playerId) && result.player?.key === trackKey;
       const selected = await check();
       if (!matches(selected)) return { ok: false, reason: 'player-changed' };
@@ -72,7 +72,7 @@
         // No listener, token, HTTP request or extra server is used for local controls.
         // Reuse the exact same bounded dispatch/confirmation engine as bridge inputs.
         const ok = await tabCommands.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
-          amount, issuedAt, source: 'standalone', preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: playFromSaved && command === 'toggle',
+          amount, issuedAt: Date.now() - (now() - started), source: 'standalone', preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: playFromSaved && command === 'toggle',
           ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
         async () => {
           if (matches(await check())) return true;

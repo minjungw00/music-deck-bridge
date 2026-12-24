@@ -65,14 +65,15 @@
     let inFlight = false;
     let resync = false;
     let syncTimer = null;
-    let lastSynced = 0;
+    const { ticks } = root.MusicDeckCommandPolicy;
+    let lastSynced = -Infinity;
     let submittedTrack = '';
     const selection = state => state.trackConfirmed ? JSON.stringify([state.trackId, state.title, state.artist]) : '';
     async function synchronize() {
       if (!active || inFlight) return;
       inFlight = true;
       if (observer && observedBar !== activeBar()) observePlayerBar();
-      lastSynced = Date.now();
+      lastSynced = ticks();
       try {
         const state = current();
         submittedTrack = selection(state);
@@ -88,7 +89,7 @@
     }
     function scheduleSync(delay=80) {
       if (!active || syncTimer) return;
-      const elapsed = Date.now() - lastSynced;
+      const elapsed = ticks() - lastSynced;
       syncTimer = setTimeout(() => {
         syncTimer = null;
         if (inFlight) resync = true;

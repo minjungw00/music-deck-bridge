@@ -1,4 +1,5 @@
 'use strict';
+const { monotonicNow } = require('../domain/clock.cjs');
 
 const CONNECTION = new Set(['pairing-required', 'authorization-lost', 'extension-unavailable',
   'bridge-unavailable', 'invalid-protocol', 'protocol-incompatible']);
@@ -12,7 +13,7 @@ function recoveryScope(command, amount, error) {
   return command;
 }
 
-function createDeckHistory({ now = Date.now } = {}) {
+function createDeckHistory({ now = monotonicNow } = {}) {
   let latest = null, serial = 0;
   function clear(id) {
     if (latest?.id === id) latest = null;

@@ -654,3 +654,34 @@ test('only an empty browser permits a Deck transport or volume input to release 
     }
   }
 });
+
+test('worker retains the live dispatch budget across a clock step and spends it during tab lookup', async () => {
+  for (const [jump, elapsed] of [[2503, 40], [-2503, 2100], [0, 2100]]) {
+    const h = harness({ tabs: [{ id: 3 }] });
+    const start = h.context.Date.now();
+    let ticks = 0;
+    h.context.performance = { now: () => ticks };
+    h.context.Date.now = () => start + ticks + (ticks ? jump : 0);
+    h.context.chrome.tabs.query = async () => { ticks = elapsed; return [{ id: 3 }]; };
+    const command = { type: 'next', preferredTabId: 3, issuedAt: start - 100, expiresAt: start + 44900, remainingMs: 44900 };
+    const ok = await h.api.performBrowserCommand(command);
+    assert.equal(ok, elapsed < 1900);
+    const input = h.calls.find(c => c[0] === 'message')?.[2];
+    if (ok) assert.equal(input.dispatchBy - h.context.Date.now(), 1900 - elapsed);
+    else assert.equal(input, undefined);
+  }
+});
+
+test('a wall rollback in transit cannot renew the live or overall dispatch window', async () => {
+  for (const [age, remainingMs] of [[2001, 42999], [100, 40]]) {
+    const h = harness({ tabs: [{ id: 3 }] });
+    const start = h.context.Date.now();
+    let elapsed = 0;
+    h.context.performance = { now: () => elapsed };
+    h.context.chrome.tabs.query = async () => { elapsed = 50; return [{ id: 3 }]; };
+    const command = { type: 'next', preferredTabId: 3, issuedAt: start + 2503 - age,
+      expiresAt: start + 2503 + remainingMs, remainingMs };
+    assert.equal(await h.api.performBrowserCommand(command), false);
+    assert.equal(h.calls.some(c => c[0] === 'message'), false);
+  }
+});

@@ -1,11 +1,12 @@
 'use strict';
+const { monotonicNow } = require('../domain/clock.cjs');
 const { actionName } = require('../domain/actions.cjs');
 const { limit } = require('../domain/values.cjs');
 const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
 const { createInspectorController } = require('./inspector-controller.cjs');
 
 function createDeckController({ displayed, commands, session, ports, players, browsers, output, onChange, openStore,
-  version, now = Date.now }) {
+  version, now = monotonicNow }) {
   const current = () => browsers?.current ?? { commands, session, players };
   const inspector = createInspectorController({ displayed, current, browsers, ports, output, onChange, openStore, version, now });
 

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { createCommandService } from '../streamdeck/src/application/command-service.cjs';
 import { createDeckHistory } from '../streamdeck/src/application/deck-history.cjs';
 
-function harness({ selected = null, history, savedTrack } = {}) {
+function harness({ selected = null, history, savedTrack, wallOffset = () => 0 } = {}) {
   let clock = 1000, id = 0;
   const timers = new Map(), launches = [];
   const session = { paired: true, generation: 1, blocked: false, pairingRequired: false };
   const commands = createCommandService({ getSession: () => session, selectedEntry: () => selected, history, savedTrack,
-    now: () => clock, newId: () => String(++id), log() {},
+    now: () => clock, wallNow: () => clock + wallOffset(), newId: () => String(++id), log() {},
     launch: async options => { launches.push(options); },
     setTimeout: (run, delay) => { const key = ++id; timers.set(key, { run, at: clock + delay }); return key; },
     clearTimeout: key => timers.delete(key) });
@@ -19,7 +19,7 @@ function harness({ selected = null, history, savedTrack } = {}) {
       { concurrent, repeat, shuffle: repeat, queueStartup, clientIds, refreshPlayer, workerId, strictTargets });
     return { replies, close };
   }
-  return { commands, session, launches, timers, channel, select(entry) { selected = entry; }, async advance(ms) {
+  return { commands, session, launches, timers, channel, jump(ms) { clock += ms; }, select(entry) { selected = entry; }, async advance(ms) {
     clock += ms;
     for (const [key, timer] of [...timers]) {
       if (timers.has(key) && timer.at <= clock) { timers.delete(key); await timer.run(); }
@@ -948,4 +948,45 @@ test('a cold Deck rating captures the saved song once and requires target suppor
     }
     assert.equal(h.timers.size, 0);
   }
+});
+
+test('clock corrections cannot consume or extend a queued command or change the launch decision', async () => {
+  for (const jump of [0, 2503, -2503]) {
+    let offset = 0;
+    const h = harness({ wallOffset: () => offset });
+    const first = h.channel(true, true, true, [1], true, 'old');
+    Object.assign(h.session, { online: true, contactUntil: 4000 });
+    const old = h.commands.request('volume_delta', 4);
+    const input = h.commands.request('toggle');
+    await h.advance(100);
+    h.session.contactUntil = 4100;
+    h.commands.acknowledge(first.replies[0].data.commands[0].id, true);
+    assert.equal(await old, true);
+    offset = jump;
+    await h.advance(2900);
+    h.session.online = false;
+    await h.advance(100);
+    await h.advance(1);
+    assert.equal(h.launches.length, 1);
+    const poll = h.channel(true, true, true, [], true, 'new');
+    const [delivery] = poll.replies[0].data.commands;
+    assert.equal(delivery.issuedAt, 1000 + jump);
+    assert.equal(delivery.expiresAt, 46000 + jump);
+    assert.equal(delivery.remainingMs, 45000 - 3101);
+    h.commands.acknowledge(delivery.id, true);
+    assert.equal(await input, true);
+    assert.equal(h.timers.size, 0);
+  }
+});
+
+test('suspension beyond the startup deadline cannot launch the browser before the expiry callback runs', async () => {
+  const h = harness();
+  const input = h.commands.request('toggle');
+  // A suspended runtime may resume with both callbacks runnable.
+  const launch = [...h.timers.values()].find(t => t.at === 3000);
+  h.jump(46000);
+  await launch.run();
+  assert.deepEqual(h.launches, []);
+  await h.advance(0);
+  assert.equal(await input, false);
 });

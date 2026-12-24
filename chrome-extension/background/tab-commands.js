@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
+  const { ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
 
@@ -15,12 +15,12 @@
     // A replacement event alone is insufficient (e.g. prerender activation).
     const replacements = new Map();
     function onReplaced(added, removed) {
-      replacements.set(removed, { added, at: Date.now() });
+      replacements.set(removed, { added, at: ticks() });
       if (replacements.size > 64) replacements.delete(replacements.keys().next().value);
     }
     async function performBrowserCommand(command, stillPaired = async () => true, diagnostic = {}, onAccepted = () => {}) {
       if (!isBrowserCommand(command?.type)) return false;
-      const received = Date.now();
+      const budget = receiveBudget(command);
       const type = command.type;
       const group = isRatingCommand(type) ? 'rating' : isVolumeCommand(type) ? 'volume' :
         isQueueControl(type) ? type : null;
@@ -33,7 +33,7 @@
         onAccepted();
       }
       const slot = key ? {} : null;
-      const run = () => execute(command, stillPaired, diagnostic, release, received, slot);
+      const run = () => execute(command, stillPaired, diagnostic, release, budget, slot);
       if (!key) return run();
       const prior = pending.get(key);
       if (prior) {
@@ -45,43 +45,42 @@
       try { return await slot.result; }
       finally { if (pending.get(key) === slot) pending.delete(key); }
     }
-    async function execute(command, stillPaired, diagnostic, onAccepted, received, group) {
-      const start = Date.now();
-      const issued = Number.isFinite(command.issuedAt) ? Math.min(received, command.issuedAt) : received;
+    async function execute(command, stillPaired, diagnostic, onAccepted, budget, group) {
+      const { current, deadlines, issued, expiresAt } = budget;
+      const start = current();
       const origin = ['deck', 'popup', 'standalone'].includes(command.source) ? command.source : 'unknown';
       function recordFailure(type, result) {
         diagnostics.saveFailure(type, { ...result, origin, queueMs: Math.min(60000, Math.max(0, start - issued)),
-          elapsedMs: Math.min(60000, Math.max(0, Date.now() - issued)) });
+          elapsedMs: Math.min(60000, Math.max(0, current() - issued)) });
       }
       const failed = reason => { diagnostic.reason = reason; return false; };
       const traceId = development && command.type === 'toggle' && /^[a-f0-9]{24}$/.test(command.id) ? command.id : null;
       diagnostics.recordTrace(traceId, 'extension-received');
       const queueStartup = isQueueControl(command.type) && command.queueStartup === true;
-      const expiresAt = Math.min(Number(command.expiresAt) || received + 30000, received + 30000);
       let deadline = expiresAt;
-      const retryLater = () => wait(Math.min(200, Math.max(0, deadline - Date.now())));
+      const retryLater = () => wait(Math.min(200, Math.max(0, deadline - current())));
       // A loading tab can hold the next browser poll until the first player
       // receipt. Recheck authorization during retries to keep contact live.
       let checkInAt = start + 1500;
       async function allowed(confirm = false) {
-        const now = Date.now();
+        const now = current();
         if (blocked() || now >= deadline) return false;
         if (confirm || now >= checkInAt) {
           confirm = true;
           checkInAt = now + 1500;
         }
-        return await stillPaired(confirm) && !blocked() && Date.now() < deadline;
+        return await stillPaired(confirm) && !blocked() && current() < deadline;
       }
       const denied = () => {
         const reason = blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed'].includes(diagnostic.reason) ? diagnostic.reason :
-          Date.now() >= deadline ? 'command-timeout' : 'authorization-lost';
+          current() >= deadline ? 'command-timeout' : 'authorization-lost';
         recordFailure(command.type, { reason });
         return failed(reason);
       };
       if (!await allowed()) return denied();
       const tabs = await chrome.tabs.query({ url: MUSIC_URL + '*' });
       const replacement = replacements.get(command.preferredTabId);
-      const decision = resolveTab(command, tabs, replacement && Date.now() - replacement.at < 45000
+      const decision = resolveTab(command, tabs, replacement && ticks() - replacement.at < 45000
         ? replacement.added : undefined);
       let tab = decision.tab;
       let pageId = decision.waking || decision.create ? undefined : command.pageId;
@@ -134,7 +133,7 @@
         if (command.refreshPlayer) {
           if (!command.pageId || !command.playerKey) return failed('player-not-ready');
           const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId,
-            expiresAt, dispatchBy: deadline }, { frameId: 0 }).catch(() => null);
+            ...deadlines(deadline) }, { frameId: 0 }).catch(() => null);
           if (!refreshed?.ok) return failed(refreshed?.reason || 'player-not-ready');
         }
         // Recheck the selected tab and track after any forced publication.
@@ -147,7 +146,7 @@
         try {
           const { trackKey, playlistId } = command;
           result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
-            expiresAt, dispatchBy: deadline, dispatchOnly: true, command: {
+            ...deadlines(deadline), dispatchOnly: true, command: {
               type,
               amount: command.amount, trackKey, playlistId,
               ...(group?.moreVolume && isVolumeAdjustment(type) && { moreVolume: true }),
@@ -162,7 +161,7 @@
             diagnostics.recordTrace(traceId, 'player-received', { type });
             onAccepted();
             result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command-result', pageId,
-              id: command.id, expiresAt }, { frameId: 0 });
+              id: command.id, expiresAt: deadlines(deadline).expiresAt }, { frameId: 0 });
           }
         } catch (error) {
           // A new tab can navigate between injection and messaging. Chrome's

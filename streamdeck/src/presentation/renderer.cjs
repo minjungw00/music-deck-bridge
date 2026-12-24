@@ -1,4 +1,5 @@
 'use strict';
+const { monotonicNow } = require('../domain/clock.cjs');
 const { createOutputCache } = require('./output-cache.cjs');
 const { currentTrackDialFrame } = require('./current-track-dial.cjs');
 const { ellipsis, marquee, MARQUEE_STEP_MS } = require('./track-text.cjs');
@@ -26,7 +27,7 @@ function needsMarquee(displayed, actionName) {
 // Output and artwork are ports: this module can run in Node, tests or a preview.
 function createRenderer({ displayed, covers, selectedEntry, actionName, online = () => true,
   lastTrack = () => null, repeatAvailable = () => true, shuffleAvailable = () => true,
-  tr = key => translate('en', key), now = Date.now, fitDialArtwork, keyTextBackground, volumeKeyImage,
+  tr = key => translate('en', key), now = monotonicNow, fitDialArtwork, keyTextBackground, volumeKeyImage,
   setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout,
   output: { setImage, setTitle, setFeedback, sendStream } }) {
   let hasDrawing = false;

@@ -31,7 +31,9 @@
     const { preceding, epoch } = request;
     let sequence;
     const expires = Number(expiresAt) || Infinity;
-    let deadline = Math.min(expires, dispatchBy || Infinity, Date.now() + (dispatchOnly ? 30000 : 10000));
+    const tickStart = ticks(), wallStart = Date.now();
+    const currentTime = () => Date.now() - wallStart >= 30000 ? Infinity : wallStart + (ticks() - tickStart);
+    let deadline = Math.min(expires, dispatchBy || Infinity, currentTime() + (dispatchOnly ? 30000 : 10000));
     const diagnostic = createDiagnostics();
     const events = createPlayerEvents();
     const recovery = createStartupRecovery();
@@ -443,13 +445,13 @@
     // Check the same target and deadline both before and after waiting for
     // readiness. Keep the final check and the input on the same event turn.
     function dispatchError(state) {
-      return playbackScopeError(state) || error(state) || (Date.now() >= deadline ? 'command-timeout' : null);
+      return playbackScopeError(state) || error(state) || (currentTime() >= deadline ? 'command-timeout' : null);
     }
     function readyForInput(state) {
       return state.ready && (!navigation || started(state));
     }
     function beginConfirmation() {
-      deadline = Math.min(expires, Date.now() + 10000);
+      deadline = Math.min(expires, currentTime() + 10000);
       diagnostic.phase = 'confirm';
     }
     function playbackInput(state, explicitApi, bufferingPause) {
@@ -480,7 +482,7 @@
       while (!readyForInput(before)) {
         const readinessError = error(before);
         if (readinessError) return { result: failure(readinessError) };
-        if (Date.now() >= deadline) return { result: failure('player-not-ready') };
+        if (currentTime() >= deadline) return { result: failure('player-not-ready') };
         if (!navigation && canStart(before)) break;
         // A site Pause has no Deck sequence number. Never prime a player
         // that was already playing or buffering while this input waited.
@@ -545,7 +547,7 @@
 
     async function confirm(before, recoverBufferedPause) {
       const observe = navigation ? observeNavigation(before) : observePlayback(before, recoverBufferedPause);
-      while (Date.now() < deadline) {
+      while (currentTime() < deadline) {
         const after = read();
         const reason = error(after);
         if (reason) return failure(reason);
@@ -564,7 +566,7 @@
     }
 
     function observePlayback(before, recoverBufferedPause) {
-      const policyCheckAt = Date.now() + 650;
+      const policyCheckAt = currentTime() + 650;
       const desiredPlaying = type === 'play' || !before.playing;
       let pausedSince;
       function confirmedPause(after) {
@@ -591,7 +593,7 @@
         }
         // Give the site its normal click first. Some Firefox players silently
         // stay unstarted instead of reporting onAutoplayBlocked.
-        if (desiredPlaying && Date.now() >= policyCheckAt && after.media === before.media &&
+        if (desiredPlaying && currentTime() >= policyCheckAt && after.media === before.media &&
             after.media?.paused && after.media.readyState >= 2 && [-1, 2, 5].includes(after.state) &&
             samePlayer(before, after) && autoplayDenied(after.media)) return failure('autoplay-blocked');
         if (recoverBufferedPause) {
@@ -673,7 +675,7 @@
 
     async function waitForPreceding() {
       let timer;
-      const timeout = new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, deadline - Date.now())); });
+      const timeout = new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, deadline - currentTime())); });
       try { return await Promise.race([preceding.result, timeout]); }
       finally { clearTimeout(timer); }
     }
@@ -686,7 +688,7 @@
         // queue or interrupting the preceding input's bounded recovery.
         if (preceding) {
           const previous = await waitForPreceding();
-          if (!previous || Date.now() >= deadline) return failure('command-timeout');
+          if (!previous || currentTime() >= deadline) return failure('command-timeout');
           if (epoch !== control.playbackEpoch) return failure('command-superseded');
           if (!previous.ok) return failure(previous.reason === 'player-changed' ? 'player-changed' : 'command-superseded');
         }
@@ -696,7 +698,7 @@
         while (dispatchOnly && dispatched.result?.retry === true) {
           readinessRetries++;
           await wait();
-          if (Date.now() >= deadline) return failure('player-not-ready');
+          if (currentTime() >= deadline) return failure('player-not-ready');
           dispatched = await enqueueDispatch();
         }
         return dispatched.result || await confirm(dispatched.before, dispatched.bufferingPause);
@@ -724,7 +726,7 @@
       return {
         get attempts() { return attempts; },
         arm(state) {
-          target = { bar: state.bar, api: state.api, key: state.key, index: state.index, nextAt: Date.now() + 1000 };
+          target = { bar: state.bar, api: state.api, key: state.key, index: state.index, nextAt: currentTime() + 1000 };
           attempts = 1;
         },
         clear() { target = null; },
@@ -734,12 +736,12 @@
           if (!canRecoverStartup(state) || !sameOwner(target, state) || state.key !== target.key ||
               state.index !== target.index || !usable(playButton()) || error(state) ||
               control.interrupt > sequence || (!navigation && control.sequence > sequence) ||
-              Date.now() >= deadline || attempts >= 4) {
+              currentTime() >= deadline || attempts >= 4) {
             target = null; return;
           }
-          if (Date.now() < target.nextAt) return;
+          if (currentTime() < target.nextAt) return;
           attempts++;
-          target.nextAt = Date.now() + attempts * 1000;
+          target.nextAt = currentTime() + attempts * 1000;
           // Explicit Play is idempotent; never repeat Toggle or navigation.
           await requestPlay(state);
         },

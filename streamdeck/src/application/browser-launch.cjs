@@ -3,7 +3,7 @@ const { isQueueControl } = require('../../../chrome-extension/command-policy.js'
 
 // One native launch per batch. Only the first delivery tells the extension
 // to treat Toggle as Play, even when the batch contains several inputs.
-function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout, requests }) {
+function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout, expired, requests }) {
   let started = false;
   let tabPending = false;
   let timer = null;
@@ -15,6 +15,7 @@ function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout
       // A final ACK may have removed the delivery while the next poll is
       // still outstanding. The grace timer owns launch until that gap ends.
       if (request.state === 'delivered' || request.gapUntil) return false;
+      if (expired(request)) continue;
       if (!request.target.popup && (request.target.queueStartup || !isQueueControl(request.type))) needed = true;
     }
     return needed;

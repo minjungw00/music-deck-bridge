@@ -1,8 +1,9 @@
 'use strict';
+const { monotonicNow } = require('../domain/clock.cjs');
 const { normalizeState, selectPlayer, LIVE_MS } = require('../domain/player-state.cjs');
 const { acceptForeground } = require('../../../chrome-extension/player-priority.js');
 
-function createPlayerRegistry({ onChange, onObserved = () => {}, now = Date.now }) {
+function createPlayerRegistry({ onChange, onObserved = () => {}, now = monotonicNow }) {
   const candidates = new Map();
   let selectedSignature = '', foreground, selectedId;
   function selected(timestamp = now()) {

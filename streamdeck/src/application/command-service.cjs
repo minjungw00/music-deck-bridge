@@ -1,4 +1,5 @@
 'use strict';
+const { monotonicNow } = require('../domain/clock.cjs');
 const { createCommandPoll } = require('./command-poll.cjs');
 const { createBrowserLaunch } = require('./browser-launch.cjs');
 const { EXTENSION_ONLINE_MS } = require('./session-service.cjs');
@@ -18,7 +19,8 @@ const COMMAND_ERRORS = new Set(['target-ambiguous', 'target-update-required', 'p
 
 // A channel port supplies reply(data, status) and onClose(callback); no HTTP objects enter this service.
 function createCommandService({ getSession, selectedEntry, savedTrack = () => null, launch, log, history, tracePlayback = false,
-  now = Date.now, newId = () => crypto.randomBytes(12).toString('hex'),
+  now = monotonicNow, wallNow = now === monotonicNow ? Date.now : now,
+  newId = () => crypto.randomBytes(12).toString('hex'),
   setTimeout = globalThis.setTimeout, clearTimeout = globalThis.clearTimeout }) {
   const legacy = createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout, clearTimeout });
   let browserWaiter = null;
@@ -26,7 +28,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
   // Keep one disconnected batch for late ACKs only. It must not share
   // delivery slots, duplicate Open detection or launch state with new inputs.
   const detached = new Map();
-  const startup = createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout, requests: browserRequests });
+  const startup = createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout, expired, requests: browserRequests });
   // Capabilities survive gaps between polls, but never a session reset.
   let browserChannel = null;
   const stale = state => isPlayerStale(state, now());
@@ -37,6 +39,11 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
   let actionResults = new WeakMap();
   let latestRequest = 0;
   const supports = type => browserChannel?.[type];
+  // After sleep, overdue callbacks may run in any order. A long wall gap
+  // also closes the request on systems whose monotonic clock stops in sleep.
+  function expired(request) {
+    return now() >= request.expiresAt || wallNow() >= request.wallLimit;
+  }
   function playbackTrace(request, stage, result) {
     if (tracePlayback && request.type === 'toggle') {
       log(`Playback trace ${JSON.stringify({ id: request.id, stage, ...(result ? { result } : {}) })}`);
@@ -107,6 +114,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const pending = [...browserRequests.values()];
     const request = browserWaiter?.concurrent ? pending.find(item => item.state === 'queued' && !item.duplicateOf) : pending[0];
     if (!browserWaiter || !request || request.state === 'delivered' || request.duplicateOf) return;
+    if (expired(request)) return request.finish(false, 'command-timeout');
     const plan = deliveryPlan(request, browserWaiter, selectedEntry);
     if (plan.error) return request.finish(false, plan.error);
     if (browserWaiter.concurrent && pending.filter(item => item.state === 'delivered').length >= 8) return;
@@ -114,6 +122,8 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
         now() - request.issuedAt >= dispatchBudget(request.type)) {
       return request.finish(false, 'command-timeout');
     }
+    const at = now(), sent = wallNow();
+    const remainingMs = request.expiresAt - at;
     request.state = 'delivered';
     request.gapUntil = 0;
     clearTimeout(request.dispatchTimer);
@@ -124,7 +134,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     // delivery while the channel is still attached.
     browserWaiter.onDelivery?.();
     browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount,
-      ...plan.fields, issuedAt: request.issuedAt, expiresAt: request.expiresAt, nativeLaunched,
+      ...plan.fields, issuedAt: sent - (at - request.issuedAt), expiresAt: sent + remainingMs, remainingMs, nativeLaunched,
       ...(checkResume && { resumeFromPageId: request.target.pageId }) }] });
   }
   function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, refreshPlayer = false, strictTargets = false, clientIds, workerId } = {}) {
@@ -176,7 +186,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       if (deck && current.paired && session.generation === current.generation) {
         const unavailable = ['player-rejected', 'player-not-ready', 'repeat-unavailable', 'shuffle-unavailable'].includes(error);
         if (issue && unavailable) result.controlIssue = issue;
-        result.recovery = history?.fail({ at: now(), action: source, command: type, error,
+        result.recovery = history?.fail({ at: wallNow(), action: source, command: type, error,
           ...(issue && unavailable && { controlIssue: issue }),
           updateRequired: current.updateRequired }, amount);
       }
@@ -242,7 +252,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       route: restoredTab ? 'restored' : target.cold ? 'startup' : 'live',
       restoredId: restoredTab ? target.tabId : undefined,
       live: waiting.length > 0 && !cold,
-      expiresAt: issuedAt + timeout,
+      expiresAt: issuedAt + timeout, wallLimit: wallNow() + 45000,
       finish(ok, reason = 'command-failed') {
         if (!['queued', 'delivered'].includes(request.state)) return;
         clearTimeout(request.timer);

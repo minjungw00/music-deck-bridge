@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
-  const { isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
+  const { ticks, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   // MutationObserver delivers a whole batch after the site has already
   // selected Next. Only count a Dislike transition before the first title
@@ -63,7 +63,7 @@
       if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);
       const target = message.type.toUpperCase();
       const expected = state.rating === target ? 'INDIFFERENT' : target;
-      const until = Math.min(message.expiresAt || Infinity, Date.now() + 1200);
+      const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
       // Music may skip immediately after acknowledging Dislike. Latch the
       // first result on the original song before the next polling tick.
       let outcome;
@@ -86,7 +86,7 @@
         }
         button.click();
         observe(observer?.takeRecords());
-        while (!outcome && isActive() && Date.now() < until) {
+        while (!outcome && isActive() && ticks() < until) {
           await new Promise(resolve => setTimeout(resolve, 60));
           observe();
         }

@@ -1,10 +1,11 @@
 'use strict';
+const { monotonicNow } = require('../domain/clock.cjs');
 const { normalizeVolume, normalizePlayerControls } = require('../../../chrome-extension/player-fields.js');
 const { normalizeTrackIdentity, trackKey, normalizeControlIssues, observedVolume } = require('../../../chrome-extension/track-identity.js');
 const { choosePlayer, LIVE_MS } = require('../../../chrome-extension/player-priority.js');
 const PLAYER_STALE_MS = 35000;
 // Polls keep a tab alive even when it has stopped reporting media.
-function isPlayerStale(state, now = Date.now()) {
+function isPlayerStale(state, now = monotonicNow()) {
   return now - state?.lastMediaSyncAt >= PLAYER_STALE_MS;
 }
 function normalizePlaybackTime({ positionSeconds, durationSeconds }) {
@@ -12,7 +13,7 @@ function normalizePlaybackTime({ positionSeconds, durationSeconds }) {
       durationSeconds < 1 || !Number.isSafeInteger(Math.floor(durationSeconds))) return null;
   return { positionSeconds: Math.floor(Math.min(positionSeconds, durationSeconds)), durationSeconds: Math.floor(durationSeconds) };
 }
-function normalizeState(data, timestamp = Date.now()) {
+function normalizeState(data, timestamp = monotonicNow()) {
   const s = data && typeof data === 'object' ? data : {};
   const volume = normalizeVolume(observedVolume(s));
   const identity = normalizeTrackIdentity({ title: String(s.title ?? ''), artist: String(s.artist ?? ''), trackId: s.trackId });
@@ -36,7 +37,7 @@ function normalizeState(data, timestamp = Date.now()) {
     lastSeen: timestamp, lastMediaSyncAt: timestamp,
   };
 }
-function selectPlayer(candidates, now = Date.now(), foregroundId, previousId) {
+function selectPlayer(candidates, now = monotonicNow(), foregroundId, previousId) {
   const eligible = [...candidates].filter(([, state]) => now - state.lastSeen < LIVE_MS);
   return choosePlayer(eligible, foregroundId, previousId);
 }
