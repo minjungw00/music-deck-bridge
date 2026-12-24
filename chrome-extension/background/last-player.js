@@ -23,6 +23,11 @@
       const entry = players.get(id);
       const previous = entry?.pageId === state?.pageId ? entry?.record : null;
       const record = retainPlayerId(normalize(state), previous);
+      if (record?.displayOnly && !record.trackId) {
+        delete record.playlistId;
+        record.rating = null;
+        if (!state.queueOnly) record.repeatMode = record.shuffleEnabled = null;
+      }
       const sameSong = !record?.displayOnly && previous?.key === record?.key && previous?.playerTrackId === record?.playerTrackId;
       if (!record || !(state.trackConfirmed || (state.playbackConfirmed ?? state.playing) || sameSong)) {
         players.delete(id);

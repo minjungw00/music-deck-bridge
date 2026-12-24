@@ -20,6 +20,8 @@ function normalizeState(data, timestamp = monotonicNow()) {
     trackId: s.trackId, displayOnly: s.displayOnly, playerTrackId: s.playerTrackId, retainedPlayerId: s.retainedPlayerId, playlistId: s.playlistId });
   return {
     ...identity,
+    ...(identity.displayOnly && s.queueOnly === true && { queueOnly: true }),
+    ...(typeof s.trackEpoch === 'string' && /^[a-f0-9-]{1,36}$/.test(s.trackEpoch) && { trackEpoch: s.trackEpoch }),
     ...(typeof s.pageId === 'string' && /^[a-f0-9-]{36}$/.test(s.pageId) ? { pageId: s.pageId } : {}),
     ...(typeof s.workerId === 'string' && /^[a-f0-9-]{36}$/.test(s.workerId) ? { workerId: s.workerId } : {}),
     cover: typeof s.cover === 'string' ? s.cover.slice(0, 4096) : '',

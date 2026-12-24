@@ -65,23 +65,16 @@
         } catch { /* A tab can close between the two reads. */ }
         foreground = await readingForeground;
         if (tab.latest !== input) return pairedIdle;
-        const merged = observation
-          ? await identities.observe(source.id, input.page, state, input.revision, observation)
-          : state;
-        if (tab.latest !== input) return pairedIdle;
-        if (merged === null || (!observation && identities.pending(source.id, input.page))) {
-          // Do not pair the visible title with either disputed ID. Keep the
-          // live bridge selection until agreement or a display-only close.
-          if (input.captured && state.title) {
-            const display = displaySnapshot(state);
-            if (bridge) input.closeSnapshot = { token, browserCommands: browserChannel.available !== false,
-              clientId: source.id, state: display };
-            if (!tab.closed) void lastPlayer?.observe(source, display, false, foreground);
-          }
-          return token ? pairedIdle : idle;
+        const merged = await identities.observe(source.id, input.page, state, input.revision, observation);
+        if (tab.latest !== input || !merged) return pairedIdle;
+        state = tab.closed && merged.displayOnly ? displaySnapshot(merged) : merged;
+        if (!tab.closed) {
+          // Keep only an unopposed startup URL in the local loading record.
+          // It lets an already accepted restore wait, never start a new one.
+          const loading = identities.loadingUrl(source.id, input.page);
+          const saved = loading ? { ...state, trackId: loading } : state;
+          void lastPlayer?.observe(source, saved, false, foreground);
         }
-        state = !observation && input.captured ? displaySnapshot(state) : merged;
-        if (!tab.closed) void lastPlayer?.observe(source, state, false, foreground);
       }
       if (!bridge) return token ? pairedIdle : idle;
       const send = () => {
@@ -113,10 +106,6 @@
         tabs.delete(tabId);
         const token = await pairedToken();
         if (!token) return;
-        const snapshot = tab?.latest?.closeSnapshot;
-        if (snapshot?.token === token && !client.blocked()) {
-          try { await post('/sync', snapshot); } catch { /* Still remove the closed player. */ }
-        }
         await post('/player-closed', { token, clientId: tabId });
       })().catch(() => {});
     }

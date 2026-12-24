@@ -23,14 +23,17 @@
       const queueStartup = message.queueStartup === true && isQueueControl(message.type);
       const scopedTrack = message.playerKey || isQueueControl(message.type) ? current() : null;
       if (queueStartup && !scopedTrack.trackConfirmed) return { ok: false, retry: true };
-      if ((message.playerKey && keyFor(scopedTrack) !== message.playerKey) ||
+      const guard = root.window?.__MUSIC_DECK_BRIDGE_GUARD__;
+      const liveLabels = guard && guard.phase !== 'confirmed' && !message.savedTrackId &&
+        !isRatingCommand(message.type) && scopedTrack && keyFor({ ...scopedTrack, trackId: '' });
+      if ((message.playerKey && keyFor(scopedTrack) !== message.playerKey && liveLabels !== message.playerKey) ||
           (message.playlistId && scopedTrack?.playlistId !== message.playlistId)) {
         scheduleSync(60);
         return { ok: false, reason: 'player-changed' };
       }
       let result;
       if (isRatingCommand(message.type)) {
-        result = await rateTrack(message, scopedTrack || current());
+        result = await rateTrack(message, scopedTrack || current(), guard);
       } else if (isVolumeCommand(message.type)) {
         result = await changeVolume(message);
       } else if (isPlaybackCommand(message.type) || message.type === 'playback-result') {
@@ -55,7 +58,7 @@
         ? { ok: false, reason: 'player-not-ready', diagnostic } : { ok: false, retry: true, diagnostic };
     }
 
-    async function rateTrack(message, state) {
+    async function rateTrack(message, state, guard) {
       if (!message.trackKey) return { ok: false, reason: 'player-not-ready' };
       if (!state.title || !state.trackConfirmed) return { ok: false, retry: true };
       const key = keyFor(state);
@@ -67,11 +70,18 @@
       if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);
       // A later ID cannot identify the song shown when this input was sent.
       if (!trackId) return { ok: false, reason: 'player-not-ready' };
+      const { title, artist } = normalizeTrackIdentity(state);
+      if (message.trackEpoch && message.trackEpoch !== guard?.confirmed?.epoch) return { ok: false, reason: 'player-changed' };
+      if (guard && (guard.phase !== 'confirmed' || guard.confirmed.id !== trackId ||
+          guard.confirmed.title !== title || guard.confirmed.artist !== artist)) {
+        if (!message.trackEpoch && (guard.phase === 'observing' || guard.phase === 'empty')) return { ok: false, retry: true };
+        return { ok: false, reason: 'player-changed' };
+      }
       const target = message.type.toUpperCase();
       const expected = state.rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
       function ratingRequest(type) {
-        return chrome.runtime.sendMessage({ type, command: message.type, trackId, apiOnly: !urlId,
+        return chrome.runtime.sendMessage({ type, command: message.type, trackId, title, apiOnly: !urlId,
           rating: state.rating, originTime: globalThis.performance?.timeOrigin,
           dispatchBy: message.dispatchBy ?? message.expiresAt });
       }

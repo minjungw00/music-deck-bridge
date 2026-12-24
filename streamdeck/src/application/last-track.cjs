@@ -67,6 +67,15 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
   return {
     observe(state, image = '') {
       if (!scope || !state?.title) return;
+      if (state.displayOnly) {
+        coverSource = state.cover || '';
+        sourcePage = state.pageId;
+        confirmedKey = '';
+        update({ title: state.title, artist: state.artist, trackId: '', displayOnly: true,
+          image: image && rasterSize(image) ? image : '', ...volumeFields(state),
+          ...(state.queueOnly && controlFields({ ...state, rating: null })) }, true);
+        return;
+      }
       // A missing ID can constrain live input on the same document only.
       // It cannot identify a new tab or authorize a cold rating.
       const samePage = sourcePage === state.pageId;
@@ -83,7 +92,6 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
       sourcePage = state.pageId;
       confirmedKey = key;
       update({ title: state.title, artist: state.artist, trackId: state.trackId,
-        ...(state.displayOnly && { displayOnly: true }),
         ...(state.playerTrackId && { playerTrackId: state.playerTrackId }),
         ...(state.retainedPlayerId && { retainedPlayerId: true }),
         ...(state.playlistId && { playlistId: state.playlistId }),

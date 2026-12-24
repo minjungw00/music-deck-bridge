@@ -145,11 +145,18 @@
     function supportsMute(api) {
       return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
     }
-    function checkRatingTarget({ trackId, apiOnly }, bar, beforeClick) {
+    function checkRatingTarget({ trackId, apiOnly, title }, bar, beforeClick) {
       const urlId = new URL(location.href).searchParams.get('v');
       const changed = { ok: false, reason: 'player-changed' };
       if (urlId !== trackId && (!apiOnly || urlId)) return changed;
-      const videoId = bar && readPlayer({ bar }).videoId;
+      const player = bar && readPlayer({ bar });
+      const videoId = player?.videoId;
+      if (beforeClick && title) {
+        const label = bar.querySelector('.title.ytmusic-player-bar') || bar.querySelector('.title');
+        const visible = label?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 180);
+        const apiTitle = player.videoTitle.replace(/\s+/g, ' ').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
+        if (title !== visible || (apiTitle && title !== apiTitle)) return changed;
+      }
       // Only an input that has not yet clicked may request a retry.
       if (!videoId) return beforeClick ? { ok: false, retry: true } : { ok: false, reason: 'playback-unconfirmed' };
       return videoId === trackId ? { ok: true } : changed;
@@ -926,7 +933,7 @@
       const state = observe(() => api?.getPlayerState());
       const video = observe(() => api?.getVideoData?.());
       const videoId = observe(() => video?.video_id) || '';
-      const title = type === 'state' && observe(() => video?.title);
+      const title = (type === 'state' || type === 'like' || type === 'dislike') && observe(() => video?.title);
       const muted = observe(() => api?.isMuted?.());
       const time = observe(() => api?.getCurrentTime?.());
       const apiReady = Boolean(api && Number.isFinite(state) &&

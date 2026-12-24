@@ -15,7 +15,10 @@
   // A popup may still display a snapshot from before a track or queue
   // change. Preserve any extra identity supplied with that input.
   function targetFields(type, player) {
-    if (isRatingCommand(type) && player?.playerTrackId) return { playerTrackId: player.playerTrackId };
+    if (isRatingCommand(type)) return {
+      ...(player?.playerTrackId && { playerTrackId: player.playerTrackId }),
+      ...(player?.trackEpoch && { trackEpoch: player.trackEpoch }),
+    };
     if (isQueueControl(type) && player?.playlistId) return { playlistId: player.playlistId };
     return {};
   }

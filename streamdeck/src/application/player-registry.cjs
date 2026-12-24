@@ -22,6 +22,7 @@ function createPlayerRegistry({ onChange, onObserved = () => {}, now = monotonic
       const chosen = selected(timestamp);
       const state = chosen?.[1];
       const signature = JSON.stringify(state ? [chosen[0], state.title, state.artist, state.trackId,
+        state.playerTrackId, state.displayOnly, state.trackEpoch, state.playlistId,
         state.cover, state.coverFallback, state.playing, state.volume, state.muted, state.rating, state.repeatMode,
         state.shuffleEnabled, state.controlIssues, state.positionSeconds, state.durationSeconds] : []);
       if (signature !== selectedSignature) { selectedSignature = signature; onChange(); }

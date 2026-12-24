@@ -83,6 +83,7 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
     setNavigator(properties) { page.navigator = properties; },
     setUserActivation(activation) { page.navigator = { userActivation: activation }; },
     setDocument(document) {
+      bar.querySelector = selector => document.querySelector('ytmusic-player-bar ' + selector);
       bar.querySelectorAll = selector => selector === '.volume, #expand-volume' ||
         selector === '#volume-slider, #expand-volume-slider' ? controls(selector) :
         document.querySelectorAll('ytmusic-player-bar ' + selector);

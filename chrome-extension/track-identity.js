@@ -33,25 +33,54 @@
     if (!id || state.title !== previous.title || state.artist !== previous.artist) return state;
     return { ...state, playerTrackId: id, retainedPlayerId: true };
   }
-  // A new URL can lead both the API and the player bar. Do not bind the
-  // previous title to the destination, even when the API ID arrives first.
-  function resolveTransition(previous, snapshot, observation) {
-    const merged = mergePlaybackObservation(snapshot, observation);
-    const url = normalizeTrackId(snapshot.trackId);
-    const api = normalizeTrackId(observation?.observedTrackId);
-    const priorId = knownTrackId(previous);
-    const pending = previous?.pendingId;
-    if (!merged) return { pendingId: url, state: null };
-    // A cancelled navigation may remove the URL key or return to the
-    // original URL. A missing API reading alone cannot resolve a conflict.
-    const destination = url || (pending && (api || pending));
-    const changed = destination && priorId && destination !== priorId;
-    if (changed || pending) {
-      const title = normalizeText(snapshot.title);
-      const stale = changed && title === previous.title && title !== normalizeText(observation?.observedTitle);
-      if (api !== destination || stale) return { pendingId: destination, state: null };
+  // Title, location and player data can change in any order. Compare each
+  // observation to the last accepted pair, never to the last partial read.
+  function classifyTrack(confirmed, candidate) {
+    const { title, url, api, apiTitle } = candidate;
+    if (!title && !url && !api) return 'empty';
+    if ((url && api && url !== api) || (title && apiTitle && title !== apiTitle)) return 'conflicted';
+    if (!title || !api) return confirmed ? 'unresolved' : 'observing';
+    if (confirmed && !apiTitle) {
+      const newId = api !== confirmed.id;
+      const newTitle = title !== confirmed.title;
+      // Without a player title, a change on just one side is ambiguous.
+      if (newId !== newTitle) return newId ? 'unresolved' : 'transitioning';
     }
-    return { state: merged };
+    return 'confirmed';
+  }
+
+  function resolveTrack(previous, snapshot, observation, nextEpoch) {
+    const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
+    const api = normalizeTrackId(observation?.observedTrackId);
+    const old = previous?.candidate;
+    // A disappearing API title cannot undo an observed contradiction.
+    const titleId = api || (old?.url === url ? old.titleId : '');
+    const rawTitle = observation?.observedTitle;
+    const apiTitle = (api && typeof rawTitle === 'string' && normalizeText(rawTitle.replace(/\s+/g, ' '))) ||
+      (titleId && old?.titleId === titleId ? old.apiTitle : '');
+    const candidate = { title: snapshot?.trackConfirmed === false ? '' : title, url, api, apiTitle, titleId };
+    const last = previous?.confirmed;
+    const phase = classifyTrack(last, candidate);
+    if (phase !== 'confirmed') {
+      return { phase, confirmed: last, candidate };
+    }
+    const same = previous?.phase === 'confirmed' && last?.id === api && last.title === title && last.artist === artist;
+    const confirmed = { id: api, title, artist, epoch: same ? last.epoch : nextEpoch() };
+    return { phase, confirmed };
+  }
+
+  function projectTrack(decision, snapshot, observation) {
+    // Transport, volume and queue controls belong to the player. Only
+    // confirmed identity may authorize ratings and saved-track restores.
+    if (decision.phase === 'confirmed') {
+      return { ...mergePlaybackObservation(snapshot, observation), trackEpoch: decision.confirmed.epoch };
+    }
+    const merged = mergePlaybackObservation(snapshot, observation, false);
+    const { trackId, playerTrackId, retainedPlayerId, trackEpoch, ...live } = merged;
+    // At startup a queue can already respond before Music identifies its
+    // first song. Its observed modes can be displayed without a restore ID.
+    const startup = decision.phase === 'observing' && !decision.candidate.titleId && !decision.candidate.url;
+    return { ...live, displayOnly: true, rating: null, ...(startup && { queueOnly: true }) };
   }
 
   // Only the extension's isolated world can access this copy. It survives
@@ -72,40 +101,56 @@
     }
     let revision = 0, cleared = 0;
     async function observe(tabId, documentId, snapshot, started, observation) {
-      if (!snapshot?.title) return mergePlaybackObservation(snapshot, observation);
-      const { pageId } = snapshot;
+      const pageId = snapshot?.pageId;
       const remember = scripting && pageId;
-      let stored;
+      let stored, unreadable = false;
       if (remember && entries.get(tabId)?.record.documentId !== documentId) {
         try { stored = await access(tabId, pageId); }
-        catch { return null; }
+        catch { unreadable = true; }
       }
       const saved = readSaved && pageId && !entries.has(tabId) && !stored && !knownTrackId(snapshot)
         ? await readSaved() : null;
       const entry = entries.get(tabId);
+      if (started <= cleared || started <= (entry?.revision ?? 0)) return null;
+      if (unreadable && !entry) return projectTrack({ phase: 'unresolved' }, snapshot, observation);
       const last = entry?.record.documentId === documentId ? entry?.record : stored;
-      const previous = last ? (last.documentId === documentId ? last : null) :
-        (pageId && saved?.pageId === pageId ? saved : null);
-      const { state, pendingId } = resolveTransition(previous, snapshot, observation);
-      const identity = state && retainPlayerId(normalizeTrackIdentity(state), previous);
-      if (started > cleared && started > (entry?.revision ?? 0)) {
-        const { title, artist, trackId, playerTrackId } = identity || previous || {};
-        const record = { documentId, title, artist, trackId, playerTrackId, pendingId };
-        const next = { record, revision: started };
-        entries.set(tabId, next);
-        if (remember && (entry?.unsaved || JSON.stringify(record) !== JSON.stringify(last))) {
-          next.unsaved = true;
-          try { next.unsaved = !await access(tabId, pageId, record); }
-          catch { /* Navigation can remove the document after MAIN returns. */ }
-        }
+      let previous = last?.documentId === documentId ? last : null;
+      // A stored identity is a constraint for the original document only.
+      if (!previous && pageId && saved?.pageId === pageId && knownTrackId(saved)) {
+        previous = { confirmed: { id: knownTrackId(saved), title: saved.title, artist: saved.artist } };
       }
-      return identity?.retainedPlayerId ? { ...state, playerTrackId: identity.playerTrackId, retainedPlayerId: true } : state;
+      const decision = resolveTrack(previous, snapshot, observation,
+        () => root.crypto?.randomUUID?.() || String(started));
+      const record = { documentId, ...decision };
+      const next = { record, revision: started };
+      entries.set(tabId, next);
+      if (remember && (entry?.unsaved || JSON.stringify(record) !== JSON.stringify(last))) {
+        // Injections from a popup and a sync can finish out of order. Keep
+        // the page's restart copy in the same order as the worker decisions.
+        next.unsaved = true;
+        next.write = (async () => {
+          if (entry?.write) await entry.write;
+          if (entries.get(tabId) !== next) return;
+          try { next.unsaved = !await access(tabId, pageId, record); }
+          catch { /* The page may have closed or navigated. */ }
+        })();
+        await next.write;
+        delete next.write;
+      }
+      if (entries.get(tabId) !== next) return null;
+      return projectTrack(next.unsaved ? { phase: 'unresolved' } : decision, snapshot, observation);
     }
     return { begin: () => ++revision, observe, remove: id => entries.delete(id),
       clear() { cleared = revision; entries.clear(); },
+      loadingUrl(id, page) {
+        const record = entries.get(id)?.record;
+        if (record?.documentId !== page || record?.phase !== 'observing') return '';
+        const { api, url, titleId } = record.candidate;
+        return !api && !titleId ? url : '';
+      },
       pending: (id, page) => {
         const record = entries.get(id)?.record;
-        return record?.documentId === page && !!record?.pendingId;
+        return record && record.documentId === page && record.phase !== 'confirmed';
       } };
   }
   // Only live snapshots carry control availability. Ignore arbitrary page data
@@ -126,12 +171,12 @@
   function observedVolume(state) {
     return unreadableVolume(state.controlIssues?.volume) ? null : state.volume;
   }
-  function mergePlaybackObservation(snapshot, observation) {
+  function mergePlaybackObservation(snapshot, observation, requireMatch = true) {
     if (!observation) return snapshot;
     const { observedTrackId, observedTitle, ...playback } = observation;
     const capturedId = normalizeTrackId(snapshot?.trackId);
     const playerId = normalizeTrackId(observedTrackId);
-    if (capturedId && playerId && capturedId !== playerId) return null;
+    if (requireMatch && capturedId && playerId && capturedId !== playerId) return null;
     const merged = { ...snapshot, ...playback };
     // The isolated reader can only reconstruct the URL or title key.
     // Keep the API ID separately so ratings can check both identities.

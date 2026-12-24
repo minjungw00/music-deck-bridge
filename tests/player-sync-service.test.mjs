@@ -47,7 +47,7 @@ function harness({ page = {}, observe = async () => [] } = {}) {
     sync: (title, fields) => players.synchronize('sync', { title, ...fields }, { tab: { id: 7 }, frameId: 0 }) };
 }
 
-test('a mismatched MAIN observation cannot enrich or publish the captured track', async () => {
+test('a mismatched MAIN observation publishes transport but never a song binding', async () => {
   let trackId = 'bbbbbbbbbbb';
   const h = harness({ observe: async () => [{ result: {
     observedTrackId: trackId, playing: true, positionSeconds: 18, durationSeconds: 220,
@@ -55,22 +55,24 @@ test('a mismatched MAIN observation cannot enrich or publish the captured track'
   const state = { trackId: 'aaaaaaaaaaa', trackConfirmed: true };
   const mismatch = h.sync('Visible title', state);
   await flush();
-  const [unexpected] = h.requests;
-  unexpected?.resolve();
+  h.requests[0].resolve();
   await mismatch;
-  assert.equal(h.requests.length, 0);
+  assert.equal(h.published.displayOnly, true);
+  assert.equal(h.published.playing, true);
+  assert.equal(h.published.trackId, undefined);
   assert.deepEqual(h.saved, [['Visible title', true], ['Visible title', false]]);
 
   trackId = '';
   const gap = h.sync('Visible title', state);
   await flush();
-  assert.equal(h.requests.length, 0, 'a missing API ID cannot resolve the previous conflict');
+  h.requests[1].resolve();
   await gap;
+  assert.equal(h.published.displayOnly, true, 'a missing API ID cannot resolve the previous conflict');
 
   trackId = state.trackId;
   const matching = h.sync('Visible title', state);
   await flush();
-  h.requests[0].resolve(); await matching;
+  h.requests[2].resolve(); await matching;
   assert.equal(h.published.positionSeconds, 18);
   assert.equal(h.published.trackId, trackId);
   assert.equal(Object.hasOwn(h.published, 'observedTrackId'), false);
@@ -87,22 +89,24 @@ for (const closeDuringRead of [true, false]) {
     if (closeDuringRead) h.players.onRemoved(7);
     observation.resolve([{ result: { observedTrackId: 'aaaaaaaaaaa', playing: true,
       positionSeconds: 150, durationSeconds: 300, repeatMode: 'ALL' } }]);
-    await sync;
-    if (!closeDuringRead) {
-      assert.equal(h.requests.length, 0, 'keep the live snapshot while observations disagree');
-      h.players.onRemoved(7);
-    }
     await flush();
     assert.equal(h.requests.length, 1);
     h.requests[0].resolve();
+    await sync;
+    if (!closeDuringRead) h.players.onRemoved(7);
     await flush();
     assert.deepEqual(h.applied, ['Restored song', 'closed']);
     assert.equal(h.published.displayOnly, true);
-    for (const field of ['trackId', 'playerTrackId', 'playlistId']) assert.equal(h.published[field], undefined);
+    for (const field of ['trackId', 'playerTrackId', 'trackEpoch']) assert.equal(h.published[field], undefined);
     assert.equal(trackIdentity.restorableTrackId(h.published), '');
     assert.equal(h.published.artist, captured.artist);
     assert.equal(h.published.cover, captured.cover);
     assert.equal(h.published.trackConfirmed, true);
+    if (!closeDuringRead) {
+      assert.equal(h.published.playlistId, 'PLnew');
+      assert.equal(h.published.volume, 20);
+      return;
+    }
     for (const field of ['playing', 'volume', 'positionSeconds', 'durationSeconds', 'repeatMode']) {
       assert.equal(Object.hasOwn(h.published, field), false, field);
     }
@@ -201,13 +205,13 @@ test('a URL-less player publishes its validated API ID separately from the title
   }
 });
 
-test('an API gap keeps the rating target only for the same document and labels', async () => {
+test('an API gap withdraws the rating target until both ID and title agree', async () => {
   let observedTrackId;
   const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
   for (const [pageId, title, id, expected] of [
     ['one', 'Song', 'aaaaaaaaaaa', 'aaaaaaaaaaa'],
-    ['one', 'Song', '', 'aaaaaaaaaaa'],
-    ['one', 'Song', 'bbbbbbbbbbb', 'bbbbbbbbbbb'],
+    ['one', 'Song', '', undefined],
+    ['one', 'Song', 'bbbbbbbbbbb', undefined],
     ['one', 'Other', '', undefined],
     ['one', 'Other', 'bbbbbbbbbbb', 'bbbbbbbbbbb'],
     ['two', 'Other', '', undefined],
@@ -226,10 +230,10 @@ test('losing URL information cannot turn a known song into a labels-only rating 
   const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
   for (const [trackId, playlistId, id, expected] of [
     ['aaaaaaaaaaa', 'PLfirst', 'aaaaaaaaaaa', undefined],
-    ['', 'PLfirst', '', 'aaaaaaaaaaa'],
-    ['', '', '', 'aaaaaaaaaaa'],
-    ['', 'PLsecond', '', 'aaaaaaaaaaa'],
-    ['', 'PLsecond', 'bbbbbbbbbbb', 'bbbbbbbbbbb'],
+    ['', 'PLfirst', '', undefined],
+    ['', '', '', undefined],
+    ['', 'PLsecond', '', undefined],
+    ['', 'PLsecond', 'bbbbbbbbbbb', undefined],
   ]) {
     observedTrackId = id;
     const pending = h.sync('Song', { pageId: 'one', artist: 'Artist', trackConfirmed: true, trackId, playlistId });
@@ -252,9 +256,11 @@ test('a URL change stays unconfirmed through an API gap, a stale title and a wor
     const before = h.requests.length;
     const pending = h.sync(title, { pageId: 'original', trackId, trackConfirmed: true });
     await flush();
-    assert.equal(h.requests.length - before, Number(accepted), [title, trackId, id].join('/'));
-    if (accepted) h.requests.at(-1).resolve();
+    assert.equal(h.requests.length - before, 1);
+    h.requests.at(-1).resolve();
     await pending;
+    assert.equal(Boolean(h.published.trackEpoch), accepted, [title, trackId, id].join('/'));
+    if (!accepted) assert.equal(trackIdentity.knownTrackId(h.published), '');
   }
   await check('Original', first, first, true);
   await check('Original', next, '', false);
@@ -266,6 +272,6 @@ test('a URL change stays unconfirmed through an API gap, a stale title and a wor
   await check('Next', next, next, true);
   assert.equal(h.published.trackId, next);
   const guard = page.original.__MUSIC_DECK_BRIDGE_GUARD__;
-  assert.equal(guard.pendingId, undefined);
-  assert.equal(guard.trackId, next);
+  assert.equal(guard.candidate, undefined);
+  assert.equal(guard.confirmed.id, next);
 });

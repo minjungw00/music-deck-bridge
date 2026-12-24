@@ -1185,3 +1185,13 @@ test('cold ratings require an observed song ID before opening a browser', async 
     }
   }
 });
+
+test('a live player between titles cannot fall back to the previous saved rating target', async () => {
+  const h = harness({ savedTrack: () => ({ title: 'Song', trackId: 'aaaaaaaaaaa' }) });
+  h.select(['1', { title: '', displayOnly: true, lastMediaSyncAt: 1000 }]);
+  const poll = h.channel(true, true, true, [1]);
+  assert.equal(await h.commands.request('like'), false);
+  assert.equal(h.commands.lastError, 'player-not-ready');
+  assert.equal(poll.replies.length, 0);
+  assert.equal(h.launches.length, 0);
+});

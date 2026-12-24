@@ -8,7 +8,7 @@ function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, liste
   const track = state?.title ? state : undefined;
   const rating = isRatingCommand(type);
   const queue = isQueueControl(type);
-  const saved = !track && (rating || (queue && !popup)) ? savedTrack() : null;
+  const saved = !state?.displayOnly && !track && (rating || (queue && !popup)) ? savedTrack() : null;
   const song = track || (rating && restorableTrackId(saved) ? saved : null);
   const queueSource = state?.playlistId ? state : saved;
   return Object.freeze({

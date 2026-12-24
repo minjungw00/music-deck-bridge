@@ -176,3 +176,19 @@ test('a different document cannot donate its song ID or rating to a new Deck sel
   assert.equal(saved.playerTrackId, undefined);
   assert.equal(saved.rating, undefined);
 });
+
+test('a startup queue can preserve observed modes without persisting any rating or restore target', t => {
+  const { open } = fixture(t);
+  const live = open();
+  live.observe(normalizeState({ title: 'Previous', trackId: 'aaaaaaaaaaa', trackConfirmed: true,
+    rating: 'LIKE', trackEpoch: 'ab12' }));
+  assert.equal(open().snapshot.trackEpoch, undefined);
+  live.observe(normalizeState({ title: 'Loading', trackConfirmed: true, displayOnly: true, queueOnly: true,
+    playlistId: 'PL1', repeatMode: 'ALL', shuffleEnabled: false, rating: 'LIKE' }));
+  const record = open().snapshot;
+  assert.equal(record.displayOnly, true);
+  assert.equal(record.trackId, '');
+  assert.equal(record.repeatMode, 'ALL');
+  assert.equal(record.shuffleEnabled, false);
+  for (const field of ['trackEpoch', 'rating', 'playerTrackId', 'playlistId']) assert.equal(record[field], undefined);
+});

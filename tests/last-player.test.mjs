@@ -317,15 +317,17 @@ test('a restarted worker can constrain a first read only on the original page', 
   const memory = cache.identities;
   const state = track('', 'Same', { pageId: page });
   const restored = await memory.observe(1, 'doc', state, memory.begin());
-  assert.equal(restored.playerTrackId, 'aaaaaaaaaaa');
-  assert.equal(restored.retainedPlayerId, true);
+  assert.equal(restored.playerTrackId, undefined);
+  assert.equal(restored.displayOnly, true);
+  const changed = await memory.observe(1, 'doc', state, memory.begin(), { observedTrackId: 'bbbbbbbbbbb' });
+  assert.equal(changed.displayOnly, true);
   assert.equal(trackIdentity.restorableTrackId(restored), '');
   assert.equal((await memory.observe(2, 'other', { ...state, pageId: 'other' }, memory.begin())).playerTrackId, undefined);
   const late = memory.begin();
   await memory.observe(1, 'doc', track('b', 'Same', { pageId: page }), memory.begin(),
     { observedTrackId: 'bbbbbbbbbbb', observedTitle: 'Same' });
   await memory.observe(1, 'doc', track('a', 'Same', { pageId: page }), late);
-  assert.equal((await memory.observe(1, 'doc', state, memory.begin())).playerTrackId, 'bbbbbbbbbbb');
+  assert.equal((await memory.observe(1, 'doc', state, memory.begin(), { observedTrackId: 'bbbbbbbbbbb' })).playerTrackId, 'bbbbbbbbbbb');
 });
 
 test('a provisional URL cannot authorize restoration before the player check finishes', async () => {
@@ -344,11 +346,26 @@ test('an unchanged title requires API corroboration on a new URL and cannot leak
   const read = (doc, song, title) => memory.observe(1, doc, track(song, 'Shared title'), memory.begin(),
     { observedTrackId: song.repeat(11), observedTitle: title });
   assert.ok(await read('one', 'a'));
-  assert.equal(await read('one', 'b'), null);
-  assert.equal(await read('one', 'b', 'Unrelated title'), null);
+  assert.equal((await read('one', 'b')).displayOnly, true);
+  assert.equal((await read('one', 'b', 'Unrelated title')).displayOnly, true);
   const sameTitle = await read('one', 'b', 'Shared title');
   assert.equal(sameTitle.trackId, 'bbbbbbbbbbb');
   assert.equal(Object.hasOwn(sameTitle, 'observedTitle'), false);
-  assert.equal(await read('one', 'c'), null);
+  assert.equal((await read('one', 'c')).displayOnly, true);
   assert.equal((await read('two', 'c')).trackId, 'ccccccccccc');
+});
+
+test('the popup cache stores startup queue observations separately from a conflicting song', async () => {
+  const cache = openCache({ async set() {} });
+  const input = { title: 'Loading', trackConfirmed: true, displayOnly: true, playlistId: 'PL1',
+    repeatMode: 'ALL', shuffleEnabled: false, rating: 'LIKE' };
+  for (const queueOnly of [true, false]) {
+    await cache.observe({ id: 1 }, { ...input, queueOnly });
+    const saved = await cache.get();
+    assert.equal(trackIdentity.restorableTrackId(saved), '');
+    assert.equal(saved.playlistId, undefined);
+    assert.equal(saved.rating, null);
+    assert.equal(saved.repeatMode, queueOnly ? 'ALL' : null);
+    assert.equal(saved.shuffleEnabled, queueOnly ? false : null);
+  }
 });

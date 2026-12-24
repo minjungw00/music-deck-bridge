@@ -29,7 +29,7 @@
             ![null, 'LIKE', 'DISLIKE', 'INDIFFERENT'].includes(msg.rating)) {
           respond({ ok: false }); return false;
         }
-        const identity = { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true };
+        const identity = { trackId, ...(typeof msg.title === 'string' && { title: msg.title.slice(0, 180) }), rating: msg.rating, apiOnly: msg.apiOnly === true };
         return runPlayback(target, [checking ? 'rating-result' : msg.command, identity, false, false, false,
           checking ? null : msg.dispatchBy ?? null, msg.originTime ?? null], respond);
       }

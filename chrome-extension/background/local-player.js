@@ -8,7 +8,7 @@
     const identities = lastPlayer?.identities ?? createTrackMemory();
     let sequence = 0;
     let opening = null, resuming = null;
-    async function snapshot(tab, revision) {
+    async function snapshot(tab, revision, retry = true) {
       if (!Number.isInteger(tab.id) || tab.discarded || tab.frozen) return null;
       const target = { tabId: tab.id, frameIds: [0] };
       const read = () => chrome.scripting.executeScript({ target, world: 'ISOLATED', func: () =>
@@ -19,16 +19,19 @@
         isolated = (await read())[0];
       }
       const data = isolated?.result;
-      if (!data?.title) return null;
+      if (!data) return null;
       const observed = await chrome.scripting.executeScript({ target, world: 'MAIN',
         func: pageControls.playerPlayback, args: ['state'] });
       if (isolated.documentId && observed[0]?.documentId && isolated.documentId !== observed[0].documentId) return null;
       const documentId = isolated.documentId ?? observed[0]?.documentId ?? data.pageId;
       const state = await identities.observe(tab.id, documentId, data, revision, observed[0]?.result);
-      if (!state) return { pending: true };
+      // A concurrent periodic sync may have overtaken this read. Retry the
+      // observation once, before selecting a tab or dispatching any input.
+      if (!state && retry) return snapshot(tab, identities.begin(), false);
+      if (!state || !data.title) return { pending: true };
       const record = root.MusicDeckLastPlayer.normalize(state);
       if (!record) return null;
-      return { ...record, ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
+      return { ...record, ...(state.trackEpoch && { trackEpoch: state.trackEpoch }), ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
         id: String(tab.id), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }

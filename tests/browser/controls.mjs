@@ -404,7 +404,8 @@ test('paired controls survive partial player state and ignore inactive duplicate
         rate('DISLIKE');
       };
     });
-    await waitForPlayer(player => player?.title === 'Next song');
+    await music.evaluate(() => { index = (index + 1) % tracks.length; });
+    await waitForPlayer(player => player?.title === 'Next song' && player.playerTrackId);
     const mistaken = await worker.evaluate(async () => {
       const { player } = await management.check();
       return performBrowserCommand({ type: 'dislike', preferredTabId: Number(player.id), trackKey: player.key,
@@ -418,6 +419,23 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await context.close();
   }
 });
+
+async function expectBlockedRating(worker, waitFor, command) {
+  await waitFor(() => worker.evaluate(async () => (await management.check()).player?.rating === null));
+  for (const local of [true, false]) {
+    const { player, reason } = await worker.evaluate(async ({ command, local }) => {
+      const service = local ? localPlayer : management;
+      const { player } = await service.check();
+      const result = await service.control({ command, playerId: player.id, trackKey: player.key,
+        ...MusicDeckCommandPolicy.targetFields(command, player) });
+      return { player, reason: result.reason };
+    }, { command, local });
+    assert.equal(player.rating, null);
+    assert.equal(player.trackEpoch, undefined);
+    assert.equal(player.playerTrackId, undefined);
+    assert.equal(reason, 'player-not-ready');
+  }
+}
 
 async function pairedControlFixture(t) {
   let context;
@@ -508,7 +526,11 @@ test('Deck ratings cannot follow the old URL when the player has advanced', { ti
       playerBar.querySelector('.title').textContent = i ? 'Another song' : 'Fixture song';
     }, i);
     for (const type of ['like', 'dislike']) {
-      assert.equal(await press(type), i ? 'player-changed' : 'ok');
+      if (i) await expectBlockedRating(worker, waitFor, type);
+      else {
+        await waitFor(() => worker.evaluate(async () => (await management.check()).player?.key === 'aaaaaaaaaaa'));
+        assert.equal(await press(type), 'ok');
+      }
       assert.equal(await page.evaluate(type => Number(document.body.dataset[type] || 0), type), i ? 0 : 1);
     }
   }
@@ -537,9 +559,7 @@ test('ratings wait for a new URL, player ID and visible title to agree', { timeo
     if (command === 'dislike') {
       await page.evaluate(() => { index = 1; api.getVideoData = originalVideoData; });
     }
-    assert.equal((await worker.evaluate(() => localPlayer.check())).active, false);
-    assert.equal(await live(), 'aaaaaaaaaaa');
-    assert.equal(await press(command), 'player-changed');
+    await expectBlockedRating(worker, waitFor, command);
     assert.equal(await page.evaluate(type => document.body.dataset[type], command), undefined);
     assert.equal((await saved()).displayOnly, true);
   }
@@ -668,10 +688,11 @@ test('a missing API reading cannot downgrade a known rating target to labels', {
       const player = await live();
       return player?.playerTrackId === 'aaaaaaaaaaa' && !player.muted;
     });
-    await page.evaluate(() => { muted = true; api.getVideoData = () => ({ video_id: '' }); });
-    await waitFor(async () => (await live())?.muted);
     const pending = press(type);
     await waitFor(() => worker.evaluate(() => !!globalThis.release));
+    await page.evaluate(() => { muted = true; api.getVideoData = () => ({ video_id: '' }); });
+    await waitFor(async () => (await live())?.muted);
+    await expectBlockedRating(worker, waitFor, type);
     await page.evaluate(() => { index = 1; api.getVideoData = getId; });
     await worker.evaluate(() => { release(); globalThis.release = null; });
     assert.equal(await pending, 'player-changed');
@@ -745,11 +766,13 @@ test('the first standalone popup read shares the document ID learned by sync', {
   await waitFor(() => worker.evaluate(async () => (await management.check()).player?.playerTrackId === 'aaaaaaaaaaa'));
   await page.evaluate(() => { api.getVideoData = () => ({ video_id: '' }); });
   const first = await worker.evaluate(async () => (await localPlayer.check()).player);
-  assert.equal(first.playerTrackId, 'aaaaaaaaaaa');
+  assert.equal(first.playerTrackId, undefined);
+  assert.equal(first.rating, null);
   await page.evaluate(() => { index = 1; api.getVideoData = getId; });
   const result = await worker.evaluate(player => localPlayer.control({ command: 'like',
     playerId: player.id, trackKey: player.key, playerTrackId: player.playerTrackId }), first);
-  assert.equal(result.reason, 'player-changed');
+  assert.equal(result.reason, 'player-not-ready');
+  assert.equal((await worker.evaluate(() => localPlayer.check())).player.rating, null);
   assert.equal(await page.evaluate(() => document.body.dataset.like), undefined);
 });
 
@@ -776,10 +799,68 @@ test('a saved command checks the song in MAIN after the final worker check', { t
       return localPlayer.savedControl({ command, playerId: 'saved', trackKey: saved.key,
         ...MusicDeckCommandPolicy.savedTargetFields(command, saved) });
     }, command);
-    await waitFor(() => worker.evaluate(() => !!globalThis.releaseSaved));
+    await Promise.race([
+      waitFor(() => worker.evaluate(() => !!globalThis.releaseSaved)),
+      pending.then(result => assert.fail(command + ' settled before delivery ' + JSON.stringify(result))),
+    ]);
     await page.evaluate(() => { index = 1; });
     await worker.evaluate(() => { releaseSaved(); globalThis.releaseSaved = null; });
     assert.equal((await pending).reason, 'player-changed', command);
     assert.deepEqual(await page.evaluate(() => [playing, playerBar.repeatMode, muted]), [false, 'NONE', false]);
   }
+});
+
+test('title-first changes revoke in-flight ratings, including a return to the same song', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa');
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; });
+  const live = () => worker.evaluate(async () => (await management.check()).player);
+  await waitFor(async () => (await live())?.trackEpoch);
+  const original = await live();
+  await worker.evaluate(() => {
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    chrome.tabs.sendMessage = async (...args) => {
+      if (args[1].type === 'bridge-command' && args[1].command.type === 'like') {
+        chrome.tabs.sendMessage = send;
+        await new Promise(resolve => { globalThis.deliverRating = resolve; });
+      }
+      return send(...args);
+    };
+  });
+  const pending = press('like');
+  await waitFor(() => worker.evaluate(() => !!globalThis.deliverRating));
+  const rename = title => page.evaluate(title => {
+    playerBar.querySelector('.title').textContent = title;
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  }, title);
+  await rename('Second');
+  await expectBlockedRating(worker, waitFor, 'dislike');
+  await worker.evaluate(() => lastPlayer.identities.clear());
+  assert.equal((await worker.evaluate(() => localPlayer.check())).player.rating, null);
+  await rename('Fixture song');
+  await waitFor(async () => (await live())?.trackEpoch);
+  assert.notEqual((await live()).trackEpoch, original.trackEpoch);
+  await worker.evaluate(() => deliverRating());
+  assert.equal(await pending, 'player-changed');
+  const result = await worker.evaluate(player => management.control({ command: 'like', playerId: player.id,
+    trackKey: player.key, trackEpoch: player.trackEpoch }), original);
+  assert.equal(result.reason, 'player-changed');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), undefined);
+
+  await rename('Second');
+  await expectBlockedRating(worker, waitFor, 'like');
+  await page.evaluate(() => {
+    index = 2;
+    history.replaceState(null, '', '/watch?v=' + tracks[index]);
+    api.getVideoData = () => ({ video_id: tracks[index], title: 'Third' });
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await waitFor(async () => (await live())?.title === 'Second');
+  await expectBlockedRating(worker, waitFor, 'like');
+  await rename('Third');
+  await waitFor(async () => (await live())?.key === 'ccccccccccc');
+  assert.equal(await press('like'), 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
 });

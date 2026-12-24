@@ -64,10 +64,13 @@ test('standalone controls revalidate the selected track and expose a tab-scoped 
   assert.equal((await h.service.control(input)).reason, 'player-changed');
 });
 
-test('standalone selection ignores a tab whose title and playback observation refer to different tracks', async () => {
+test('standalone selection keeps the preferred player but revokes its conflicting ID', async () => {
   const h = harness();
   h.states.get(2).observedTrackId = 'ccccccccccc';
-  assert.equal((await h.service.check()).player.id, '1');
+  const { player } = await h.service.check();
+  assert.equal(player.id, '2');
+  assert.equal(player.rating, null);
+  assert.equal(player.trackId, '');
   const result = await h.service.control({ command: 'toggle', playerId: '2', trackKey: 'bbbbbbbbbbb' });
   assert.equal(result.reason, 'player-changed');
   assert.equal(h.inputs.length, 0);
@@ -181,13 +184,13 @@ test('saved popup queue controls retain the playlist across reopening and reject
   }
 });
 
-test('standalone checks retain a missing API ID for one document only', async () => {
+test('standalone checks withdraw rating authority during a missing API ID', async () => {
   const h = harness();
   const state = h.states.get(2);
   Object.assign(state, { pageId: 'one', trackId: '', observedTrackId: 'aaaaaaaaaaa' });
   assert.equal((await h.service.check()).player.playerTrackId, 'aaaaaaaaaaa');
   state.observedTrackId = '';
-  assert.equal((await h.service.check()).player.playerTrackId, 'aaaaaaaaaaa');
+  assert.equal((await h.service.check()).player.displayOnly, true);
   state.pageId = 'two';
   assert.equal((await h.service.check()).player.playerTrackId, undefined);
 });
@@ -203,6 +206,8 @@ test('a missing title or another selected tab cannot erase a rating target on th
   assert.equal((await h.service.check()).active, false);
   state.title = player.title;
   state.observedTrackId = '';
+  assert.equal((await h.service.check()).player.rating, null);
+  state.observedTrackId = 'aaaaaaaaaaa';
   const restored = (await h.service.check()).player;
   assert.equal(restored.playerTrackId, player.playerTrackId);
   h.beforeDispatch(() => { state.observedTrackId = 'bbbbbbbbbbb'; });
@@ -245,7 +250,7 @@ test('a new browser document clears the remembered rating ID even before content
   Object.assign(state, { documentId: 'one', trackId: '', observedTrackId: 'aaaaaaaaaaa' });
   await h.service.check();
   state.observedTrackId = '';
-  assert.equal((await h.service.check()).player.playerTrackId, 'aaaaaaaaaaa');
+  assert.equal((await h.service.check()).player.displayOnly, true);
   state.documentId = 'two';
   assert.equal((await h.service.check()).player.playerTrackId, undefined);
 });
@@ -309,10 +314,13 @@ test('standalone selection cannot target a new URL before both the API and title
   song.trackId = 'ccccccccccc';
   for (const id of ['', song.trackId, '']) {
     song.observedTrackId = id;
-    assert.equal((await h.service.check()).active, false);
+    const { player } = await h.service.check();
+    assert.equal(player.displayOnly, true);
+    assert.equal(player.rating, null);
+    assert.equal((await h.service.control({ command: 'mute', playerId: player.id, trackKey: player.key })).ok, true);
   }
   song.title = 'Next song';
-  assert.equal((await h.service.check()).active, false);
+  assert.equal((await h.service.check()).player.displayOnly, true);
   song.observedTrackId = song.trackId;
   assert.equal((await h.service.check()).player.trackId, song.trackId);
 });

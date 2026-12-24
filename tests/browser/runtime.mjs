@@ -40,7 +40,10 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     '-keyout', join(temp, 'key'), '-out', join(temp, 'cert'), '-subj', '/CN=music.youtube.com'], { stdio: 'ignore' });
   site = httpsServer({ key: await readFile(join(temp, 'key')), cert: await readFile(join(temp, 'cert')) },
     (_req, res) => { setTimeout(() => { res.setHeader('Content-Type', 'text/html');
-      res.end(fixture(restoredStartup, ignoredStartupRequests, delayedQueue, holdStartup)); }, 250); });
+      // All queue entries intentionally share a title. Corroborate it in
+      // the API independently of the player bar when the ID changes.
+      res.end(fixture(restoredStartup, ignoredStartupRequests, delayedQueue, holdStartup, false, 'Fixture song'));
+    }, 250); });
   await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
   const port = await freePort();
   async function startBridge() {
@@ -132,7 +135,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     return saved?.displayOnly && !saved.trackId && saved.title === 'Fixture song';
   }), 'a conflicting selection is stored for display only');
   const readSavedTrack = async () => JSON.parse(await readFile(join(temp, 'MusicDeckBridge', 'last-track.json'), 'utf8')).track;
-  assert.equal((await readSavedTrack()).trackId, 'aaaaaaaaaaa', 'the live bridge skips the mismatched observation');
+  await until(async () => (await readSavedTrack()).displayOnly, 'the live bridge invalidates the mismatched song');
   await mismatched.close();
   const closedTrack = await until(async () => {
     const track = await readSavedTrack();
@@ -184,7 +187,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     assert.equal(await worker.evaluate(() => acknowledgments.length), before);
     await restoring.evaluate(item => {
       index = item;
-      api.getVideoData = () => ({ video_id: tracks[index] });
+      api.getVideoData = () => ({ video_id: tracks[index], title: 'Fixture song' });
     }, item);
   }
   // Every input starts with zero music tabs. Real tab navigation, script injection,
@@ -494,7 +497,10 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   }
   try {
     await until(async () => (await popupEvaluate()).includes('Fixture song'), 'initial popup track');
-    await music.evaluate(() => { document.querySelector('ytmusic-player-bar .title').textContent = 'Updated fixture song'; });
+    await music.evaluate(() => {
+      playerTitle = 'Updated fixture song';
+      document.querySelector('ytmusic-player-bar .title').textContent = playerTitle;
+    });
     await until(async () => (await popupEvaluate()).includes('Updated fixture song'), 'live popup track');
     for (const desired of [false, true]) {
       await until(() => popupEvaluate('!document.getElementById("playPause").disabled'), 'popup playback ready');

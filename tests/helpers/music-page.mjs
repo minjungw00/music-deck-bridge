@@ -1,4 +1,4 @@
-export const fixture = (restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false, followPlayback = false) => `<!doctype html><html><body>
+export const fixture = (restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false, followPlayback = false, apiTitle = '') => `<!doctype html><html><body>
 <ytmusic-player-bar>
  <span class="title">Fixture song</span><span class="byline">Fixture artist</span>
  <audio></audio><div id="movie_player"></div>
@@ -83,7 +83,8 @@ Object.defineProperties(document.querySelector('audio'), {
 });
 const api=document.querySelector('#movie_player');
 api.isReady=()=>ready;api.getPlayerState=()=>unstartedDestination?-1:!initialized?(cued&&!restored?5:-1):buffering?3:playing?1:2;
-api.getVideoData=()=>({video_id:observedTrack||(initialized||restored?tracks[index]:'')});
+let playerTitle=${JSON.stringify(apiTitle)};
+api.getVideoData=()=>({video_id:observedTrack||(initialized||restored||requestedTrack>=0?tracks[index]:''),title:playerTitle});
 api.getCurrentTime=()=>time;
 api.getDuration=()=>180;
 api.playVideo=()=>{
