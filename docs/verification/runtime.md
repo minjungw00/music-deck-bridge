@@ -27,6 +27,12 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `7c0d2ec`, Chromium and Windows Edge rejected a stale bar title after a detour with no API titles. A failed guard write followed by a worker memory reset also left ratings and restores disabled until the right title appeared. A fresh Like applied once. A temporary instrumented Firefox extension reproduced both recoveries. A separate 192-case model varied URL availability, title source, detour length, worker replacement and write failures. The earlier 270-case model also passed.
+
+A Chromium navigation test initially counted two messages. Chromium reordered object fields, triggering a redundant backup on all five sampled normal writes. An explicit write acknowledgement reduced that count to zero. The original navigation test passed unchanged. Final local checks passed for 638 Node, 34 Chromium, 30 Windows Edge, 14 Firefox page and 11 Python tests, the project checks and the local Firefox package. These used simulated Music pages and Deck input.
+
+In a separate Chromium volume fixture, two normal unmute attempts restored 27%. Advancing the page clock by 2,889 ms during restoration expired the command and left the slider at 25% in both trials. This reproduces a possible cause of the earlier timeout. The original run did not record the exact timing within the command.
+
 Through `674f4c4`, a local Chromium player showed B while reporting C without a title. After 6, 7, 8 or 12 intervening songs, no Like reached C and no restore ID was saved. With 6 or 7 songs the correct visible title restored ratings. With 8 or 12, recovery required a fresh API title. A thrown guard read and an empty frame result also blocked the incorrect Like and recovered on a later read. An instrumented Firefox extension combined a full title history and a missing read, then applied one fresh Like after recovery. A separate 270-case model varied the URL, history size, intervening songs, unresolved titles and failed reads.
 
 All 633 Node, 33 Chromium, 29 Windows Edge, 14 Firefox page and 11 Python checks passed along with the project and local Firefox package checks. An earlier Chromium compact volume test timed out on Mute. The host clock jumped by about 2.9 seconds during that test. The cause remains unconfirmed. The rerun and final suite passed with unchanged deadlines. No signed-in Music session or physical Deck inputs were used.

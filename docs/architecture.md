@@ -183,15 +183,19 @@ The extension captures a visible player-bar title before checking the pairing or
 
 The popup and sync use one decision per tab and document. The isolated content script keeps a copy across worker suspension. The page ID protects replacement documents, and ordered writes prevent older observations from replacing newer ones.
 
-Each document keeps up to eight API titles keyed by song ID. It retains the current title and gives unresolved titles priority over older confirmed titles. A separate in-memory set tracks unresolved IDs and IDs whose titles have been evicted, including previously confirmed songs. An evicted ID requires a fresh API title matching the visible title. Confirming another song leaves this requirement in place. The set can grow with the number of distinct songs in the document. It is excluded from storage and bridge messages.
+Each document keeps up to eight titles by song ID. A confirmed player-bar title can reject a mismatched label after a detour. Only an API title can confirm a change of ID alone or replace a conflicting title. A partial observation never supplies a new bar title for this history.
+
+The current title and unresolved titles have priority. An in-memory set preserves unresolved IDs and IDs whose API titles left the cache. If the title of one of those IDs is missing, confirmation requires a fresh matching API title. Other songs can still be confirmed independently. An undisputed bar-only title can expire so a queue without API titles can loop. The ID set can grow with the document's distinct songs. The history stays out of profile storage and bridge messages.
 
 Only the matching document can report an empty record. A missing or failed read suspends ratings and restores without overwriting the page copy. The worker retries on the next observation, merges API titles received during the interruption and issues a new rating epoch on confirmation.
+
+If the isolated script fails to acknowledge a write, the worker sends the same record to the top-frame content script. Only an active receiver in the original document accepts this extension message. The worker withholds ratings and restores until a write succeeds and retries on the next observation. Both paths use the same in-memory page copy.
 
 | Observation | Decision |
 | --- | --- |
 | No title or ID | Empty. Keep any prior confirmation as a comparison point. |
 | First incomplete observation | Observe until the player bar and API supply the missing fields. |
-| URL and API IDs disagree, or the API title contradicts the visible title | Block the disputed song. Consult only the current API ID's title, even after gaps, URL changes or intervening IDs. |
+| URL and API IDs disagree, or the known title for this ID contradicts the visible title | Block the disputed song. Consult only the current API ID's title, even after gaps, URL changes or intervening IDs. |
 | Only the title has changed, or only the ID has changed without a corroborating API title | Keep the candidate separate from the last confirmed pair. Repeated reads cannot promote it. |
 | Visible title and API ID agree with available evidence | Confirm the song. When no API title is available or required, accept a change if both the title and ID have moved from the confirmed pair. |
 
