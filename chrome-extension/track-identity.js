@@ -41,6 +41,14 @@
     return typeof raw === 'string' ? normalizeText(raw.replace(/\s+/g, ' ')) : '';
   }
 
+  // A queue may never supply API titles. Keep a comparison value for each
+  // accepted bar label independently of the bounded API title cache.
+  async function barKey(page, id, title) {
+    const data = new TextEncoder().encode(JSON.stringify([page, id, title]));
+    const digest = await root.crypto.subtle.digest('SHA-256', data);
+    return btoa(String.fromCharCode(...new Uint8Array(digest)));
+  }
+
   function rememberTitle(titlesById, requiresTitle, pair, phase) {
     if (!pair) return { titlesById, requiresTitle };
     const { id } = pair;
@@ -56,9 +64,7 @@
     if (titles.length > TITLE_LIMIT) {
       const oldest = titles.findLastIndex(entry => !pending.has(entry.id));
       const [evicted] = titles.splice(oldest > 0 ? oldest : TITLE_LIMIT, 1);
-      // A queue whose API never supplies titles must still be able to loop.
-      // Pending conflicts remain in the set even when their label is gone.
-      if (!evicted.barOnly) pending.add(evicted.id);
+      pending.add(evicted.id);
     }
     return titles;
   }
@@ -72,19 +78,22 @@
       titlesById = retainTitle(titlesById, pending, pair);
     }
     const sawApi = missed.sawApi || previous?.candidate?.sawApi === true;
+    const barKeys = { ...previous?.barKeys };
+    for (const id of missed.requiresTitle) delete barKeys[id];
     return { phase: 'unreadable', confirmed: previous?.confirmed, candidate: { sawApi },
-      titlesById, requiresTitle: [...pending] };
+      titlesById, requiresTitle: [...pending], barKeys };
   }
 
   // Title, location and player data can change in any order. Compare each
   // observation to the last accepted pair, never to the last partial read.
-  function classifyTrack(confirmed, { title, url, api }, pair, needsTitle) {
+  function classifyTrack(confirmed, { title, url, api }, pair, needsTitle, barMismatch) {
     if (!title && !url && !api) return 'empty';
     if (url && api && url !== api) return 'conflicted';
-    if (title && pair && title !== pair.title) return pair.barOnly ? 'transitioning' : 'conflicted';
+    if (title && pair && title !== pair.title) return 'conflicted';
     if (!title || !api) return confirmed ? 'unresolved' : 'observing';
+    if (barMismatch) return 'transitioning';
     if (needsTitle && !pair) return 'unresolved';
-    if (confirmed && (!pair || pair.barOnly)) {
+    if (confirmed && !pair) {
       const newId = api !== confirmed.id;
       const newTitle = title !== confirmed.title;
       // Without a player title, a change on just one side is ambiguous.
@@ -93,7 +102,7 @@
     return 'confirmed';
   }
 
-  function resolveTrack(previous, snapshot, observation, nextEpoch) {
+  function resolveTrack(previous, snapshot, observation, labelKey, nextEpoch) {
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
     const { titlesById = [], requiresTitle = [] } = previous ?? {};
@@ -101,9 +110,17 @@
     const known = api && (direct ? { id: api, title: direct } : titlesById.find(entry => entry.id === api));
     const candidate = { title: snapshot?.trackConfirmed === false ? '' : title, url, api };
     const last = previous?.confirmed;
-    const phase = classifyTrack(last, candidate, known, requiresTitle.includes(api));
-    const pair = known || (phase === 'confirmed' && { id: api, title, barOnly: true });
-    const evidence = rememberTitle(titlesById, requiresTitle, pair, phase);
+    let barKeys = previous?.barKeys ?? {};
+    const priorKey = barKeys[api];
+    const mismatch = !known && priorKey && priorKey !== labelKey;
+    const phase = classifyTrack(last, candidate, known, requiresTitle.includes(api), mismatch);
+    if (known && priorKey) {
+      barKeys = { ...barKeys };
+      delete barKeys[api];
+    } else if (!known && phase === 'confirmed' && !priorKey) {
+      barKeys = { ...barKeys, [api]: labelKey };
+    }
+    const evidence = { ...rememberTitle(titlesById, requiresTitle, known, phase), barKeys };
     if (phase !== 'confirmed') {
       candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
       return { phase, confirmed: last, candidate, ...evidence };
@@ -176,6 +193,18 @@
       const saved = readSaved && pageId && !current(entries.get(tabId), documentId) &&
         (!remember || stored === null) && !knownTrackId(snapshot)
         ? await readSaved() : null;
+      const id = normalizeTrackId(observation?.observedTrackId);
+      const label = normalizeText(snapshot?.title);
+      const cached = current(entries.get(tabId), documentId);
+      let labelKey;
+      if (id && label && !playerTitle(observation) && snapshot?.trackConfirmed !== false) {
+        // The last confirmed pair already has an exact title to compare.
+        if (cached?.confirmed?.id === id && cached.barKeys?.[id]) {
+          if (cached.confirmed.title === label) labelKey = cached.barKeys[id];
+        } else {
+          labelKey = await barKey(pageId ?? documentId, id, label);
+        }
+      }
       const entry = entries.get(tabId);
       if (started <= cleared || started <= (entry?.revision ?? 0)) return null;
       const last = current(entry, documentId) ?? stored;
@@ -197,7 +226,7 @@
         previous = { confirmed: { id: knownTrackId(saved), title: saved.title, artist: saved.artist } };
       }
       if (missed) previous = recoverEvidence(previous, missed);
-      const decision = resolveTrack(previous, snapshot, observation,
+      const decision = resolveTrack(previous, snapshot, observation, labelKey,
         () => root.crypto?.randomUUID?.() || String(started));
       const record = { documentId, ...decision };
       const next = { record, revision: started };

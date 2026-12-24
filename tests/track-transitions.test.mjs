@@ -102,11 +102,15 @@ test('an unverified initial watch URL and Media Session alone never authorize a 
 
 test('a delayed page guard cannot overwrite a newer worker decision during suspension', async () => {
   let guard, release;
+  const started = Promise.withResolvers();
   const held = new Promise(resolve => { release = resolve; });
   let writes = 0;
   const scripting = { async executeScript({ args: [, record] }) {
     if (record) {
-      if (++writes === 1) await held;
+      if (++writes === 1) {
+        started.resolve();
+        await held;
+      }
       guard = record;
     }
     return guardResult(guard, record);
@@ -115,7 +119,7 @@ test('a delayed page guard cannot overwrite a newer worker decision during suspe
   const read = (title, song) => memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(song) },
     memory.begin(), { observedTrackId: id(song) });
   const first = read('a', 'a');
-  await new Promise(resolve => setImmediate(resolve));
+  await started.promise;
   const second = read('b', 'a');
   release();
   assert.equal(await first, null);
@@ -481,4 +485,44 @@ test('a missing backup acknowledgement keeps the song unavailable and retries th
   confirmed(await read(), 'a');
   assert.equal(memory.pending(1, 'doc'), false);
   assert.equal(attempts, 3);
+});
+
+test('long queues without API titles can loop in every update order without accepting a stale label', async () => {
+  for (const count of [8, 9, 14]) for (const order of ['title', 'id', 'together']) for (const url of [true, false]) {
+    let guard;
+    const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+      if (record) guard = structuredClone(record);
+      return guardResult(guard, record);
+    } });
+    const read = (song, title, observedTitle) => memory.observe(1, 'doc', {
+      pageId: 'page', title, trackId: url ? id(song) : '', rating: 'LIKE', volume: 37, playing: true,
+    }, memory.begin(), { observedTrackId: id(song), observedTitle });
+    let last;
+    for (let lap = 0; lap < 3; lap++) {
+      for (const song of 'abcdefghijklmn'.slice(0, count)) {
+        if (last && order === 'title') blocked(await read(last, song));
+        if (last && order === 'id') blocked(await read(song, last));
+        if (song === 'a' && lap) {
+          memory.clear();
+          blocked(await read(song, 'unrelated'));
+        }
+        const state = await read(song, song);
+        confirmed(state, song);
+        assert.equal(Object.hasOwn(state, 'barKeys'), false);
+        last = song;
+      }
+    }
+    assert.equal(tracks.knownTrackId(await read('a', 'renamed', 'renamed')), id('a'));
+    blocked(await read('a', 'a'));
+  }
+});
+
+test('a regular title-first loop cannot permanently disable a song after eight other tracks', async () => {
+  const read = documentReader();
+  let last;
+  for (let lap = 0; lap < 3; lap++) for (const song of 'abcdefghi') {
+    if (last) blocked(await read(song, last, last));
+    confirmed(await read(song, song, song), song);
+    last = song;
+  }
 });

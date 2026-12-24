@@ -17,6 +17,12 @@ function harness({ page = {}, lastPlayer, observe = async () => [] } = {}) {
   const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], saved = [];
+  // Wait for publication itself, including asynchronous title comparisons.
+  let nextPublication = deferred();
+  async function waitForPublication() {
+    await nextPublication.promise;
+    nextPublication = deferred();
+  }
   let present = false, published;
   const players = context.MusicDeckPlayerSyncService.create({
     chrome: { scripting: { executeScript: async options => {
@@ -33,6 +39,7 @@ function harness({ page = {}, lastPlayer, observe = async () => [] } = {}) {
           assert.equal(body.browserCommands, true);
           const pending = deferred();
           requests.push(pending);
+          nextPublication.resolve();
           return pending.promise.then(() => {
             present = true; published = body.state; applied.push(body.state.title); return { commands: [] };
           });
@@ -45,7 +52,7 @@ function harness({ page = {}, lastPlayer, observe = async () => [] } = {}) {
     lastPlayer: lastPlayer ?? { observe(_tab, state, provisional) { saved.push([state.title, provisional === true]); },
       remove(id) { saved.push(['removed', id]); } },
   });
-  return { players, requests, applied, saved, get published() { return published; }, get present() { return present; },
+  return { players, requests, waitForPublication, applied, saved, get published() { return published; }, get present() { return present; },
     sync: (title, fields) => players.synchronize('sync', { title, ...fields }, { tab: { id: 7 }, frameId: 0 }) };
 }
 
@@ -56,7 +63,7 @@ test('a mismatched MAIN observation publishes transport but never a song binding
   } }] });
   const state = { trackId: 'aaaaaaaaaaa', trackConfirmed: true };
   const mismatch = h.sync('Visible title', state);
-  await flush();
+  await h.waitForPublication();
   h.requests[0].resolve();
   await mismatch;
   assert.equal(h.published.displayOnly, true);
@@ -66,14 +73,14 @@ test('a mismatched MAIN observation publishes transport but never a song binding
 
   trackId = '';
   const gap = h.sync('Visible title', state);
-  await flush();
+  await h.waitForPublication();
   h.requests[1].resolve();
   await gap;
   assert.equal(h.published.displayOnly, true, 'a missing API ID cannot resolve the previous conflict');
 
   trackId = state.trackId;
   const matching = h.sync('Visible title', state);
-  await flush();
+  await h.waitForPublication();
   h.requests[2].resolve(); await matching;
   assert.equal(h.published.positionSeconds, 18);
   assert.equal(h.published.trackId, trackId);
@@ -91,7 +98,7 @@ for (const closeDuringRead of [true, false]) {
     if (closeDuringRead) h.players.onRemoved(7);
     observation.resolve([{ result: { observedTrackId: 'aaaaaaaaaaa', playing: true,
       positionSeconds: 150, durationSeconds: 300, repeatMode: 'ALL' } }]);
-    await flush();
+    await h.waitForPublication();
     assert.equal(h.requests.length, 1);
     h.requests[0].resolve();
     await sync;
@@ -199,7 +206,7 @@ test('a URL-less player publishes its validated API ID separately from the title
   for (const observedTrackId of ['aaaaaaaaaaa', 'not-an-id', undefined]) {
     const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
     const pending = h.sync('Visible title', { artist: 'Artist', trackId: '', trackConfirmed: true });
-    await flush();
+    await h.waitForPublication();
     h.requests[0].resolve();
     await pending;
     assert.equal(h.published.playerTrackId, observedTrackId === 'aaaaaaaaaaa' ? observedTrackId : undefined);
@@ -220,7 +227,7 @@ test('an API gap withdraws the rating target until both ID and title agree', asy
   ]) {
     observedTrackId = id;
     const pending = h.sync(title, { pageId, artist: 'Artist', trackConfirmed: true });
-    await flush();
+    await h.waitForPublication();
     h.requests.at(-1).resolve();
     await pending;
     assert.equal(h.published.playerTrackId, expected);
@@ -239,7 +246,7 @@ test('losing URL information cannot turn a known song into a labels-only rating 
   ]) {
     observedTrackId = id;
     const pending = h.sync('Song', { pageId: 'one', artist: 'Artist', trackConfirmed: true, trackId, playlistId });
-    await flush();
+    await h.waitForPublication();
     h.requests.at(-1).resolve();
     await pending;
     assert.equal(h.published.playerTrackId, expected);
@@ -257,7 +264,7 @@ test('a URL change stays unconfirmed through an API gap, a stale title and a wor
     apiId = id;
     const before = h.requests.length;
     const pending = h.sync(title, { pageId: 'original', trackId, trackConfirmed: true });
-    await flush();
+    await h.waitForPublication();
     assert.equal(h.requests.length - before, 1);
     h.requests.at(-1).resolve();
     await pending;
@@ -297,7 +304,7 @@ test('a repeated loading URL stays provisional throughout MAIN reads and a confl
     await flush();
     const during = await cache.get();
     observation.resolve([{ result: { observedTrackId: api } }]);
-    await flush();
+    await h.waitForPublication();
     h.requests.at(-1).resolve();
     await sync;
     const after = await cache.get();
