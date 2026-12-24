@@ -140,6 +140,29 @@ test('a linked album does not change the artist or fallback key when the bar col
     'player-changed');
 });
 
+test('removing the slider never exposes raw media gain as the player percentage', async t => {
+  const { page, state } = await openPlayer(t);
+  await page.evaluate(() => {
+    const audio = bar.appendChild(document.createElement('audio'));
+    audio.volume = 0.07;
+    window.slider = bar.appendChild(document.createElement('span'));
+    slider.id = 'volume-slider';
+    slider.textContent = 'Volume';
+    slider.setAttribute('aria-valuenow', '27');
+  });
+  assert.equal((await state()).volume, 27);
+  await page.evaluate(() => slider.remove());
+  const missing = await state();
+  assert.equal(missing.controlIssues.volume, 'missing');
+  assert.equal(missing.volume, null);
+  assert.equal(await page.evaluate(() => run('volume_delta', 4)), false);
+  await page.evaluate(() => {
+    slider.setAttribute('aria-valuenow', '0');
+    bar.append(slider);
+  });
+  assert.equal((await state()).volume, 0);
+});
+
 test('two visible bars cannot substitute raw media gain for the slider percentage', async t => {
   const { page, state } = await openPlayer(t);
   await page.evaluate(() => {

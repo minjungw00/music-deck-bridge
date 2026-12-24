@@ -50,6 +50,7 @@
   function create({ storage, ready, now = Date.now }) {
     const observations = createObservations(now);
     let latest, written, reading, writing, clearing;
+    let selectionRevision = 0;
     async function get() {
       if (latest !== undefined) return latest;
       reading ??= ready.then(() => storage.get(STORAGE_KEY)).then(data => {
@@ -77,13 +78,24 @@
       });
       return writing;
     }
-    function observe(tab, state, provisional = false, foreground) {
-      const selected = observations.observe(tab.id, state, provisional, foreground);
+    async function observe(tab, state, provisional = false, foreground) {
+      let selected = observations.observe(tab.id, state, provisional, foreground);
       if (!selected) return;
+      const revision = ++selectionRevision;
+      // A restarted worker can see the song before its slider is mounted.
+      // Only the saved record may inherit a percentage, never a live snapshot.
+      if (selected.volume === null && latest === undefined) {
+        await get();
+        if (selectionRevision !== revision) return;
+      }
+      if (selected.volume === null && latest?.key === selected.key && latest.volume !== null) {
+        selected = { ...selected, volume: latest.volume };
+      }
       if (JSON.stringify(selected) !== JSON.stringify(latest)) latest = selected;
       return persist()?.catch(() => { /* A subsequent observation can retry the write. */ });
     }
     function clear() {
+      selectionRevision++;
       observations.clear();
       latest = null;
       // Block new writes until deletion finishes and report a failure to Unpair.

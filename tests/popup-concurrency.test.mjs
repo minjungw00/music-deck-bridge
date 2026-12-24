@@ -569,6 +569,14 @@ test('paired and standalone popups explain layout restrictions per command and c
     assert.equal(h.element('volumeSlider').disabled, true);
     assert.equal(h.element('volumeValue').textContent, '—');
     assert.match(h.element('previous').attrs.title, /controlDisabled/);
+    // Older extensions can report the media gain while the slider is absent.
+    player.volume = 7;
+    player.controlIssues.volume = 'missing';
+    await h.tick();
+    h.take('check').resolve(mode === 'bridge' ? status : { ok: false });
+    await flush();
+    assert.equal(h.element('volumeValue').textContent, '—');
+    assert.equal(h.element('volumeSlider').disabled, true);
     // Older bridges can turn a missing percentage into zero.
     player.volume = 0;
     player.controlIssues.volume = 'hidden';
@@ -594,7 +602,8 @@ test('a legacy bridge zero needs matching live layout evidence before the popup 
   await h.ready();
   for (const [change, hidden] of [
     [{}, true], [{ id: '2' }, false], [{ key: 'other' }, false],
-    [{ controlIssues: { volume: 'ambiguous' } }, true], [{ volume: 0, controlIssues: {} }, false],
+    [{ controlIssues: { volume: 'ambiguous' } }, true], [{ controlIssues: { volume: 'missing' } }, true],
+    [{ volume: 0, controlIssues: {} }, false],
   ]) {
     h.setLocal({ ...status, mode: 'local', player: {
       ...player, volume: null, controlIssues: { volume: 'hidden' }, ...change,

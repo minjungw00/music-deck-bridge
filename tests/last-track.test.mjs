@@ -62,10 +62,12 @@ test('updates the saved volume and mute state while the confirmed track is pause
   const track = song('Last played', 'a');
   live.observe(normalizeState({ ...track, volume: 63, muted: false }), image);
   live.observe(normalizeState({ ...track, playing: false, volume: 63, muted: true }));
-  live.observe(normalizeState({ ...track, playing: false, volume: 65, muted: false,
-    controlIssues: { volume: 'ambiguous' } }));
-  assert.equal(open().snapshot.volume, 63);
-  assert.equal(open().snapshot.muted, true);
+  for (const volume of ['ambiguous', 'missing']) {
+    live.observe(normalizeState({ ...track, playing: false, volume: 65, muted: false,
+      controlIssues: { volume } }));
+    assert.equal(open().snapshot.volume, 63);
+    assert.equal(open().snapshot.muted, true);
+  }
   live.observe(normalizeState({ ...track, playing: false, volume: 0, muted: true }));
   live.observe(normalizeState({ ...track, playing: false }));
   live.observe(normalizeState({ ...song('Never played', 'b'), playing: false, volume: 90, muted: false }));

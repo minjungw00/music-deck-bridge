@@ -67,6 +67,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await waitForPlayer(p => p?.volume === 31);
     assert.deepEqual(await identities(), [original.key, original.key]);
     assert.equal((await adjust(27)).ok, true);
+    await waitForPlayer(p => p?.volume === 27);
     // Losing the slider must clear the live percentage even with a saved player.
     await music.evaluate(() => { slider.hidden = true; });
     await waitForPlayer(p => p?.controlIssues?.volume === 'hidden');
@@ -74,11 +75,20 @@ test('paired controls survive partial player state and ignore inactive duplicate
       [(await management.check()).player.volume, (await localPlayer.check()).player.volume]);
     assert.deepEqual(await volumes(), [null, null]);
     await music.evaluate(() => {
+      document.querySelector('audio').volume = 0.07;
+      slider.remove();
+    });
+    await waitForPlayer(p => p?.controlIssues?.volume === 'missing');
+    assert.deepEqual(await volumes(), [null, null]);
+    assert.equal(await worker.evaluate(async () => (await lastPlayer.get()).volume), 27);
+    await music.evaluate(() => {
       slider.hidden = false;
       slider.setAttribute('aria-valuenow', slider.value = 0);
+      playerBar.append(slider);
     });
     await waitForPlayer(p => p?.volume === 0 && !p.controlIssues?.volume);
     assert.deepEqual(await volumes(), [0, 0]);
+    assert.equal(await worker.evaluate(async () => (await lastPlayer.get()).volume), 0);
     await music.evaluate(() => slider.setAttribute('aria-valuenow', slider.value = 50));
     await waitForPlayer(p => p?.volume === 50);
     // A responsive layout can leave a complete but hidden bar before the live one.

@@ -181,8 +181,6 @@
       if (dislike.disabled) issues.dislike = ambiguous ? 'ambiguous' : dislike.diagnostic.button;
       const meta = mediaMetadata();
       const playerTitle = text(bar, '.title.ytmusic-player-bar') || text(bar, '.title');
-      const volumeStatus = {};
-      const volume = siteVolume(bar, volumeStatus);
       const title = playerTitle || meta?.title || '';
       // The wide bar also links the album. Keep the artist credit, including
       // separators between collaborators, identical to the compact byline.
@@ -196,8 +194,8 @@
         playing: el ? !el.paused && !el.ended : false,
         playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
         muted: el ? !!el.muted : false,
-        // With competing bars an unscoped media element cannot identify the site's slider.
-        volume: volume ?? (!ambiguous && volumeStatus.button === 'missing' && el ? Math.round(el.volume * 100) : null),
+        // Music maps the slider percentage to a nonlinear media gain.
+        volume: siteVolume(bar),
         ...(el?.readyState > 0 && Number.isFinite(el.duration) && el.duration > 0 && Number.isFinite(el.currentTime)
           ? { positionSeconds: el.currentTime, durationSeconds: el.duration } : {}),
         standalone: window.matchMedia('(display-mode: standalone)').matches ||

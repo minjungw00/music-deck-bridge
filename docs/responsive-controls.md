@@ -34,7 +34,7 @@ For each action compute an observed value, a route (`api`, `button`, `menu` or `
 | Mute, volume keys and dial | Prefer a visible enabled slider on the active bar. If no slider is visible, allow the CSS-hidden desktop slider only with a usable opener and a closed compact menu. Explicit hiding, inert ancestors and disabled controls still block that route. | Check the media mute state and the active slider's value and displayed percentage. Drop saved restoration state on a conflicting target. |
 | Open | Keep the existing browser and tab selection policy. | Tab open or focus only. Never issue Play. |
 
-When the volume control is hidden or ownership is ambiguous, clear the live percentage and preserve the last confirmed value for the same track. A media element outside competing player bars cannot supply a slider percentage. Recheck availability when merging the two page observations.
+When the volume slider is missing, hidden or has ambiguous ownership, clear the live percentage and preserve the last confirmed value for the same track. Read percentages only from the site slider, including a reported zero. The site's nonlinear volume curve makes raw media gain unsuitable as a percentage. Recheck availability when merging the two page observations.
 
 Explicit disablement, unplayable media and applicable site restrictions take precedence over alternatives. Keep each action independent. A missing rating or queue control cannot block Pause.
 

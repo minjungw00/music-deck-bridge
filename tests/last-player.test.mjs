@@ -37,6 +37,7 @@ test('the extension and Deck agree on controls while distinguishing missing volu
     [{ volume: null }, [null, null, null, null]],
     [{ volume: 65, controlIssues: { volume: 'ambiguous' } }, [null, null, null, null]],
     [{ volume: 0, controlIssues: { volume: 'hidden' } }, [null, null, null, null]],
+    [{ volume: 7, controlIssues: { volume: 'missing' } }, [null, null, null, null]],
     [{ volume: 0, controlIssues: { volume: 'disabled' } }, [0, null, null, null]],
     [{}, [null, null, null, null]],
     [{ volume: '42', rating: 'like', repeatMode: 'all', shuffleEnabled: 1 }, [null, null, null, null]],
@@ -56,7 +57,7 @@ test('a layout change between the DOM and MAIN reads cannot corrupt saved volume
   const cache = openCache({ async set() {} });
   const song = track('a', 'Song', { volume: 27 });
   await cache.observe({ id: 1 }, song);
-  for (const volume of ['hidden', 'ambiguous']) {
+  for (const volume of ['hidden', 'ambiguous', 'missing']) {
     const merged = trackIdentity.mergePlaybackObservation({ ...song, volume: 65 }, { controlIssues: { volume } });
     assert.equal(merged.volume, null);
     await cache.observe({ id: 1 }, merged);
@@ -83,6 +84,39 @@ test('Chrome stores one selected track before playback and restores it in a fres
   assert.equal((await restored.get()).shuffleEnabled, false);
   await restored.clear();
   assert.equal(await open().get(), null);
+});
+
+test('a missing slider after worker restart preserves only the same song’s last percentage', async () => {
+  let saved = {};
+  const storage = { get: async () => saved, async set(data) { saved = data; } };
+  const song = track('a', 'Restored song');
+  const missing = { volume: null, controlIssues: { volume: 'missing' } };
+  await openCache(storage).observe({ id: 1 }, { ...song, volume: 27 });
+  const fresh = openCache(storage);
+  await fresh.observe({ id: 1 }, { ...song, volume: null }, true);
+  await fresh.observe({ id: 1 }, { ...song, ...missing });
+  assert.equal((await openCache(storage).get()).volume, 27);
+  await fresh.observe({ id: 1 }, { ...song, volume: 0 });
+  assert.equal((await openCache(storage).get()).volume, 0);
+  await openCache(storage).observe({ id: 1 }, track('b', 'Next song', missing));
+  assert.equal((await openCache(storage).get()).volume, null);
+});
+
+test('a pending volume restore cannot overwrite a newer reading or undo a clear', async () => {
+  for (const clear of [false, true]) {
+    const song = track('a', 'Song');
+    let saved = { lastTrack: { ...song, volume: 27 } };
+    const read = Promise.withResolvers();
+    const cache = openCache({
+      get: () => read.promise, async set(data) { saved = data; }, async remove() { saved = {}; },
+    });
+    const pending = cache.observe({ id: 1 }, { ...song, volume: null }, true);
+    const next = clear ? cache.clear() : cache.observe({ id: 1 }, { ...song, volume: 0 });
+    read.resolve({ lastTrack: { ...song, volume: 27 } });
+    await Promise.all([pending, next]);
+    assert.equal(saved.lastTrack?.volume, clear ? undefined : 0);
+    assert.equal((await cache.get())?.volume, clear ? undefined : 0);
+  }
 });
 
 test('a transient read failure is retried by the same worker', async () => {

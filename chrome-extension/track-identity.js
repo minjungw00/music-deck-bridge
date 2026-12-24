@@ -22,9 +22,12 @@
     }
     return Object.keys(result).length ? { controlIssues: result } : {};
   }
+  function unreadableVolume(issue) {
+    // A disabled slider can still publish a valid percentage.
+    return issue === 'ambiguous' || issue === 'hidden' || issue === 'missing';
+  }
   function observedVolume(state) {
-    const issue = state.controlIssues?.volume;
-    return issue === 'ambiguous' || issue === 'hidden' ? null : state.volume;
+    return unreadableVolume(state.controlIssues?.volume) ? null : state.volume;
   }
   function mergePlaybackObservation(snapshot, observation) {
     if (!observation) return snapshot;
@@ -39,7 +42,8 @@
     if (merged.volume != null) merged.volume = observedVolume(merged);
     return merged;
   }
-  const api = Object.freeze({ normalizeTrackId, normalizeTrackIdentity, trackKey, normalizeControlIssues, observedVolume, mergePlaybackObservation });
+  const api = Object.freeze({ normalizeTrackId, normalizeTrackIdentity, trackKey, normalizeControlIssues,
+    unreadableVolume, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;
 })(globalThis);

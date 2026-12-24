@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const unreadableVolume = issue => issue === 'hidden' || issue === 'ambiguous';
+  const { unreadableVolume, observedVolume } = root.MusicDeckTrackIdentity;
 
   function selectStatus(bridgeStatus, localStatus) {
     const paired = bridgeStatus?.ok && bridgeStatus.active ? bridgeStatus : null;
@@ -24,8 +24,7 @@
     const saved = result?.ok && !result.active && result.savedPlayer;
     const player = result?.ok && result.active && result.player ? { ...result.player, mode: result.mode || 'bridge' } :
       saved ? { ...saved, id: 'saved', mode: 'saved', playing: false } : null;
-    // Older plugins substitute zero when no slider can be read.
-    if (unreadableVolume(player?.controlIssues?.volume)) player.volume = null;
+    if (player) player.volume = observedVolume(player);
     if (saved || result?.playerStale) delete player?.controlIssues;
     return {
       player,
