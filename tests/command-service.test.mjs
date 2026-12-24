@@ -212,7 +212,7 @@ test('a track-bound popup Repeat does not launch Chrome or fall through to an ol
 });
 
 test('Stream Deck Repeat and Shuffle await Chrome startup even when the last tab left a fresh snapshot', async () => {
-  const track = { title: 'Last song', trackId: 'aaaaaaaaaaa', repeatMode: 'ONE', shuffleEnabled: false, lastMediaSyncAt: 1000 };
+  const track = { title: 'Last song', playlistId: 'PLoriginal', trackId: 'aaaaaaaaaaa', repeatMode: 'ONE', shuffleEnabled: false, lastMediaSyncAt: 1000 };
   const h = harness({ selected: ['12', track] });
   h.channel(true, true, true).close();
   const repeat = h.commands.request('repeat');
@@ -220,6 +220,7 @@ test('Stream Deck Repeat and Shuffle await Chrome startup even when the last tab
   await h.advance(2000);
   assert.deepEqual(h.launches, [{ openMusic: false }]);
   // Reconciliation removes the old tab when the restarted worker connects.
+  track.playlistId = 'PLchanged';
   h.select(null);
   await h.advance(3000);
   for (const [index, [type, request]] of [['repeat', repeat], ['shuffle', shuffle]].entries()) {
@@ -227,6 +228,7 @@ test('Stream Deck Repeat and Shuffle await Chrome startup even when the last tab
     const [command] = poll.replies[0].data.commands;
     assert.equal(command.type, type);
     assert.equal(command.queueStartup, true);
+    assert.equal(command.playlistId, 'PLoriginal');
     assert.equal(command.nativeLaunched, index === 0);
     assert.equal(command.preferredTabId, null);
     assert.equal(command.playerKey, undefined);

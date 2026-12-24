@@ -614,7 +614,8 @@ test('tab order never resolves an ambiguous Deck input, including after memory d
     for (const type of ['toggle', 'prev', 'next', 'mute', 'volume_delta', 'repeat', 'shuffle', 'like', 'dislike']) {
       const h = harness({ tabs, pageId: 'new' });
       const diagnostic = {};
-      const input = { type, source: 'deck', startup: true, trackKey: 'bbbbbbbbbbb' };
+      const input = { type, source: 'deck', startup: true,
+        ...(['like', 'dislike'].includes(type) && { trackKey: 'bbbbbbbbbbb' }) };
       assert.equal(await h.api.performBrowserCommand(input, undefined, diagnostic), false, type);
       assert.equal(diagnostic.reason, 'target-ambiguous');
       assert.deepEqual(h.calls.map(([name]) => name), ['query']);
