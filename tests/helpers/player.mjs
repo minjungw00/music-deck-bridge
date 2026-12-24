@@ -39,7 +39,8 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
     querySelectorAll: selector => selector === '.volume, #expand-volume' ? [button] :
       available && selector === '#volume-slider, #expand-volume-slider' ? sliders : [],
   };
-  const page = { document: { querySelector: selector => available && selector === 'ytmusic-player-bar' ? bar : null }, Event,
+  const page = { document: { querySelector: selector => available && selector === 'ytmusic-player-bar' ? bar : null,
+    querySelectorAll: selector => selector === 'video, audio' ? [audio] : [] }, Event,
     setTimeout, clearTimeout, AbortController, Date: date };
   const scriptCalls = [];
   // MAIN-world globals persist across injections in a real document.

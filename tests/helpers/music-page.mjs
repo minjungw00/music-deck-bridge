@@ -5,7 +5,7 @@ export const fixture = (restored = false, ignoredStartupRequests = 0, delayedQue
  <button class="play-pause-button" disabled onclick="control('toggle')">Play</button>
  <button class="previous-button" disabled onclick="control('prev')">Previous</button>
  <button class="next-button" disabled onclick="control('next')">Next</button>
- <button class="volume" onclick="muted=!muted;record('mute')">Mute</button>
+ <button class="volume" onclick="document.querySelector('audio').muted=muted=!muted;record('mute')">Mute</button>
  <yt-icon-button class="repeat" onclick="repeat()" style="display:inline-block">Repeat</yt-icon-button>
  <yt-icon-button class="shuffle" onclick="shuffle()" style="display:inline-block">Shuffle</yt-icon-button>
  <div id="volume-slider" style="width:100px;height:20px" aria-valuenow="50"></div>

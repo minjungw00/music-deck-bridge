@@ -43,20 +43,26 @@
     // The slider and player use different scales. Capture the exact UI value,
     // never infer a percentage from the media gain or the player's integer.
     function observation() {
+      const all = [...document.querySelectorAll('video, audio')];
+      const media = all.find(el => el.readyState > 0 && !el.paused) ||
+        all.find(el => el.readyState > 0 && Number.isFinite(el.duration)) || all[0];
+      if (typeof media?.muted !== 'boolean') return null;
+      const api = document.querySelector('#movie_player');
+      const state = { media, api, muted: media.muted, source: media.currentSrc, volume: media.volume };
+      // A visible button can still be verified from the media element alone.
+      // Only a complete player observation permits writing a saved percentage.
+      try { state.apiMuted = api?.isMuted?.(); } catch { /* optional */ }
+      if (typeof state.apiMuted === 'boolean' && state.apiMuted !== state.muted) return null;
       try {
-        const all = [...document.querySelectorAll('video, audio')];
-        const media = all.find(el => el.readyState > 0 && !el.paused) ||
-          all.find(el => el.readyState > 0 && Number.isFinite(el.duration)) || all[0];
-        const api = document.querySelector('#movie_player');
-        const track = api?.getVideoData?.()?.video_id;
-        const gain = api?.getVolume?.();
-        if (!media || !track || !Number.isFinite(gain) || !Number.isFinite(media.volume) ||
-            api.isMuted() !== media.muted) return null;
-        return { media, api, track, gain, source: media.currentSrc, volume: media.volume };
-      } catch { return null; }
+        state.track = api?.getVideoData?.()?.video_id;
+        state.gain = api?.getVolume?.();
+      } catch { /* optional */ }
+      state.complete = state.apiMuted === state.muted && Boolean(state.track) &&
+        Number.isFinite(state.gain) && Number.isFinite(state.volume);
+      return state;
     }
     function matches(a, b) {
-      return b && a.media === b.media && a.api === b.api && a.track === b.track &&
+      return b?.complete && a.media === b.media && a.api === b.api && a.track === b.track &&
         a.source === b.source && a.gain === b.gain && a.volume === b.volume;
     }
 
@@ -76,20 +82,21 @@
     }
 
     const before = observation();
-    const muting = before && !before.media.muted;
+    if (!before) return false;
+    const muting = !before.muted;
     if (!button) {
       // Never click a hidden control or bypass a disabled one. Only a live
       // compact player with its menu closed can use this fallback.
       const opener = bar.querySelector('.expand-button');
       if (!opener || !visible(opener) || !enabled(opener) || buttons.some(visible) ||
-          !buttons.some(enabled) || !before || !before.media.readyState ||
+          !buttons.some(enabled) || !before.complete || !before.media.readyState ||
           typeof before.api.mute !== 'function' || typeof before.api.unMute !== 'function') return false;
     }
     const restore = saved && !saved.restoring && writable && saved.slider === slider &&
       matches(saved, before) && !muting;
     if (restore) saved.restoring = true;
     else saved?.cancel();
-    const entry = muting && writable && current > 0 && current <= 100 ? remember(before) : restore && saved;
+    const entry = muting && before.complete && writable && current > 0 && current <= 100 ? remember(before) : restore && saved;
 
     // Keep the content script's volume queue ordered through a delayed
     // transition. Never repeat a click or write after a newer user input.
@@ -99,7 +106,6 @@
       if (button) button.click();
       else if (muting) before.api.mute();
       else before.api.unMute();
-      if (!before) return true;
       while ((!entry || bar[slot] === entry) && Date.now() < until) {
         if (before.media.muted === muting && (!restore || slider.value > 0)) {
           const after = observation();
@@ -116,7 +122,9 @@
         }
         await new Promise(resolve => setTimeout(resolve, 16));
       }
-      return before.media.muted === muting;
+      const final = observation();
+      return final?.media === before.media && final.api === before.api && final.muted === muting &&
+        document.querySelector('ytmusic-player-bar') === bar;
     } finally {
       if (entry && !keep) entry.cancel();
     }

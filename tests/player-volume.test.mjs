@@ -101,7 +101,7 @@ function roundedPlayer() {
     const result = await p.send({ type: 'player-volume', command, amount });
     assert.equal(result.ok, true);
   };
-  return { ...p, send, slider, api, display, get media() { return media; },
+  return { ...p, send, request: p.send, slider, api, display, get media() { return media; },
     replace() { media = Object.assign(new EventTarget(), media); } };
 }
 
@@ -177,4 +177,30 @@ test('a volume change during unmute wins even when the player rounds both values
   await p.send();
   assert.equal(p.slider.value, 26);
   assert.deepEqual(p.state.changes, []);
+});
+
+test('a visible button with incomplete metadata requires a real mute transition', async () => {
+  const p = roundedPlayer();
+  p.api.getVideoData = () => ({});
+  p.api.getVolume = () => { throw Error('gain unavailable'); };
+  const click = p.button.click;
+  p.button.click = () => { p.state.muteClicks++; };
+  const ignored = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 180 });
+  assert.equal(ignored.ok, false);
+  assert.equal(p.state.muteClicks, 1);
+  assert.equal(p.media.muted, false);
+  p.button.click = click;
+  await p.send();
+  assert.equal(p.media.muted, true);
+  await p.send();
+  assert.equal(p.media.muted, false);
+  assert.deepEqual(p.state.changes, [], 'insufficient evidence to restore an old gain');
+});
+
+test('an unobservable mute never clicks blindly or reports success', async () => {
+  const p = playerHarness();
+  p.setDocument({ querySelector: () => null, querySelectorAll: () => [] });
+  const result = await p.send({ type: 'player-volume', command: 'mute' });
+  assert.equal(result.ok, false);
+  assert.equal(p.state.muteClicks, 0);
 });
