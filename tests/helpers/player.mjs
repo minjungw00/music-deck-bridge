@@ -40,9 +40,9 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
       available && selector === '#volume-slider, #expand-volume-slider' ? sliders : [],
   });
   for (const slider of sliders) {
-    slider.dispatchInput = () => {
+    slider.dispatchInput = function () {
       const event = new Event('input');
-      event.composedPath = () => [slider, bar];
+      event.composedPath = () => [this, bar];
       bar.dispatchEvent(event);
     };
   }

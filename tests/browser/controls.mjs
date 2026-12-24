@@ -69,6 +69,41 @@ test('paired controls survive partial player state and ignore inactive duplicate
     assert.equal(await music.evaluate(() => slider.value), 27);
     await control('volume_delta', 4);
     assert.equal(await music.evaluate(() => slider.value), 31);
+    // Switch layouts while muted. The new slider renders late and the site
+    // rounds it again after its first change event.
+    await control('volume_set', 27);
+    await control('mute');
+    await music.evaluate(() => {
+      const button = playerBar.querySelector('.volume');
+      const click = button.onclick;
+      button.onclick = () => {
+        click();
+        button.onclick = click;
+        slider.style.display = 'none';
+        slider.value = 0;
+        setTimeout(() => {
+          const menu = slider.cloneNode();
+          menu.id = 'expand-volume-slider';
+          menu.style.display = '';
+          const render = value => {
+            menu.value = slider.value = value;
+            for (const item of [menu, slider]) item.setAttribute('aria-valuenow', value);
+          };
+          menu.addEventListener('change', () => render(menu.value));
+          menu.addEventListener('change', () => setTimeout(() => render(25), 80), { once: true });
+          playerBar.append(menu);
+          render(25);
+        }, 420);
+      };
+    });
+    await control('mute');
+    assert.equal(await music.evaluate(() => playerBar.querySelector('#expand-volume-slider').value), 27);
+    await control('volume_delta', 4);
+    assert.equal(await music.evaluate(() => slider.value), 31);
+    await music.evaluate(() => {
+      playerBar.querySelector('#expand-volume-slider').remove();
+      slider.style.display = '';
+    });
     await music.evaluate(() => {
       playerBar.querySelector('.volume').style.display = 'none';
       playerBar.insertAdjacentHTML('beforeend',

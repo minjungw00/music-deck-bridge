@@ -143,6 +143,74 @@ test('restore waits for a delayed site unmute without clicking twice', async () 
   assert.equal(p.state.muteClicks, 2);
 });
 
+test('restore waits for a late slider render on a replacement control', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  p.button.click = () => {
+    p.state.muteClicks++;
+    p.media.muted = false;
+    p.sliders.length = 0;
+    setTimeout(() => {
+      p.sliders.push({ ...p.slider, value: 25, dispatchEvent() { p.state.changes.push(this.value); } });
+    }, 420);
+  };
+  await p.send();
+  await p.send('volume_delta', 4);
+  assert.deepEqual(p.state.changes, [27, 31]);
+  assert.equal(p.state.muteClicks, 2);
+});
+
+test('a second rounded render after the initial correction settles before the next step', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  const change = p.slider.dispatchEvent;
+  p.slider.dispatchEvent = event => {
+    change(event);
+    if (p.state.changes.length === 1) setTimeout(() => p.display(25), 80);
+  };
+  await p.send();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  await p.send('volume_delta', 4);
+  assert.deepEqual(p.state.changes, [27, 27, 31]);
+  assert.equal(p.state.muteClicks, 2);
+});
+
+test('a manual adjustment on a new slider cancels any pending correction', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  const replacement = { ...p.slider, value: 0, dispatchEvent() { p.state.changes.push(this.value); } };
+  p.button.click = () => {
+    p.media.muted = false;
+    p.sliders[0] = replacement;
+    setTimeout(() => { replacement.value = 26; replacement.dispatchInput(); }, 30);
+  };
+  await p.send();
+  assert.equal(replacement.value, 26);
+  assert.deepEqual(p.state.changes, []);
+});
+
+test('restoration never keeps writing a rejected value', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  p.slider.dispatchEvent = () => { p.state.changes.push(p.slider.value); p.display(25); };
+  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 180 });
+  assert.equal(result.ok, false);
+  assert.equal(p.media.muted, false);
+  assert.equal(p.state.muteClicks, 2);
+  assert.ok(p.state.changes.length <= 2);
+});
+
+test('a slider that renders after the deadline receives no correction', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  p.button.click = () => { p.media.muted = false; };
+  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 120 });
+  assert.equal(result.ok, false);
+  p.display(25);
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.deepEqual(p.state.changes, []);
+});
+
 test('an intervening gain, media, track, source or manual mute cycle invalidates the saved slider', async () => {
   for (const change of [
     p => { p.media.volume = 0.12; },

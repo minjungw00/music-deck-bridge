@@ -109,34 +109,57 @@
     const restore = saved && !saved.restoring && matches(saved, before) && !muting;
     if (restore) saved.restoring = true;
     else saved?.cancel();
-    const entry = muting && before.complete && control?.current > 0 && control.current <= 100 ? remember(before) : restore && saved;
+    const canRemember = muting && before.complete && control?.current > 0 && control.current <= 100;
+    const entry = canRemember ? remember(before) : restore && saved;
 
     // Keep the content script's volume queue ordered through a delayed
     // transition. Never repeat a click or write after a newer user input.
-    const until = Math.min(dispatchBy || Infinity, Date.now() + 350);
+    const until = Math.min(dispatchBy || Infinity, Date.now() + (restore ? 800 : 350));
+    let stableSince = null;
+    let rounded;
+    let writes = 0;
+    function waitForSlider() {
+      const active = volumeControl();
+      if (active?.current === entry.value) {
+        stableSince ??= Date.now();
+        return Date.now() - stableSince < 140;
+      }
+      stableSince = null;
+      if (!active || active.current <= 0) return true;
+      // Music can render the rounded value again after handling change.
+      // Allow one repeat of that value, never chase unrelated changes.
+      rounded ??= active.current;
+      if (active.current !== rounded || writes >= 2 || Date.now() >= until) return false;
+      writeVolume(active, entry.value);
+      writes++;
+      return true;
+    }
+    function samePlayer(state) {
+      return state?.media === before.media && state.api === before.api &&
+        document.querySelector('ytmusic-player-bar') === bar;
+    }
     let keep = false;
     try {
       if (button) button.click();
       else if (muting) before.api.mute();
       else before.api.unMute();
       while ((!entry || bar[slot] === entry) && Date.now() < until) {
-        const active = restore && volumeControl();
-        if (before.media.muted === muting && (!restore || active?.current > 0)) {
-          const after = observation();
-          if (after) {
-            if (before.media !== after.media || before.api !== after.api ||
-                document.querySelector('ytmusic-player-bar') !== bar) return false;
-            if (!entry || !matches(entry, after)) break;
-            if (muting) keep = true;
-            else if (active.current !== entry.value) writeVolume(active, entry.value);
+        const after = before.media.muted === muting && observation();
+        if (after) {
+          if (!samePlayer(after)) return false;
+          if (!entry || !matches(entry, after)) break;
+          if (muting) {
+            keep = true;
             break;
           }
+          if (!waitForSlider()) break;
         }
         await new Promise(resolve => setTimeout(resolve, 16));
       }
       const final = observation();
-      return final?.media === before.media && final.api === before.api && final.muted === muting &&
-        document.querySelector('ytmusic-player-bar') === bar;
+      if (restore && bar[slot] === entry && matches(entry, final) &&
+          volumeControl()?.current !== entry.value) return false;
+      return samePlayer(final) && final.muted === muting;
     } finally {
       if (entry && !keep) entry.cancel();
     }
