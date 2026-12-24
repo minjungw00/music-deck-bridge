@@ -118,6 +118,10 @@ At `108f70f`, 466 Node tests and the 12-test Chromium rerun passed. One earlier 
 
 With a simulated +1762 ms adjustment and four seconds remaining at entry, the delayed slider returned to 27% and compact Repeat completed once. With a one-second cutoff, the same jump expired the operation and blocked further corrections or menu clicks. Moving the clock back did not extend the original time allowance. These tests do not establish the cause of the earlier intermittent failures.
 
+**Missing volume slider.** Build `1.4.0-dev+gf5a31cb8f3e6.local20261224140542465` passed checksum verification. With a local player at 7% media gain, removing and restoring the slider produced 27% → — → 0% → 50% in the Windows Chrome 159 toolbar popup and in simulated dial feedback from the packaged plugin with Chrome 159 and Firefox 162. Firefox used a temporary pairing driver. Worker tests retained the same song's last percentage across restart and accepted a new zero without carrying it to another song.
+
+The final runs passed 471 Node, 11 Python, 15 Chromium, 11 Windows Edge and 10 Firefox tests. Two earlier Chromium runs passed the missing-slider checks but later failed on compact unmute (`player-rejected`) and volume assignment (`command-timeout`). Four instrumented repetitions passed. The intermittent failures remain unexplained. No signed-in site, signed Firefox update or hardware verification was performed for this build.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.
