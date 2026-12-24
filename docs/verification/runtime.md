@@ -43,6 +43,18 @@ On the subsequent retry and confirmation revision, the page function ran on both
 
 The Chromium integration test used the unpacked extension, local bridge and a fixture player. It covered a replacement slider rendered after 420 ms, a second rounded update after 250 ms (80 ms on the preceding revision), a closed compact menu with a zero slider, disabled controls, rejected adjustments and an explicit retry after an ignored unmute. Node cases included second renders at 80, 250 and 420 ms, incomplete metadata, manual input, rejected writes and command deadlines. The full run passed 454 Node tests and five browser tests. The delayed updates and rejections were simulated.
 
+#### Post-refactor integration
+
+Windows Stream Deck 8.0.0.24582 ran the packaged plugin from `1.4.0-dev+g0c00bc6d24f0.local20261224080432367`. Chrome 159.0.8154.59 loaded its unpacked extension. Firefox 162.0.2 retained signed 1.3.0.1.
+
+- On signed-in, paused Music tabs, switching the target in the inspector isolated virtual Repeat, Mute and volume keys. Both Repeat cycles returned to off. Chrome went from 27% to zero, 27%, 31% and 27%. Signed Firefox went from 26% to zero, 25%, 29% and 25%. A volume command restored 26%. Direct bridge checks agreed with the site sliders. The development volume function executed separately in the Firefox page returned to 26% after mute, reached 30% and restored 26%.
+- A separate headless Edge 159.0.4402.78 profile used an unused Brave pairing slot and the development extension with an intercepted local player page. The browser under test was Edge. The pairing and target survived a Stream Deck restart. All 12 virtual key actions were exercised in two layouts. Open left the model paused. Ratings, Shuffle, Repeat, mute and volume were reversed. The popup command handler also toggled the model. A page Pause about 0.4 seconds after Next held for 64 seconds without another play request. The page stayed paused for 7.5 seconds after reload. Disabling Next produced `player-not-ready` in the inspector. Re-enabling it and retrying marked the record recovered, including after switching to Chrome.
+- A copy of the development Firefox ZIP with a temporary test driver passed a separate Playwright Firefox 159.0 and Chromium 159.0.8154.6 check with local player pages, including target isolation and delayed slider updates. These runs did not establish full development-extension playback on signed-in Firefox, physical dial behavior or resolution on the reporter's computer.
+
+During automation, a click intended for an offscreen inspector field landed in the underlying Chrome Music page. Chrome was subsequently playing without a corresponding plugin playback trace. The click is a plausible cause. A direct site Pause held for over a minute. The test driver then checked visibility and window ownership before clicking. Chrome ended paused at 33 seconds instead of the original 68. The original track identity was unavailable, so the position was not reset. Firefox remained paused at 24 seconds.
+
+The temporary pairing was removed. Plugin and Chrome files, all 26 profile manifests, credentials, port configuration and selected target matched the pre-test snapshot. Both signed-in players reconnected at their initial volumes with Repeat and Shuffle off.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.
