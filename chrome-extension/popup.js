@@ -1,6 +1,6 @@
 'use strict';
 const extensionApi = globalThis.browser ?? globalThis.chrome;
-const { selectStatus, describePlayer, commandPlayer } = MusicDeckPopupPlayer;
+const { selectStatus, describePlayer, commandPlayer, buttonState } = MusicDeckPopupPlayer;
 const $ = id => document.getElementById(id);
 const asset = path => extensionApi.runtime.getURL?.(path) || path;
 const language = extensionApi.i18n.getMessage('uiLanguageCode') || 'en';
@@ -53,23 +53,18 @@ function updateControls() {
   $('openPlayer').disabled = openingPlayer || closed;
   $('openPlayer').setAttribute('aria-busy', String(openingPlayer));
   const enabled = controlsAvailable && currentPlayer && !pendingActions;
-  const busy = [...pendingControls.values()];
+  const pending = new Set(pendingControls.values());
   for (const [id, command] of Object.entries(controlButtons)) {
-    const player = playerFor(command);
-    const unavailable = !enabled || !player || (['like', 'dislike'].includes(command) && player.rating == null) ||
-      (command === 'repeat' && player.repeatMode == null) || (command === 'shuffle' && player.shuffleEnabled == null);
-    // Keep navigation available during a slow rating or queue change.
-    // Avoid changing the target track underneath a pending playback input.
-    const navigating = busy.includes('next') || busy.includes('prev');
-    const moving = command === 'next' || command === 'prev';
-    const rating = command === 'like' || command === 'dislike';
-    $(id).disabled = unavailable || busy.includes(command) ||
-      (moving && (navigating || busy.includes('toggle'))) ||
-      (rating && (navigating || busy.includes('like') || busy.includes('dislike')));
-    $(id).setAttribute('data-unavailable', String(Boolean(unavailable)));
-    $(id).setAttribute('aria-busy', String(busy.includes(command)));
+    const state = buttonState(command, enabled && playerFor(command), pending);
+    const button = $(id);
+    button.disabled = state.disabled;
+    button.setAttribute('data-unavailable', String(state.unavailable));
+    button.setAttribute('aria-busy', String(state.busy));
   }
   volume.render(!enabled || !volumeSupported || !Number.isFinite(currentPlayer?.volume));
+  renderButtonLabelsAndIcons(currentPlayer);
+}
+function renderButtonLabelsAndIcons(currentPlayer) {
   const playing = currentPlayer?.playing === true;
   const repeat = playerFor('repeat')?.repeatMode;
   const shuffle = playerFor('shuffle')?.shuffleEnabled;
@@ -83,10 +78,11 @@ function updateControls() {
   }
   $('playIcon').hidden = playing;
   $('pauseIcon').hidden = !playing;
-  $('like').setAttribute('aria-pressed', String(currentPlayer?.rating === 'LIKE'));
-  $('dislike').setAttribute('aria-pressed', String(currentPlayer?.rating === 'DISLIKE'));
-  updateIcon('likeIcon', `icons/controls/like${currentPlayer?.rating === 'LIKE' ? '-selected' : ''}.png`);
-  updateIcon('dislikeIcon', `icons/controls/dislike${currentPlayer?.rating === 'DISLIKE' ? '-selected' : ''}.png`);
+  for (const id of ['like', 'dislike']) {
+    const selected = currentPlayer?.rating === id.toUpperCase();
+    $(id).setAttribute('aria-pressed', String(selected));
+    updateIcon(id + 'Icon', `icons/controls/${id}${selected ? '-selected' : ''}.png`);
+  }
   $('mute').setAttribute('aria-pressed', String(currentPlayer?.muted === true));
   $('repeat').setAttribute('aria-pressed', String(repeat === 'ALL' || repeat === 'ONE'));
   $('shuffle').setAttribute('aria-pressed', String(shuffle === true));
@@ -269,31 +265,31 @@ onAction('savePort', async request => {
   } catch {}
 })();
 async function executeControl(command, player, extra = {}) {
-    const request = ++latestControl;
-    pendingControls.set(request, command);
-    display('controlFeedback', '');
-    updateControls();
-    try {
-      const type = { local: 'local-control', saved: 'saved-control', bridge: 'control' }[player.mode];
-      const result = await extensionApi.runtime.sendMessage({ type, command,
-        playerId: player.id, trackKey: player.key, ...extra });
-      if (closed || request !== latestControl) return result;
-      if (!result?.ok) {
-        const message = result?.reason === 'autoplay-blocked' ? text.controlAutoplay :
-          result?.reason === 'player-changed' ? text.controlChanged : text.controlFailed;
-        display('controlFeedback', message);
-      } else if (command === 'shuffle' && result.queueReordered) {
-        display('controlFeedback', text.queueReordered, true);
-      }
-      return result;
-    } catch {
-      if (!closed && request === latestControl) display('controlFeedback', text.controlFailed);
-    } finally {
-      if (['prev', 'next', 'dislike'].includes(command)) selectionRevision++;
-      pendingControls.delete(request);
-      updateControls();
-      if (!closed) { void refreshStatus(true); void refreshLocalPlayer(); }
+  const request = ++latestControl;
+  pendingControls.set(request, command);
+  display('controlFeedback', '');
+  updateControls();
+  try {
+    const type = { local: 'local-control', saved: 'saved-control', bridge: 'control' }[player.mode];
+    const result = await extensionApi.runtime.sendMessage({ type, command,
+      playerId: player.id, trackKey: player.key, ...extra });
+    if (closed || request !== latestControl) return result;
+    if (!result?.ok) {
+      const message = result?.reason === 'autoplay-blocked' ? text.controlAutoplay :
+        result?.reason === 'player-changed' ? text.controlChanged : text.controlFailed;
+      display('controlFeedback', message);
+    } else if (command === 'shuffle' && result.queueReordered) {
+      display('controlFeedback', text.queueReordered, true);
     }
+    return result;
+  } catch {
+    if (!closed && request === latestControl) display('controlFeedback', text.controlFailed);
+  } finally {
+    if (['prev', 'next', 'dislike'].includes(command)) selectionRevision++;
+    pendingControls.delete(request);
+    updateControls();
+    if (!closed) { void refreshStatus(true); void refreshLocalPlayer(); }
+  }
 }
 for (const [id, command] of Object.entries(controlButtons)) {
   $(id).addEventListener('click', async () => {

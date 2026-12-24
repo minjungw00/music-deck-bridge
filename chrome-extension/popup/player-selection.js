@@ -32,5 +32,21 @@
     return local && local.id === player.id && local.key === player.key ? { ...local, mode: 'local' } : null;
   }
 
-  root.MusicDeckPopupPlayer = Object.freeze({ selectStatus, describePlayer, commandPlayer });
+  // Navigation may bypass a slow rating, but a rating must wait for the next
+  // track. Only the command actually in flight should appear busy.
+  function buttonState(command, player, pending) {
+    const rating = command === 'like' || command === 'dislike';
+    const moving = command === 'next' || command === 'prev';
+    const navigating = pending.has('next') || pending.has('prev');
+    const unavailable = !player || (rating && player.rating == null) ||
+      (command === 'repeat' && player.repeatMode == null) ||
+      (command === 'shuffle' && player.shuffleEnabled == null);
+    const busy = pending.has(command);
+    const disabled = unavailable || busy ||
+      (moving && (navigating || pending.has('toggle'))) ||
+      (rating && (navigating || pending.has('like') || pending.has('dislike')));
+    return { unavailable, busy, disabled };
+  }
+
+  root.MusicDeckPopupPlayer = Object.freeze({ selectStatus, describePlayer, commandPlayer, buttonState });
 })(globalThis);
