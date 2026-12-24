@@ -12,6 +12,7 @@
       return { ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } };
     }
     if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
+    if (type === 'rating-result') return checkRatingTarget(argument, activeBar(), false);
     if (type === 'like' || type === 'dislike') return rateCurrentTrack(type, argument);
     const expiresAt = argument;
     const key = Symbol.for('music-deck-bridge.playback');
@@ -136,7 +137,17 @@
     function supportsMute(api) {
       return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
     }
-    function rateCurrentTrack(kind, { trackId, rating, apiOnly }) {
+    function checkRatingTarget({ trackId, apiOnly }, bar, beforeClick) {
+      const urlId = new URL(location.href).searchParams.get('v');
+      const changed = { ok: false, reason: 'player-changed' };
+      if (urlId !== trackId && (!apiOnly || urlId)) return changed;
+      const videoId = bar && readPlayer({ bar }).videoId;
+      // Only an input that has not yet clicked may request a retry.
+      if (!videoId) return beforeClick ? { ok: false, retry: true } : { ok: false, reason: 'playback-unconfirmed' };
+      return videoId === trackId ? { ok: true } : changed;
+    }
+    function rateCurrentTrack(kind, target) {
+      const { rating } = target;
       const bar = activeBar();
       const changed = { ok: false, reason: 'player-changed' };
       const unavailable = { ok: false, retry: true };
@@ -152,11 +163,8 @@
         if (!button) continue;
         const previous = renderer.getAttribute('like-status');
         if (rating && ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(previous) && previous !== rating) return changed;
-        const urlId = new URL(location.href).searchParams.get('v');
-        if (urlId !== trackId && (!apiOnly || urlId)) return changed;
-        const { videoId } = readPlayer({ bar });
-        if (!videoId) return unavailable;
-        if (videoId !== trackId) return changed;
+        const match = checkRatingTarget(target, bar, true);
+        if (!match.ok) return match;
         if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
         button.click();
         return { ok: true };

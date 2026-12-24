@@ -493,6 +493,14 @@ test('rating dispatch requires matching URL and player IDs, a current rating and
   await page.evaluate(() => { song = 'aaaaaaaaaaa'; });
   assert.equal((await apiOnly()).ok, true);
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
+
+  const confirm = () => page.evaluate(() => run('rating-result', { trackId: 'aaaaaaaaaaa', apiOnly: true }));
+  assert.equal((await confirm()).ok, true);
+  await page.evaluate(() => { song = ''; });
+  assert.deepEqual(await confirm(), { ok: false, reason: 'playback-unconfirmed' });
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await confirm()).reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
 });
 
 test('a queue request retains its playlist through compact rendering and rejects an earlier change', async t => {

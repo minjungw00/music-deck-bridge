@@ -620,3 +620,29 @@ test('a missing API reading cannot downgrade a known rating target to labels', {
     assert.equal(await page.evaluate(type => document.body.dataset[type], type), undefined);
   }
 });
+
+test('a rating change on an identically labelled successor cannot confirm the original click', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music);
+  await page.waitForFunction(() => ready && cued);
+  for (const type of ['like', 'dislike']) for (const switchFirst of [true, false]) {
+    await page.evaluate(({ type, switchFirst }) => {
+      initialized = true; index = 0;
+      const renderer = playerBar.querySelector('ytmusic-like-button-renderer');
+      renderer.setAttribute('like-status', 'INDIFFERENT');
+      window.clicked = [];
+      renderer.querySelector('#button-shape-' + type + ' button').onclick = () => {
+        clicked.push(tracks[index]);
+        if (switchFirst) index = 1;
+        setTimeout(() => renderer.setAttribute('like-status', type.toUpperCase()), 90);
+      };
+    }, { type, switchFirst });
+    await waitFor(() => worker.evaluate(async () => {
+      const { player } = await management.check();
+      return player?.playerTrackId === 'aaaaaaaaaaa' && player.rating === 'INDIFFERENT';
+    }));
+    assert.equal(await press(type), switchFirst ? 'player-changed' : 'ok');
+    assert.deepEqual(await page.evaluate(() => clicked), ['aaaaaaaaaaa']);
+  }
+});

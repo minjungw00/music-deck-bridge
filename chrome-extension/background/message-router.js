@@ -6,7 +6,7 @@
     const managementMethods = Object.freeze({ __proto__: null, pair: 'pair', check: 'check',
       'get-port': 'getPort', 'set-port': 'setPort', unpair: 'unpair', control: 'control', artwork: 'artwork' });
     function runPlayback(target, args, respond) {
-      const phase = args[0] === 'result' ? 'result' : 'dispatch';
+      const phase = ['result', 'rating-result'].includes(args[0]) ? 'result' : 'dispatch';
       const failed = source => ({ ok: false, reason: 'playback-unconfirmed', diagnostic: { phase, source } });
       chrome.scripting.executeScript({ target, world: 'MAIN', func: playerPlayback, args })
         .then(results => respond(results[0]?.result || failed('missing-result')),
@@ -19,17 +19,19 @@
         { tabId, documentIds: [sender.documentId] } : { tabId, frameIds: [0] };
       const musicTab = sender.tab && sender.url?.startsWith('https://music.youtube.com/');
       const mainFrame = musicTab && Number.isInteger(tabId) && sender.frameId === 0;
-      if (client.blocked() && !localPlayer?.controlling(tabId) && ['player-playback', 'player-playback-result', 'player-volume', 'player-rating'].includes(msg?.type)) {
+      if (client.blocked() && !localPlayer?.controlling(tabId) && ['player-playback', 'player-playback-result', 'player-volume', 'player-rating', 'player-rating-result'].includes(msg?.type)) {
         respond({ ok: false, reason: 'protocol-incompatible' }); return false;
       }
-      if (msg?.type === 'player-rating' && mainFrame) {
+      if (mainFrame && (msg?.type === 'player-rating' || msg?.type === 'player-rating-result')) {
         const trackId = root.MusicDeckTrackIdentity.normalizeTrackId(msg.trackId);
-        if (!isRatingCommand(msg.command) || !trackId ||
+        const checking = msg.type === 'player-rating-result';
+        if (!trackId || !isRatingCommand(msg.command) ||
             ![null, 'LIKE', 'DISLIKE', 'INDIFFERENT'].includes(msg.rating)) {
           respond({ ok: false }); return false;
         }
-        return runPlayback(target, [msg.command, { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true }, false, false, false,
-          msg.dispatchBy ?? null, msg.originTime ?? null], respond);
+        const identity = { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true };
+        return runPlayback(target, [checking ? 'rating-result' : msg.command, identity, false, false, false,
+          checking ? null : msg.dispatchBy ?? null, msg.originTime ?? null], respond);
       }
       if (msg?.type === 'player-playback' && mainFrame) {
         if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }

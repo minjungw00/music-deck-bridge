@@ -68,15 +68,20 @@
       const target = message.type.toUpperCase();
       const expected = state.rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
+      function ratingRequest(type) {
+        return chrome.runtime.sendMessage({ type, command: message.type, trackId, apiOnly: !urlId,
+          rating: state.rating, originTime: globalThis.performance?.timeOrigin,
+          dispatchBy: message.dispatchBy ?? message.expiresAt });
+      }
       // Music may skip immediately after acknowledging Dislike. Latch the
       // first result on the original song before the next polling tick.
-      let outcome;
+      let outcome, confirmedBeforeSkip = false;
       function observe(records = []) {
         if (outcome || !isActive()) return;
         const after = current();
         if (keyFor(after) !== key) {
-          outcome = expected === 'DISLIKE' && dislikedBeforeSkip(records, renderer, state.rating)
-            ? { ok: true } : { ok: false, reason: 'player-changed' };
+          confirmedBeforeSkip = expected === 'DISLIKE' && dislikedBeforeSkip(records, renderer, state.rating);
+          outcome = confirmedBeforeSkip ? { ok: true } : { ok: false, reason: 'player-changed' };
         } else if (after.rating === expected && after.rating !== state.rating) outcome = { ok: true };
       }
       const observer = renderer && typeof MutationObserver !== 'undefined' ? new MutationObserver(observe) : null;
@@ -91,9 +96,7 @@
         if (trackId) {
           // Only MAIN can see the player API. Keep the observer here so a
           // synchronous Dislike + skip can be confirmed before the reply.
-          const response = await chrome.runtime.sendMessage({ type: 'player-rating', command: message.type,
-            trackId, apiOnly: !urlId, rating: state.rating, originTime: globalThis.performance?.timeOrigin,
-            dispatchBy: message.dispatchBy ?? message.expiresAt });
+          const response = await ratingRequest('player-rating');
           if (!response?.ok) return response || { ok: false, reason: 'delivery-uncertain' };
         } else {
           // Neither source supplied an ID. Use the title and artist
@@ -104,6 +107,12 @@
         while (!outcome && isActive() && ticks() < until) {
           await new Promise(resolve => setTimeout(resolve, 60));
           observe();
+        }
+        // Identical labels can hide a skip. Only a proven Dislike transition
+        // before the label mutation can be attributed to the previous song.
+        if (trackId && outcome?.ok && !confirmedBeforeSkip) {
+          const result = await ratingRequest('player-rating-result');
+          if (!result?.ok) return { ok: false, reason: result?.reason || 'playback-unconfirmed', diagnostic };
         }
         return outcome || { ok: false, reason: 'playback-unconfirmed', diagnostic };
       } finally { observer?.disconnect(); }
