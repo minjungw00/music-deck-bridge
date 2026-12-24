@@ -31,6 +31,14 @@ The installed plugin and Chrome extension matched the local 1.4.0-dev build `4c7
 - **Volume.** Chrome returned from 27% to 25% after mute/unmute with both a virtual key and the site's own button. Firefox returned from 26% to 25% using the virtual key. The underlying rounding mechanism was not established.
 - **Restoration.** Removing the temporary Firefox extension restored signed 1.3.0.1. Its popup reported missing credentials. A new PIN reconnected Firefox and disappeared after use. A volume request succeeded. Chrome and Edge credentials, port settings and all 26 profile manifests matched their initial values. Both original songs were paused at their initial displayed positions and volumes. Shuffle and Dislike were left untouched. This run did not cover physical controls, a full browser restart or a PC reboot.
 
+#### Volume follow-up
+
+On both signed-in sites, muting and unmuting a 27% slider returned it to 25% with unchanged media volume and player API volume 7. Adding four points then reached 29% (API 8). Without the mute cycle the same step reached 31% (API 9). Both native site buttons and bridge commands exhibited the slider change. These measurements concern player values while paused.
+
+The revised page function ran directly in the existing Chrome and Firefox tabs. A mute cycle preserved 27%, then a four-point increase reached 31% (API 9). In Chrome's compact layout, both mute buttons were hidden. The explicit API toggled the media mute state with the slider at 27%. The initial paused positions and volumes were restored. The installed extensions stayed in place.
+
+The Chromium integration test used the unpacked extension, local bridge and a fixture player. It covered the rounded slider, the closed compact menu, disabled controls and an ignored unmute request. The full run passed 435 Node tests and five browser tests.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.

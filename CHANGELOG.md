@@ -2,6 +2,8 @@
 
 ## 1.4.0-dev
 
+- Restore the exact slider value after a bridge mute and unmute when the player and gain are unchanged. Subsequent volume steps start from the restored value.
+- Support mute and unmute while the compact player menu is closed.
 - Recheck the original tab, page and song before sending popup, Repeat or Shuffle commands when background updates are delayed.
 - Require the browser to acknowledge Stream Deck commands even when a new extension reports player state before its first command poll.
 - Use an explicit Pause when the player and media agree playback has started. Distinguish Pause and Play button clicks in diagnostics.
