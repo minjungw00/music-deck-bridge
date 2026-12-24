@@ -1,19 +1,16 @@
 'use strict';
 (function (root) {
   const STORAGE_KEY = 'lastTrack';
-  const LIVE_MS = 90000;
+  const { normalizeVolume, normalizePlayerControls } = root.MusicDeckPlayerFields;
   const { normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
-  const { acceptForeground, choosePlayer } = root.MusicDeckPlayerPriority;
+  const { acceptForeground, choosePlayer, LIVE_MS } = root.MusicDeckPlayerPriority;
   function normalize(state) {
     const identity = normalizeTrackIdentity(state);
     if (!identity.title) return null;
     const source = state.coverKey || state.cover;
     const coverKey = typeof source === 'string' && source.length <= 4096 ? root.MusicDeckArtworkPolicy.parse(source)?.href || '' : '';
     return { key: trackKey(identity), ...identity, coverKey,
-      volume: Number.isFinite(state.volume) ? Math.max(0, Math.min(100, Math.round(state.volume))) : null,
-      muted: state.muted === true, rating: ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(state.rating) ? state.rating : null,
-      repeatMode: ['NONE', 'ALL', 'ONE'].includes(state.repeatMode) ? state.repeatMode : null,
-      shuffleEnabled: typeof state.shuffleEnabled === 'boolean' ? state.shuffleEnabled : null };
+      volume: normalizeVolume(state.volume), muted: state.muted === true, ...normalizePlayerControls(state) };
   }
 
   function createObservations(now) {

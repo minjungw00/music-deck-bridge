@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import artwork from '../chrome-extension/artwork-policy.js';
 import trackIdentity from '../chrome-extension/track-identity.js';
+import playerFields from '../chrome-extension/player-fields.js';
 import playerPriority from '../chrome-extension/player-priority.js';
 import playerState from '../streamdeck/src/domain/player-state.cjs';
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ const track = (id, title, fields = {}) => ({ trackId: id.repeat(11), title, arti
 
 function openCache(storage, now = Date.now) {
   const context = vm.createContext({ MusicDeckArtworkPolicy: artwork, MusicDeckTrackIdentity: trackIdentity,
-    MusicDeckPlayerPriority: playerPriority });
+    MusicDeckPlayerPriority: playerPriority, MusicDeckPlayerFields: playerFields });
   vm.runInContext(source, context);
   return context.MusicDeckLastPlayer.create({ storage, ready: Promise.resolve(), now });
 }
@@ -25,6 +26,25 @@ test('Chrome and Stream Deck keep the same title and artist key when no video ID
   await lastTrack.observe({ id: 1 }, state);
   assert.equal((await lastTrack.get()).key, expected);
   assert.equal(playerState.trackKey(playerState.normalizeState(state)), expected);
+});
+
+test('the extension and Deck agree on controls while distinguishing missing volume from zero', async () => {
+  for (const [fields, expected] of [
+    [{ volume: 0, rating: 'LIKE', repeatMode: 'ONE', shuffleEnabled: false }, [0, 'LIKE', 'ONE', false]],
+    [{ volume: 102, rating: 'DISLIKE', repeatMode: 'NONE', shuffleEnabled: true }, [100, 'DISLIKE', 'NONE', true]],
+    [{ volume: 26.6, rating: 'INDIFFERENT', repeatMode: 'ALL' }, [27, 'INDIFFERENT', 'ALL', null]],
+    [{ volume: -1 }, [0, null, null, null]],
+    [{ volume: '42', rating: 'like', repeatMode: 'all', shuffleEnabled: 1 }, [null, null, null, null]],
+  ]) {
+    const state = track('a', 'Track', fields);
+    const cache = openCache({ async set() {} });
+    await cache.observe({ id: 1 }, state);
+    const saved = await cache.get();
+    const deck = playerState.normalizeState(state);
+    assert.deepEqual([saved.volume, saved.rating, saved.repeatMode, saved.shuffleEnabled], expected);
+    assert.deepEqual([deck.volume, deck.volumeReported], [expected[0] ?? 0, expected[0] !== null]);
+    assert.deepEqual([deck.rating, deck.repeatMode, deck.shuffleEnabled], expected.slice(1));
+  }
 });
 
 test('Chrome stores one selected track before playback and restores it in a fresh extension worker', async () => {

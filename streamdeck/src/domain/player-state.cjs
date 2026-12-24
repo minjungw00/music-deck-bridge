@@ -1,16 +1,8 @@
 'use strict';
-const { limit } = require('./values.cjs');
+const { normalizeVolume, normalizePlayerControls } = require('../../../chrome-extension/player-fields.js');
 const { normalizeTrackIdentity, trackKey } = require('../../../chrome-extension/track-identity.js');
-const { choosePlayer } = require('../../../chrome-extension/player-priority.js');
-const LIVE_MS = 90000;
+const { choosePlayer, LIVE_MS } = require('../../../chrome-extension/player-priority.js');
 const PLAYER_STALE_MS = 35000;
-function normalizePlayerControls(state) {
-  return {
-    rating: ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(state.rating) ? state.rating : null,
-    repeatMode: ['NONE', 'ALL', 'ONE'].includes(state.repeatMode) ? state.repeatMode : null,
-    shuffleEnabled: typeof state.shuffleEnabled === 'boolean' ? state.shuffleEnabled : null,
-  };
-}
 function normalizePlaybackTime({ positionSeconds, durationSeconds }) {
   if (!Number.isFinite(positionSeconds) || positionSeconds < 0 || !Number.isFinite(durationSeconds) ||
       durationSeconds < 1 || !Number.isSafeInteger(Math.floor(durationSeconds))) return null;
@@ -18,7 +10,7 @@ function normalizePlaybackTime({ positionSeconds, durationSeconds }) {
 }
 function normalizeState(data, timestamp = Date.now()) {
   const s = data && typeof data === 'object' ? data : {};
-  const volumeReported = Number.isFinite(s.volume);
+  const volume = normalizeVolume(s.volume);
   const identity = normalizeTrackIdentity({ title: String(s.title ?? ''), artist: String(s.artist ?? ''), trackId: s.trackId });
   return {
     ...identity,
@@ -29,8 +21,8 @@ function normalizeState(data, timestamp = Date.now()) {
     playbackConfirmed: typeof s.playbackConfirmed === 'boolean' ? s.playbackConfirmed : s.playing === true,
     trackConfirmed: s.trackConfirmed === true,
     muted: s.muted === true,
-    volume: volumeReported ? limit(Math.round(s.volume), 0, 100) : 0,
-    volumeReported,
+    volume: volume ?? 0,
+    volumeReported: volume !== null,
     standalone: s.standalone === true,
     ...normalizePlayerControls(s),
     ...normalizePlaybackTime(s),

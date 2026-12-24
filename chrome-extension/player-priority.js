@@ -1,5 +1,6 @@
 'use strict';
 (function (root) {
+  const LIVE_MS = 90000;
   function acceptForeground(previous, observation) {
     const time = observation?.observedAt;
     const id = observation?.tabId;
@@ -24,7 +25,7 @@
     return selected;
   }
 
-  const api = Object.freeze({ acceptForeground, choosePlayer });
+  const api = Object.freeze({ acceptForeground, choosePlayer, LIVE_MS });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckPlayerPriority = api;
 })(globalThis);
