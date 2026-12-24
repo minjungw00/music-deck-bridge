@@ -278,3 +278,18 @@ test('saved queue state stays with its playlist even for the same song', async (
   assert.equal(next.repeatMode, null);
   assert.equal(next.shuffleEnabled, null);
 });
+
+test('a temporary API gap preserves the saved ID without transferring it to a different title', async () => {
+  let data = {};
+  const storage = { get: async () => data, set: async entry => { data = entry; } };
+  const cache = openCache(storage);
+  const labels = track('', 'Same', { volume: 17 });
+  await cache.observe({ id: 1 }, { ...labels, playerTrackId: 'aaaaaaaaaaa' });
+  await cache.observe({ id: 1 }, labels);
+  assert.equal((await cache.get()).playerTrackId, 'aaaaaaaaaaa');
+  const restarted = openCache(storage);
+  await restarted.observe({ id: 1 }, labels, true);
+  assert.equal((await restarted.get()).playerTrackId, 'aaaaaaaaaaa');
+  await restarted.observe({ id: 1 }, { ...labels, title: 'Different' });
+  assert.equal((await restarted.get()).playerTrackId, undefined);
+});

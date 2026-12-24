@@ -16,6 +16,13 @@
   function trackKey({ title, artist, trackId }) {
     return trackId || JSON.stringify([title, artist]);
   }
+  // This ID is a constraint on a future rating, never proof that the
+  // player is ready. MAIN must still observe it before clicking.
+  function retainPlayerId(state, previous) {
+    if (!previous?.playerTrackId || state?.trackId || state?.playerTrackId || !state?.title) return state;
+    if (state.playlistId !== previous.playlistId || trackKey(state) !== trackKey(previous)) return state;
+    return { ...state, playerTrackId: previous.playerTrackId };
+  }
   // Only live snapshots carry control availability. Ignore arbitrary page data
   // and keep a deterministic order for the registry's change signature.
   function normalizeControlIssues(issues, ratings = issues) {
@@ -50,7 +57,7 @@
     if (merged.volume != null) merged.volume = observedVolume(merged);
     return merged;
   }
-  const api = Object.freeze({ normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, normalizeControlIssues,
+  const api = Object.freeze({ normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, retainPlayerId, normalizeControlIssues,
     unreadableVolume, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;

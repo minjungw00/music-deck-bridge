@@ -1,11 +1,11 @@
 'use strict';
 (function (root) {
   const { matchesTarget, targetFields, isStandaloneCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
-  const { mergePlaybackObservation, normalizeControlIssues } = root.MusicDeckTrackIdentity;
+  const { mergePlaybackObservation, normalizeControlIssues, retainPlayerId } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
-    let sequence = 0;
+    let sequence = 0, previousPlayer;
     let opening = null, resuming = null;
     async function snapshot(tab) {
       if (!Number.isInteger(tab.id) || tab.discarded || tab.frozen) return null;
@@ -36,7 +36,11 @@
       const players = results.filter(result => result.status === 'fulfilled' && result.value).map(result => result.value);
       players.sort((a, b) => Number(b.standalone) - Number(a.standalone) || Number(b.playing) - Number(a.playing) ||
         Number(b.activeTab) - Number(a.activeTab));
-      const player = players[0] || null;
+      let player = players[0] || null;
+      if (player && previousPlayer?.id === player.id && previousPlayer.pageId === player.pageId) {
+        player = retainPlayerId(player, previousPlayer);
+      }
+      previousPlayer = player;
       return { ok: true, active: !!player, mode: 'local', popupControls: true, popupVolume: true, popupQueueControls: true,
         player, savedPlayer: player ? null : await lastPlayer?.get(),
         standalone: player?.standalone === true, coverStatus: player?.coverKey ? 'ready' : 'missing' };

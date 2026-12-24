@@ -185,3 +185,23 @@ test('a URL-less player publishes its validated API ID separately from the title
     assert.equal(trackIdentity.trackKey(h.published), '["Visible title","Artist"]');
   }
 });
+
+test('an API gap keeps the rating target only for the same document and labels', async () => {
+  let observedTrackId;
+  const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
+  for (const [pageId, title, id, expected] of [
+    ['one', 'Song', 'aaaaaaaaaaa', 'aaaaaaaaaaa'],
+    ['one', 'Song', '', 'aaaaaaaaaaa'],
+    ['one', 'Song', 'bbbbbbbbbbb', 'bbbbbbbbbbb'],
+    ['one', 'Other', '', undefined],
+    ['one', 'Other', 'bbbbbbbbbbb', 'bbbbbbbbbbb'],
+    ['two', 'Other', '', undefined],
+  ]) {
+    observedTrackId = id;
+    const pending = h.sync(title, { pageId, artist: 'Artist', trackConfirmed: true });
+    await flush();
+    h.requests.at(-1).resolve();
+    await pending;
+    assert.equal(h.published.playerTrackId, expected);
+  }
+});

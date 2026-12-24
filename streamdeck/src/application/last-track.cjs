@@ -1,6 +1,6 @@
 'use strict';
 const { createHash } = require('node:crypto');
-const { normalizeTrackIdentity, trackKey } = require('../../../chrome-extension/track-identity.js');
+const { normalizeTrackIdentity, trackKey, retainPlayerId } = require('../../../chrome-extension/track-identity.js');
 const { rasterSize } = require('../domain/raster-artwork.cjs');
 const { normalizePlayerControls, normalizePlaybackTime } = require('../domain/player-state.cjs');
 const PROGRESS_SAVE_MS = 10000;
@@ -66,6 +66,7 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
   return {
     observe(state, image = '') {
       if (!scope || !state?.title) return;
+      state = retainPlayerId(state, snapshot);
       const key = trackKey(state);
       const sameTrack = key === confirmedKey && state.playerTrackId === snapshot?.playerTrackId;
       if (!state.trackConfirmed && !(state.playbackConfirmed ?? state.playing) && !sameTrack) return;

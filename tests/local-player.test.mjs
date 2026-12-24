@@ -180,3 +180,14 @@ test('saved popup queue controls retain the playlist across reopening and reject
     assert.deepEqual(h.inputs.map(cmd => cmd.playlistId), ['PLfirst', 'PLfirst']);
   }
 });
+
+test('standalone checks retain a missing API ID for one document only', async () => {
+  const h = harness();
+  const state = h.states.get(2);
+  Object.assign(state, { pageId: 'one', trackId: '', observedTrackId: 'aaaaaaaaaaa' });
+  assert.equal((await h.service.check()).player.playerTrackId, 'aaaaaaaaaaa');
+  state.observedTrackId = '';
+  assert.equal((await h.service.check()).player.playerTrackId, 'aaaaaaaaaaa');
+  state.pageId = 'two';
+  assert.equal((await h.service.check()).player.playerTrackId, undefined);
+});

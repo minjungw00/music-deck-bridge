@@ -138,3 +138,13 @@ test('the saved Deck player keeps its playlist and separates queue modes on the 
   assert.equal(open().snapshot.repeatMode, undefined);
   assert.equal(open().snapshot.shuffleEnabled, undefined);
 });
+
+test('an incomplete snapshot cannot erase a saved API target on the Deck', t => {
+  const { open } = fixture(t);
+  const shared = { title: 'Same', artist: 'Artist', trackConfirmed: true };
+  open().observe(normalizeState({ ...shared, playerTrackId: 'aaaaaaaaaaa' }));
+  open().observe(normalizeState(shared));
+  assert.equal(open().snapshot.playerTrackId, 'aaaaaaaaaaa');
+  open().observe(normalizeState({ ...shared, artist: 'Different' }));
+  assert.equal(open().snapshot.playerTrackId, undefined);
+});

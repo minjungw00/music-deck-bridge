@@ -589,3 +589,34 @@ test('ratings without a URL video ID bind to the API song before delivery', { ti
     }
   }
 });
+
+test('a missing API reading cannot downgrade a known rating target to labels', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; index = 0; window.getId = api.getVideoData; });
+  const live = () => worker.evaluate(async () => (await management.check()).player);
+  await worker.evaluate(() => {
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    chrome.tabs.sendMessage = async (...args) => {
+      if (args[1].type === 'bridge-command') await new Promise(resolve => { globalThis.release = resolve; });
+      return send(...args);
+    };
+  });
+  for (const type of ['like', 'dislike']) {
+    await page.evaluate(() => { index = 0; muted = false; });
+    await waitFor(async () => {
+      const player = await live();
+      return player?.playerTrackId === 'aaaaaaaaaaa' && !player.muted;
+    });
+    await page.evaluate(() => { muted = true; api.getVideoData = () => ({ video_id: '' }); });
+    await waitFor(async () => (await live())?.muted);
+    const pending = press(type);
+    await waitFor(() => worker.evaluate(() => !!globalThis.release));
+    await page.evaluate(() => { index = 1; api.getVideoData = getId; });
+    await worker.evaluate(() => { release(); globalThis.release = null; });
+    assert.equal(await pending, 'player-changed');
+    assert.equal(await page.evaluate(type => document.body.dataset[type], type), undefined);
+  }
+});

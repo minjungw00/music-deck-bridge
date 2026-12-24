@@ -2,7 +2,7 @@
 (function (root) {
   const STORAGE_KEY = 'lastTrack';
   const { normalizeVolume, normalizePlayerControls } = root.MusicDeckPlayerFields;
-  const { normalizeTrackIdentity, trackKey, observedVolume } = root.MusicDeckTrackIdentity;
+  const { normalizeTrackIdentity, trackKey, retainPlayerId, observedVolume } = root.MusicDeckTrackIdentity;
   const { acceptForeground, choosePlayer, LIVE_MS } = root.MusicDeckPlayerPriority;
   function normalize(state) {
     const identity = normalizeTrackIdentity(state);
@@ -19,9 +19,9 @@
     function observe(id, state, provisional, focus) {
       if (!Number.isInteger(id)) return;
       foreground = acceptForeground(foreground, focus);
-      const record = normalize(state);
       const entry = players.get(id);
       const previous = entry?.record;
+      const record = retainPlayerId(normalize(state), previous);
       const sameSong = previous?.key === record?.key && previous?.playerTrackId === record?.playerTrackId;
       if (!record || !(state.trackConfirmed || (state.playbackConfirmed ?? state.playing) || sameSong)) {
         players.delete(id);
@@ -87,7 +87,7 @@
       const revision = ++selectionRevision;
       // A restarted worker can see the song before its slider is mounted.
       // Only the saved record may inherit a percentage, never a live snapshot.
-      if (selected.volume === null) {
+      if (selected.volume === null || (!selected.trackId && !selected.playerTrackId)) {
         // A successful empty read sets latest to null. On failure it stays
         // undefined. Retry once, then defer writing until the next observation.
         for (let attempt = 0; attempt < 2 && latest === undefined; attempt++) {
@@ -95,7 +95,9 @@
           if (selectionRevision !== revision) return;
         }
         if (latest === undefined) return;
-        if (latest?.key === selected.key && latest.volume !== null) {
+        selected = retainPlayerId(selected, latest);
+        if (selected.volume === null && latest?.key === selected.key && latest.playerTrackId === selected.playerTrackId &&
+            latest.volume !== null) {
           selected = { ...selected, volume: latest.volume };
         }
       }

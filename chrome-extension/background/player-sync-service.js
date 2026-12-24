@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { mergePlaybackObservation } = root.MusicDeckTrackIdentity;
+  const { mergePlaybackObservation, normalizeTrackIdentity, retainPlayerId } = root.MusicDeckTrackIdentity;
   function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer }) {
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
@@ -74,6 +74,13 @@
           }
         } catch { /* Keep the DOM snapshot if the page is navigating. */ }
         foreground = await readingForeground;
+        if (tab.latest === input && state?.title) {
+          const page = documentId ?? state.pageId;
+          const identity = retainPlayerId(normalizeTrackIdentity(state), tab.page === page ? tab.identity : null);
+          tab.page = page;
+          tab.identity = identity;
+          if (identity.playerTrackId) state = { ...state, playerTrackId: identity.playerTrackId };
+        }
         if (tab.latest === input && !tab.closed) void lastPlayer?.observe(source, state, false, foreground);
       }
       if (!bridge) return token ? pairedIdle : idle;
