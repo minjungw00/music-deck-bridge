@@ -84,12 +84,17 @@
       const revision = ++selectionRevision;
       // A restarted worker can see the song before its slider is mounted.
       // Only the saved record may inherit a percentage, never a live snapshot.
-      if (selected.volume === null && latest === undefined) {
-        await get();
-        if (selectionRevision !== revision) return;
-      }
-      if (selected.volume === null && latest?.key === selected.key && latest.volume !== null) {
-        selected = { ...selected, volume: latest.volume };
+      if (selected.volume === null) {
+        // A successful empty read sets latest to null. On failure it stays
+        // undefined. Retry once, then defer writing until the next observation.
+        for (let attempt = 0; attempt < 2 && latest === undefined; attempt++) {
+          await get();
+          if (selectionRevision !== revision) return;
+        }
+        if (latest === undefined) return;
+        if (latest?.key === selected.key && latest.volume !== null) {
+          selected = { ...selected, volume: latest.volume };
+        }
       }
       if (JSON.stringify(selected) !== JSON.stringify(latest)) latest = selected;
       return persist()?.catch(() => { /* A subsequent observation can retry the write. */ });

@@ -15,7 +15,8 @@ function openCache(storage, now = Date.now) {
   const context = vm.createContext({ MusicDeckArtworkPolicy: artwork, MusicDeckTrackIdentity: trackIdentity,
     MusicDeckPlayerPriority: playerPriority, MusicDeckPlayerFields: playerFields });
   vm.runInContext(source, context);
-  return context.MusicDeckLastPlayer.create({ storage, ready: Promise.resolve(), now });
+  const store = { get: async () => ({}), ...storage };
+  return context.MusicDeckLastPlayer.create({ storage: store, ready: Promise.resolve(), now });
 }
 
 test('Chrome and Stream Deck keep the same title and artist key when no video ID is available', async () => {
@@ -116,6 +117,76 @@ test('a pending volume restore cannot overwrite a newer reading or undo a clear'
     await Promise.all([pending, next]);
     assert.equal(saved.lastTrack?.volume, clear ? undefined : 0);
     assert.equal((await cache.get())?.volume, clear ? undefined : 0);
+  }
+});
+
+test('a failed first read cannot erase the saved volume before the slider mounts', async () => {
+  const song = track('a', 'Song');
+  let saved = {}, reads = 0;
+  const storage = {
+    async get() {
+      if (++reads === 1) throw Error('Read failed');
+      return saved;
+    },
+    async set(data) { saved = data; },
+  };
+  await openCache(storage).observe({ id: 1 }, { ...song, volume: 27 });
+  const worker = openCache(storage);
+  await worker.observe({ id: 1 }, { ...song, volume: null }, true);
+  assert.equal(saved.lastTrack.volume, 27);
+  assert.equal(reads, 2);
+  await worker.observe({ id: 1 }, { ...song, controlIssues: { volume: 'missing' }, repeatMode: 'ONE' });
+  assert.equal((await worker.get()).volume, 27);
+  assert.equal(saved.lastTrack.repeatMode, 'ONE');
+  assert.equal((await openCache(storage).get()).volume, 27);
+});
+
+test('persistent read errors defer incomplete writes and a later observation retries', async () => {
+  const song = track('a', 'Song');
+  let saved = { lastTrack: { ...song, volume: 27 } }, offline = true, writes = 0;
+  const cache = openCache({
+    async get() {
+      if (offline) throw Error('Storage unavailable');
+      return saved;
+    },
+    async set(data) { saved = data; writes++; },
+  });
+  await cache.observe({ id: 1 }, song, true);
+  await cache.observe({ id: 1 }, song);
+  assert.equal(writes, 0);
+  assert.equal(saved.lastTrack.volume, 27);
+  offline = false;
+  await cache.observe({ id: 1 }, { ...song, rating: 'LIKE' });
+  assert.equal(saved.lastTrack.volume, 27);
+  assert.equal(saved.lastTrack.rating, 'LIKE');
+  await cache.observe({ id: 1 }, { ...song, volume: 0 });
+  assert.equal(saved.lastTrack.volume, 0);
+});
+
+test('a delayed retry yields to a new percentage, a different song or a clear', async () => {
+  for (const action of ['zero', 'next', 'clear']) {
+    const song = track('a', 'Song');
+    const retry = Promise.withResolvers();
+    let reads = 0, saved = { lastTrack: { ...song, volume: 27 } };
+    const cache = openCache({
+      async get() {
+        if (++reads === 1) throw Error('Read failed');
+        return retry.promise;
+      },
+      async set(data) { saved = data; },
+      async remove() { saved = {}; },
+    });
+    const pending = cache.observe({ id: 1 }, song, true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reads, 2);
+    if (action === 'clear') await cache.clear();
+    else if (action === 'next') await cache.observe({ id: 1 }, track('b', 'Next', { volume: 50 }));
+    else await cache.observe({ id: 1 }, { ...song, volume: 0 });
+    retry.resolve({ lastTrack: { ...song, volume: 27 } });
+    await pending;
+    const expected = { clear: undefined, next: 50, zero: 0 }[action];
+    assert.equal(saved.lastTrack?.volume, expected);
+    assert.equal((await cache.get())?.volume, expected);
   }
 });
 
