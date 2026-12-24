@@ -224,6 +224,7 @@ test('overflow during a conflict cannot authorize an evicted song, and evidence 
     const state = await memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(api),
       rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id(api), observedTitle });
     assert.equal(Object.hasOwn(state, 'apiTitles'), false);
+    assert.equal(Object.hasOwn(state, 'unresolvedIds'), false);
     return state;
   };
   confirmed(await read('a', 'a', 'a'), 'a');
@@ -231,6 +232,7 @@ test('overflow during a conflict cannot authorize an evicted song, and evidence 
   assert.equal(guard.apiTitles.length, 8);
   assert.equal(guard.apiTitles.some(entry => entry.id === id('c')), false);
   memory.clear();
+  confirmed(await read('l', 'l'), 'l');
   blocked(await read('b', 'c'));
   confirmed(await read('c', 'c', 'c'), 'c');
   confirmed(await read('m', 'm'), 'm');
@@ -244,4 +246,29 @@ test('late and blank API titles cannot rewrite a newer ID-specific correction', 
   assert.equal(await read('b', 'c', 'c', 'b', 3), null);
   blocked(await read('b', 'c', 'c', '  ', 5));
   confirmed(await read('c', 'c', 'c', undefined, 6), 'c');
+});
+
+test('confirmed songs cannot erase a pending conflict at the title history limit', async () => {
+  for (const fill of ['efghij', 'efghijk']) {
+    const read = documentReader();
+    confirmed(await read('c', 'c', 'c', 'c'), 'c');
+    for (const song of fill) confirmed(await read(song, song, song, song), song);
+    blocked(await read('b', 'c', 'c'));
+    confirmed(await read('d', 'd', 'd', 'd'), 'd');
+    blocked(await read('b', 'c', 'c'));
+    for (const song of 'lmnopqrst') confirmed(await read(song, song, song, song), song);
+    blocked(await read('b', 'c', 'c'));
+    confirmed(await read('c', 'c', 'c'), 'c');
+  }
+});
+
+test('an overflowed conflict requires its own evidence after another song recovers', async () => {
+  const read = documentReader();
+  for (const song of 'cdefghijkl') blocked(await read('b', song, song, song));
+  confirmed(await read('l', 'l', 'l'), 'l');
+  confirmed(await read('m', 'm', 'm'), 'm');
+  blocked(await read('b', 'c', 'c'));
+  confirmed(await read('c', 'c', 'c', 'c'), 'c');
+  blocked(await read('b', 'd', 'd'));
+  confirmed(await read('d', 'd', 'd', 'd'), 'd');
 });

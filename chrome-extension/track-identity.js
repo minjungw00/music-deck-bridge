@@ -33,14 +33,21 @@
     if (!id || state.title !== previous.title || state.artist !== previous.artist) return state;
     return { ...state, playerTrackId: id, retainedPlayerId: true };
   }
-  // Only explicit API pairs enter this document's isolated, serializable
-  // history. A missing title or an intervening ID cannot overwrite a pair.
+  // Only API titles are evidence. Prefer keeping unresolved titles when
+  // making room for the current song. An evicted conflict still needs its
+  // own API title, even after another song has been confirmed.
   const TITLE_LIMIT = 8;
-  function rememberTitle(titles, id, rawTitle) {
-    if (!id || typeof rawTitle !== 'string') return titles;
-    const title = normalizeText(rawTitle.replace(/\s+/g, ' '));
-    if (!title || (titles[0]?.id === id && titles[0].title === title)) return titles;
-    return [{ id, title }, ...titles.filter(entry => entry.id !== id)].slice(0, TITLE_LIMIT);
+  function rememberTitle(apiTitles, unresolvedIds, id, title, phase) {
+    if (!id || !title) return { apiTitles, unresolvedIds };
+    const pending = new Set(unresolvedIds);
+    if (phase === 'confirmed') pending.delete(id);
+    else pending.add(id);
+    const titles = [{ id, title }, ...apiTitles.filter(entry => entry.id !== id)];
+    if (titles.length > TITLE_LIMIT) {
+      const oldest = titles.findLastIndex(entry => !pending.has(entry.id));
+      titles.splice(oldest > 0 ? oldest : TITLE_LIMIT, 1);
+    }
+    return { apiTitles: titles, unresolvedIds: [...pending] };
   }
 
   // Title, location and player data can change in any order. Compare each
@@ -62,23 +69,21 @@
   function resolveTrack(previous, snapshot, observation, nextEpoch) {
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
-    const prior = previous?.apiTitles ?? [];
-    const apiTitles = rememberTitle(prior, api, observation?.observedTitle);
-    const apiTitle = apiTitles.find(entry => entry.id === api)?.title;
+    const { apiTitles = [], unresolvedIds = [] } = previous ?? {};
+    const raw = observation?.observedTitle;
+    const apiTitle = api && ((typeof raw === 'string' && normalizeText(raw.replace(/\s+/g, ' '))) ||
+      apiTitles.find(entry => entry.id === api)?.title);
     const candidate = { title: snapshot?.trackConfirmed === false ? '' : title, url, api };
     const last = previous?.confirmed;
-    const phase = classifyTrack(last, candidate, apiTitle, previous?.candidate?.needsTitle);
+    const phase = classifyTrack(last, candidate, apiTitle, unresolvedIds.includes(api));
+    const evidence = rememberTitle(apiTitles, unresolvedIds, api, apiTitle, phase);
     if (phase !== 'confirmed') {
-      // An eviction during a disputed transition must not promote the
-      // forgotten pairing. Wait for corroboration before confirming again.
-      const evicted = apiTitles !== prior && prior.length === TITLE_LIMIT && !prior.some(entry => entry.id === api);
-      candidate.needsTitle = evicted || previous?.candidate?.needsTitle === true;
       candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
-      return { phase, confirmed: last, candidate, apiTitles };
+      return { phase, confirmed: last, candidate, ...evidence };
     }
     const same = previous?.phase === 'confirmed' && last?.id === api && last.title === title && last.artist === artist;
     const confirmed = { id: api, title, artist, epoch: same ? last.epoch : nextEpoch() };
-    return { phase, confirmed, apiTitles };
+    return { phase, confirmed, ...evidence };
   }
 
   function projectTrack(decision, snapshot, observation) {
