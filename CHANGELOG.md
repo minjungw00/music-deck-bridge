@@ -2,7 +2,9 @@
 
 ## 1.4.0-dev
 
-- Keep Like and Dislike on the song shown when the key was pressed. Refuse ambiguous Music tabs and check the playlist ID for Repeat and Shuffle when available.
+- Check the actual player ID before applying Like or Dislike when the address bar still shows the previous song.
+- Refuse ambiguous Music tabs. Keep Repeat and Shuffle from moving to an unrelated tab when the original closes between polls.
+- Apply the last contact to all eligible inputs when multiple reconnect timers run late.
 - Separate reconnects and native launches from command completion. Report expired waiting inputs, keep disabled-control diagnostics and ignore late launch failures after delivery.
 - Measure local command time with a monotonic clock and check expiry before launching or delivering after sleep.
 - Wake a discarded Music tab on the first Deck playback, navigation or volume input when Chromium replaces its tab ID.
