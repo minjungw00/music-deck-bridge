@@ -184,19 +184,53 @@ test('restore waits for a late slider render on a replacement control', async ()
   assert.equal(p.state.muteClicks, 2);
 });
 
-test('a second rounded render after the initial correction settles before the next step', async () => {
+for (const delay of [80, 250, 420]) {
+  test(`a second rounded render at ${delay} ms settles before the next step`, async () => {
+    const p = roundedPlayer();
+    await p.send();
+    const change = p.slider.dispatchEvent;
+    let rendered = false;
+    p.slider.dispatchEvent = event => {
+      change(event);
+      if (p.state.changes.length === 1) setTimeout(() => { rendered = true; p.display(25); }, delay);
+    };
+    await p.send();
+    assert.equal(rendered, true, 'unmute released the queued step before the delayed render');
+    await p.send('volume_delta', 4);
+    assert.deepEqual(p.state.changes, [27, 27, 31]);
+    assert.equal(p.state.muteClicks, 2);
+  });
+}
+
+test('late changes from a user or another song cannot trigger a second correction', async () => {
+  for (const cause of ['input', 'track', 'gain', 'unrelated value', 'bridge']) {
+    const p = roundedPlayer();
+    await p.send();
+    const unmute = p.request({ type: 'player-volume', command: 'mute' });
+    await new Promise(resolve => setTimeout(resolve, 220));
+    if (cause === 'input') p.slider.dispatchInput();
+    if (cause === 'track') p.api.getVideoData = () => ({ video_id: 'bbbbbbbbbbb' });
+    if (cause === 'gain') p.media.volume = 0.12;
+    if (cause === 'bridge') await p.send('volume_set', 26);
+    else p.display(cause === 'unrelated value' ? 26 : 25);
+    const result = await unmute;
+    assert.equal(result.ok, cause !== 'unrelated value', cause);
+    assert.deepEqual(p.state.changes, cause === 'bridge' ? [27, 26] : [27], cause);
+  }
+});
+
+test('an initially correct slider can still be rounded late by the site', async () => {
   const p = roundedPlayer();
   await p.send();
-  const change = p.slider.dispatchEvent;
-  p.slider.dispatchEvent = event => {
-    change(event);
-    if (p.state.changes.length === 1) setTimeout(() => p.display(25), 80);
+  p.button.click = () => {
+    p.media.muted = false;
+    p.display(27);
+    setTimeout(() => p.display(25), 250);
   };
   await p.send();
-  await new Promise(resolve => setTimeout(resolve, 100));
+  await new Promise(resolve => setTimeout(resolve, 110));
   await p.send('volume_delta', 4);
-  assert.deepEqual(p.state.changes, [27, 27, 31]);
-  assert.equal(p.state.muteClicks, 2);
+  assert.deepEqual(p.state.changes, [27, 31]);
 });
 
 test('a manual adjustment on a new slider cancels any pending correction', async () => {

@@ -124,7 +124,11 @@
       const active = volumeControl();
       if (active?.current === entry.value) {
         stableSince ??= Date.now();
-        return Date.now() - stableSince < 140;
+        // A second render can follow several hundred ms after the first
+        // apparent success. Hold the volume queue while another correction
+        // is possible. Never schedule a write after returning to the caller.
+        const settleMs = writes < 2 ? 500 : 140;
+        return Date.now() - stableSince < settleMs;
       }
       stableSince = null;
       // A visible button normally renders a positive value after unmute.
