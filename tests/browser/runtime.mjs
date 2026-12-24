@@ -54,9 +54,10 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   }
   await startBridge();
   const extension = join(root, 'chrome-extension');
-  const launchBrowser = () => chromium.launchPersistentContext(join(temp, 'profile'), {
+  const launchBrowser = (restoreSession = false) => chromium.launchPersistentContext(join(temp, 'profile'), {
     channel: 'chromium', headless: true,
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
+    args: [...(restoreSession ? ['--restore-last-session'] : []),
+      `--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
       `--host-resolver-rules=MAP music.youtube.com 127.0.0.1:${site.address().port}`, '--ignore-certificate-errors'],
   });
   browser = await launchBrowser();
@@ -660,4 +661,23 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     assert.equal(await page.evaluate(() => document.body.dataset.ignoredResumeClick), undefined);
   }
   t.diagnostic('Three presses before Chrome connected and four during modeled startup each alternated playback after confirmation. Volume and Repeat applied during both waits.');
+
+  // Restoring a watch URL distinguishes session restoration from opening a
+  // new Music home tab. The launcher is still the bridge's test substitute.
+  holdStartup = false;
+  const beforeRestore = browser.pages().find(page => page.url().startsWith(musicURL));
+  await beforeRestore.goto(watch);
+  const lastWorker = browser.serviceWorkers()[0];
+  await until(() => lastWorker.evaluate(async token =>
+    (await post('/status', { token })).player?.key === 'aaaaaaaaaaa', token), 'watch tab published before restart');
+  await browser.close();
+  browser = null;
+  await postEvent('toggle');
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  browser = await launchBrowser(true);
+  const resumed = await until(() => browser.pages().find(page => page.url() === watch), 'session restored the watch tab');
+  await resumed.waitForLoadState();
+  await until(() => resumed.evaluate(() => playing), 'startup input reached the restored tab');
+  assert.deepEqual(await resumed.evaluate(() => playbackInputs.slice()), ['play']);
+  assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
 });
