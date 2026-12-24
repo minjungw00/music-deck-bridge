@@ -222,12 +222,35 @@
       return { result: { ok: false, retry: true } };
     }
 
+    // Check the same target and deadline both before and after waiting for
+    // readiness. Keep the final check and the input on the same event turn.
+    function dispatchError(state) {
+      return playbackScopeError(state) || error(state) || (Date.now() >= deadline ? 'command-timeout' : null);
+    }
+    function readyForInput(state) {
+      return state.ready && (!navigation || started(state));
+    }
+    function beginConfirmation() {
+      deadline = Math.min(expires, Date.now() + 10000);
+      diagnostic.phase = 'confirm';
+    }
+    function playbackInput(state, explicitApi, bufferingPause) {
+      // The toggle button may still show the previous state for held inputs.
+      const heldReady = preceding && state.ready;
+      if (bufferingPause || ((heldReady || explicitApi) && state.playing && typeof state.api?.pauseVideo === 'function')) {
+        return 'pause-api';
+      }
+      const startupPlay = !navigation && state.ready && state.state === -1 && !(state.media?.readyState > 0);
+      if ((heldReady || startupPlay || explicitApi) && !state.playing && typeof state.api?.playVideo === 'function') {
+        return 'play-api';
+      }
+      return navigation ? 'navigate-button' : state.playing ? 'pause-button' : 'play-button';
+    }
+
     async function prepareAndDispatch() {
       let before = read();
-      const initialScopeError = playbackScopeError(before);
-      if (initialScopeError) return { result: failure(initialScopeError) };
-      if (error(before)) return { result: failure(error(before)) };
-      if (Date.now() >= deadline) return { result: failure('command-timeout') };
+      const initialError = dispatchError(before);
+      if (initialError) return { result: failure(initialError) };
       if (!before.ready && !dispatchOnly && !canStart(before)) return { result: { ok: false, retry: true } };
       if (waitingPlayer) {
         if (!samePlayer(waitingPlayer, before)) return { result: failure('player-changed') };
@@ -236,8 +259,9 @@
       // Only initialization occupies the queue. Later Play/Pause interrupts
       // undispatched navigation at the next bounded observation tick.
       let primed = false;
-      while (!before.ready || (navigation && !started(before))) {
-        if (error(before)) return { result: failure(error(before)) };
+      while (!readyForInput(before)) {
+        const readinessError = error(before);
+        if (readinessError) return { result: failure(readinessError) };
         if (Date.now() >= deadline) return { result: failure('player-not-ready') };
         if (!navigation && canStart(before)) break;
         if ((before.ready || canStart(before)) && navigation && !before.playing && !primed) {
@@ -248,17 +272,16 @@
           primed = true;
         }
         before = read();
-        if (error(before)) return { result: failure(error(before)) };
-        if (before.ready && (!navigation || started(before))) break;
+        const startupError = error(before);
+        if (startupError) return { result: failure(startupError) };
+        if (readyForInput(before)) break;
         await recovery.step(before);
         diagnostic.phase = 'prepare';
         readinessRetries++;
         await wait(); before = read();
       }
-      const scopeError = playbackScopeError(before);
-      if (scopeError) return { result: failure(scopeError) };
-      if (error(before)) return { result: failure(error(before)) };
-      if (Date.now() >= deadline) return { result: failure('command-timeout') };
+      const finalError = dispatchError(before);
+      if (finalError) return { result: failure(finalError) };
       if (!navigation) request.target = before;
       recovery.clear();
       if (type === 'play' && before.playing) {
@@ -266,8 +289,7 @@
         // A new tab may already have requested playback and still be buffering.
         events.subscribe(before);
         control.latest = sequence;
-        deadline = Math.min(expires, Date.now() + 10000);
-        diagnostic.phase = 'confirm';
+        beginConfirmation();
         return { before };
       }
       const match = findButton(selector);
@@ -281,20 +303,15 @@
       events.watchSeek(before.media);
       control.latest = sequence;
       const bufferingPause = canPauseDuringBuffering(before);
-      // The player can confirm a transition before its toggle button has updated.
-      // For held inputs choose the explicit action from the confirmed player state.
-      const heldReady = preceding && before.ready;
-      const startupPlay = !navigation && before.ready && before.state === -1 && !(before.media?.readyState > 0);
-      if (bufferingPause || ((heldReady || explicitApi) && before.playing && typeof before.api?.pauseVideo === 'function')) requestPause(before);
-      else if ((heldReady || startupPlay || explicitApi) && !before.playing && typeof before.api?.playVideo === 'function') {
-        await requestPlay(before, true);
-      } else {
-        diagnostic.phase = navigation ? 'navigate-button' : before.playing ? 'pause-button' : 'play-button';
+      const input = playbackInput(before, explicitApi, bufferingPause);
+      if (input === 'pause-api') requestPause(before);
+      else if (input === 'play-api') await requestPlay(before, true);
+      else {
+        diagnostic.phase = input;
         diagnostic.capture(before);
         button.click();
       }
-      deadline = Math.min(expires, Date.now() + 10000);
-      diagnostic.phase = 'confirm';
+      beginConfirmation();
       return { before, bufferingPause };
     }
 
@@ -302,7 +319,8 @@
       const observe = navigation ? observeNavigation(before) : observePlayback(before, recoverBufferedPause);
       while (Date.now() < deadline) {
         const after = read();
-        if (error(after)) return failure(error(after));
+        const reason = error(after);
+        if (reason) return failure(reason);
         const result = await observe(after);
         if (result) return result;
         await wait();
