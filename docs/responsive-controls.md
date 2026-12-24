@@ -1,0 +1,87 @@
+# Responsive player controls
+
+**Proposed for 1.4.0-dev.** This design builds on the [compact player measurements](verification/runtime.md#compact-player-follow-up) and the existing [command lifecycle](architecture.md#command-dispatch-and-confirmation). It describes work to implement and verify.
+
+## Decision
+
+Keep the selected browser, document and song fixed across a layout change. Resolve the active player inside that document, read its state and choose a safe way to perform each action. A change in width, zoom, focus, visibility or markup can trigger a fresh observation. It can never initiate playback or repeat a command.
+
+Use a verified site API when its behavior matches the action. Keep the site's controls for operations whose semantics belong to the site, including volume scaling, queue order and ratings. The compact menu provides another route to some of those controls. This costs an extra UI interaction and may briefly expose the menu. Guessing API names or clicking the first hidden match risks changing a different player. Pixel thresholds would also break when the site changes its layout.
+
+## Selecting one player
+
+1. Preserve the existing browser session, tab, document and track checks. The Deck addresses its selected browser. A popup addresses its own browser. A layout change never authorizes another target.
+2. Enumerate connected `ytmusic-player-bar` roots. Exclude inert, hidden, accessibility-hidden and CSS-hidden roots, including hidden ancestors. Check for a rendered box. Do not require focus, viewport intersection or a foreground tab.
+3. Prefer a unique eligible root associated with the current media or player API and confirmed track. Discard conflicting identities. When identity evidence is partial, accept a single eligible root under the existing readiness rules. If two plausible roots remain, report ambiguity. Never break ties by DOM order, title alone, or by trying a second player.
+4. Resolve the bar's controls, nested player controls, menu, rating renderer, sliders, title, byline and artwork within that scope. Associate detached controls only with positive evidence of ownership. Deduplicate nested matches. Preserve the existing media and Media Session fallbacks when no root is usable. Matching metadata alone cannot authorize a click.
+
+Keep DOM references local to one execution world. Use one fixed, self-contained `MAIN` entry point so state, playback, queue and volume operations share a resolver. Move the volume helper inside the serialized function and branch before playback request registration. Keep the router's separate message allowlists, argument checks and response shapes.
+
+In the isolated world, expose the root resolver from `content/metadata.js` to the command executor and observer. Test the two resolvers against the same DOM cases. They must agree when only DOM evidence is available. Never send nodes, executable code or page-supplied selectors through the bridge.
+
+## State and available actions
+
+For each action compute an observed value, a route (`api`, `button`, `menu` or `none`) and a reason when unavailable. Polling, reconnection and popup rendering are read-only. Recompute the route immediately before input.
+
+| Action | Read and dispatch | Confirm |
+| --- | --- | --- |
+| Play, Pause, Current Track | Preserve existing explicit Play/Pause and buffering rules, including direct Pause of a confirmed playing track. Use the active enabled toggle when the existing policy calls for it. | Existing media and API confirmation. A later Pause or manual intervention cancels pending resume work. |
+| Previous, Next | Use the active enabled navigation control. If absent, admit an alternative only after verifying equivalent queue and restart behavior. | Track or queue movement, or the existing same-song seek evidence for Previous. |
+| Repeat | Read the active owner's `repeatMode`. Use the visible desktop button or the owner's `#expand-repeat`. | A valid mode change on the same queue. |
+| Shuffle | Read explicit pressed state from the active control, then the owner's `shuffleOn`. Recognize both `.shuffle` and `#expand-shuffle`. | A boolean transition or the existing verified same-item queue permutation. Preserve one-shot shuffle semantics. |
+| Like, Dislike | Read the scoped renderer's rating independently of button visibility. Use the enabled button on the confirmed song, including a verified equivalent in a song menu if present. | Expected rating or undo on the original track. Preserve the Dislike-before-skip observation. |
+| Mute, volume keys and dial | Use the active bar's slider and mute control. Preserve the guarded compact mute API fallback, exact percentage, manual cancellation and correction limits. | Check the media mute state and the active slider's value and displayed percentage. Drop saved restoration state on a conflicting target. |
+| Open | Keep the existing browser and tab selection policy. | Tab open or focus only. Never issue Play. |
+
+Explicit disablement, unplayable media and applicable site restrictions take precedence over alternatives. Keep each action independent. A missing rating or queue control cannot block Pause.
+
+### Routes that need site validation
+
+| Missing control | Evidence required before enabling an alternative |
+| --- | --- |
+| Previous | Compare a candidate player API or compact navigation control with the normal button at the start and middle of a track and at the beginning of the queue. Require the same restart, navigation and disabled behavior. Seeking to zero alone does not implement Previous. |
+| Like or Dislike | Verify that a compact action belongs to the current song, exposes the current rating and supports both applying and undoing it. Reject unrelated list items and stale menus. Verify Dislike on a fixture that advances immediately. Do not call private account endpoints. |
+| Repeat or Shuffle without a menu opener | Require a verified operation on the active queue with the same mode transitions or reorder behavior. A readable property does not imply that assigning to it updates the queue. |
+
+Until a route passes these checks, report the affected action as unavailable and suggest widening the Music window only when the control is hidden. Keep unrelated controls usable.
+
+## Compact menu transaction
+
+Use a visible enabled control first. If the user already opened the menu, use the visible item and leave the menu alone. For a closed menu, require an enabled opener on the active root, evidence of the matching menu action and a known starting state. A hidden menu item can identify a possible route. Only a visible, enabled target can receive the action.
+
+1. Serialize Repeat and Shuffle together per document in the injected player, including startup and standalone requests. Resolve the baseline when the request reaches the front. Keep Pause independent. Waiting for the menu counts against the original dispatch deadline. Confirmation keeps its existing deadline.
+2. Open once and wait for the menu to render. Recheck the request, root, track, baseline, locks and exact menu item after each wait. A replaced root allows fresh discovery before input only if the target is still proven and no menu interaction has started.
+3. Mark the action dispatched immediately before the single click or API call. Confirm by reading the resulting state, even if the menu closes. Never fall through to another route after an uncertain response. Keep the existing bounded startup and buffering exceptions independent of layout recovery.
+4. In cleanup, release observers and the shared queue. Close only the same still-open menu this request opened, while the document and owner match, the deadline permits and the user has not interacted with it. Never steal focus, send Escape, click outside the player or reopen a menu to clean up. A cleanup failure cannot replay the action.
+
+If the user closes the menu or the layout changes during preparation, end the attempt without a media action. Once dispatched, a replacement control can supply confirmation only for the same logical player and expected transition. Otherwise report an unconfirmed outcome.
+
+## Synchronization and compatibility
+
+The isolated runtime watches the resolved root and its replacement. Coalesce resize, visibility, menu and relevant DOM changes into the existing synchronization scheduler. Rebind observers when the root changes, recheck on the existing periodic fallback and disconnect on teardown. Discard superseded reads after an asynchronous `MAIN` observation. Keep the existing track mismatch and page lifetime checks. Do not classify a slow or frozen tab as a compact layout.
+
+Keep [protocol 1](protocol.md#optional-repeat-and-shuffle-controls), the current permissions and the existing browser capability flags. Use the following additive proposal for live data only.
+
+- Publish `repeatMode` and `shuffleEnabled` only when known and usable. A verified menu route counts as usable while closed. Publish `rating` when known and at least one rating action is usable. Check Like and Dislike independently before dispatch. Otherwise keep the legacy value `null`.
+- Add optional `controlIssues` to live `/sync` state, `/status` player and standalone popup snapshots. Keys are limited to `prev`, `next`, `toggle`, `mute`, `volume`, `like`, `dislike`, `repeat` and `shuffle`. Values are limited to `hidden`, `disabled`, `missing` and `ambiguous`. An omitted entry provides no additional information. Replace the map on each snapshot. Ignore unknown entries. Never persist it in last-track data or infer support from a saved player.
+- Merge issues by action after the existing identity check in `track-identity.js`. The isolated world owns ratings. `MAIN` owns the other actions. Preserve both sets when merging. Attach live issues after standalone last-track normalization. Include them in the plugin registry's change signature and HTTP player projection.
+- Apply the same decision to fresh Deck inputs, paired popups and standalone popups. Preserve stale refresh and cold-start preparation. A missing control may wait within the preparation budget. A confirmed layout restriction on a ready player fails promptly. Only an attempt with no input and no menu interaction may report a retryable preparation failure.
+- Keep existing command failure codes for older peers. Use the bound live issue to explain the affected control in the popup and inspector. Capture the issue with its browser, action and failure record so changing targets cannot rewrite the explanation. If a command discovers a new restriction, schedule a fresh observation. Never attach a later unrelated snapshot to an old failure. Omitted fields retain the existing behavior.
+
+For example, a closed compact menu with a verified Repeat route and a hidden Like button can report `repeatMode: "NONE"`, `rating: null` and `controlIssues: {like: "hidden"}`. Repeat is enabled. Like can explain that the window needs more space. A real initialization failure continues to use the existing readiness guidance. Keep all eight locales aligned. Diagnostics use bounded enums and counts only, without page content, URLs, track identifiers or tokens.
+
+## Implementation and verification order
+
+| Step | Change together | Acceptance check |
+| --- | --- | --- |
+| 1. Player selection | `content/metadata.js`, `content/runtime.js`, `background/player-playback.js`, `background/page-controls.js` and `background/message-router.js` | With the hidden bar first or last, all reads and inputs agree on the active root. Ambiguous roots receive zero actions. A wide → narrow → wide cycle restores the original volume after mute, including when the inactive bar remains. |
+| 2. Compact actions | `content/commands.js`, the injected functions and `background/tab-commands.js` | No polling opens a menu. Concurrent Repeat and Shuffle each take effect once. A user-owned menu stays open. A user close or target change before dispatch produces zero media inputs. A lost result produces no second click. |
+| 3. State and feedback | `background/player-sync-service.js`, `background/local-player.js`, `popup/player-selection.js`, plugin normalization, registry change detection, HTTP projection, command service and inspector | A change in eligibility alone updates the UI. Check both popup paths, Deck keys and dials, missing fields, malformed issues, old/new peer combinations, stale refresh and saved-player startup. The inspector distinguishes layout restrictions from loading and preserves recovery history. |
+| 4. Browser validation | Extend [control fixtures](../tests/browser/controls.mjs) and [runtime tests](../tests/browser/runtime.mjs), then verify packaged builds | Exercise the matrix below. Record actual site observations separately from automated fixtures in [runtime verification](verification/runtime.md). |
+
+Run steps 1–3 with focused tests before combining them. Use the [local checks](development.md#local-checks) and browser suite for integration. Verify that the packaged function works after serialization in Chromium and Firefox.
+
+- **Layouts** — sample both sides of the observed 1150, 936 and 616 CSS pixel boundaries, change zoom and cross multiple boundaries without reloading. Also vary the DOM independently of width. Include disabled ancestors, a collapsed menu, an already-open menu, a replaced control and a layout with no alternative.
+- **Lifecycle** — switch tracks, tabs and browser targets before and after input. Include hidden tabs, minimized windows, a frozen tab, navigation, a delayed acknowledgment and worker restart. Confirm no focus change from ordinary layout recovery and no stale input on return.
+- **Regressions** — verify the 26% and 27% mute cycles and four-point adjustments, delayed slider replacement, rating undo, Dislike with immediate skip and shuffle by permutation. On a local player, pause immediately after Next and observe for at least a minute and after reload. Require zero additional Play requests from reconciliation. Test separate physical dial behavior before claiming hardware coverage.
+- **Site evidence** — repeat the compact checks with signed-in Chrome and signed Firefox. Include Edge before claiming its live-site behavior. For each action record the chosen route, actual outcome and restoration. Explicitly list layouts where no safe route was verified.

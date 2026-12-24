@@ -157,6 +157,8 @@ Test-only `/__test/*` routes and deterministic PIN/port overrides are enabled on
 
 ## Player selection and state
 
+The [responsive player controls proposal](responsive-controls.md) covers selecting controls within a chosen Music document. The behavior below describes the current implementation.
+
 ### Player lifecycle
 
 The plugin and the Chrome last-track cache prefer the installed Music app, then a playing candidate, then the active Music tab in the last-focused Chrome window. If those criteria tie, the previously selected eligible player remains selected. Periodic updates refresh its lease without changing the tie-break. The plugin uses a 90-second lease to accommodate idle throttling. Tab-close notifications remove the closed player, and authenticated browser polls reconcile tab IDs after browser or worker restart.
