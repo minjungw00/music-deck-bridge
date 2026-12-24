@@ -472,6 +472,50 @@ for (const acknowledged of [true, false]) {
   });
 }
 
+for (const reconnect of ['during grace', 'after launch']) {
+  test(`an ACK between fresh inputs keeps a single startup batch when reconnecting ${reconnect}`, async () => {
+    for (const ids of [[], [2]]) {
+      const h = withOriginalTab();
+      const poll = h.channel(true, true, true, [1], true, 'original');
+      Object.assign(h.session, { online: true, contactUntil: 4000 });
+      const old = h.commands.request('volume_delta', 4);
+      await h.advance(250);
+      const play = h.commands.request('toggle');
+      await h.advance(100);
+      h.session.contactUntil = 4350;
+      h.commands.acknowledge(poll.replies[0].data.commands[0].id, true);
+      assert.equal(await old, true);
+      await h.advance(100);
+      const next = h.commands.request('next');
+      await h.advance(2000);
+      await h.advance(220);
+      if (reconnect === 'after launch') {
+        await h.advance(330); // Original grace ends. The ACK renewed it.
+        h.session.online = false;
+        await h.advance(350);
+        await h.advance(1);
+      }
+      const launches = reconnect === 'after launch' ? 1 : 0;
+      assert.equal(h.launches.length, launches);
+      for (const type of ['toggle', 'next']) {
+        const response = h.channel(true, true, true, ids, true, 'restarted');
+        assert.equal(response.replies.length, 1);
+        const [delivery] = response.replies[0].data.commands;
+        assert.equal(delivery.type, type);
+        assert.equal(delivery.nativeLaunched, launches === 1 && type === 'toggle');
+        assert.equal(delivery.startup, true);
+        assert.equal(delivery.pageId, undefined);
+        if (ids.length) assert.equal(delivery.preferredTabId, ids[0]);
+        h.commands.acknowledge(delivery.id, true);
+      }
+      assert.deepEqual(await Promise.all([play, next]), [true, true]);
+      await h.advance(45000);
+      assert.equal(h.launches.length, launches);
+      assert.equal(h.timers.size, 0);
+    }
+  });
+}
+
 test('continued status traffic cannot make a live Toggle launch after the browser eventually exits', async () => {
   const h = withOriginalTab();
   h.channel(true, true, true, [1], true, 'original');
@@ -531,6 +575,33 @@ test('a replacement worker arriving during the grace period takes only the fresh
   h.commands.acknowledge(delivery.id, true);
   assert.deepEqual(await Promise.all([previous, fresh]), [null, true]);
   assert.equal(h.commands.lastError, '');
+  assert.equal(h.timers.size, 0);
+});
+
+test('a delayed timer drops an expired volume step but still launches for a fresh transport input', async () => {
+  const h = withOriginalTab();
+  const poll = h.channel(true, true, true, [1], true, 'original');
+  Object.assign(h.session, { online: true, contactUntil: 4000 });
+  const old = h.commands.request('mute');
+  await h.advance(250);
+  const expired = h.commands.request('volume_delta', 4);
+  await h.advance(1250); // The ACK arrives outside the volume dispatch window.
+  h.session.contactUntil = 5500;
+  h.commands.acknowledge(poll.replies[0].data.commands[0].id, true);
+  assert.equal(await old, true);
+  await h.advance(100);
+  const fresh = h.commands.request('next');
+  h.session.online = false;
+  await h.advance(2900); // Both timers run together when the newer grace period ends.
+  await h.advance(1);
+  assert.equal(await expired, null);
+  assert.equal(h.launches.length, 1);
+  const response = h.channel(true, true, true, [2], true, 'restarted');
+  const [delivery] = response.replies[0].data.commands;
+  assert.equal(delivery.type, 'next');
+  assert.equal(delivery.nativeLaunched, true);
+  h.commands.acknowledge(delivery.id, true);
+  assert.equal(await fresh, true);
   assert.equal(h.timers.size, 0);
 });
 

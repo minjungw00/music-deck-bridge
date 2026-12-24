@@ -61,12 +61,13 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const delivered = pending.some(item => item.state === 'delivered');
     // A final ACK can settle the old delivery without opening the next
     // poll. The fresh inputs waiting for that poll still need a launch.
-    if (!delivered && !pending.some(item => item.gapUntil)) return false;
+    if (!delivered && !pending.some(item => item.gapUntil)) return;
     startup.reset();
     if (delivered) {
       for (const old of detached.values()) old.finish(false, 'command-superseded');
       browserRequests.clear();
     }
+    let firstFresh;
     for (const item of pending) {
       if (!delivered && !item.gapUntil) continue;
       if (item.state === 'delivered') detached.set(item.id, item);
@@ -79,9 +80,10 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
         item.live = false;
         item.gapUntil = 0;
         browserRequests.set(item.id, item);
+        firstFresh ??= item;
       } else item.finish(false, 'command-superseded');
     }
-    return true;
+    return firstFresh;
   }
   function watchDeliveryGap(request, cold) {
     const budget = dispatchBudget(request.type);
@@ -100,9 +102,10 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
           return;
         }
       }
-      if (!browserWaiter && request.gapUntil && !session.online && !session.pairingRequired &&
-          !session.blocked && disconnectBrowser()) {
-        if (browserRequests.has(request.id)) startup.schedule(now() - request.issuedAt);
+      if (!browserWaiter && request.gapUntil && !session.online && !session.pairingRequired && !session.blocked) {
+        // The timer that fired first may belong to an expired input.
+        const firstFresh = disconnectBrowser();
+        if (firstFresh) startup.schedule(now() - firstFresh.issuedAt);
         return;
       }
       request.gapUntil = 0;
@@ -230,8 +233,10 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     // A fresh input during the contact grace period gets one bounded check.
     if (!popup && !browserWaiter && browserChannel?.concurrent && session.online === false) disconnectBrowser();
     const pending = [...browserRequests.values()];
-    const deliveries = pending.filter(item => item.state === 'delivered');
-    const gapUntil = !popup && !browserWaiter && browserChannel?.concurrent && deliveries.length &&
+    // Inputs either side of the last ACK are waiting for the same poll.
+    // Keep their own dispatch deadlines, but share the launch decision.
+    const waiting = pending.filter(item => item.state === 'delivered' || item.gapUntil);
+    const gapUntil = !popup && !browserWaiter && browserChannel?.concurrent && waiting.length &&
       session.contactUntil > now() ? session.contactUntil : 0;
     let duplicateOf;
     if (type === 'open') {
@@ -246,12 +251,12 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     let resolve;
     const promise = new Promise(done => { resolve = done; });
     const issuedAt = now();
-    const cold = !popup && !state?.title && deliveries.some(item => item.startup);
+    const cold = !popup && !state?.title && waiting.some(item => item.startup);
     const timeout = isQueue && !queueStartup ? 4000 : 45000;
     const request = {
       id: newId(), type, amount, promise, result, state: 'queued', order: ++latestRequest,
       popup, issuedAt, startup: !state?.title && !popup, duplicateOf, gapUntil,
-      live: deliveries.length > 0 && !cold,
+      live: waiting.length > 0 && !cold,
       expiresAt: issuedAt + timeout, preferredTabId: entry ? Number(entry[0]) : null,
       // Capture the page on input, never from a later poll after a reload.
       pageId: type !== 'open' && state?.title ? state.pageId : undefined,
@@ -294,7 +299,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
         request.finish(ok, ok === null ? 'command-superseded' : duplicateOf.result.error);
       }
     });
-    if (deliveries.length) watchDeliveryGap(request, cold);
+    if (waiting.length) watchDeliveryGap(request, cold);
     browserRequests.set(request.id, request);
     playbackTrace(request, 'bridge-queued');
     flushBrowserRequest();
