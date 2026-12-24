@@ -42,6 +42,10 @@ Through `863721b`, loopback tests withheld the result and the next poll. Open an
 
 The player model reproduced a PAUSED destination blocked by buffering on the previous selection. Both navigation buttons then started the new track once while preserving same-track Pause. Decreasing volume at muted zero or setting zero caused no write and retained 27% through unmute. Node passed 522 tests and Python passed 11. All 17 Chromium integration tests, 13 Windows Edge control and layout tests and 12 Playwright Firefox page tests passed on browser version 159. Static and local Firefox package checks passed. The browser tests used local player models. This revision was not installed in the user's profiles.
 
+Through `c308d29`, the loopback tests now verify that a valid document ID survives the initial sync and delivery. The earlier placeholder was discarded during normalization. With a valid ID, startup originally timed out when Music restored a tab. A final acknowledgment, sync or status request just after a new input could also lose that input. All seven timing and restoration comparisons passed after the fixes. Continuous traffic still expired a blocked live input.
+
+Chromium 159 restored the previous watch URL with one Music tab and one Play input. The extension worker and session restoration were real. The site and native launcher were simulated. Node passed 533 tests, Python passed 11 and Chromium passed 17 integration tests. Windows Edge 159 passed 13 control and layout tests and Playwright Firefox 159 passed 12 page tests. The latter two runs did not test session restoration. Static and local Firefox package checks passed.
+
 ### December 24 Windows Virtual Stream Deck
 
 The installed plugin and Chrome extension matched the local 1.4.0-dev build `4c71d50`. Windows UI automation operated Stream Deck 8.0.0.24582, Chrome 159.0.8154.59 and Firefox 162.0.2 with signed-in YouTube Music tabs. The target switched from Chrome to Firefox and back. The other player stayed paused. Both browsers handled virtual Play/Pause, Next, Previous and Repeat, plus popup playback and Like/undo.

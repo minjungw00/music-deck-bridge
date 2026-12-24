@@ -5,7 +5,8 @@
 - Stop Previous and Next recovery when the site pauses during buffering, including when the same loaded track reports an unstarted state. A new track can still start if the previous track was buffering. Confirm Pause across temporary startup states.
 - Detect unexpected mute and delayed slider rollback after volume changes. Check the intermediate steps of a queued dial rotation without delaying every step for a second render.
 - Release local ports and pending commands when the Stream Deck host disconnects. Release pending command slots when the browser reconnects first, including when an earlier Open lost its reply.
-- Retain fresh Deck inputs during the connection grace period and slow browser startup. Expire stale inputs before they can launch the browser late.
+- Retain fresh Deck inputs when the last command result or player update arrives just before the browser exits. Expire stale inputs before they can launch the browser late.
+- Keep playback, navigation and volume controls working when the browser restores a single Music tab during startup.
 - Restore the exact slider value after a bridge mute and unmute when the player and gain are unchanged, including across layout switches and delayed slider updates. A new manual adjustment cancels restoration.
 - Keep the original level when the site ignores unmute, rejects an adjustment or already displays zero during mute. Wait for late rounding before applying the next dial step.
 - Report rejected volume changes and use the displayed percentage for subsequent adjustments and mute cycles.
