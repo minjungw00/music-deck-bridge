@@ -1008,6 +1008,9 @@
         const initial = muteState();
         const expectUnmuted = next > 0 && !initial.muted && !initial.apiMuted;
         if (!inTime()) return false;
+        // A muted zero can hide a nonzero gain. Rewriting that zero would
+        // discard the remembered percentage without changing the display.
+        if (next === 0 && confirmed(control, 0) && initial.muted && initial.apiMuted !== false) return true;
         let accepted = false;
         try {
           writeVolume(control, next);

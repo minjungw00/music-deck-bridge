@@ -265,6 +265,23 @@ for (const [command, amount] of [['volume_delta', 4], ['volume_set', 31]]) {
   });
 }
 
+for (const [command, amount] of [['volume_delta', -4], ['volume_set', 0]]) {
+  test(`${command} at the muted lower bound keeps the exact level without writing zero`, async () => {
+    const p = roundedPlayer();
+    await p.send();
+    const change = p.slider.dispatchEvent;
+    let writes = 0;
+    p.slider.dispatchEvent = () => { writes++; };
+    await p.send(command, amount);
+    assert.equal(p.media.muted, true);
+    assert.equal(p.api.getVolume(), 7);
+    p.slider.dispatchEvent = change;
+    await p.send();
+    assert.equal(p.slider.value, 27);
+    assert.equal(writes, 0);
+  });
+}
+
 test('a failed unmute preserves the exact level for a later explicit retry only', async () => {
   for (const intervening of ['none', 'input', 'track', 'gain', 'manual cycle']) {
     const p = roundedPlayer();
