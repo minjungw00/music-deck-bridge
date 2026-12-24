@@ -16,12 +16,16 @@
   function trackKey({ title, artist, trackId }) {
     return trackId || JSON.stringify([title, artist]);
   }
-  // This ID is a constraint on a future rating, never proof that the
-  // player is ready. MAIN must still observe it before clicking.
+  function knownTrackId(state) {
+    return normalizeTrackId(state?.trackId) || normalizeTrackId(state?.playerTrackId);
+  }
+  // Keep a known ID as a constraint across URL or playlist changes. Never
+  // invent a URL key or carry a playlist over to the new observation.
   function retainPlayerId(state, previous) {
-    if (!previous?.playerTrackId || state?.trackId || state?.playerTrackId || !state?.title) return state;
-    if (state.playlistId !== previous.playlistId || trackKey(state) !== trackKey(previous)) return state;
-    return { ...state, playerTrackId: previous.playerTrackId };
+    if (!state?.title || state.trackId || state.playerTrackId) return state;
+    const id = knownTrackId(previous);
+    if (!id || state.title !== previous.title || state.artist !== previous.artist) return state;
+    return { ...state, playerTrackId: id };
   }
   // Only live snapshots carry control availability. Ignore arbitrary page data
   // and keep a deterministic order for the registry's change signature.
@@ -57,7 +61,7 @@
     if (merged.volume != null) merged.volume = observedVolume(merged);
     return merged;
   }
-  const api = Object.freeze({ normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, retainPlayerId, normalizeControlIssues,
+  const api = Object.freeze({ normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, retainPlayerId, normalizeControlIssues,
     unreadableVolume, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;

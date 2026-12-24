@@ -205,3 +205,23 @@ test('an API gap keeps the rating target only for the same document and labels',
     assert.equal(h.published.playerTrackId, expected);
   }
 });
+
+test('losing URL information cannot turn a known song into a labels-only rating target', async () => {
+  let observedTrackId = 'aaaaaaaaaaa';
+  const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
+  for (const [trackId, playlistId, id, expected] of [
+    ['aaaaaaaaaaa', 'PLfirst', 'aaaaaaaaaaa', undefined],
+    ['', 'PLfirst', '', 'aaaaaaaaaaa'],
+    ['', '', '', 'aaaaaaaaaaa'],
+    ['', 'PLsecond', '', 'aaaaaaaaaaa'],
+    ['', 'PLsecond', 'bbbbbbbbbbb', 'bbbbbbbbbbb'],
+  ]) {
+    observedTrackId = id;
+    const pending = h.sync('Song', { pageId: 'one', artist: 'Artist', trackConfirmed: true, trackId, playlistId });
+    await flush();
+    h.requests.at(-1).resolve();
+    await pending;
+    assert.equal(h.published.playerTrackId, expected);
+    assert.equal(h.published.playlistId, playlistId);
+  }
+});
