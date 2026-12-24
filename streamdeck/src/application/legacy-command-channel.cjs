@@ -1,4 +1,5 @@
 'use strict';
+const { createCommandPoll } = require('./command-poll.cjs');
 const { isLegacyCommand, isRatingCommand } = require('../../../chrome-extension/command-policy.js');
 const { trackKey } = require('../domain/player-state.cjs');
 const { limit } = require('../domain/values.cjs');
@@ -49,29 +50,12 @@ function createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout
     if (immediately.length) return channel.reply({ commands: immediately });
     const set = listenWaiters.get(clientId) || new Set();
     listenWaiters.set(clientId, set);
-    let complete = false;
-    const waiter = {
-      timer: null,
-      reply(message, status = 200) {
-        if (complete) return;
-        complete = true;
-        clearTimeout(waiter.timer);
-        set.delete(waiter);
-        if (!set.size) listenWaiters.delete(clientId);
-        channel.reply(message, status);
-      },
-    };
+    const waiter = createCommandPoll(channel, () => {
+      set.delete(waiter);
+      if (!set.size) listenWaiters.delete(clientId);
+    }, { setTimeout, clearTimeout });
     set.add(waiter);
-    // Below MV3 service-worker request duration limits; repeated when idle.
-    waiter.timer = setTimeout(() => waiter.reply({ commands: [] }), 12000);
-    channel.onClose(() => {
-      if (!complete) {
-        complete = true;
-        clearTimeout(waiter.timer);
-        set.delete(waiter);
-        if (!set.size) listenWaiters.delete(clientId);
-      }
-    });
+    waiter.start();
   }
   function replyToAll(message, status) {
     for (const waiters of [...listenWaiters.values()]) {

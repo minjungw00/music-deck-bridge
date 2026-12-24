@@ -1,4 +1,5 @@
 'use strict';
+const { createCommandPoll } = require('./command-poll.cjs');
 const crypto = require('node:crypto');
 const { dispatchBudget, isBrowserCommand, isRatingCommand, isQueueControl: queueControl } =
   require('../../../chrome-extension/command-policy.js');
@@ -113,21 +114,9 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     browserShuffle = shuffle;
     browserRefresh = refreshPlayer;
     browserWaiter?.reply({ commands: [] });
-    const waiter = {
-      concurrent, clientIds, queueStartup,
-      timer: null,
-      reply(message, status = 200) {
-        clearTimeout(waiter.timer);
-        if (browserWaiter !== waiter) return;
-        browserWaiter = null;
-        channel.reply(message, status);
-      },
-    };
-    browserWaiter = waiter;
-    waiter.timer = setTimeout(() => waiter.reply({ commands: [] }), 12000);
-    channel.onClose(() => {
-      if (browserWaiter === waiter) { clearTimeout(waiter.timer); browserWaiter = null; }
-    });
+    const poll = createCommandPoll(channel, () => { browserWaiter = null; }, { setTimeout, clearTimeout });
+    browserWaiter = { concurrent, clientIds, queueStartup, reply: poll.reply };
+    poll.start();
     flushBrowserRequest();
   }
   function queueError(type, state) {

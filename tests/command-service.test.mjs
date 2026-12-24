@@ -27,6 +27,35 @@ function harness({ selected = null, history } = {}) {
   } };
 }
 
+test('browser and legacy polls release once on replacement, timeout or disconnect', async () => {
+  const h = harness();
+  const first = h.channel();
+  const second = h.channel();
+  const replies = [];
+  let close;
+  h.commands.listen('7', { reply: data => replies.push(data), onClose: fn => { close = fn; } });
+  first.close();
+  assert.deepEqual(first.replies, [{ data: { commands: [] }, status: 200 }]);
+  assert.equal(h.timers.size, 2);
+  await h.advance(11999);
+  assert.equal(second.replies.length, 0);
+  assert.equal(replies.length, 0);
+  await h.advance(1);
+  assert.deepEqual(second.replies, [{ data: { commands: [] }, status: 200 }]);
+  assert.deepEqual(replies, [{ commands: [] }]);
+  second.close();
+  close();
+  assert.equal(h.commands.polling, false);
+  const closed = h.channel();
+  h.commands.listen('7', { reply: data => replies.push(data), onClose: fn => { close = fn; } });
+  close();
+  closed.close();
+  assert.equal(h.timers.size, 0);
+  h.commands.notifyPortChange();
+  assert.equal(closed.replies.length, 0);
+  assert.equal(replies.length, 1);
+});
+
 test('recent Deck failure survives a retry but ignores popup failures, cancelled inputs and previous pairings', async () => {
   const history = createDeckHistory();
   const h = harness({ history: history.forBrowser('firefox') });
