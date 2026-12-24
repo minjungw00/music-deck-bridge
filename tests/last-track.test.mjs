@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createFileStore } from '../streamdeck/src/adapters/file-store.cjs';
+import { singlePairingStore } from './helpers/bridge.mjs';
 import { createLastTrack } from '../streamdeck/src/application/last-track.cjs';
 import { normalizeState } from '../streamdeck/src/domain/player-state.cjs';
 
@@ -13,10 +13,10 @@ const song = (title, letter) => ({ title, artist: 'Artist', trackId: letter.repe
 function fixture(t, now = Date.now) {
   const appData = mkdtempSync(join(tmpdir(), 'music-deck-last-track-'));
   t.after(() => rmSync(appData, { recursive: true, force: true }));
-  const storage = createFileStore({ appData });
+  const storage = singlePairingStore(appData);
   const pair = token => storage.saveAuth({ origin: 'chrome-extension://' + 'a'.repeat(32), token: token.repeat(64) });
   pair('a');
-  return { storage, pair, open: () => createLastTrack({ storage: createFileStore({ appData }), onChange() {}, now }),
+  return { storage, pair, open: () => createLastTrack({ storage: singlePairingStore(appData), onChange() {}, now }),
     savedFile: join(appData, 'MusicDeckBridge', 'last-track.json') };
 }
 

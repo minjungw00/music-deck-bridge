@@ -1,4 +1,4 @@
-import { freePort, manageChild } from './helpers/bridge.mjs';
+import { freePort, manageChild, singlePairingStore } from './helpers/bridge.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { createFileStore } from '../streamdeck/src/adapters/file-store.cjs';
 import { createLastTrack } from '../streamdeck/src/application/last-track.cjs';
 
 const plugin = join(dirname(fileURLToPath(import.meta.url)), '..',
@@ -30,7 +29,7 @@ for (const protectedManifest of [false, true]) {
     mkdirSync(installed);
     cpSync(join(dirname(plugin), '..'), installed, { recursive: true });
     let origin = 'chrome-extension://' + 'a'.repeat(32);
-    const storage = createFileStore({ appData: tmp });
+    const storage = singlePairingStore(tmp);
     storage.saveAuth({ origin, token: 'a'.repeat(64) });
     const lastTrack = createLastTrack({ storage, onChange() {} });
     const artwork = 'data:image/png;base64,' + readFileSync(join(installed, 'imgs/plugin/icon.png')).toString('base64');

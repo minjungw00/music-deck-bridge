@@ -50,9 +50,11 @@ function createFileStore({ appData = process.env.APPDATA || path.join(os.homedir
     } catch { /* Not paired yet */ }
     return { pairings: new Map(), selected: undefined, baseBrowser: 'chrome' };
   }
-  function readAuth() {
-    const { pairings, selected } = readPairings();
-    return pairings.get(selected) || null;
+  // Read old single-pair files without rewriting them at startup. The first
+  // successful change persists all browsers and the original cache owner.
+  function savePairings({ pairings, selected, baseBrowser }) {
+    if (!pairings.size) return fs.rmSync(authFile, { force: true });
+    saveJson(authFile, { selected, baseBrowser, pairings: [...pairings.values()] });
   }
   function readLastTrack(browser) {
     const lastTrackFile = trackFile(browser);
@@ -61,9 +63,7 @@ function createFileStore({ appData = process.env.APPDATA || path.join(os.homedir
       return JSON.parse(fs.readFileSync(lastTrackFile, 'utf8'));
     } catch { return null; }
   }
-  return { readPort, savePort: port => saveJson(configFile, { port }), readAuth, readPairings,
-    saveAuth: auth => saveJson(authFile, auth), readLastTrack,
-    saveLastTrack: (record, browser) => record ? saveJson(trackFile(browser), record) : fs.rmSync(trackFile(browser), { force: true }),
-    removeAuth() { fs.rmSync(authFile, { force: true }); } };
+  return { readPort, savePort: port => saveJson(configFile, { port }), readPairings, savePairings, readLastTrack,
+    saveLastTrack: (record, browser) => record ? saveJson(trackFile(browser), record) : fs.rmSync(trackFile(browser), { force: true }) };
 }
 module.exports = { createFileStore };

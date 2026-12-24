@@ -1,9 +1,29 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createFileStore } from '../../streamdeck/src/adapters/file-store.cjs';
+
+// Seed the on-disk format used before multi-browser pairing. Production
+// writes only the multi-browser format, even when there is just one entry.
+export function singlePairingStore(appData) {
+  const store = createFileStore({ appData });
+  const directory = join(appData, 'MusicDeckBridge');
+  const file = join(directory, 'auth.json');
+  return { ...store,
+    saveAuth(auth) {
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(file, JSON.stringify(auth), { mode: 0o600 });
+    },
+    readAuth() {
+      const { pairings, selected } = store.readPairings();
+      return pairings.get(selected) || null;
+    },
+    removeAuth() { rmSync(file, { force: true }); },
+  };
+}
 
 export const pluginEntry = fileURLToPath(new URL('../../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/bin/plugin.js', import.meta.url));
 export const extensionOrigin = 'chrome-extension://' + 'a'.repeat(32);

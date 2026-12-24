@@ -13,8 +13,7 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
 
   function commit(next, browser) {
     // Commit selection and credentials together before changing the live sessions.
-    if (next.size) storage.saveAuth({ selected: browser, baseBrowser, pairings: [...next.values()] });
-    else storage.removeAuth();
+    storage.savePairings({ selected: browser, baseBrowser, pairings: next });
     pairings = next;
     selected = browser;
   }

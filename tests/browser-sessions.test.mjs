@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { createBridgeFixture, extensionOrigin, freePort } from './helpers/bridge.mjs';
-import { createFileStore } from '../streamdeck/src/adapters/file-store.cjs';
+import { createBridgeFixture, extensionOrigin, freePort, singlePairingStore } from './helpers/bridge.mjs';
 import { createBrowserSessions } from '../streamdeck/src/application/browser-sessions.cjs';
 import { createLastTrack } from '../streamdeck/src/application/last-track.cjs';
 
@@ -103,10 +102,42 @@ test('an ambiguous empty token cannot disable a sibling, and a port change wakes
   }
 });
 
+for (const browser of ['chrome', 'edge', 'firefox']) {
+  test(`single ${browser} pairing converts on the next write and keeps its track after restart`, async t => {
+    const bridge = await createBridgeFixture(t);
+    await bridge.stop();
+    const store = singlePairingStore(bridge.directory);
+    const file = join(bridge.directory, 'MusicDeckBridge', 'auth.json');
+    const token = 'c'.repeat(64);
+    // The public 1.3.0 file had no browser field.
+    store.saveAuth({ token, origin: browser === 'firefox' ? firefox : extensionOrigin,
+      ...(browser !== 'chrome' && { browser }) });
+    const before = readFileSync(file);
+    await bridge.start();
+    const original = client(bridge, browser, token);
+    assert.equal((await original.post('/status')).body.browser, browser);
+    await original.sync('Original song');
+    assert.deepEqual(readFileSync(file), before);
+    const added = client(bridge, browser === 'chrome' ? 'firefox' : 'chrome');
+    await added.pair();
+    await added.sync('Other song');
+    const saved = JSON.parse(readFileSync(file));
+    assert.equal(saved.selected, browser);
+    assert.equal(saved.baseBrowser, browser);
+    assert.equal(saved.pairings.length, 2);
+    assert.equal('token' in saved, false);
+    await bridge.stop();
+    await bridge.start();
+    assert.equal((await original.post('/status')).status, 200);
+    assert.equal((await added.post('/status')).status, 200);
+    assert.equal(store.readLastTrack().track.title, 'Original song');
+  });
+}
+
 test('legacy Firefox authentication and track survive adding, re-pairing and removing Chrome', async t => {
   const bridge = await createBridgeFixture(t);
   await bridge.stop();
-  const storage = createFileStore({ appData: bridge.directory });
+  const storage = singlePairingStore(bridge.directory);
   const token = 'b'.repeat(64);
   storage.saveAuth({ token, origin: firefox, browser: 'firefox' });
   createLastTrack({ storage, onChange() {} }).observe({ title: 'Saved Firefox', artist: 'A', playing: true });
@@ -147,7 +178,7 @@ test('a failed selection write keeps the active target and pending commands unto
   const browsers = createBrowserSessions({
     storage: {
       readPairings: () => ({ pairings: new Map([['chrome', {}], ['edge', {}]]), selected: 'chrome' }),
-      saveAuth() { throw Error('disk full'); },
+      savePairings() { throw Error('disk full'); },
     },
     createRuntime: () => ({ commands: { cancelDeck() { cancelled++; } } }),
     onTargetChange() { assert.fail('must not switch on failure'); },
