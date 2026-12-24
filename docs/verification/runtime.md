@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `9ef7bb1`, closing a Chromium tab with URL B while the title and API still showed A left a display-only record in both stores. After a browser restart the toolbar popup showed A, disabled Play and Like, kept Open available and created no Music tab on an attempted Like. With no ID on first observation, both ratings stayed disabled. A fresh Like after the API supplied B clicked B exactly once. Chromium and Windows Edge rejected delayed popup requests captured without an ID even after an ID appeared for the same labels.
+
+All 600 Node, 28 Chromium, 24 Windows Edge, 14 Firefox page and 11 Python checks passed, plus project and local Firefox package checks. Browser runs used local players and temporary profiles. Deck inputs were simulated. These checks did not cover signed-in Music, physical keys or the Firefox extension runtime.
+
 Through `7926a9e`, an unpaired Chromium popup opened during an API gap retained the ID from sync and made zero clicks after the song changed. A second tab with identical labels and a different playlist inherited no ID. Stale saved Like, Repeat and Play requests opened no tab. A switch after the last worker check left playback, mute and repeat unchanged. Both URL and API-only IDs still reopened the intended video and playlist. Windows Edge also passed the first-read and late-switch tests.
 
 The final runs passed 595 Node, 28 Chromium, 24 Windows Edge, 14 Firefox page and 11 Python checks, plus project and local Firefox package checks. Two earlier Chromium runs failed on startup volume and Repeat, then on a compact-menu timeout. Wall-clock jumps were observed, but causality is unresolved. The isolated responsive suite and the full rerun passed with unchanged deadlines and assertions. Browser tests used temporary profiles, local fixtures and simulated Deck input. Firefox checks covered page code only.
