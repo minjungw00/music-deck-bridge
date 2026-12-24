@@ -6,13 +6,17 @@ const { isQueueControl } = require('../../../chrome-extension/command-policy.js'
 function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout, requests }) {
   let started = false;
   let tabPending = false;
+  let interrupted = false;
   let timer = null;
 
   function canLaunch(session) {
     if (session.blocked || session.pairingRequired) return false;
     let needed = false;
     for (const request of requests.values()) {
-      if (request.state === 'delivered') return false;
+      if (request.state === 'delivered') {
+        if (!interrupted) return false;
+        continue;
+      }
       if (!request.popup && (request.queueStartup || !isQueueControl(request.type))) needed = true;
     }
     return needed;
@@ -25,6 +29,14 @@ function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout
     stopTimer();
     started = false;
     tabPending = false;
+    interrupted = false;
+  }
+  function disconnected() {
+    // Closing the browser can lose an ACK while its next poll is open.
+    // Only a new input after that break may start a new launch batch.
+    if ([...requests.values()].some(request => request.state === 'queued')) return;
+    reset();
+    interrupted = true;
   }
   function schedule() {
     const initial = getSession();
@@ -36,7 +48,7 @@ function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout
       if (!canLaunch(session)) return;
       started = true;
       tabPending = true;
-      const batch = [...requests.values()];
+      const batch = [...requests.values()].filter(request => request.state === 'queued');
       try {
         await launch({ openMusic: !session.paired, ...(session.browser && { browser: session.browser }) });
         // Without credentials only opening is possible; never bypass PIN pairing.
@@ -56,6 +68,7 @@ function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout
     tabPending = false;
     return launched;
   }
-  return { schedule, reset, consumeLaunch, get tabPending() { return tabPending; } };
+  return { schedule, reset, consumeLaunch, disconnected, connected() { interrupted = false; },
+    get tabPending() { return tabPending; } };
 }
 module.exports = { createBrowserLaunch };

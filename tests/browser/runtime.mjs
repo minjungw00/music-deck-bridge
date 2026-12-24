@@ -617,7 +617,14 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     if (pressBeforeConnect) for (let index = 1; index < count; index++) await postEvent('toggle');
     browser = await launchBrowser();
     const startupWorker = browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker');
-    const page = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'playback opens Music');
+    const page = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'playback opens Music')
+      .catch(async error => {
+        const failure = await startupWorker.evaluate(() => browserChannel.lastFailure?.reason).catch(() => 'worker closed');
+        t.diagnostic(`Startup with ${count} toggles, last worker failure: ${failure ?? 'none'}`);
+        t.diagnostic(child.output.split('\n').filter(line => line.includes('Playback trace') ||
+          line.includes('Browser command')).slice(-12).join('\n'));
+        throw error;
+      });
     await until(() => page.evaluate(() => document.body.dataset.playRequest === '1' && !playing), 'first Play is sent but has not started');
     if (!pressBeforeConnect) for (let index = 1; index < count; index++) await postEvent('toggle');
     await postEvent('volume_delta');

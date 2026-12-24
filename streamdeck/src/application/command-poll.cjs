@@ -4,11 +4,11 @@
 function createCommandPoll(channel, detach, { setTimeout, clearTimeout }) {
   let timer;
   let complete = false;
-  function finish() {
+  function finish(interrupted = false) {
     if (complete) return false;
     complete = true;
     clearTimeout(timer);
-    detach();
+    detach(interrupted);
     return true;
   }
   function reply(message, status = 200) {
@@ -17,7 +17,7 @@ function createCommandPoll(channel, detach, { setTimeout, clearTimeout }) {
   function start() {
     // Keep idle polls below the MV3 service worker request lifetime.
     timer = setTimeout(() => reply({ commands: [] }), 12000);
-    channel.onClose(finish);
+    channel.onClose(() => finish(true));
   }
   return { reply, start };
 }

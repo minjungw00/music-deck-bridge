@@ -235,6 +235,8 @@ Open requests focus the selected tab/window or create a music tab. Functional re
 
 Browser inputs remain in an ordered, bounded queue for at most 45 seconds, including browser startup. Only duplicate Open requests coalesce. After two seconds, an undelivered paired request can launch the selected browser from a fixed Windows installation path without a shell. Legacy credentials and unpaired Open use Chrome. With stored pairing credentials, native startup passes no URL: the extension selects an existing player or creates the missing music tab after authentication. Without stored credentials, native opening uses the fixed music URL and cannot execute functional inputs. A reported missing extension credential record suppresses automatic launching until authenticated communication resumes.
 
+If the browser drops a concurrent poll with no queued inputs, a subsequent Deck input can start a new launch batch even while earlier deliveries await their results. Only queued requests belong to the new batch. A normal poll timeout or replacement does not signal a disconnect.
+
 Delivered requests never trigger native fallback. The content script acknowledges execution by request ID, caches completed IDs and explicitly distinguishes not-ready from failed/ambiguous execution. Not-ready responses and Chrome's definite missing-receiver errors are retried; the latter can occur when navigation replaces the document after script injection. Ambiguous lost execution replies are never replayed. Pairing changes clear the queue; the worker rechecks credentials before executing after a wait. Old extensions retain their player-queue controls. Without paired extension credentials, native opening cannot complete functional inputs.
 
 ### Playback confirmation

@@ -84,7 +84,11 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     // One paired extension profile owns the browser-wide channel, even with no tabs.
     browserChannel = { negotiated: true, repeat, shuffle, refreshPlayer };
     browserWaiter?.reply({ commands: [] });
-    const poll = createCommandPoll(channel, () => { browserWaiter = null; }, { setTimeout, clearTimeout });
+    startup.connected();
+    const poll = createCommandPoll(channel, interrupted => {
+      browserWaiter = null;
+      if (interrupted && concurrent) startup.disconnected();
+    }, { setTimeout, clearTimeout });
     browserWaiter = { concurrent, clientIds, queueStartup, reply: poll.reply };
     poll.start();
     flushBrowserRequest();

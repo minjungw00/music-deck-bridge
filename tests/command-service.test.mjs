@@ -331,6 +331,31 @@ test('concurrent delivery remains bounded and resumes after one final acknowledg
   assert.equal(h.timers.size, 0);
 });
 
+test('a dropped idle poll lets a new Deck input launch after a lost ACK without replaying the old input', async () => {
+  const h = harness();
+  const old = h.commands.request('volume_delta', 4);
+  await h.advance(2000);
+  const [sent] = h.channel(true, true, true, []).replies[0].data.commands;
+  assert.equal(sent.nativeLaunched, true);
+  h.select(['12', { title: 'Song', pageId: 'old', lastMediaSyncAt: 3000 }]);
+  h.channel(true, true, true, [12]).close();
+  await h.advance(3000);
+  assert.equal(h.launches.length, 1, 'a lost reply alone must not trigger launch');
+  const fresh = h.commands.request('toggle');
+  await h.advance(2100);
+  assert.equal(h.launches.length, 2);
+  const poll = h.channel(true, true, true, []);
+  const [next] = poll.replies[0].data.commands;
+  assert.equal(next.type, 'toggle');
+  assert.equal(next.nativeLaunched, true);
+  assert.equal(next.pageId, undefined);
+  h.commands.acknowledge(next.id, true);
+  assert.equal(await fresh, true);
+  h.commands.acknowledge(sent.id, true);
+  assert.equal(await old, true);
+  assert.equal(h.timers.size, 0);
+});
+
 test('a delivered command never triggers native fallback or replay after timeout', async () => {
   const h = harness(), input = h.commands.request('next');
   const a = h.channel();
