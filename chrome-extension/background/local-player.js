@@ -125,8 +125,15 @@
       const deadline = now() + 10000;
       let reason = 'player-changed';
       while (now() < deadline) {
-        if (!sameSong(await lastPlayer.get())) return { ok: false, reason: 'player-changed' };
-        if (sameSong(player)) {
+        const current = await lastPlayer.get();
+        // A just-opened tab publishes its URL before MAIN confirms it. Only
+        // the original saved target can wait here. A conflict drops its ID.
+        if (current?.displayOnly && current.trackId === videoId &&
+            (!isQueueControl(command) || matchesTarget(command, saved, current))) {
+          reason = 'player-not-ready';
+        } else if (!sameSong(current)) {
+          return { ok: false, reason: 'player-changed' };
+        } else if (sameSong(player)) {
           reason = unavailable(command, player);
           if (!reason) return control({ command, amount, playerId: player.id, trackKey: player.key, ...targetFields(command, player) }, videoId);
         }

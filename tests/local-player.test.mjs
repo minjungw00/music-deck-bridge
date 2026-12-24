@@ -8,7 +8,7 @@ import playerFields from '../chrome-extension/player-fields.js';
 import playerPriority from '../chrome-extension/player-priority.js';
 import { readFileSync } from 'node:fs';
 
-function harness(saved = null) {
+function harness(saved = null, onWait = () => {}) {
   const tabs = [{ id: 1, active: true }, { id: 2 }];
   const states = new Map([
     [1, { title: 'Browser song', artist: 'Artist', trackId: 'aaaaaaaaaaa', playing: true, volume: 60, rating: 'LIKE' }],
@@ -36,7 +36,7 @@ function harness(saved = null) {
   const lastPlayer = { get: async () => context.MusicDeckLastPlayer.normalize(saved) };
   let elapsed = 0;
   service = context.MusicDeckLocalPlayer.create({ chrome, pageControls: { playerPlayback() {} }, tabCommands,
-    lastPlayer, now: () => elapsed, wait: async ms => { elapsed += ms; } });
+    lastPlayer, now: () => elapsed, wait: async ms => { elapsed += ms; onWait(elapsed); } });
   return { service, tabs, states, inputs, reads, beforeDispatch(fn) { beforeDispatch = fn; } };
 }
 
@@ -272,5 +272,30 @@ test('a title or a retained guard alone cannot choose a saved video to open', as
       playerTrackId: identity.playerTrackId });
     assert.equal(reply.reason, 'player-not-ready');
     assert.equal(h.inputs.length, 0);
+  }
+});
+
+test('restoring the same song waits for its pending URL check without accepting a different ID', async () => {
+  for (const outcome of ['same', 'other', 'timeout']) {
+    const saved = { title: 'Saved', trackId: 'bbbbbbbbbbb', rating: 'INDIFFERENT' };
+    let elapsed = 0;
+    const h = harness(saved, time => {
+      elapsed = time;
+      if (time >= 350 && outcome !== 'timeout') {
+        if (outcome === 'other') saved.trackId = 'ccccccccccc';
+        delete saved.displayOnly;
+      }
+    });
+    h.tabs.length = 0;
+    h.beforeDispatch(() => {
+      if (h.tabs.length) return;
+      saved.displayOnly = true;
+      h.tabs.push({ id: 2 });
+    });
+    const reply = await h.service.savedControl({ command: 'like', trackKey: saved.trackId });
+    assert.equal(reply.ok, outcome === 'same', outcome);
+    assert.equal(reply.reason, { other: 'player-changed', timeout: 'player-not-ready' }[outcome]);
+    assert.deepEqual(h.inputs.map(input => input.type), outcome === 'same' ? ['open', 'like'] : ['open']);
+    assert.ok(elapsed >= 350 && elapsed < 10200);
   }
 });
