@@ -30,14 +30,15 @@
       return true;
     }
 
-    const button = [...bar.querySelectorAll('.volume, #expand-volume')].find(item =>
-      !item.hidden && !item.disabled && item.getAttribute('aria-disabled') !== 'true' &&
+    const visible = item => !item.hidden && !item.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
+      item.checkVisibility?.({ visibilityProperty: true }) !== false;
+    const enabled = item => !item.disabled && item.getAttribute('aria-disabled') !== 'true' &&
       !item.closest?.('[disabled], [hidden], [inert], [aria-hidden="true"]') &&
       (!item.closest?.('[aria-disabled="true"]') ||
         (item.getAttribute('aria-disabled') === 'false' && item.closest('[aria-disabled="true"]') === bar &&
-         !bar.parentElement?.closest('[aria-disabled="true"]'))) &&
-      item.checkVisibility?.({ visibilityProperty: true }) !== false);
-    if (!button) return false;
+         !bar.parentElement?.closest('[aria-disabled="true"]')));
+    const buttons = [...bar.querySelectorAll('.volume, #expand-volume')];
+    const button = buttons.find(item => visible(item) && enabled(item));
 
     // The slider and player use different scales. Capture the exact UI value,
     // never infer a percentage from the media gain or the player's integer.
@@ -76,6 +77,14 @@
 
     const before = observation();
     const muting = before && !before.media.muted;
+    if (!button) {
+      // Never click a hidden control or bypass a disabled one. Only a live
+      // compact player with its menu closed can use this fallback.
+      const opener = bar.querySelector('.expand-button');
+      if (!opener || !visible(opener) || !enabled(opener) || buttons.some(visible) ||
+          !buttons.some(enabled) || !before || !before.media.readyState ||
+          typeof before.api.mute !== 'function' || typeof before.api.unMute !== 'function') return false;
+    }
     const restore = saved && !saved.restoring && writable && saved.slider === slider &&
       matches(saved, before) && !muting;
     if (restore) saved.restoring = true;
@@ -87,13 +96,17 @@
     const until = Math.min(dispatchBy || Infinity, Date.now() + 350);
     let keep = false;
     try {
-      button.click();
-      if (!entry) return true;
-      while (bar[slot] === entry && Date.now() < until) {
-        if (before.media.muted === muting && (muting || slider.value > 0)) {
+      if (button) button.click();
+      else if (muting) before.api.mute();
+      else before.api.unMute();
+      if (!before) return true;
+      while ((!entry || bar[slot] === entry) && Date.now() < until) {
+        if (before.media.muted === muting && (!restore || slider.value > 0)) {
           const after = observation();
           if (after) {
-            if (!matches(entry, after) || document.querySelector('ytmusic-player-bar') !== bar) break;
+            if (before.media !== after.media || before.api !== after.api ||
+                document.querySelector('ytmusic-player-bar') !== bar) return false;
+            if (!entry || !matches(entry, after)) break;
             if (muting) keep = true;
             else if (slider.value !== entry.value && !slider.disabled && slider.isConnected !== false) {
               writeVolume(entry.value);

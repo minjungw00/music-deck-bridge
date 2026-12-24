@@ -29,13 +29,13 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await music.goto('https://music.youtube.com/');
     await music.waitForFunction(() => ready && cued);
     await music.evaluate(() => { initialized = true; });
-    const control = async command => {
-      const result = await worker.evaluate(async command => {
+    const control = async (command, amount = 60) => {
+      const result = await worker.evaluate(async ({ command, amount }) => {
         const status = await management.check();
         const player = status.player;
         if (!player) return { ok: false, reason: 'missing-player' };
-        return management.control({ command, playerId: player.id, trackKey: player.key, amount: 60 });
-      }, command);
+        return management.control({ command, playerId: player.id, trackKey: player.key, amount });
+      }, { command, amount });
       assert.ok(result.ok, `${command} failed (${result.reason})`);
       return result;
     };
@@ -47,6 +47,67 @@ test('paired controls survive partial player state and ignore inactive duplicate
       }
     };
     await waitForPlayer(player => player?.key);
+    // Music maps several slider positions to one player gain. The closed
+    // compact menu exposes an expander but neither mute button is visible.
+    await music.evaluate(() => {
+      const media = document.querySelector('audio');
+      media.volume = 0.07;
+      api.getVolume = () => Math.round(media.volume * 100);
+      api.mute = () => { media.muted = muted = true; };
+      api.unMute = () => { media.muted = muted = false; };
+      const button = playerBar.querySelector('.volume');
+      window.originalMute = button.onclick;
+      button.onclick = () => {
+        media.muted = muted = !muted;
+        slider.value = muted ? 0 : 25;
+        slider.setAttribute('aria-valuenow', slider.value);
+      };
+    });
+    await control('volume_set', 27);
+    await control('mute');
+    await control('mute');
+    assert.equal(await music.evaluate(() => slider.value), 27);
+    await control('volume_delta', 4);
+    assert.equal(await music.evaluate(() => slider.value), 31);
+    await music.evaluate(() => {
+      playerBar.querySelector('.volume').style.display = 'none';
+      playerBar.insertAdjacentHTML('beforeend',
+        '<button class="expand-button">Controls</button><button id="expand-volume" style="display:none">Mute</button>');
+    });
+    const tryMute = () => worker.evaluate(() => performBrowserCommand({ type: 'mute', expiresAt: Date.now() + 450 }));
+    await music.evaluate(() => { playerBar.querySelector('.expand-button').disabled = true; });
+    assert.equal(await tryMute(), false, 'a disabled compact menu must stay disabled');
+    await music.evaluate(() => {
+      playerBar.querySelector('.expand-button').disabled = false;
+      playerBar.querySelector('.volume').style.display = '';
+      playerBar.querySelector('.volume').disabled = true;
+    });
+    assert.equal(await tryMute(), false, 'a disabled visible button must block the API');
+    await music.evaluate(() => {
+      playerBar.querySelector('.volume').disabled = false;
+      playerBar.querySelector('.volume').style.display = 'none';
+    });
+    await control('mute');
+    assert.deepEqual(await music.evaluate(() => [muted, slider.value]), [true, 31]);
+    await control('mute');
+    assert.deepEqual(await music.evaluate(() => [muted, slider.value]), [false, 31]);
+    await music.evaluate(() => {
+      api.mute();
+      api.unMute = () => {};
+    });
+    assert.equal(await tryMute(), false, 'an ignored compact unmute must not be acknowledged');
+    await music.evaluate(() => {
+      document.querySelector('audio').muted = muted = false;
+      const button = playerBar.querySelector('.volume');
+      button.style.display = '';
+      button.onclick = window.originalMute;
+      delete window.originalMute;
+      playerBar.querySelector('.expand-button').remove();
+      playerBar.querySelector('#expand-volume').remove();
+      delete api.getVolume;
+      delete api.mute;
+      delete api.unMute;
+    });
     await music.evaluate(() => {
       for (const selector of ['.volume', '.repeat', '.shuffle', '#button-shape-like button']) {
         const real = document.querySelector(selector);

@@ -117,7 +117,12 @@
     }
     function muteControl() {
       const buttons = document.querySelectorAll('ytmusic-player-bar .volume, ytmusic-player-bar #expand-volume');
-      return selectButton([...buttons].map(button => ({ button })));
+      const control = selectButton([...buttons].map(button => ({ button })));
+      if (control.diagnostic.button !== 'hidden') return control;
+      // In a closed compact player both buttons are hidden by layout.
+      // MAIN rechecks the player and uses its explicit mute API.
+      const opener = document.querySelector('ytmusic-player-bar .expand-button');
+      return opener && !selectButton([{ button: opener }]).disabled ? { disabled: false } : control;
     }
     function ratingControl(kind) {
       const candidates = [];
