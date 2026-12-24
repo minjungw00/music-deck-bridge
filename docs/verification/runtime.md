@@ -1,11 +1,12 @@
 # Runtime verification
 
-Evidence through December 24, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Pause, volume and disconnects](#december-25-pause-volume-and-disconnects) | Buffering followed by site Pause stopped navigation recovery. Losing the SDK host released the HTTP port. | Local player models and a temporary plugin on the Windows Stream Deck runtime. |
 | [Responsive controls](#responsive-controls-in-140-dev) | The fallback track key stayed stable across two collapses. The popup and dial distinguish unknown volume from zero. | Signed-in Windows Chrome for identity. Local player fixtures for the new volume displays. |
 | [Fresh profiles](#fresh-profiles-and-signed-firefox-1302) | Signed Firefox restored 26% after mute. Both browsers lost Repeat and Shuffle in narrow windows and recovered when widened. | New Windows browser and Virtual Stream Deck profiles, signed-in Music tabs, signed Firefox 1.3.0.2 and unpacked Chrome. |
 | [Windows Virtual Stream Deck](#december-24-windows-virtual-stream-deck) | Switching between Chrome and Firefox isolated playback. A Firefox autoplay warning cleared after recovery on a different key. | Signed-in Music tabs, real toolbar popups and virtual keys. Firefox used a temporary build and a signed baseline. |
@@ -22,6 +23,16 @@ Evidence through December 24, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 25 Pause, volume and disconnects
+
+The earlier Windows installation from `c7fa9b9` used fresh pairings, signed Firefox 1.3.0.3 and separate Virtual and Plus profiles. All 40 files in the seven original profiles matched their backups. Six maintainer inputs on the Plus changed Firefox volume through 26 → 0 → 26 → 30 → 26 → 0 → 26% while Chrome stayed at 27%. One unexpected Chrome mute during background automation did not recur in three repeats. Its cause and the cause of the Stream Deck app's failure to exit remain unknown.
+
+The follow-up through `1ae264d` used local player models. Before the changes, a BUFFERING → PAUSED transition before or after Previous or Next could trigger Play. A transient UNSTARTED, ENDED or CUED state could confirm Pause. The Chromium control fixture also exposed a loaded player which reports UNSTARTED while paused. The revised check requires a sustained media transition for this case. Volume tests injected an unexpected mute and delayed rollbacks. A fixed wait on every step initially delayed rapid dial input. Intermediate checks restored the original five-step test.
+
+Two Chromium runs timed out opening Music after closing the profile between input batches. The second traced a queued Toggle expiring before delivery. A separate command-service test reproduced a blocked launch with a dropped poll and outstanding acknowledgment. The Chromium startup sequence passed after separating new inputs from earlier deliveries. The browser launch itself was simulated.
+
+The Node suite passed 490 tests, Python passed 11, and the local Firefox package and static checks passed. Chromium 159 passed 16 integration tests. Windows Edge 159 passed 12 control and layout tests and Playwright Firefox 159 passed 11 page tests. With a local SDK host and temporary app data, the Windows Stream Deck Node.js 24.22.1 runtime exited in 14 ms after normal closure and 11 ms after abrupt disconnection. The same port could be bound immediately in each case. These checks did not exercise the updated code on a signed-in Music site or verify shutdown of the Stream Deck application.
 
 ### December 24 Windows Virtual Stream Deck
 
