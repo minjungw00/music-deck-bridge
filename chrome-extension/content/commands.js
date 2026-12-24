@@ -3,9 +3,8 @@
   const { normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
   const { ticks, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
-  // MutationObserver delivers a whole batch after the site has already
-  // selected Next. Only count a Dislike transition before the first title
-  // or byline mutation, never a rating copied from the destination song.
+  // Mutation order can rule out a Dislike shown after the new title.
+  // It cannot establish which song the player API was reporting.
   function dislikedBeforeSkip(records, renderer, previous) {
     const change = records.findIndex(record => record.type !== 'attributes');
     if (change < 1) return false;
@@ -75,13 +74,13 @@
       }
       // Music may skip immediately after acknowledging Dislike. Latch the
       // first result on the original song before the next polling tick.
-      let outcome, confirmedBeforeSkip = false;
+      let outcome;
       function observe(records = []) {
         if (outcome || !isActive()) return;
         const after = current();
         if (keyFor(after) !== key) {
-          confirmedBeforeSkip = expected === 'DISLIKE' && dislikedBeforeSkip(records, renderer, state.rating);
-          outcome = confirmedBeforeSkip ? { ok: true } : { ok: false, reason: 'player-changed' };
+          const beforeSkip = expected === 'DISLIKE' && dislikedBeforeSkip(records, renderer, state.rating);
+          outcome = beforeSkip ? { ok: true } : { ok: false, reason: 'player-changed' };
         } else if (after.rating === expected && after.rating !== state.rating) outcome = { ok: true };
       }
       const observer = renderer && typeof MutationObserver !== 'undefined' ? new MutationObserver(observe) : null;
@@ -108,9 +107,9 @@
           await new Promise(resolve => setTimeout(resolve, 60));
           observe();
         }
-        // Identical labels can hide a skip. Only a proven Dislike transition
-        // before the label mutation can be attributed to the previous song.
-        if (trackId && outcome?.ok && !confirmedBeforeSkip) {
+        // A successor can render its rating before its title. Always check
+        // a known ID, even for an apparent Dislike followed by a skip.
+        if (trackId && outcome?.ok) {
           const result = await ratingRequest('player-rating-result');
           if (!result?.ok) return { ok: false, reason: result?.reason || 'playback-unconfirmed', diagnostic };
         }

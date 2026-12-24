@@ -646,3 +646,34 @@ test('a rating change on an identically labelled successor cannot confirm the or
     assert.deepEqual(await page.evaluate(() => clicked), ['aaaaaaaaaaa']);
   }
 });
+
+test('the next song can render Dislike before its title in one mutation batch', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music);
+  await page.waitForFunction(() => ready && cued);
+  for (const advance of [false, true]) {
+    await page.evaluate(advance => {
+      initialized = true; index = 0;
+      const title = playerBar.querySelector('.title');
+      title.textContent = 'Fixture song';
+      const renderer = playerBar.querySelector('ytmusic-like-button-renderer');
+      renderer.setAttribute('like-status', 'INDIFFERENT');
+      window.clicked = [];
+      renderer.querySelector('#button-shape-dislike button').onclick = () => {
+        clicked.push(tracks[index]);
+        if (advance) index = 1;
+        setTimeout(() => {
+          renderer.setAttribute('like-status', 'DISLIKE');
+          title.textContent = advance ? 'Successor' : 'Updated metadata';
+        }, 90);
+      };
+    }, advance);
+    await waitFor(() => worker.evaluate(async () => {
+      const { player } = await management.check();
+      return player?.playerTrackId === 'aaaaaaaaaaa' && player.title === 'Fixture song' && player.rating === 'INDIFFERENT';
+    }));
+    assert.equal(await press('dislike'), advance ? 'player-changed' : 'ok');
+    assert.deepEqual(await page.evaluate(() => clicked), ['aaaaaaaaaaa']);
+  }
+});
