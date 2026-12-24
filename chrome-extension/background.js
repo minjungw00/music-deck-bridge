@@ -37,6 +37,10 @@ const router = MusicDeckMessageRouter.create({ chrome: extensionApi, client: bri
   } });
 extensionApi.runtime.onMessage.addListener(router.onMessage);
 extensionApi.tabs?.onRemoved?.addListener(router.onRemoved);
+extensionApi.tabs?.onReplaced?.addListener((added, removed) => {
+  tabCommands.onReplaced(added, removed);
+  router.onRemoved(removed);
+});
 
 // Named operations are also used by the real MV3 integration fixture.
 const { post, pairedToken, configuredPort, setLocalPort } = bridgeClient;

@@ -11,6 +11,25 @@
     // Playback ordering is owned by the MAIN player queue. Serialize only
     // related controls here, so a missing rating cannot hold up Pause.
     const pending = new Map();
+    // An outstanding poll can still target the ID that Chromium discarded.
+    // A replacement event alone is insufficient (e.g. prerender activation).
+    const replacements = new Map();
+    function onReplaced(added, removed) {
+      replacements.set(removed, { added, at: Date.now() });
+      if (replacements.size > 64) replacements.delete(replacements.keys().next().value);
+    }
+    function discardedTarget(command, tabs) {
+      if (command.source !== 'deck' || command.playerKey || command.trackKey ||
+          isRatingCommand(command.type) || isQueueControl(command.type) || command.type === 'open') return;
+      const id = command.preferredTabId;
+      const direct = tabs.find(tab => tab.id === id);
+      if (direct) return direct.discarded ? direct : undefined;
+      // No queued Deck request outlives its 45-second startup allowance.
+      const replacement = replacements.get(id);
+      if (replacement && Date.now() - replacement.at < 45000) {
+        return tabs.find(tab => tab.id === replacement.added && tab.discarded);
+      }
+    }
     async function performBrowserCommand(command, stillPaired = async () => true, diagnostic = {}, onAccepted = () => {}) {
       if (!isBrowserCommand(command?.type)) return false;
       const received = Date.now();
@@ -74,15 +93,17 @@
       if (!await allowed()) return denied();
       const query = () => chrome.tabs.query({ url: MUSIC_URL + '*' });
       const select = tabs => tabs.find(tab => tab.id === command.preferredTabId) || tabs.find(tab => tab.active) || tabs[0];
-      let tab = select(await query());
+      const tabs = await query();
+      const waking = discardedTarget(command, tabs);
+      let tab = waking || select(tabs);
       // A closed tab can still be in the bridge snapshot when a new Deck
       // input intentionally opens Music. Pin the newly created page on injection.
-      let pageId = tab ? command.pageId : undefined;
+      let pageId = tab && !waking ? command.pageId : undefined;
       function changedDocument() {
         recordFailure(command.type, { reason: 'player-changed', diagnostic: { documentChanged: true } });
         return failed('player-changed');
       }
-      if ((pageId || command.restoredTab) && (!tab || tab.id !== command.preferredTabId)) return changedDocument();
+      if (!waking && (pageId || command.restoredTab) && (!tab || tab.id !== command.preferredTabId)) return changedDocument();
       if (command.playerKey && (!tab || tab.id !== command.preferredTabId)) return failed('player-changed');
       let opened = command.nativeLaunched === true;
       if (!tab) {
@@ -117,7 +138,7 @@
           const injected = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] },
             files: contentScripts, world: 'ISOLATED' });
           const currentPage = injected?.[0]?.result;
-          if (command.restoredTab && !currentPage) return changedDocument();
+          if ((command.restoredTab || waking) && !currentPage) return changedDocument();
           if (pageId && currentPage !== pageId) return changedDocument();
           if (typeof currentPage === 'string') pageId = currentPage;
         } catch { diagnostic.reason = 'injection-unavailable'; await retryLater(); continue; }
@@ -190,7 +211,7 @@
       return failed(reason);
     }
 
-    return { perform: performBrowserCommand,
+    return { perform: performBrowserCommand, onReplaced,
       get lastFailure() { return diagnostics.lastFailure; },
       get playbackTrace() { return diagnostics.playbackTrace; } };
   }

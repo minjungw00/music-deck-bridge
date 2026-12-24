@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 function harness({ tabs = [], response = true, injectionFailures = 0, pageId } = {}) {
   const calls = [], warnings = [];
-  let listener;
+  let listener, replaced;
   const storage = { bridgeToken: '' };
   let now = Date.now();
   const chrome = {
@@ -14,6 +14,7 @@ function harness({ tabs = [], response = true, injectionFailures = 0, pageId } =
     runtime: { onMessage: { addListener(fn) { listener = fn; } }, onInstalled: { addListener() {} }, onStartup: { addListener() {} } },
     alarms: { onAlarm: { addListener() {} } },
     tabs: {
+      onReplaced: { addListener(fn) { replaced = fn; } },
       async query(filter) { calls.push(['query', filter]); return tabs; },
       async create(options) {
         calls.push(['create', options]);
@@ -39,6 +40,7 @@ function harness({ tabs = [], response = true, injectionFailures = 0, pageId } =
   loadExtension(context);
   vm.runInContext('this.api = { performBrowserCommand, startBrowserListener, failure: () => browserChannel.lastFailure };', context);
   return { api: context.api, calls, storage, context, warnings,
+    replace: (added, removed) => replaced?.(added, removed),
     send: (message, sender) => new Promise(resolve => listener(message, sender, resolve)) };
 }
 
@@ -136,6 +138,35 @@ test('existing players receive the selected control only in their top frame with
   assert.equal(msg[3].frameId, 0);
   assert.ok(!h.calls.some(c => ['focus', 'update', 'create'].includes(c[0])));
   assert.equal(await h.api.performBrowserCommand({ type: 'arbitrary', url: 'https://example.com' }), false);
+});
+
+test('a Deck input wakes the exact discarded replacement despite a stale poll', async () => {
+  for (const type of ['toggle', 'next', 'prev', 'mute', 'volume_delta']) {
+    const h = harness({ tabs: [{ id: 8, active: true }, { id: 9, discarded: true }], pageId: 'awake' });
+    h.replace(9, 7);
+    const input = { source: 'deck', preferredTabId: 7, pageId: 'asleep', type, amount: 4 };
+    assert.equal(await h.api.performBrowserCommand(input), true, type);
+    assert.deepEqual(h.calls.filter(c => c[0] === 'update').map(c => c[1]), [9]);
+    const messages = h.calls.filter(c => c[0] === 'message');
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0][1], 9);
+    assert.equal(messages[0][2].pageId, 'awake');
+  }
+});
+
+test('tab replacement cannot redirect unrelated, track-bound or already active inputs', async () => {
+  for (const [added, discarded, fields] of [
+    [22, true, {}], [9, false, {}], [9, true, { source: 'popup', playerKey: 'song' }],
+    [9, true, { type: 'like', trackKey: 'song' }], [9, true, { type: 'shuffle' }],
+  ]) {
+    const h = harness({ tabs: [{ id: 9, discarded }], pageId: 'new' });
+    h.replace(added, 7);
+    const diagnostic = {};
+    const input = { source: 'deck', preferredTabId: 7, pageId: 'old', type: 'toggle', ...fields };
+    assert.equal(await h.api.performBrowserCommand(input, undefined, diagnostic), false);
+    assert.equal(diagnostic.reason, 'player-changed');
+    assert.ok(!h.calls.some(([method]) => ['create', 'update', 'message'].includes(method)));
+  }
 });
 
 test('discarded, frozen and loading players receive the requested input after resuming', async () => {

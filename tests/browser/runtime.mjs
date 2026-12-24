@@ -682,4 +682,27 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     assert.deepEqual(await resumed.evaluate(() => playbackInputs.slice()), ['play']);
     assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
   }
+
+  // Chromium can replace a discarded tab while the existing poll is open.
+  const activeWorker = browser.serviceWorkers()[0];
+  const background = browser.pages().find(page => page.url() === watch);
+  await background.goto(watch);
+  await background.waitForFunction(() => ready && cued && !playing);
+  await until(() => activeWorker.evaluate(async token =>
+    (await post('/status', { token })).player?.key === 'aaaaaaaaaaa', token), 'tab published before discard');
+  const blank = await browser.newPage();
+  await blank.bringToFront();
+  const discarded = await activeWorker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+    return (await chrome.tabs.discard(tab.id)).discarded;
+  });
+  assert.equal(discarded, true);
+  await postEvent('mute');
+  await until(() => activeWorker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+    return tab.active && !tab.discarded;
+  }), 'first Deck input woke the discarded tab');
+  const awake = await until(() => browser.pages().find(page => page.url() === watch), 'woken tab');
+  await awake.waitForFunction(() => typeof muted !== 'undefined' && muted, null, { timeout: 5000 });
+  assert.equal(await awake.evaluate(() => playing), false);
 });
