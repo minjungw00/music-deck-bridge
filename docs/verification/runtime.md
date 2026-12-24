@@ -37,7 +37,9 @@ On both signed-in sites, muting and unmuting a 27% slider returned it to 25% wit
 
 The revised page function ran directly in the existing Chrome and Firefox tabs. A mute cycle preserved 27%, then a four-point increase reached 31% (API 9). In Chrome's compact layout, both mute buttons were hidden. The explicit API toggled the media mute state with the slider at 27%. The initial paused positions and volumes were restored. The installed extensions stayed in place.
 
-The Chromium integration test used the unpacked extension, local bridge and a fixture player. It covered the rounded slider, the closed compact menu, disabled controls and an ignored unmute request. The full run passed 435 Node tests and five browser tests.
+In Chrome, changing the page width from 799 to 1353 CSS pixels while muted preserved 27% on unmute. In the reverse direction, the compact API unmuted the media at unchanged gain but left the slider at zero. After the correction, the same transition restored 27% and the next four points reached 31%. Firefox also passed the 27% to 31% check at a fixed width. These checks ran the page function directly. Chrome returned to 27% at 68 seconds and Firefox to 26% at 24 seconds, both paused.
+
+The Chromium integration test used the unpacked extension, local bridge and a fixture player. It covered a replacement slider rendered after 420 ms, another rounded update 80 ms after correction, a closed compact menu with a zero slider, disabled controls and an ignored unmute. Node cases included incomplete metadata, manual input, rejected writes and command deadlines. The full run passed 444 Node tests and five browser tests.
 
 ### December 24 multiple browsers
 
