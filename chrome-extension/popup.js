@@ -43,6 +43,9 @@ let localRequests = 0;
 // A read started before a track change can finish after the command. Keep
 // polling single-flight and replace such a read as soon as it finishes.
 let selectionRevision = 0;
+// A local response must not unlock ratings on an older bridge snapshot
+// (or vice versa). Keep transport available during the refresh.
+let bridgeRevision = 0, localRevision = 0;
 const pendingControls = new Map();
 const controlButtons = { previous: 'prev', playPause: 'toggle', next: 'next', like: 'like', dislike: 'dislike',
   repeat: 'repeat', shuffle: 'shuffle', mute: 'mute' };
@@ -61,8 +64,9 @@ function updateControls() {
   $('openPlayer').setAttribute('aria-busy', String(openingPlayer));
   const enabled = controlsAvailable && currentPlayer && !pendingActions;
   const pending = new Set(pendingControls.values());
+  const displayedRevision = currentPlayer?.mode === 'bridge' ? bridgeRevision : localRevision;
   for (const [id, command] of Object.entries(controlButtons)) {
-    const state = buttonState(command, enabled && playerFor(command), pending);
+    const state = buttonState(command, enabled && playerFor(command), pending, displayedRevision !== selectionRevision);
     const button = $(id);
     button.disabled = state.disabled;
     button.setAttribute('data-unavailable', String(state.unavailable));
@@ -158,7 +162,11 @@ async function refreshLocalPlayer() {
   localRequests++;
   try {
     const result = await extensionApi.runtime.sendMessage({ type: 'player-status' });
-    if (!closed && revision === selectionRevision) { localStatus = result; applyPlayback(); }
+    if (!closed && revision === selectionRevision) {
+      localRevision = revision;
+      localStatus = result;
+      applyPlayback();
+    }
   } catch {
     if (!closed && revision === selectionRevision) { localStatus = null; applyPlayback(); }
   } finally {
@@ -220,6 +228,7 @@ async function refreshStatus(automatic = false) {
     if (closed || request !== latestRequest || revision !== selectionRevision) return;
     showVersions(r?.compatibility);
     if (!launcherTouched && r?.browser && !firefox) launcher.value = r.browser;
+    bridgeRevision = revision;
     bridgeStatus = r;
     applyPlayback();
     if (!settingsInitialized) {

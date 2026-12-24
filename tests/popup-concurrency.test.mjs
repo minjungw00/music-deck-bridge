@@ -616,3 +616,28 @@ test('a legacy bridge zero needs matching live layout evidence before the popup 
   }
   h.close();
 });
+
+test('ratings wait for a post-navigation snapshot from the active route', async () => {
+  for (const id of ['previous', 'next', 'dislike']) {
+    const h = harness(); await h.ready(); await showState(h);
+    await h.tick();
+    const before = h.take('check');
+    const navigation = h.element(id).click();
+    h.take('control').resolve({ ok: true });
+    await navigation; await flush();
+    assert.equal(h.element('playPause').disabled, false);
+    assert.equal(h.element('like').disabled, true);
+    assert.equal(h.element('dislike').disabled, true);
+    before.resolve(playerState()); await flush();
+    assert.equal(h.element('like').disabled, true);
+    await h.element('like').click();
+    assert.ok(!h.requests.some(request => request.type === 'control'));
+    h.take('check').resolve(playerState({ key: 'bbbbbbbbbbb' })); await flush();
+    assert.equal(h.element('like').disabled, false);
+    const rating = h.element('like').click();
+    const sent = h.take('control');
+    assert.equal(sent.trackKey, 'bbbbbbbbbbb');
+    sent.resolve({ ok: true }); await rating;
+    h.close();
+  }
+});

@@ -54,7 +54,7 @@
 
   // Navigation may bypass a slow rating, but a rating must wait for the next
   // track. Only the command actually in flight should appear busy.
-  function buttonState(command, player, pending) {
+  function buttonState(command, player, pending, refreshingSelection = false) {
     const rating = isRatingCommand(command);
     const moving = command === 'next' || command === 'prev';
     const navigating = pending.has('next') || pending.has('prev');
@@ -64,7 +64,7 @@
     const busy = pending.has(command);
     const disabled = unavailable || busy ||
       (moving && (navigating || pending.has('toggle'))) ||
-      (rating && (navigating || pending.has('like') || pending.has('dislike')));
+      (rating && (refreshingSelection || navigating || pending.has('like') || pending.has('dislike')));
     return { unavailable, busy, disabled };
   }
 
