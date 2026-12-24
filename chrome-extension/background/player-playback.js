@@ -140,8 +140,7 @@
       record('next', findButton('.next-button', scope).status);
       const toggle = findButton('.play-pause-button', scope);
       record('toggle', toggle.barOnly && canUsePlaybackApi(state) ? 'enabled' : toggle.status);
-      const { slider } = volumeSliders(bar);
-      record('volume', !slider ? 'missing' : disabled(slider) ? 'disabled' : 'enabled');
+      record('volume', volumeControlTarget(bar).status);
       const mute = findButton('.volume, #expand-volume', scope);
       const api = apiFor(bar);
       const compact = mute.status === 'hidden' && usable(bar?.querySelector('.expand-button')) &&
@@ -149,11 +148,19 @@
       record('mute', compact ? 'enabled' : mute.status);
       return issues;
     }
-    function volumeSliders(bar) {
+    // Mirror siteVolume in the isolated world. Only the closed compact
+    // layout can use a CSS-hidden desktop slider as a volume proxy.
+    function volumeControlTarget(bar) {
       const sliders = [...(bar?.querySelectorAll('#volume-slider, #expand-volume-slider') || [])]
         .filter(item => item.isConnected !== false);
-      const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
-      return { slider, sliders };
+      const visible = sliders.filter(item => !hidden(item) && item.getClientRects().length);
+      let slider = visible.find(item => !disabled(item));
+      if (!visible.length && sliders.length && usable(bar.querySelector('.expand-button')) &&
+          collapsed(bar.querySelector('#expanding-menu, ytmusic-player-expanding-menu'))) {
+        slider = sliders.find(item => item.id === 'volume-slider' && !item.hidden &&
+          !item.closest?.('[hidden], [inert], [aria-hidden="true"]') && !disabled(item));
+      }
+      return { slider, status: slider ? 'enabled' : visible.length ? 'disabled' : sliders.length ? 'hidden' : 'missing' };
     }
     function collapsed(menu) {
       return menu?.hidden || menu?.getAttribute('aria-hidden') === 'true';
@@ -855,21 +862,20 @@
       }
 
       function volumeControl() {
-        const { slider, sliders } = volumeSliders(bar);
+        const { slider } = volumeControlTarget(bar);
         const current = Number(slider?.value);
-        if (!slider || disabled(slider) ||
-            !Number.isFinite(current)) return null;
+        if (!slider || !Number.isFinite(current)) return null;
         const aria = slider.getAttribute('aria-valuenow');
         const displayed = aria == null || aria === '' ? null : Number(aria);
-        return { slider, sliders, current, displayed };
+        return { slider, current, displayed };
       }
       function confirmed(active, value) {
         return active?.current === value && active.displayed === value;
       }
 
-      function writeVolume({ slider, sliders }, next) {
+      function writeVolume({ slider }, next) {
         // A slider's 5-point step would round away the dial's 1–4 point steps.
-        for (const item of sliders) item.step = 1;
+        slider.step = 1;
         slider.value = next;
         // Use the same handler as a mouse/keyboard change. The site owns its volume
         // curve, saved volume, mute state and both desktop/compact slider displays.

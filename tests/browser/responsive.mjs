@@ -27,11 +27,14 @@ async function openPlayer(t) {
       </ytmusic-player-expanding-menu>
     </ytmusic-player-bar>` }));
   await page.goto('https://music.youtube.com/');
-  for (const file of ['artwork-policy.js', 'content/metadata.js', 'background/player-playback.js', 'popup/player-selection.js']) {
+  for (const file of ['artwork-policy.js', 'track-identity.js', 'content/metadata.js', 'content/commands.js',
+    'background/player-playback.js', 'popup/player-selection.js']) {
     await page.addScriptTag({ path: resolve(extension, file) });
   }
   await page.evaluate(() => {
-    window.read = MusicDeckContentMetadata.create({ window, document, navigator, location }).current;
+    const metadata = MusicDeckContentMetadata.create({ window, document, navigator, location });
+    window.read = metadata.current;
+    window.execute = MusicDeckContentCommands.create({ metadata, document, isActive: () => true, scheduleSync() {} });
     window.run = MusicDeckPageControls.playerPlayback;
     window.log = [];
     window.menu = bar.querySelector('#expanding-menu');
@@ -103,6 +106,59 @@ test('the popup offers the same loaded-track Pause and Play as the Deck with no 
     return [outcomes, await disabled()];
   });
   assert.deepEqual(result, [[[false, true, false], [false, true, true]], true]);
+});
+
+test('volume reads and writes use the same eligible slider across layout changes', async t => {
+  const { page, width, logs, state } = await openPlayer(t);
+  await width(799);
+  await page.evaluate(() => {
+    bar.insertAdjacentHTML('beforeend', '<div id="wide"><div id="volume-slider">82</div></div>' +
+      '<div id="expand-volume-slider">27</div>');
+    window.desktop = document.getElementById('volume-slider');
+    window.compact = document.getElementById('expand-volume-slider');
+    for (const item of [desktop, compact]) {
+      item.onchange = () => {
+        item.setAttribute('aria-valuenow', item.value);
+        log.push([item.id, item.value]);
+      };
+    }
+  });
+  for (const blocked of ['visibility', 'inert', 'aria-hidden', 'disabled']) {
+    await page.evaluate(blocked => {
+      wide.style.visibility = blocked === 'visibility' ? 'hidden' : '';
+      wide.inert = blocked === 'inert';
+      wide.setAttribute('aria-hidden', String(blocked === 'aria-hidden'));
+      desktop.disabled = blocked === 'disabled';
+      desktop.setAttribute('aria-valuenow', desktop.value = 82);
+      compact.setAttribute('aria-valuenow', compact.value = 27);
+    }, blocked);
+    assert.equal((await state()).volume, 27, blocked);
+    assert.equal(await page.evaluate(() => run('volume_delta', 4)), true);
+    assert.equal((await state()).volume, 31);
+    assert.deepEqual(await logs(), [['expand-volume-slider', 31]]);
+  }
+  await page.evaluate(() => {
+    desktop.disabled = false;
+    wide.style.display = 'none';
+    compact.hidden = true;
+    openerButton.disabled = true;
+    const audio = bar.appendChild(document.createElement('audio'));
+    Object.defineProperty(audio, 'readyState', { value: 4 });
+  });
+  assert.equal((await state()).controlIssues.volume, 'hidden');
+  assert.equal((await state()).volume, null);
+  const attempt = () => page.evaluate(() => execute({ type: 'volume_set', amount: 37 }));
+  assert.equal((await attempt()).diagnostic?.button, 'hidden');
+  assert.equal(await page.evaluate(() => run('volume_set', 37)), false);
+  await page.evaluate(() => { openerButton.disabled = false; });
+  assert.equal((await state()).volume, 82);
+  assert.equal(await page.evaluate(() => run('volume_set', 37)), true);
+  assert.deepEqual(await logs(), [['volume-slider', 37]]);
+  await page.evaluate(() => { compact.hidden = false; compact.disabled = true; });
+  assert.equal((await state()).controlIssues.volume, 'disabled');
+  assert.equal((await attempt()).diagnostic?.button, 'disabled');
+  assert.equal(await page.evaluate(() => run('volume_set', 53)), false);
+  assert.deepEqual(await logs(), []);
 });
 
 test('responsive controls stay on one bar and serialize compact menu interactions', async t => {

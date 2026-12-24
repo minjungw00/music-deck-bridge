@@ -96,7 +96,15 @@
         case 'volume_delta': {
           if (message.type !== 'mute' && !Number.isFinite(message.amount)) break;
           if (!el) { result = { ok: false, retry: true }; break; }
-          if (message.type !== 'mute' && siteVolume() === null) { result = { ok: false, retry: true }; break; }
+          if (message.type !== 'mute') {
+            const diagnostic = {};
+            const volume = siteVolume(undefined, diagnostic);
+            if (el.readyState > 0 && ['hidden', 'disabled'].includes(diagnostic.button)) {
+              result = { ok: false, reason: 'player-not-ready', diagnostic };
+              break;
+            }
+            if (volume === null) { result = { ok: false, retry: true }; break; }
+          }
           if (message.type === 'mute') {
             const { disabled, diagnostic } = metadata.muteControl();
             if (disabled) {

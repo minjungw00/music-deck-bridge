@@ -102,17 +102,31 @@
       }
       return { cover: improveCoverResolution(raw), coverFallback: raw };
     }
-    function siteVolume(bar = activeBar()) {
-      const sliders = [...(bar?.querySelectorAll('#volume-slider, #expand-volume-slider') || [])];
-      const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
+    function siteVolume(bar = activeBar(), diagnostic = {}) {
+      // Keep the isolated read aligned with MAIN's volumeControlTarget.
+      const sliders = [...(bar?.querySelectorAll('#volume-slider, #expand-volume-slider') || [])]
+        .filter(item => item.isConnected !== false).map(button => ({ button }));
+      let control = selectButton(sliders);
+      if (control.diagnostic.button === 'hidden') {
+        const opener = bar.querySelector('.expand-button');
+        const menu = bar.querySelector('#expanding-menu, ytmusic-player-expanding-menu');
+        if (opener && !selectButton([{ button: opener }]).disabled &&
+            (menu?.hidden || menu?.getAttribute('aria-hidden') === 'true')) {
+          const proxy = selectButton(sliders.filter(({ button }) => button.id === 'volume-slider'), true);
+          if (!proxy.disabled) control = proxy;
+        }
+      }
+      Object.assign(diagnostic, control.diagnostic);
+      const slider = control.button;
       const value = slider?.getAttribute('aria-valuenow');
       return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
         ? Math.max(0, Math.min(100, Number(value))) : null;
     }
-    function selectButton(candidates) {
+    function selectButton(candidates, allowLayoutHidden = false) {
       const visible = candidates.filter(({ button }) => !button.hidden &&
         !button.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
-        button.checkVisibility?.({ visibilityProperty: true }) !== false && button.getClientRects?.().length !== 0);
+        (allowLayoutHidden || (button.checkVisibility?.({ visibilityProperty: true }) !== false &&
+          button.getClientRects?.().length !== 0)));
       function lock({ button, renderer }) {
         const aria = button.getAttribute('aria-disabled');
         if (button.disabled || button.hasAttribute?.('disabled') || aria === 'true') return 'button';
@@ -167,6 +181,8 @@
       if (dislike.disabled) issues.dislike = ambiguous ? 'ambiguous' : dislike.diagnostic.button;
       const meta = mediaMetadata();
       const playerTitle = text(bar, '.title.ytmusic-player-bar') || text(bar, '.title');
+      const volumeStatus = {};
+      const volume = siteVolume(bar, volumeStatus);
       const title = playerTitle || meta?.title || '';
       const artist = [...(bar?.querySelectorAll('.byline a') || [])]
         .map(a => a.textContent?.trim()).filter(Boolean).join(', ') ||
@@ -180,7 +196,7 @@
         playing: el ? !el.paused && !el.ended : false,
         playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
         muted: el ? !!el.muted : false,
-        volume: siteVolume(bar) ?? (el ? Math.round(el.volume * 100) : null),
+        volume: volume ?? (volumeStatus.button === 'missing' && el ? Math.round(el.volume * 100) : null),
         ...(el?.readyState > 0 && Number.isFinite(el.duration) && el.duration > 0 && Number.isFinite(el.currentTime)
           ? { positionSeconds: el.currentTime, durationSeconds: el.duration } : {}),
         standalone: window.matchMedia('(display-mode: standalone)').matches ||
