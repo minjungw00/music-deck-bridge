@@ -4,7 +4,8 @@
   const ratingCommands = new Set(['like', 'dislike']);
   const queueControls = new Set(['repeat', 'shuffle']);
   const volumeAdjustments = new Set(['volume_delta', 'volume_set']);
-  const basicCommands = ['toggle', 'prev', 'next', 'mute', ...ratingCommands];
+  const transport = ['toggle', 'prev', 'next'];
+  const basicCommands = [...transport, 'mute', ...ratingCommands];
   const legacyCommands = new Set([...basicCommands, 'volume_delta']);
   const standaloneCommands = new Set([...basicCommands, ...queueControls, 'volume_set']);
   const playerCommands = new Set([...standaloneCommands, 'volume_delta']);
@@ -12,6 +13,10 @@
   const isRatingCommand = type => ratingCommands.has(type);
   const isQueueControl = type => queueControls.has(type);
   const isVolumeAdjustment = type => volumeAdjustments.has(type);
+  const isVolumeCommand = type => type === 'mute' || isVolumeAdjustment(type);
+  // The content script can request explicit Play on startup. Only Toggle
+  // is exposed to the Deck and popup as a play/pause input.
+  const isPlaybackCommand = type => type === 'play' || transport.includes(type) || isQueueControl(type);
   const isBrowserCommand = type => type === 'open' || playerCommands.has(type);
   const isLegacyCommand = type => legacyCommands.has(type);
   function isPopupCommand(type, amount) {
@@ -23,8 +28,9 @@
 
   // Limits apply to dispatch on an existing player. Confirmation and cold
   // startup have independent deadlines.
-  const dispatchBudget = type => isVolumeAdjustment(type) || type === 'mute' ? 1000 : 2000;
-  const api = Object.freeze({ dispatchBudget, isRatingCommand, isQueueControl, isVolumeAdjustment, isBrowserCommand,
+  const dispatchBudget = type => isVolumeCommand(type) ? 1000 : 2000;
+  const api = Object.freeze({ dispatchBudget, isRatingCommand, isQueueControl, isVolumeAdjustment,
+    isVolumeCommand, isPlaybackCommand, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckCommandPolicy = api;

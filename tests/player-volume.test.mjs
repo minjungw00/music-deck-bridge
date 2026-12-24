@@ -42,6 +42,20 @@ test('volume control rejects unrelated senders and invalid commands without exec
   assert.equal(player.scriptCalls.length, 0);
 });
 
+test('the worker rejects valid commands sent through the wrong player message', async () => {
+  const player = playerHarness();
+  for (const [type, commands] of [
+    ['player-playback', ['volume_set', 'volume_delta', 'mute', 'like', 'open', 'result']],
+    ['player-volume', ['play', 'toggle', 'prev', 'next', 'repeat', 'shuffle', 'dislike']],
+  ]) {
+    for (const command of commands) {
+      const response = await player.send({ type, command, amount: 10 });
+      assert.equal(response.ok, false, command);
+    }
+  }
+  assert.equal(player.scriptCalls.length, 0);
+});
+
 test('unavailable site controls leave audio unchanged', async () => {
   const player = playerHarness({ available: false });
   assert.equal((await player.send({ type: 'player-volume', command: 'volume_delta', amount: 4 })).ok, false);

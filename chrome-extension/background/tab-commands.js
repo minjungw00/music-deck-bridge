@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { isBrowserCommand, isQueueControl, isRatingCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
+  const { isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
 
@@ -15,7 +15,7 @@
       if (!isBrowserCommand(command?.type)) return false;
       const received = Date.now();
       const type = command.type;
-      const group = isRatingCommand(type) ? 'rating' : isVolumeAdjustment(type) || type === 'mute' ? 'volume' :
+      const group = isRatingCommand(type) ? 'rating' : isVolumeCommand(type) ? 'volume' :
         isQueueControl(type) ? type : null;
       const key = group && Number.isInteger(command.preferredTabId) && !command.nativeLaunched &&
         !command.startup && !command.queueStartup ? [command.preferredTabId, command.pageId, group].join('/') : null;

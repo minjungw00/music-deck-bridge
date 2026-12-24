@@ -1,5 +1,6 @@
 'use strict';
 (function (root) {
+  const { isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   function createMessageRouter({ chrome, client, pageControls, management, players, localPlayer, diagnostics }) {
     const { playerPlayback } = pageControls;
     const managementMethods = Object.freeze({ __proto__: null, pair: 'pair', check: 'check',
@@ -22,7 +23,7 @@
         respond({ ok: false, reason: 'protocol-incompatible' }); return false;
       }
       if (msg?.type === 'player-playback' && mainFrame) {
-        if (!['play', 'toggle', 'next', 'prev', 'repeat', 'shuffle'].includes(msg.command)) { respond({ ok: false }); return false; }
+        if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
         const args = [msg.command, msg.expiresAt, msg.dispatchOnly === true,
           msg.queueStartup === true, msg.trace === true, msg.dispatchBy ?? null, msg.originTime ?? null];
         return runPlayback(target, args, respond);
@@ -31,7 +32,7 @@
         return runPlayback(target, ['result', msg.pending, false, false, false, null, msg.originTime ?? null], respond);
       }
       if (msg?.type === 'player-volume' && mainFrame) {
-        if (!['volume_delta', 'volume_set', 'mute'].includes(msg.command) ||
+        if (!isVolumeCommand(msg.command) ||
             (msg.command !== 'mute' && !Number.isFinite(msg.amount)) ||
             (msg.command === 'volume_set' && (!Number.isInteger(msg.amount) || msg.amount < 0 || msg.amount > 100))) {
           respond({ ok: false, error: 'Invalid volume command' });

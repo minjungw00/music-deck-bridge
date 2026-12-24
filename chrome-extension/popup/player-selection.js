@@ -1,5 +1,6 @@
 'use strict';
 (function (root) {
+  const { isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
   const { unreadableVolume, observedVolume } = root.MusicDeckTrackIdentity;
 
   function selectStatus(bridgeStatus, localStatus) {
@@ -40,8 +41,7 @@
   }
 
   function commandPlayer(command, { player, queueSupported }, local) {
-    const queueControl = command === 'repeat' || command === 'shuffle';
-    if (!queueControl || player?.mode !== 'bridge' || queueSupported) return player;
+    if (!isQueueControl(command) || player?.mode !== 'bridge' || queueSupported) return player;
     return local && local.id === player.id && local.key === player.key ? { ...local, mode: 'local' } : null;
   }
 
@@ -55,7 +55,7 @@
   // Navigation may bypass a slow rating, but a rating must wait for the next
   // track. Only the command actually in flight should appear busy.
   function buttonState(command, player, pending) {
-    const rating = command === 'like' || command === 'dislike';
+    const rating = isRatingCommand(command);
     const moving = command === 'next' || command === 'prev';
     const navigating = pending.has('next') || pending.has('prev');
     const unavailable = !player || Boolean(issueKey(command, player)) || (rating && player.rating == null) ||
