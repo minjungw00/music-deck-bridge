@@ -9,15 +9,22 @@ function deferred() {
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
-const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ observe = async () => [] } = {}) {
+function harness({ page = {}, observe = async () => [] } = {}) {
   const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], saved = [];
   let present = false, published;
   const players = context.MusicDeckPlayerSyncService.create({
-    chrome: { scripting: { executeScript: observe } },
+    chrome: { scripting: { executeScript: async options => {
+      if (options.world === 'MAIN') return observe(options);
+      assert.equal(options.world, 'ISOLATED');
+      const [pageId] = options.args;
+      const window = page[pageId] ??= { __MUSIC_DECK_BRIDGE_PAGE__: pageId };
+      const result = vm.runInNewContext('(' + options.func.toString() + ')(...args)', { window, args: options.args });
+      return [{ result }];
+    } } },
     client: { pairedToken: async () => 'fixture-token', blocked: () => false,
       post(route, body) {
         if (route === '/sync') {
@@ -232,4 +239,33 @@ test('losing URL information cannot turn a known song into a labels-only rating 
     assert.equal(h.published.playerTrackId, expected);
     assert.equal(h.published.playlistId, playlistId);
   }
+});
+
+test('a URL change stays unconfirmed through an API gap, a stale title and a worker restart', async () => {
+  const page = {};
+  const first = 'aaaaaaaaaaa', next = 'bbbbbbbbbbb';
+  let apiId = first;
+  const worker = () => harness({ page, observe: async () => [{ result: { observedTrackId: apiId } }] });
+  let h = worker();
+  async function check(title, trackId, id, accepted) {
+    apiId = id;
+    const before = h.requests.length;
+    const pending = h.sync(title, { pageId: 'original', trackId, trackConfirmed: true });
+    await flush();
+    assert.equal(h.requests.length - before, Number(accepted), [title, trackId, id].join('/'));
+    if (accepted) h.requests.at(-1).resolve();
+    await pending;
+  }
+  await check('Original', first, first, true);
+  await check('Original', next, '', false);
+  await check('Original', next, next, false);
+  h = worker();
+  await check('Original', next, '', false);
+  await check('Original', next, next, false);
+  await check('Next', next, '', false);
+  await check('Next', next, next, true);
+  assert.equal(h.published.trackId, next);
+  const guard = page.original.__MUSIC_DECK_BRIDGE_GUARD__;
+  assert.equal(guard.pendingId, undefined);
+  assert.equal(guard.trackId, next);
 });

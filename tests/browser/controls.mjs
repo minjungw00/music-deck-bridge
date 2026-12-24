@@ -514,6 +514,42 @@ test('Deck ratings cannot follow the old URL when the player has advanced', { ti
   }
 });
 
+test('ratings wait for a new URL, player ID and visible title to agree', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa');
+  await page.waitForFunction(() => ready && cued);
+  const live = () => worker.evaluate(async () => (await management.check()).player?.key);
+  const saved = () => worker.evaluate(async () => lastPlayer.get());
+  await waitFor(async () => await live() === 'aaaaaaaaaaa');
+  await page.evaluate(() => {
+    initialized = true;
+    window.originalVideoData = api.getVideoData;
+    api.getVideoData = () => ({ video_id: '' });
+    history.replaceState(null, '', '/watch?v=bbbbbbbbbbb');
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await waitFor(async () => {
+    const record = await saved();
+    return record?.displayOnly && !record.trackId;
+  });
+  for (const command of ['like', 'dislike']) {
+    if (command === 'dislike') {
+      await page.evaluate(() => { index = 1; api.getVideoData = originalVideoData; });
+    }
+    assert.equal((await worker.evaluate(() => localPlayer.check())).active, false);
+    assert.equal(await live(), 'aaaaaaaaaaa');
+    assert.equal(await press(command), 'player-changed');
+    assert.equal(await page.evaluate(type => document.body.dataset[type], command), undefined);
+    assert.equal((await saved()).displayOnly, true);
+  }
+  await page.evaluate(() => { playerBar.querySelector('.title').textContent = 'Next song'; });
+  await waitFor(async () => await live() === 'bbbbbbbbbbb');
+  assert.equal((await saved()).trackId, 'bbbbbbbbbbb');
+  assert.equal(await press('like'), 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+});
+
 test('a compact queue click cannot follow a playlist change while opening the menu', { timeout: 30000 }, async t => {
   const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
   const page = await context.newPage();

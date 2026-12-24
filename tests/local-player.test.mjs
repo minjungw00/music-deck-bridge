@@ -299,3 +299,20 @@ test('restoring the same song waits for its pending URL check without accepting 
     assert.ok(elapsed >= 350 && elapsed < 10200);
   }
 });
+
+test('standalone selection cannot target a new URL before both the API and title catch up', async () => {
+  const h = harness();
+  h.tabs.shift();
+  const song = h.states.get(2);
+  song.pageId = 'page';
+  assert.equal((await h.service.check()).player.trackId, 'bbbbbbbbbbb');
+  song.trackId = 'ccccccccccc';
+  for (const id of ['', song.trackId, '']) {
+    song.observedTrackId = id;
+    assert.equal((await h.service.check()).active, false);
+  }
+  song.title = 'Next song';
+  assert.equal((await h.service.check()).active, false);
+  song.observedTrackId = song.trackId;
+  assert.equal((await h.service.check()).player.trackId, song.trackId);
+});

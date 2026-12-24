@@ -187,7 +187,7 @@
       const repeatMode = readQueueControl('repeat', repeat, scope)?.mode ?? null;
       const shuffleEnabled = readQueueControl('shuffle', shuffle, scope)?.mode ?? null;
       const issues = controlIssues(state, repeat.button, shuffle.button, scope);
-      return { observedTrackId: state.videoId,
+      return { observedTrackId: state.videoId, ...(state.videoTitle && { observedTitle: state.videoTitle }),
         playing: state.playing, playbackConfirmed, muted: state.muted,
         repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
         ...playbackTime(state) };
@@ -924,7 +924,9 @@
         try { return read(); } catch { return fallback; }
       }
       const state = observe(() => api?.getPlayerState());
-      const videoId = observe(() => api?.getVideoData?.()?.video_id) || '';
+      const video = observe(() => api?.getVideoData?.());
+      const videoId = observe(() => video?.video_id) || '';
+      const title = type === 'state' && observe(() => video?.title);
       const muted = observe(() => api?.isMuted?.());
       const time = observe(() => api?.getCurrentTime?.());
       const apiReady = Boolean(api && Number.isFinite(state) &&
@@ -945,6 +947,7 @@
       const position = Number.isFinite(time) ? time : media?.currentTime;
       const mediaSource = media?.currentSrc || media?.src || '';
       return { bar, api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
+        videoTitle: typeof title === 'string' ? title.slice(0, 256) : '',
         videoId: typeof videoId === 'string' && /^[\w-]{11}$/.test(videoId) ? videoId : '',
         muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted), mediaPaused: media?.paused,
         key: videoId || mediaSource,

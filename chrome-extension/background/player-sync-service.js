@@ -1,8 +1,8 @@
 'use strict';
 (function (root) {
-  const { mergePlaybackObservation, normalizeTrackIdentity, normalizeTrackId, createTrackMemory } = root.MusicDeckTrackIdentity;
+  const { createTrackMemory } = root.MusicDeckTrackIdentity;
   function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer }) {
-    const identities = lastPlayer?.identities ?? createTrackMemory();
+    const identities = lastPlayer?.identities ?? createTrackMemory(undefined, chrome.scripting);
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
     const removedTabs = new Set(), tabs = new Map();
@@ -19,12 +19,11 @@
         tabs.set(source.id, tab);
       }
       const page = sender.documentId ?? state?.pageId;
-      const disputed = tab.conflict && tab.conflict.page === page && tab.conflict.trackId === state?.trackId;
       const input = { revision: identities.begin(), captured: sender.frameId === 0 && state?.trackConfirmed === true,
-        page, disputed };
+        page };
       tab.latest = input;
       // Commit the visible title even if MAIN enrichment loses a closing tab.
-      if (input.captured) void lastPlayer?.observe(source, disputed ? displaySnapshot(state) : state, true);
+      if (input.captured) void lastPlayer?.observe(source, identities.pending(source.id, page) ? displaySnapshot(state) : state, true);
       const request = syncTrack(tab, input, state, sender);
       tab.pending.add(request);
       return request.finally(() => { tab.pending.delete(request); });
@@ -65,27 +64,24 @@
           observation = result?.result;
         } catch { /* A tab can close between the two reads. */ }
         foreground = await readingForeground;
-        const merged = mergePlaybackObservation(state, observation);
-        const conflict = merged === null || (input.disputed && !normalizeTrackId(observation?.observedTrackId));
-        if (tab.latest === input) tab.conflict = conflict ? { page: input.page, trackId: state?.trackId } : null;
-        if (conflict) {
+        if (tab.latest !== input) return pairedIdle;
+        const merged = observation
+          ? await identities.observe(source.id, input.page, state, input.revision, observation)
+          : state;
+        if (tab.latest !== input) return pairedIdle;
+        if (merged === null || (!observation && identities.pending(source.id, input.page))) {
           // Do not pair the visible title with either disputed ID. Keep the
           // live bridge selection until agreement or a display-only close.
           if (input.captured && state.title) {
             const display = displaySnapshot(state);
             if (bridge) input.closeSnapshot = { token, browserCommands: browserChannel.available !== false,
               clientId: source.id, state: display };
-            if (tab.latest === input && !tab.closed) void lastPlayer?.observe(source, display, false, foreground);
+            if (!tab.closed) void lastPlayer?.observe(source, display, false, foreground);
           }
           return token ? pairedIdle : idle;
         }
         state = !observation && input.captured ? displaySnapshot(state) : merged;
-        if (tab.latest === input && !tab.closed && state?.title) {
-          const identity = await identities.observe(source.id, input.page,
-            normalizeTrackIdentity(state), input.revision, state.pageId);
-          if (identity.retainedPlayerId) state = { ...state, playerTrackId: identity.playerTrackId, retainedPlayerId: true };
-        }
-        if (tab.latest === input && !tab.closed) void lastPlayer?.observe(source, state, false, foreground);
+        if (!tab.closed) void lastPlayer?.observe(source, state, false, foreground);
       }
       if (!bridge) return token ? pairedIdle : idle;
       const send = () => {
@@ -110,10 +106,10 @@
       if (removedTabs.size > 1024) removedTabs.delete(removedTabs.values().next().value);
       const tab = tabs.get(tabId);
       if (tab) tab.closed = true;
-      identities.remove(tabId);
       lastPlayer?.remove(tabId);
       void (async () => {
         if (tab) await Promise.allSettled(tab.pending);
+        identities.remove(tabId);
         tabs.delete(tabId);
         const token = await pairedToken();
         if (!token) return;

@@ -315,16 +315,17 @@ test('a restarted worker can constrain a first read only on the original page', 
   const page = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const cache = openCache({ get: async () => ({ lastTrack: track('a', 'Same', { pageId: page }) }) });
   const memory = cache.identities;
-  const state = track('', 'Same');
-  const restored = await memory.observe(1, 'doc', state, memory.begin(), page);
+  const state = track('', 'Same', { pageId: page });
+  const restored = await memory.observe(1, 'doc', state, memory.begin());
   assert.equal(restored.playerTrackId, 'aaaaaaaaaaa');
   assert.equal(restored.retainedPlayerId, true);
   assert.equal(trackIdentity.restorableTrackId(restored), '');
-  assert.equal((await memory.observe(2, 'other', state, memory.begin(), 'other')).playerTrackId, undefined);
+  assert.equal((await memory.observe(2, 'other', { ...state, pageId: 'other' }, memory.begin())).playerTrackId, undefined);
   const late = memory.begin();
-  await memory.observe(1, 'doc', track('b', 'Same'), memory.begin(), page);
-  await memory.observe(1, 'doc', track('a', 'Same'), late, page);
-  assert.equal((await memory.observe(1, 'doc', state, memory.begin(), page)).playerTrackId, 'bbbbbbbbbbb');
+  await memory.observe(1, 'doc', track('b', 'Same', { pageId: page }), memory.begin(),
+    { observedTrackId: 'bbbbbbbbbbb', observedTitle: 'Same' });
+  await memory.observe(1, 'doc', track('a', 'Same', { pageId: page }), late);
+  assert.equal((await memory.observe(1, 'doc', state, memory.begin())).playerTrackId, 'bbbbbbbbbbb');
 });
 
 test('a provisional URL cannot authorize restoration before the player check finishes', async () => {
@@ -336,4 +337,18 @@ test('a provisional URL cannot authorize restoration before the player check fin
   assert.equal(trackIdentity.restorableTrackId(await openCache(storage).get()), '');
   await cache.observe({ id: 1 }, track('b', 'B'));
   assert.equal(trackIdentity.restorableTrackId(await openCache(storage).get()), 'bbbbbbbbbbb');
+});
+
+test('an unchanged title requires API corroboration on a new URL and cannot leak across documents', async () => {
+  const memory = trackIdentity.createTrackMemory();
+  const read = (doc, song, title) => memory.observe(1, doc, track(song, 'Shared title'), memory.begin(),
+    { observedTrackId: song.repeat(11), observedTitle: title });
+  assert.ok(await read('one', 'a'));
+  assert.equal(await read('one', 'b'), null);
+  assert.equal(await read('one', 'b', 'Unrelated title'), null);
+  const sameTitle = await read('one', 'b', 'Shared title');
+  assert.equal(sameTitle.trackId, 'bbbbbbbbbbb');
+  assert.equal(Object.hasOwn(sameTitle, 'observedTitle'), false);
+  assert.equal(await read('one', 'c'), null);
+  assert.equal((await read('two', 'c')).trackId, 'ccccccccccc');
 });

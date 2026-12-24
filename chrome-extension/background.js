@@ -13,7 +13,8 @@ const bridgeClient = MusicDeckBridgeClient.create({ chrome: extensionApi, protoc
 const contentScripts = extensionApi.runtime.getManifest().content_scripts[0].js;
 const tabCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts, blocked: bridgeClient.blocked });
 const browserChannel = MusicDeckBrowserChannel.create({ chrome: extensionApi, client: bridgeClient, tabCommands });
-const lastPlayer = MusicDeckLastPlayer.create({ storage: privateStorage || extensionApi.storage.local, ready: bridgeClient.storageReady });
+const lastPlayer = MusicDeckLastPlayer.create({ storage: privateStorage || extensionApi.storage.local,
+  scripting: extensionApi.scripting, ready: bridgeClient.storageReady });
 const localCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts });
 const localPlayer = MusicDeckLocalPlayer.create({ chrome: extensionApi, pageControls: MusicDeckPageControls, lastPlayer,
   tabCommands: localCommands });

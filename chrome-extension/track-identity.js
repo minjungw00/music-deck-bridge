@@ -33,27 +33,80 @@
     if (!id || state.title !== previous.title || state.artist !== previous.artist) return state;
     return { ...state, playerTrackId: id, retainedPlayerId: true };
   }
-  // Sync and standalone popup reads overlap. Order them at the start of
-  // each read, and keep only the last identity for each open document.
-  function createTrackMemory(readSaved) {
+  // A new URL can lead both the API and the player bar. Do not bind the
+  // previous title to the destination, even when the API ID arrives first.
+  function resolveTransition(previous, snapshot, observation) {
+    const merged = mergePlaybackObservation(snapshot, observation);
+    const url = normalizeTrackId(snapshot.trackId);
+    const api = normalizeTrackId(observation?.observedTrackId);
+    const priorId = knownTrackId(previous);
+    const pending = previous?.pendingId;
+    if (!merged) return { pendingId: url, state: null };
+    // A cancelled navigation may remove the URL key or return to the
+    // original URL. A missing API reading alone cannot resolve a conflict.
+    const destination = url || (pending && (api || pending));
+    const changed = destination && priorId && destination !== priorId;
+    if (changed || pending) {
+      const title = normalizeText(snapshot.title);
+      const stale = changed && title === previous.title && title !== normalizeText(observation?.observedTitle);
+      if (api !== destination || stale) return { pendingId: destination, state: null };
+    }
+    return { state: merged };
+  }
+
+  // Only the extension's isolated world can access this copy. It survives
+  // worker suspension and disappears with the document. An old injection
+  // cannot seed a new document even if the browser reuses its tab ID.
+  function pageGuard(pageId, record) {
+    if (window.__MUSIC_DECK_BRIDGE_PAGE__ !== pageId) return null;
+    if (record) window.__MUSIC_DECK_BRIDGE_GUARD__ = record;
+    return window.__MUSIC_DECK_BRIDGE_GUARD__ || null;
+  }
+
+  function createTrackMemory(readSaved, scripting) {
     const entries = new Map();
+    async function access(tabId, pageId, record) {
+      const [result] = await scripting.executeScript({ target: { tabId, frameIds: [0] },
+        world: 'ISOLATED', func: pageGuard, args: [pageId, record ?? null] });
+      return result?.result;
+    }
     let revision = 0, cleared = 0;
-    async function observe(tabId, documentId, identity, started, pageId) {
-      // After a worker restart the content script still has its random
-      // page ID. Never seed a different document from matching labels.
-      const saved = readSaved && pageId && !entries.has(tabId) && !knownTrackId(identity) ? await readSaved() : null;
-      const previous = entries.get(tabId);
-      const fallback = previous ? (previous.documentId === documentId ? previous : null) :
-        (pageId && saved?.pageId === pageId ? saved : null);
-      const current = retainPlayerId(identity, fallback);
-      if (started > cleared && started > (previous?.revision ?? 0)) {
-        const { title, artist, trackId, playerTrackId } = current;
-        entries.set(tabId, { documentId, title, artist, trackId, playerTrackId, revision: started });
+    async function observe(tabId, documentId, snapshot, started, observation) {
+      if (!snapshot?.title) return mergePlaybackObservation(snapshot, observation);
+      const { pageId } = snapshot;
+      const remember = scripting && pageId;
+      let stored;
+      if (remember && entries.get(tabId)?.record.documentId !== documentId) {
+        try { stored = await access(tabId, pageId); }
+        catch { return null; }
       }
-      return current;
+      const saved = readSaved && pageId && !entries.has(tabId) && !stored && !knownTrackId(snapshot)
+        ? await readSaved() : null;
+      const entry = entries.get(tabId);
+      const last = entry?.record.documentId === documentId ? entry?.record : stored;
+      const previous = last ? (last.documentId === documentId ? last : null) :
+        (pageId && saved?.pageId === pageId ? saved : null);
+      const { state, pendingId } = resolveTransition(previous, snapshot, observation);
+      const identity = state && retainPlayerId(normalizeTrackIdentity(state), previous);
+      if (started > cleared && started > (entry?.revision ?? 0)) {
+        const { title, artist, trackId, playerTrackId } = identity || previous || {};
+        const record = { documentId, title, artist, trackId, playerTrackId, pendingId };
+        const next = { record, revision: started };
+        entries.set(tabId, next);
+        if (remember && (entry?.unsaved || JSON.stringify(record) !== JSON.stringify(last))) {
+          next.unsaved = true;
+          try { next.unsaved = !await access(tabId, pageId, record); }
+          catch { /* Navigation can remove the document after MAIN returns. */ }
+        }
+      }
+      return identity?.retainedPlayerId ? { ...state, playerTrackId: identity.playerTrackId, retainedPlayerId: true } : state;
     }
     return { begin: () => ++revision, observe, remove: id => entries.delete(id),
-      clear() { cleared = revision; entries.clear(); } };
+      clear() { cleared = revision; entries.clear(); },
+      pending: (id, page) => {
+        const record = entries.get(id)?.record;
+        return record?.documentId === page && !!record?.pendingId;
+      } };
   }
   // Only live snapshots carry control availability. Ignore arbitrary page data
   // and keep a deterministic order for the registry's change signature.
@@ -75,7 +128,7 @@
   }
   function mergePlaybackObservation(snapshot, observation) {
     if (!observation) return snapshot;
-    const { observedTrackId, ...playback } = observation;
+    const { observedTrackId, observedTitle, ...playback } = observation;
     const capturedId = normalizeTrackId(snapshot?.trackId);
     const playerId = normalizeTrackId(observedTrackId);
     if (capturedId && playerId && capturedId !== playerId) return null;

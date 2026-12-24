@@ -1,14 +1,14 @@
 'use strict';
 (function (root) {
   const { matchesTarget, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
-  const { mergePlaybackObservation, normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, createTrackMemory } = root.MusicDeckTrackIdentity;
+  const { normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, createTrackMemory } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
     const identities = lastPlayer?.identities ?? createTrackMemory();
     let sequence = 0;
     let opening = null, resuming = null;
-    async function snapshot(tab) {
+    async function snapshot(tab, revision) {
       if (!Number.isInteger(tab.id) || tab.discarded || tab.frozen) return null;
       const target = { tabId: tab.id, frameIds: [0] };
       const read = () => chrome.scripting.executeScript({ target, world: 'ISOLATED', func: () =>
@@ -23,31 +23,29 @@
       const observed = await chrome.scripting.executeScript({ target, world: 'MAIN',
         func: pageControls.playerPlayback, args: ['state'] });
       if (isolated.documentId && observed[0]?.documentId && isolated.documentId !== observed[0].documentId) return null;
-      const state = mergePlaybackObservation(data, observed[0]?.result);
-      if (!state) return null;
+      const documentId = isolated.documentId ?? observed[0]?.documentId ?? data.pageId;
+      const state = await identities.observe(tab.id, documentId, data, revision, observed[0]?.result);
+      if (!state) return { pending: true };
       const record = root.MusicDeckLastPlayer.normalize(state);
       if (!record) return null;
-      return { documentId: isolated.documentId ?? observed[0]?.documentId ?? data.pageId,
-        player: { ...record, ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
-          id: String(tab.id), playing: state.playing === true,
-          standalone: state.standalone === true, activeTab: tab.active === true } };
+      return { ...record, ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
+        id: String(tab.id), playing: state.playing === true,
+        standalone: state.standalone === true, activeTab: tab.active === true };
     }
     async function check() {
       if (!chrome.tabs?.query || !chrome.scripting?.executeScript) return { ok: true, active: false, mode: 'local' };
       const revision = identities.begin();
       const tabs = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
-      const results = await Promise.allSettled(tabs.map(tab => snapshot(tab)));
-      const players = [];
-      for (const result of results) {
-        if (result.status !== 'fulfilled' || !result.value) continue;
-        const { documentId, player } = result.value;
-        players.push(await identities.observe(Number(player.id), documentId, player, revision, player.pageId));
-      }
+      const results = await Promise.allSettled(tabs.map(tab => snapshot(tab, revision)));
+      const snapshots = results.filter(result => result.status === 'fulfilled' && result.value).map(result => result.value);
+      const players = snapshots.filter(player => !player.pending);
       players.sort((a, b) => Number(b.standalone) - Number(a.standalone) || Number(b.playing) - Number(a.playing) ||
         Number(b.activeTab) - Number(a.activeTab));
       const player = players[0] || null;
+      const pending = !player && snapshots.some(result => result.pending);
+      const saved = player ? null : await lastPlayer?.get();
       return { ok: true, active: !!player, mode: 'local', popupControls: true, popupVolume: true, popupQueueControls: true,
-        player, savedPlayer: player ? null : await lastPlayer?.get(),
+        player, savedPlayer: pending && !saved?.displayOnly ? null : saved, ...(pending && { identityPending: true }),
         standalone: player?.standalone === true, coverStatus: player?.coverKey ? 'ready' : 'missing' };
     }
     function open() {
@@ -116,8 +114,8 @@
         if (!promoted && candidate.key !== trackKey) return false;
         return !isQueueControl(command) || matchesTarget(command, saved, candidate);
       }
-      let { player } = await check();
-      if (player && !sameSong(player)) return { ok: false, reason: 'player-changed' };
+      let { player, identityPending } = await check();
+      if (identityPending || (player && !sameSong(player))) return { ok: false, reason: 'player-changed' };
       if (!player) {
         resuming ??= tabCommands.perform({ type: 'open', videoId, playlistId: saved.playlistId }).finally(() => { resuming = null; });
         if (!await resuming) return { ok: false, reason: 'player-unavailable' };
