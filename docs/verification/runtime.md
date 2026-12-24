@@ -124,6 +124,10 @@ The final runs passed 471 Node, 11 Python, 15 Chromium, 11 Windows Edge and 10 F
 
 **Storage read failures.** At `b65e6f6`, isolated Windows Chrome 159 and Firefox 162 profiles retained 27% after one or repeated simulated read failures with no slider. Tests used the packaged cache module with Chrome local storage and Firefox IndexedDB, a temporary Firefox driver and fresh cache instances. Recovery preserved 27% while updating Repeat, accepted a subsequent 0% and cleared the record on request. The 474 Node, 15 Chromium and 11 Python tests passed, along with local Firefox validation and package checksums. These checks did not reproduce an operating system storage outage or exercise live Music playback.
 
+**Command refactor.** At `c7fa9b9`, 475 Node, 11 Python, 11 Windows Edge and 10 Firefox tests passed. The packaged plugin with a simulated SDK host and local player pages switched between Windows Chrome 159 and Firefox 162 without affecting the other player. Each browser restored 27%, 26% and 27% across three desktop mute and compact unmute cycles. Firefox used a temporary pairing driver. Package checksums and local Firefox validation passed. No signed-in playback or physical Deck was exercised.
+
+The first Chromium run passed 14 of 15 tests. Previous after a Dislike launch returned `player-not-ready` before the fixture was cued. The page measured 556 ms elapsed and 2,310 ms by wall clock, consistent with a measured +1,754 ms host clock adjustment. In a separate Chromium fixture, advancing the page clock by that amount during the two-second dispatch window reproduced expiry with zero clicks on both `1b7dcff` and `c7fa9b9`. Both clicked once with a stable clock. All 15 tests passed on an unchanged rerun. This comparison does not establish the cause of earlier volume failures.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.
