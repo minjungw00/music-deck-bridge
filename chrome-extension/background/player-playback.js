@@ -62,11 +62,6 @@
     function started(state) {
       return Number.isFinite(state.state) ? state.state === 1 : state.playing && state.media?.readyState >= 2;
     }
-    function paused(state) {
-      // An ended, cued or unstarted player may resume on the next render.
-      // Only fall back to the media element on players without a state API.
-      return state.api ? state.state === 2 : state.media?.paused === true && !state.media.ended;
-    }
     function resolveBar() {
       const bars = [...document.querySelectorAll('ytmusic-player-bar')].filter(bar =>
         bar.isConnected !== false && !bar.hidden && !bar.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
@@ -550,8 +545,25 @@
     function observePlayback(before, recoverBufferedPause) {
       const policyCheckAt = Date.now() + 650;
       const desiredPlaying = type === 'play' || !before.playing;
+      let pausedSince;
+      function confirmedPause(after) {
+        if (!after.api) return after.mediaPaused === true && !after.media.ended;
+        if (after.state === 2) return true;
+        // Some loaded players expose -1 for both initial and paused media.
+        // Require an actual playing-to-paused transition on the same source.
+        // A temporary loss of state during buffering cannot qualify.
+        if (before.state !== 1 || before.mediaPaused !== false || !before.mediaSource ||
+            after.state !== -1 || !after.apiReady || after.media !== before.media ||
+            after.mediaSource !== before.mediaSource || !after.mediaPaused ||
+            after.media.readyState < 2 || after.media.ended || !samePlayer(before, after)) {
+          pausedSince = undefined;
+          return false;
+        }
+        pausedSince ??= ticks();
+        return ticks() - pausedSince >= 240;
+      }
       return async after => {
-        if (desiredPlaying ? started(after) : paused(after)) {
+        if (desiredPlaying ? started(after) : confirmedPause(after)) {
           if (!samePlayer(request.target, after)) return failure('player-changed');
           request.target = after;
           return { ok: true };
@@ -864,7 +876,7 @@
       const mediaSource = media?.currentSrc || media?.src || '';
       return { bar, api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
         videoId: typeof videoId === 'string' && /^[\w-]{11}$/.test(videoId) ? videoId : '',
-        muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted),
+        muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted), mediaPaused: media?.paused,
         key: videoId || mediaSource,
         time: position || 0, position };
     }

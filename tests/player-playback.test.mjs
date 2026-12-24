@@ -802,6 +802,22 @@ test('Pause cannot succeed on an ended API state even when the media is paused',
   assert.equal(h.pauses(), 1);
 });
 
+test('an UNSTARTED response to Pause needs a stable pause transition on the original loaded media', async () => {
+  for (const mode of ['stable', 'resumed', 'replaced', 'stale']) {
+    const h = harness({ initialState: 1, pause() {
+      h.setState(-1);
+      h.player.audio.paused = true;
+      if (mode === 'resumed') setTimeout(() => { h.player.audio.paused = false; h.setState(1); }, 100);
+      if (mode === 'replaced') h.player.audio.currentSrc = 'fixture://replacement';
+    } });
+    markBarDisabled(h);
+    if (mode === 'stale') h.player.audio.paused = true;
+    const result = await h.send('toggle', Date.now() + 600, true);
+    assert.equal((await h.result(result.pending)).ok, mode === 'stable', mode);
+    assert.equal(h.pauses(), mode === 'stale' ? 0 : 1);
+  }
+});
+
 test('a buffering Pause that takes effect immediately sends a single explicit request', async () => {
   let pauses = 0;
   const h = harness({ initialState: 3, pause(confirm) { pauses++; confirm(); } });

@@ -88,6 +88,24 @@ test('an unresolved Previous cannot play or claim success on a replacement bar',
   }
 });
 
+test('a site Pause while the destination buffers cancels Previous without another Play', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    let state = 1;
+    bar.playerApi.getPlayerState = () => state;
+    bar.playerApi.playVideo = () => { log.push('play'); state = 1; };
+    bar.querySelector('.previous-button').onclick = () => {
+      log.push('prev');
+      song = 'bbbbbbbbbbb';
+      state = 3;
+      setTimeout(() => { state = 2; }, 30);
+    };
+    const outcome = await run('prev', Date.now() + 1500);
+    return [outcome.reason, state, log];
+  });
+  assert.deepEqual(result, ['command-superseded', 2, ['prev']]);
+});
+
 test('the popup offers the same loaded-track Pause and Play as the Deck with no queue', async t => {
   const { page } = await openPlayer(t);
   const result = await page.evaluate(async () => {
