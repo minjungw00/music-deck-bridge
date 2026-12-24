@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { createCommandService } from '../streamdeck/src/application/command-service.cjs';
 import { createDeckHistory } from '../streamdeck/src/application/deck-history.cjs';
 
-function harness({ selected = null, history, savedTrack, wallOffset = () => 0 } = {}) {
+function harness({ selected = null, history, savedTrack, launch, wallOffset = () => 0 } = {}) {
   let clock = 1000, id = 0;
   const timers = new Map(), launches = [];
   const session = { paired: true, generation: 1, blocked: false, pairingRequired: false };
   const commands = createCommandService({ getSession: () => session, selectedEntry: () => selected, history, savedTrack,
     now: () => clock, wallNow: () => clock + wallOffset(), newId: () => String(++id), log() {},
-    launch: async options => { launches.push(options); },
+    launch: launch ?? (async options => { launches.push(options); }),
     setTimeout: (run, delay) => { const key = ++id; timers.set(key, { run, at: clock + delay }); return key; },
     clearTimeout: key => timers.delete(key) });
   function channel(concurrent = false, repeat = false, queueStartup = false, clientIds, refreshPlayer = false, workerId, strictTargets = true) {
@@ -594,7 +594,8 @@ test('a delayed timer drops an expired volume step but still launches for a fres
   h.session.online = false;
   await h.advance(2900); // Both timers run together when the newer grace period ends.
   await h.advance(1);
-  assert.equal(await expired, null);
+  assert.equal(await expired, false);
+  assert.equal(h.commands.lastError, '');
   assert.equal(h.launches.length, 1);
   const response = h.channel(true, true, true, [2], true, 'restarted');
   const [delivery] = response.replies[0].data.commands;
@@ -606,16 +607,20 @@ test('a delayed timer drops an expired volume step but still launches for a fres
 });
 
 test('a suspended timer cannot launch a stale input after the grace period', async () => {
-  const h = harness();
+  const history = createDeckHistory();
+  const h = harness({ history: history.forBrowser('firefox') });
+  const action = { action: 'io.github.minjungw00.musicdeckbridge.toggle' };
   Object.assign(h.session, { online: true, contactUntil: 4000 });
   h.channel(true);
   const old = h.commands.request('next');
-  const stale = h.commands.request('toggle');
+  const stale = h.commands.request('toggle', 0, { action });
   h.session.online = false;
   await h.advance(40000);
   await h.advance(6000);
   assert.equal(await old, null);
-  assert.equal(await stale, null);
+  assert.equal(await stale, false);
+  assert.equal(h.commands.errorFor(action), 'command-timeout');
+  assert.equal(history.latest.error, 'command-timeout');
   assert.deepEqual(h.launches, []);
   assert.equal(h.timers.size, 0);
 });
@@ -989,4 +994,56 @@ test('suspension beyond the startup deadline cannot launch the browser before th
   assert.deepEqual(h.launches, []);
   await h.advance(0);
   assert.equal(await input, false);
+});
+
+test('a slow native launch failure cannot reject a delivery already accepted by a new poll', async () => {
+  const h = harness({ launch: async () => { throw new Error('launch failed'); } });
+  const input = h.commands.request('toggle');
+  const timer = [...h.timers.values()].find(t => t.at === 3000);
+  h.jump(2000);
+  const launching = timer.run();
+  const [delivery] = h.channel(true).replies[0].data.commands;
+  await launching;
+  h.commands.acknowledge(delivery.id, true);
+  assert.equal(await input, true);
+  assert.equal(h.timers.size, 0);
+});
+
+test('reconnection permutations preserve delivery order, late ACK isolation and one launch per batch', async () => {
+  for (const offset of [-2503, 0, 2503]) for (const ack of ['between', 'after', 'late', 'lost']) {
+    for (const tabs of [[], [2], [2, 3], [3, 2]]) for (const early of [true, false]) {
+      let wall = 0;
+      const h = harness({ wallOffset: () => wall });
+      const poll = ids => h.channel(true, true, true, ids, true, 'new');
+      const original = h.channel(true, true, true, [1], true, 'original');
+      Object.assign(h.session, { online: true, contactUntil: 4000 });
+      const old = h.commands.request('mute');
+      const [first] = original.replies[0].data.commands;
+      const fresh = [h.commands.request('next')];
+      wall = offset;
+      if (ack === 'between') h.commands.acknowledge(first.id, true);
+      fresh.push(h.commands.request('volume_delta', 4));
+      if (ack === 'after') h.commands.acknowledge(first.id, true);
+      if (!early) {
+        h.session.online = false;
+        await h.advance(3000);
+        await h.advance(1);
+      }
+      const inputs = fresh.map(() => poll(tabs).replies[0].data.commands[0]);
+      assert.deepEqual(inputs.map(i => i.type), ['next', 'volume_delta']);
+      assert.equal(new Set([first.id, ...inputs.map(i => i.id)]).size, 3);
+      assert.equal(inputs.filter(i => i.nativeLaunched).length, early ? 0 : 1);
+      assert.equal(h.launches.length, early ? 0 : 1);
+      if (ack !== 'lost') h.commands.acknowledge(first.id, true);
+      for (const input of inputs.reverse()) {
+        h.commands.acknowledge(input.id, true);
+        h.commands.acknowledge(input.id, false, 'player-error');
+      }
+      await h.advance(46000);
+      assert.equal(await old, ack === 'lost' ? null : true);
+      assert.deepEqual(await Promise.all(fresh), [true, true]);
+      assert.equal(h.commands.lastError, '');
+      assert.equal(h.timers.size, 0);
+    }
+  }
 });

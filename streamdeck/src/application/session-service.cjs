@@ -44,11 +44,11 @@ function createSessionService({ storage, activity, transitions, onChange, versio
   let auth = storage.readAuth();
   let generation = 0;
   let contactEpoch = 0;
-  let lastExtensionContactAt = 0, pairingRequired = false, compatibility = null;
+  let lastExtensionContactAt = -Infinity, pairingRequired = false, compatibility = null;
   function resetSession() {
     generation++;
     transitions.reset();
-    lastExtensionContactAt = 0;
+    lastExtensionContactAt = -Infinity;
     pairingRequired = false;
     compatibility = null;
     onChange();
@@ -56,9 +56,15 @@ function createSessionService({ storage, activity, transitions, onChange, versio
   function authorized(body, origin) {
     return auth && origin === auth.origin && safeEqual(body.token, auth.token);
   }
-  function extensionOnline() {
-    return Boolean(auth) && !pairingRequired && !protocolBlocked() && (activity.polling() ||
-      now() - lastExtensionContactAt < EXTENSION_ONLINE_MS);
+  function connectionState() {
+    if (protocolBlocked()) return 'blocked';
+    if (!auth) return 'unpaired';
+    if (pairingRequired) return 'credentials-missing';
+    if (activity.polling()) return 'listening';
+    return now() - lastExtensionContactAt < EXTENSION_ONLINE_MS ? 'grace' : 'offline';
+  }
+  function extensionOnline(connection = connectionState()) {
+    return connection === 'listening' || connection === 'grace';
   }
   function protocolBlocked() { return compatibility?.compatible === false; }
   function protocolInfo(body) {
@@ -82,9 +88,13 @@ function createSessionService({ storage, activity, transitions, onChange, versio
     checkProtocol: body => applyCompatibility(protocolInfo(body)),
     get compatibility() { return compatibility; },
     get paired() { return Boolean(auth); },
-    get access() { return { paired: Boolean(auth), browser: auth?.browser || 'chrome', generation, pairingRequired, online: extensionOnline(),
-      contactEpoch, contactUntil: lastExtensionContactAt + EXTENSION_ONLINE_MS,
-      blocked: protocolBlocked(), errorCode: compatibility?.errorCode, updateRequired: compatibility?.updateRequired }; },
+    get access() {
+      const connection = connectionState();
+      return { paired: Boolean(auth), browser: auth?.browser || 'chrome', generation, pairingRequired,
+        connection, online: extensionOnline(connection), contactEpoch,
+        contactUntil: Math.max(0, lastExtensionContactAt + EXTENSION_ONLINE_MS),
+        blocked: protocolBlocked(), errorCode: compatibility?.errorCode, updateRequired: compatibility?.updateRequired };
+    },
     get pin() { return pairing.pin; },
     get expiresAt() { return pairing.expiresAt; },
     contact() {
@@ -98,7 +108,7 @@ function createSessionService({ storage, activity, transitions, onChange, versio
     missingCredentials(origin) {
       if (auth?.origin !== origin || activity.browserPolling()) return;
       pairingRequired = true;
-      lastExtensionContactAt = 0;
+      lastExtensionContactAt = -Infinity;
       transitions.missingCredentials();
     },
     pair(body, origin) {

@@ -78,3 +78,29 @@ for (const blocked of [false, true]) {
     assert.equal(timers.size, 0);
   });
 }
+
+test('contact follows poll, grace and offline states independently of stored credentials', () => {
+  let clock = 10000;
+  const commands = { polling: false, browserPolling: false, missingCredentials() {} };
+  const session = createSessionCoordinator({ storage: { readAuth: () => ({ token: 'saved', origin }) },
+    commands, now: () => clock });
+  assert.equal(session.access.connection, 'offline');
+  session.contact();
+  const first = session.access.contactEpoch;
+  assert.equal(session.access.connection, 'grace');
+  commands.polling = true;
+  clock += 5000;
+  assert.equal(session.access.connection, 'listening');
+  session.contact();
+  commands.polling = false;
+  clock += 2999;
+  assert.equal(session.access.connection, 'grace');
+  assert.equal(session.access.contactEpoch, first);
+  clock++;
+  assert.equal(session.access.connection, 'offline');
+  session.contact();
+  assert.equal(session.access.contactEpoch, first + 1);
+  session.missingCredentials(origin);
+  assert.equal(session.access.connection, 'credentials-missing');
+  assert.equal(session.access.paired, true);
+});

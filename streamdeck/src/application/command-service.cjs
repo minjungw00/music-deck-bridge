@@ -2,7 +2,7 @@
 const { monotonicNow } = require('../domain/clock.cjs');
 const { createCommandPoll } = require('./command-poll.cjs');
 const { createBrowserLaunch } = require('./browser-launch.cjs');
-const { EXTENSION_ONLINE_MS } = require('./session-service.cjs');
+const { createCommandLifecycle } = require('./command-lifecycle.cjs');
 const crypto = require('node:crypto');
 const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeAdjustment, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
@@ -25,10 +25,9 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
   const legacy = createLegacyCommandChannel({ getSession, selectedEntry, now, setTimeout, clearTimeout });
   let browserWaiter = null;
   const browserRequests = new Map();
-  // Keep one disconnected batch for late ACKs only. It must not share
-  // delivery slots, duplicate Open detection or launch state with new inputs.
-  const detached = new Map();
   const startup = createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout, expired, requests: browserRequests });
+  const lifecycle = createCommandLifecycle({ getSession, listening: () => Boolean(browserWaiter), now,
+    setTimeout, clearTimeout, startup, pending: browserRequests });
   // Capabilities survive gaps between polls, but never a session reset.
   let browserChannel = null;
   const stale = state => isPlayerStale(state, now());
@@ -49,70 +48,10 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       log(`Playback trace ${JSON.stringify({ id: request.id, stage, ...(result ? { result } : {}) })}`);
     }
   }
-  function disconnectBrowser() {
-    const pending = [...browserRequests.values()];
-    const delivered = pending.some(item => item.state === 'delivered');
-    // A final ACK can settle the old delivery without opening the next
-    // poll. The fresh inputs waiting for that poll still need a launch.
-    if (!delivered && !pending.some(item => item.gapUntil)) return;
-    startup.reset();
-    if (delivered) {
-      for (const old of detached.values()) old.finish(false, 'command-superseded');
-      browserRequests.clear();
-    }
-    let firstFresh;
-    for (const item of pending) {
-      if (!delivered && !item.gapUntil) continue;
-      if (item.state === 'delivered') detached.set(item.id, item);
-      else if (item.gapUntil && now() <= item.gapUntil + 250) {
-        // Only inputs pressed during the final contact grace period can
-        // cross the gap. A delayed timer cannot revive a stale live input.
-        clearTimeout(item.dispatchTimer);
-        item.dispatchTimer = undefined;
-        item.duplicateOf = undefined;
-        item.live = false;
-        item.gapUntil = 0;
-        browserRequests.set(item.id, item);
-        firstFresh ??= item;
-      } else item.finish(false, 'command-superseded');
-    }
-    return firstFresh;
-  }
-  function watchDeliveryGap(request, cold) {
-    const budget = dispatchBudget(request.type);
-    const grace = request.gapUntil - request.issuedAt;
-    const latestGap = request.issuedAt + budget + EXTENSION_ONLINE_MS;
-    function check() {
-      if (request.state !== 'queued') return;
-      const session = getSession();
-      // An ACK, sync or status request can renew contact while we wait.
-      // Only contact within the original live dispatch window qualifies.
-      if (!browserWaiter && request.gapUntil && session.contactUntil <= latestGap) {
-        request.gapUntil = Math.max(request.gapUntil, session.contactUntil);
-        const delay = request.gapUntil - now();
-        if (delay > 0) {
-          request.dispatchTimer = setTimeout(check, delay);
-          return;
-        }
-      }
-      if (!browserWaiter && request.gapUntil && !session.online && !session.pairingRequired && !session.blocked) {
-        // The timer that fired first may belong to an expired input.
-        const firstFresh = disconnectBrowser();
-        if (firstFresh) startup.schedule(now() - firstFresh.issuedAt);
-        return;
-      }
-      request.gapUntil = 0;
-      if (cold || request.duplicateOf) return;
-      const remaining = budget - (now() - request.issuedAt);
-      if (remaining <= 0) request.finish(false, 'command-timeout');
-      else request.dispatchTimer = setTimeout(check, remaining);
-    }
-    if (grace > 0 || !cold) request.dispatchTimer = setTimeout(check, grace > 0 ? grace : budget);
-  }
   function flushBrowserRequest() {
     if (getSession().blocked) return;
     const pending = [...browserRequests.values()];
-    const request = browserWaiter?.concurrent ? pending.find(item => item.state === 'queued' && !item.duplicateOf) : pending[0];
+    const request = browserWaiter?.concurrent ? pending.find(item => lifecycle.unsent(item) && !item.duplicateOf) : pending[0];
     if (!browserWaiter || !request || request.state === 'delivered' || request.duplicateOf) return;
     if (expired(request)) return request.finish(false, 'command-timeout');
     const plan = deliveryPlan(request, browserWaiter, selectedEntry);
@@ -124,9 +63,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     }
     const at = now(), sent = wallNow();
     const remainingMs = request.expiresAt - at;
-    request.state = 'delivered';
-    request.gapUntil = 0;
-    clearTimeout(request.dispatchTimer);
+    if (!lifecycle.deliver(request)) return;
     playbackTrace(request, 'bridge-delivered');
     const nativeLaunched = startup.consumeLaunch();
     const checkResume = !nativeLaunched && browserWaiter.restarted && request.route === 'restored' && request.type === 'toggle';
@@ -144,7 +81,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     browserWaiter?.reply({ commands: [] });
     const restarted = previous?.concurrent && (workerId || previous.workerId ?
       workerId !== previous.workerId : contactEpoch !== previous.contactEpoch);
-    if (restarted) disconnectBrowser();
+    if (restarted) lifecycle.disconnect();
     restoreBatch(browserRequests.values(), { clientIds, restarted, workerId }, startup.tabPending);
     // A reused tab ID survives reconciliation. Keep only the exact snapshot
     // left by the previous worker until the new one publishes its own state.
@@ -160,7 +97,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     browserChannel = { negotiated: true, concurrent, repeat, shuffle, refreshPlayer, workerId, contactEpoch, restoring };
     const poll = createCommandPoll(channel, interrupted => {
       browserWaiter = null;
-      if (interrupted && concurrent) disconnectBrowser();
+      if (interrupted && concurrent) lifecycle.disconnect();
     }, { setTimeout, clearTimeout });
     browserWaiter = { concurrent, clientIds, repeat, shuffle, queueStartup, strictTargets, refreshPlayer, restarted, reply: poll.reply, onDelivery: channel.onDelivery };
     poll.start();
@@ -223,11 +160,11 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     }
     // A browser can exit after delivery but before opening its next poll.
     // A fresh input during the contact grace period gets one bounded check.
-    if (!popup && !browserWaiter && browserChannel?.concurrent && session.online === false) disconnectBrowser();
+    if (!popup && !browserWaiter && browserChannel?.concurrent && session.online === false) lifecycle.disconnect();
     const pending = [...browserRequests.values()];
     // Inputs either side of the last ACK are waiting for the same poll.
     // Keep their own dispatch deadlines, but share the launch decision.
-    const waiting = pending.filter(item => item.state === 'delivered' || item.gapUntil);
+    const waiting = pending.filter(item => item.state === 'delivered' || item.state === 'waiting');
     const gapUntil = !popup && !browserWaiter && browserChannel?.concurrent && waiting.length &&
       session.contactUntil > now() ? session.contactUntil : 0;
     let duplicateOf;
@@ -247,23 +184,13 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
     const timeout = isQueue && !queueStartup ? 4000 : 45000;
     const request = {
-      id: newId(), type, amount, promise, result, state: 'queued', order: ++latestRequest,
+      id: newId(), type, amount, promise, resolve, result, order: ++latestRequest,
       target, issuedAt, duplicateOf, gapUntil,
       route: restoredTab ? 'restored' : target.cold ? 'startup' : 'live',
       restoredId: restoredTab ? target.tabId : undefined,
       live: waiting.length > 0 && !cold,
       expiresAt: issuedAt + timeout, wallLimit: wallNow() + 45000,
-      finish(ok, reason = 'command-failed') {
-        if (!['queued', 'delivered'].includes(request.state)) return;
-        clearTimeout(request.timer);
-        clearTimeout(request.dispatchTimer);
-        if (detached.delete(request.id)) {
-          request.state = ok ? 'succeeded' : 'cancelled';
-          resolve(ok ? true : null);
-          return;
-        }
-        request.state = reason === 'command-superseded' ? 'cancelled' : ok ? 'succeeded' :
-          ['command-timeout', 'extension-unavailable'].includes(reason) ? 'expired' : 'failed';
+      onResult(ok, reason) {
         const failure = COMMAND_ERRORS.has(reason) ? reason : 'command-failed';
         playbackTrace(request, 'bridge-result', ok ? 'ok' : failure);
         if (request.duplicateOf) {
@@ -275,23 +202,10 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
           if (request.order === latestRequest) lastCommandError = result.error;
           if (!ok) log(`Browser command ${type} failed: ${failure}`);
         }
-        browserRequests.delete(request.id);
-        resolve(reason === 'command-superseded' ? null : ok);
-        if (!browserRequests.size) startup.reset();
         flushBrowserRequest();
       },
     };
-    request.timer = setTimeout(() => request.finish(false,
-      request.state === 'delivered' ? 'command-timeout' : 'extension-unavailable'), timeout);
-    // A repeated Open follows the original result unless a disconnect
-    // separates the two inputs before the result arrives.
-    if (duplicateOf) duplicateOf.promise.then(ok => {
-      if (request.duplicateOf && request.state === 'queued') {
-        request.finish(ok, ok === null ? 'command-superseded' : duplicateOf.result.error);
-      }
-    });
-    if (waiting.length) watchDeliveryGap(request, cold);
-    browserRequests.set(request.id, request);
+    lifecycle.enqueue(request, timeout, waiting.length > 0, cold);
     playbackTrace(request, 'bridge-queued');
     flushBrowserRequest();
     startup.schedule();
@@ -300,11 +214,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
 
   function cancel(message = { error: 'Pairing revoked' }, status = 401, reason = 'command-failed') {
     browserWaiter?.reply(message, status);
-    startup.reset();
-    for (const old of detached.values()) old.finish(false, 'command-superseded');
-    const pending = [...browserRequests.values()];
-    browserRequests.clear();
-    for (const request of pending) request.finish(false, reason);
+    lifecycle.cancel(reason);
     browserChannel = null;
     legacy.cancel(message, status);
   }
@@ -336,13 +246,8 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     get polling() { return Boolean(browserWaiter) || legacy.polling; },
     cancelDeck() {
       history?.cancelPlaybackCheck();
-      for (const old of detached.values()) if (!old.target.popup) old.finish(false, 'command-superseded');
-      // Detach the whole batch before finishing any item, since finish can dispatch the next one.
-      const pending = [...browserRequests.values()].filter(request => !request.target.popup);
-      for (const request of pending) browserRequests.delete(request.id);
-      startup.reset();
+      lifecycle.cancel('command-superseded', true);
       legacy.clearQueue();
-      for (const request of pending) request.finish(false, 'command-superseded');
     },
     shutdown() { cancel({ error: 'Bridge unavailable' }, 503, 'command-superseded'); },
     reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; history?.reset(); },
@@ -356,12 +261,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
         for (const request of [...browserRequests.values()]) request.finish(false, 'pairing-required');
       }
     },
-    acknowledge(id, ok, reason, queueReordered) {
-      const request = browserRequests.get(id) ?? detached.get(id);
-      if (request?.state !== 'delivered') return;
-      if (request.type === 'shuffle' && ok === true && queueReordered === true) request.result.queueReordered = true;
-      request.finish(ok === true, reason);
-    },
+    acknowledge: lifecycle.acknowledge,
     removePlayer: legacy.removePlayer,
     notifyPortChange() {
       browserWaiter?.reply({ commands: [] });
