@@ -3,7 +3,7 @@
 ## 1.4.0-dev
 
 - Check the player title, URL and player ID together across track changes and worker restarts. Keep transport and volume available while Like, Dislike and saved-song restores wait for a confirmed song.
-- Keep ratings and saved restores blocked when the displayed title conflicts with the player, even if IDs disappear or briefly switch to another song. Check the selection again immediately before a rating click, even when Music returns to the original song.
+- Keep ratings and saved restores blocked across temporary ID changes, title history limits and failed page reads until the song is confirmed. Check the selection again immediately before a rating click, even when Music returns to the original song.
 - Keep a saved popup command waiting while the same song loads. Avoid duplicate player checks that could cause a delayed mute to time out. Cancel if the saved target changes.
 - Require a song ID for Like and Dislike. Enable the buttons once Music identifies the song, even when another song has the same title and artist.
 - Share song IDs between sync and the popup for the same document. Prevent a closed tab from supplying the ID of a different song with matching labels.

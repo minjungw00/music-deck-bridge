@@ -183,7 +183,9 @@ The extension captures a visible player-bar title before checking the pairing or
 
 The popup and sync use one decision per tab and document. The isolated content script keeps a copy across worker suspension. The page ID protects replacement documents, and ordered writes prevent older observations from replacing newer ones.
 
-Each document keeps the most recent eight distinct song IDs for which the player API supplied a nonempty title. A fresh API title updates only its own ID. This history stays in extension memory. If an unresolved observation evicts an entry, the next confirmation requires a visible title that matches a remembered or freshly supplied API title.
+Each document keeps up to eight API titles keyed by song ID. It retains the current title and gives unresolved titles priority over older confirmed titles. A separate in-memory set tracks unresolved IDs and IDs whose titles have been evicted, including previously confirmed songs. An evicted ID requires a fresh API title matching the visible title. Confirming another song leaves this requirement in place. The set can grow with the number of distinct songs in the document. It is excluded from storage and bridge messages.
+
+Only the matching document can report an empty record. A missing or failed read suspends ratings and restores without overwriting the page copy. The worker retries on the next observation, merges API titles received during the interruption and issues a new rating epoch on confirmation.
 
 | Observation | Decision |
 | --- | --- |

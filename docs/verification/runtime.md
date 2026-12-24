@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `674f4c4`, a local Chromium player showed B while reporting C without a title. After 6, 7, 8 or 12 intervening songs, no Like reached C and no restore ID was saved. With 6 or 7 songs the correct visible title restored ratings. With 8 or 12, recovery required a fresh API title. A thrown guard read and an empty frame result also blocked the incorrect Like and recovered on a later read. An instrumented Firefox extension combined a full title history and a missing read, then applied one fresh Like after recovery. A separate 270-case model varied the URL, history size, intervening songs, unresolved titles and failed reads.
+
+All 633 Node, 33 Chromium, 29 Windows Edge, 14 Firefox page and 11 Python checks passed along with the project and local Firefox package checks. An earlier Chromium compact volume test timed out on Mute. The host clock jumped by about 2.9 seconds during that test. The cause remains unconfirmed. The rerun and final suite passed with unchanged deadlines. No signed-in Music session or physical Deck inputs were used.
+
 At `d5a6f35`, the player reported song C while the bar still showed B, briefly returned other IDs, then reported C without a title. The Chromium regression test previously exposed a rating under the wrong title. Chromium and Windows Edge now rejected Like and Dislike, saved no restorable ID and applied one fresh Like after the bar showed C. A temporary instrumented Firefox extension also kept live and saved targets unavailable through a worker memory reset and applied one Like after recovery.
 
 All 626 Node, 33 Chromium, 29 Windows Edge, 14 Firefox page and 11 Python checks passed, along with project and local Firefox package checks. These runs used local player models. They did not exercise signed-in Music or physical Deck inputs.
