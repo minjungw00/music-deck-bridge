@@ -2,7 +2,7 @@
 (function (root) {
   const STORAGE_KEY = 'lastTrack';
   const { normalizeVolume, normalizePlayerControls } = root.MusicDeckPlayerFields;
-  const { normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
+  const { normalizeTrackIdentity, trackKey, observedVolume } = root.MusicDeckTrackIdentity;
   const { acceptForeground, choosePlayer, LIVE_MS } = root.MusicDeckPlayerPriority;
   function normalize(state) {
     const identity = normalizeTrackIdentity(state);
@@ -10,7 +10,7 @@
     const source = state.coverKey || state.cover;
     const coverKey = typeof source === 'string' && source.length <= 4096 ? root.MusicDeckArtworkPolicy.parse(source)?.href || '' : '';
     return { key: trackKey(identity), ...identity, coverKey,
-      volume: normalizeVolume(state.volume), muted: state.muted === true, ...normalizePlayerControls(state) };
+      volume: normalizeVolume(observedVolume(state)), muted: state.muted === true, ...normalizePlayerControls(state) };
   }
 
   function createObservations(now) {

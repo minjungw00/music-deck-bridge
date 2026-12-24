@@ -35,6 +35,9 @@ test('the extension and Deck agree on controls while distinguishing missing volu
     [{ volume: 26.6, rating: 'INDIFFERENT', repeatMode: 'ALL' }, [27, 'INDIFFERENT', 'ALL', null]],
     [{ volume: -1 }, [0, null, null, null]],
     [{ volume: null }, [null, null, null, null]],
+    [{ volume: 65, controlIssues: { volume: 'ambiguous' } }, [null, null, null, null]],
+    [{ volume: 0, controlIssues: { volume: 'hidden' } }, [null, null, null, null]],
+    [{ volume: 0, controlIssues: { volume: 'disabled' } }, [0, null, null, null]],
     [{}, [null, null, null, null]],
     [{ volume: '42', rating: 'like', repeatMode: 'all', shuffleEnabled: 1 }, [null, null, null, null]],
   ]) {
@@ -46,6 +49,18 @@ test('the extension and Deck agree on controls while distinguishing missing volu
     assert.deepEqual([saved.volume, saved.rating, saved.repeatMode, saved.shuffleEnabled], expected);
     assert.deepEqual([deck.volume, deck.volumeReported], [expected[0], expected[0] !== null]);
     assert.deepEqual([deck.rating, deck.repeatMode, deck.shuffleEnabled], expected.slice(1));
+  }
+});
+
+test('a layout change between the DOM and MAIN reads cannot corrupt saved volume', async () => {
+  const cache = openCache({ async set() {} });
+  const song = track('a', 'Song', { volume: 27 });
+  await cache.observe({ id: 1 }, song);
+  for (const volume of ['hidden', 'ambiguous']) {
+    const merged = trackIdentity.mergePlaybackObservation({ ...song, volume: 65 }, { controlIssues: { volume } });
+    assert.equal(merged.volume, null);
+    await cache.observe({ id: 1 }, merged);
+    assert.equal((await cache.get()).volume, 27);
   }
 });
 

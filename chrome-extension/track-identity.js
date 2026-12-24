@@ -22,6 +22,10 @@
     }
     return Object.keys(result).length ? { controlIssues: result } : {};
   }
+  function observedVolume(state) {
+    const issue = state.controlIssues?.volume;
+    return issue === 'ambiguous' || issue === 'hidden' ? null : state.volume;
+  }
   function mergePlaybackObservation(snapshot, observation) {
     if (!observation) return snapshot;
     const { observedTrackId, ...playback } = observation;
@@ -30,9 +34,12 @@
     if (capturedId && playerId && capturedId !== playerId) return null;
     const merged = { ...snapshot, ...playback };
     delete merged.controlIssues;
-    return Object.assign(merged, normalizeControlIssues(playback.controlIssues, snapshot?.controlIssues ?? null));
+    Object.assign(merged, normalizeControlIssues(playback.controlIssues, snapshot?.controlIssues ?? null));
+    // The bar may have changed between the isolated slider read and MAIN's layout check.
+    if (merged.volume != null) merged.volume = observedVolume(merged);
+    return merged;
   }
-  const api = Object.freeze({ normalizeTrackId, normalizeTrackIdentity, trackKey, normalizeControlIssues, mergePlaybackObservation });
+  const api = Object.freeze({ normalizeTrackId, normalizeTrackIdentity, trackKey, normalizeControlIssues, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;
 })(globalThis);

@@ -196,7 +196,8 @@
         playing: el ? !el.paused && !el.ended : false,
         playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
         muted: el ? !!el.muted : false,
-        volume: volume ?? (volumeStatus.button === 'missing' && el ? Math.round(el.volume * 100) : null),
+        // With competing bars an unscoped media element cannot identify the site's slider.
+        volume: volume ?? (!ambiguous && volumeStatus.button === 'missing' && el ? Math.round(el.volume * 100) : null),
         ...(el?.readyState > 0 && Number.isFinite(el.duration) && el.duration > 0 && Number.isFinite(el.currentTime)
           ? { positionSeconds: el.currentTime, durationSeconds: el.duration } : {}),
         standalone: window.matchMedia('(display-mode: standalone)').matches ||

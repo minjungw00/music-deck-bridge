@@ -140,6 +140,25 @@ test('a linked album does not change the artist or fallback key when the bar col
     'player-changed');
 });
 
+test('two visible bars cannot substitute raw media gain for the slider percentage', async t => {
+  const { page, state } = await openPlayer(t);
+  await page.evaluate(() => {
+    const media = document.body.appendChild(document.createElement('video'));
+    media.volume = 0.65;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: 'Song', artist: 'Artist' });
+    bar.insertAdjacentHTML('beforeend', '<span id="volume-slider" aria-valuenow="27">27</span>');
+  });
+  assert.equal((await state()).volume, 27);
+  await page.evaluate(() => { window.duplicate = document.body.appendChild(bar.cloneNode(true)); });
+  const ambiguous = await state();
+  assert.equal(ambiguous.title, 'Song');
+  assert.equal(ambiguous.controlIssues.volume, 'ambiguous');
+  assert.equal(ambiguous.volume, null);
+  assert.equal(await page.evaluate(() => run('volume_set', 33)), false);
+  await page.evaluate(() => { duplicate.hidden = true; });
+  assert.equal((await state()).volume, 27);
+});
+
 test('volume reads and writes use the same eligible slider across layout changes', async t => {
   const { page, width, logs, state } = await openPlayer(t);
   await width(799);
