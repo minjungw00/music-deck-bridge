@@ -52,6 +52,12 @@ Loopback tests placed the last acknowledgment before, between and after two Deck
 
 At `6add9d9`, Node passed 539 tests and Chromium passed all 17 on the final run. Two earlier Chromium runs each failed one case. Previous after volume returned `player-not-ready` before the fixture cued (909 ms elapsed, 3,285 ms wall time). Mute timed out on the next run. A clock monitor during that run measured three advances of 2.00–2.06 seconds relative to monotonic time. Their contribution remains uncertain. The rerun used unchanged deadlines. Python passed 11 tests, Windows Edge 159 passed 13 control and layout tests and Playwright Firefox 159 passed 12 page tests. Static and local Firefox package checks passed. No user profiles were updated.
 
+At `60bb4ac`, Chromium 159 replaced the tab ID on discard. Previously, Toggle, Next and Mute each failed with `player-changed` before the next poll. After the change, Toggle, Previous, Next, Mute and a volume step each succeeded as the first input in separate temporary profiles. The integration suite also verified that Mute woke the tab and left playback paused.
+
+Through `c8fbdc1`, seven loopback comparisons used the packaged plugin and the extension command executor with simulated tab IDs. Reusing an ID previously lost the first input after reconnect or the next input before sync. All seven passed after the change. A new worker publishing before its first poll retained the document binding. Chromium confirmed the worker ID on sync but assigned a different tab ID during actual session restoration.
+
+The final runs passed 544 Node, 11 Python, 17 Chromium, 13 Windows Edge and 12 Playwright Firefox tests. Static and local Firefox package checks passed. An earlier Node run timed out after a final status request. Chromium initially rejected Previous after Dislike with `player-not-ready` (1,196 ms elapsed, 3,469 ms wall time). The unchanged Chromium rerun passed despite three wall-clock advances of 2.28–2.35 seconds. Causality remains uncertain. The tests used local players and left user installations unchanged.
+
 ### December 24 Windows Virtual Stream Deck
 
 The installed plugin and Chrome extension matched the local 1.4.0-dev build `4c71d50`. Windows UI automation operated Stream Deck 8.0.0.24582, Chrome 159.0.8154.59 and Firefox 162.0.2 with signed-in YouTube Music tabs. The target switched from Chrome to Firefox and back. The other player stayed paused. Both browsers handled virtual Play/Pause, Next, Previous and Repeat, plus popup playback and Like/undo.

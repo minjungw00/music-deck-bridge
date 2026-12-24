@@ -2,6 +2,8 @@
 
 ## 1.4.0-dev
 
+- Wake a discarded Music tab on the first Deck playback, navigation or volume input when Chromium replaces its tab ID.
+- Keep Deck inputs working when the browser reuses a tab ID and the extension reconnects before the first player update. Keep the document binding when the new worker has already published the player.
 - Stop Previous and Next recovery when the site pauses during buffering, including when the same loaded track reports an unstarted state. A new track can still start if the previous track was buffering. Confirm Pause across temporary startup states.
 - Detect unexpected mute and delayed slider rollback after volume changes. Check the intermediate steps of a queued dial rotation without delaying every step for a second render.
 - Release local ports and pending commands when the Stream Deck host disconnects. Release pending command slots when the browser reconnects first, including when an earlier Open lost its reply.
