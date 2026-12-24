@@ -288,6 +288,22 @@ test('native startup reuses its music tab and still performs the requested input
   assert.equal(h.calls.find(c => c[0] === 'message')[2].command.type, 'play');
 });
 
+test('a restored tab must still exist at injection and supplies the new document identity', async () => {
+  for (const tabs of [[], [{ id: 8 }], [{ id: 7 }, { id: 8, active: true }]]) {
+    const h = harness({ tabs, pageId: 'new-document' });
+    const ok = await h.api.performBrowserCommand({ type: 'toggle', preferredTabId: 7,
+      nativeLaunched: true, startup: true, restoredTab: true });
+    assert.equal(ok, tabs.some(tab => tab.id === 7));
+    assert.ok(!h.calls.some(c => c[0] === 'create'));
+    const messages = h.calls.filter(c => c[0] === 'message');
+    if (ok) {
+      assert.equal(messages[0][1], 7);
+      assert.equal(messages[0][2].pageId, 'new-document');
+      assert.equal(messages[0][2].command.type, 'play');
+    } else assert.equal(messages.length, 0);
+  }
+});
+
 test('paired worker listens without music tabs and acknowledges each command once', async () => {
   const h = harness();
   await new Promise(resolve => setImmediate(resolve));

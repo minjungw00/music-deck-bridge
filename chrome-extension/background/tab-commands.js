@@ -82,7 +82,7 @@
         recordFailure(command.type, { reason: 'player-changed', diagnostic: { documentChanged: true } });
         return failed('player-changed');
       }
-      if (pageId && tab?.id !== command.preferredTabId) return changedDocument();
+      if ((pageId || command.restoredTab) && (!tab || tab.id !== command.preferredTabId)) return changedDocument();
       if (command.playerKey && (!tab || tab.id !== command.preferredTabId)) return failed('player-changed');
       let opened = command.nativeLaunched === true;
       if (!tab) {
@@ -118,6 +118,7 @@
           const injected = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] },
             files: contentScripts, world: 'ISOLATED' });
           const currentPage = injected?.[0]?.result;
+          if (command.restoredTab && !currentPage) return changedDocument();
           if (pageId && currentPage !== pageId) return changedDocument();
           if (typeof currentPage === 'string') pageId = currentPage;
         } catch { diagnostic.reason = 'injection-unavailable'; await retryLater(); continue; }

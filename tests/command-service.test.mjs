@@ -647,6 +647,49 @@ test('an empty poll cannot detach a live input or revive a backlog behind anothe
   assert.equal(await input, true);
 });
 
+const originalPage = '12345678-1234-4123-8123-123456789abc';
+function withOriginalTab() {
+  const h = harness({ selected: ['1', { title: 'Song', pageId: originalPage, lastMediaSyncAt: 1000 }] });
+  h.channel(true, true, true, [1], true, 'original').close();
+  return h;
+}
+
+for (const id of [1, 2]) {
+  test(`a restarted worker can receive a Deck batch on restored tab ${id}`, async () => {
+    const h = withOriginalTab();
+    const types = ['toggle', 'next', 'prev', 'mute', 'volume_delta'];
+    const inputs = types.map(type => h.commands.request(type, type === 'volume_delta' ? 4 : 0));
+    await h.advance(2050);
+    for (const [i, type] of types.entries()) {
+      const poll = h.channel(true, true, true, [id], true, 'new');
+      assert.equal(poll.replies.length, 1);
+      const [delivery] = poll.replies[0].data.commands;
+      assert.equal(delivery.type, type);
+      assert.equal(delivery.preferredTabId, id);
+      assert.equal(delivery.pageId, undefined);
+      assert.equal(delivery.startup, true);
+      assert.equal(delivery.restoredTab, true);
+      assert.equal(delivery.nativeLaunched, i === 0);
+      h.commands.acknowledge(delivery.id, true);
+    }
+    assert.deepEqual(await Promise.all(inputs), types.map(() => true));
+    assert.equal(h.launches.length, 1);
+    assert.equal(h.timers.size, 0);
+  });
+}
+
+test('startup cannot redirect an old input to an ambiguous restoration or detach a live page', async () => {
+  for (const [worker, ids] of [['original', [1]], ['new', [2, 3]]]) {
+    const h = withOriginalTab();
+    const input = h.commands.request('toggle');
+    await h.advance(2050);
+    const poll = h.channel(true, true, true, ids, true, worker);
+    assert.equal(poll.replies.length, 0);
+    assert.equal(await input, false);
+    poll.close();
+  }
+});
+
 test('late live requests expire before a browser poll can dispatch them', async () => {
   const track = { title: 'Song', lastMediaSyncAt: 1000, playing: true, pageId: 'test' };
   const h = harness({ selected: ['12', track] });
