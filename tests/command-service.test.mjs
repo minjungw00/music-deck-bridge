@@ -1049,3 +1049,35 @@ test('reconnection permutations preserve delivery order, late ACK isolation and 
     }
   }
 });
+
+test('a delayed grace callback applies the same final contact to every eligible input', async () => {
+  for (const late of [false, true]) for (const order of [['next', 'mute'], ['mute', 'next']]) {
+    const h = withOriginalTab();
+    const poll = h.channel(true, true, true, [1], true, 'original');
+    Object.assign(h.session, { online: true, contactUntil: 4000 });
+    const old = h.commands.request('prev');
+    const inputs = [];
+    for (const type of order) {
+      await h.advance(100);
+      inputs.push(h.commands.request(type));
+    }
+    await h.advance(700);
+    h.session.contactUntil = 4900;
+    h.commands.acknowledge(poll.replies[0].data.commands[0].id, true);
+    assert.equal(await old, true);
+    if (!late) await h.advance(2100);
+    h.session.online = false;
+    await h.advance(late ? 3000 : 900);
+    await h.advance(1);
+    assert.equal(h.launches.length, 1);
+    h.select(null);
+    for (const type of order) {
+      const channel = h.channel(true, true, true, [], true, 'new');
+      const item = channel.replies[0]?.data.commands[0];
+      assert.equal(item?.type, type);
+      h.commands.acknowledge(item.id, true);
+    }
+    assert.deepEqual(await Promise.all(inputs), [true, true]);
+    assert.equal(h.timers.size, 0);
+  }
+});

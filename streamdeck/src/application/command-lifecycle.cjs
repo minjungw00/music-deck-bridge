@@ -38,6 +38,12 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
     for (const item of batch) pending.delete(item.id);
     for (const item of batch) item.finish(false, reason);
   }
+  // A final ACK or sync can extend grace only for inputs still within
+  // their own live dispatch window when that contact arrived.
+  function graceUntil(request, contactUntil) {
+    const latest = request.issuedAt + dispatchBudget(request.type) + EXTENSION_ONLINE_MS;
+    return contactUntil <= latest ? Math.max(request.gapUntil, contactUntil) : request.gapUntil;
+  }
   function disconnect() {
     const batch = [...pending.values()];
     const delivered = batch.some(item => item.state === 'delivered');
@@ -47,6 +53,10 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
       for (const old of detached.values()) old.finish(false, 'command-superseded');
       pending.clear();
     }
+    // A delayed callback may run before its siblings have observed the
+    // final contact. Judge the whole batch against one snapshot.
+    const { contactUntil } = getSession();
+    const at = now();
     let firstFresh;
     for (const item of batch) {
       if (item.state === 'delivered') {
@@ -55,7 +65,7 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
       } else if (item.state === 'waiting') {
         item.duplicateOf = undefined;
         // Allow timer jitter, never a suspended or overdue input.
-        if (now() > item.gapUntil + 250) {
+        if (at > graceUntil(item, contactUntil) + 250) {
           item.finish(false, 'command-timeout');
           continue;
         }
@@ -71,14 +81,11 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
   function watchDeliveryGap(request, cold) {
     const budget = dispatchBudget(request.type);
     const grace = request.gapUntil - request.issuedAt;
-    const latestGap = request.issuedAt + budget + EXTENSION_ONLINE_MS;
     function check() {
       if (!unsent(request)) return;
       const session = getSession();
-      // An ACK, sync or status request can renew contact while we wait.
-      // Only contact within the original live dispatch window qualifies.
-      if (!listening() && request.state === 'waiting' && session.contactUntil <= latestGap) {
-        request.gapUntil = Math.max(request.gapUntil, session.contactUntil);
+      if (!listening() && request.state === 'waiting') {
+        request.gapUntil = graceUntil(request, session.contactUntil);
         const delay = request.gapUntil - now();
         if (delay > 0) {
           request.dispatchTimer = setTimeout(check, delay);
