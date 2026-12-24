@@ -1,6 +1,7 @@
 'use strict';
 const { createCommandPoll } = require('./command-poll.cjs');
 const { createBrowserLaunch } = require('./browser-launch.cjs');
+const { EXTENSION_ONLINE_MS } = require('./session-service.cjs');
 const crypto = require('node:crypto');
 const { dispatchBudget, isBrowserCommand, isRatingCommand, isVolumeAdjustment, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
@@ -51,11 +52,17 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   }
   function disconnectBrowser(clientIds) {
     const pending = [...browserRequests.values()];
-    if (!pending.some(item => item.state === 'delivered')) return false;
+    const delivered = pending.some(item => item.state === 'delivered');
+    // A final ACK can settle the old delivery without opening the next
+    // poll. The fresh inputs waiting for that poll still need a launch.
+    if (!delivered && !pending.some(item => item.gapUntil)) return false;
     startup.reset();
-    for (const old of detached.values()) old.finish(false, 'command-superseded');
-    browserRequests.clear();
+    if (delivered) {
+      for (const old of detached.values()) old.finish(false, 'command-superseded');
+      browserRequests.clear();
+    }
     for (const item of pending) {
+      if (!delivered && !item.gapUntil) continue;
       if (item.state === 'delivered') detached.set(item.id, item);
       else if (item.gapUntil && now() <= item.gapUntil + 250) {
         // Only inputs pressed during the final contact grace period can
@@ -75,9 +82,20 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
   function watchDeliveryGap(request, cold) {
     const budget = dispatchBudget(request.type);
     const grace = request.gapUntil - request.issuedAt;
+    const latestGap = request.issuedAt + budget + EXTENSION_ONLINE_MS;
     function check() {
       if (request.state !== 'queued') return;
       const session = getSession();
+      // An ACK, sync or status request can renew contact while we wait.
+      // Only contact within the original live dispatch window qualifies.
+      if (!browserWaiter && request.gapUntil && session.contactUntil <= latestGap) {
+        request.gapUntil = Math.max(request.gapUntil, session.contactUntil);
+        const delay = request.gapUntil - now();
+        if (delay > 0) {
+          request.dispatchTimer = setTimeout(check, delay);
+          return;
+        }
+      }
       if (!browserWaiter && request.gapUntil && !session.online && !session.pairingRequired &&
           !session.blocked && disconnectBrowser()) {
         if (browserRequests.has(request.id)) startup.schedule(now() - request.issuedAt);
@@ -123,6 +141,7 @@ function createCommandService({ getSession, selectedEntry, launch, log, history,
     const refreshPlayer = Boolean(playerKey && request.refreshPlayer);
     if (refreshPlayer && (!browserChannel?.refreshPlayer || !request.pageId)) return request.finish(false, 'player-not-ready');
     request.state = 'delivered';
+    request.gapUntil = 0;
     clearTimeout(request.dispatchTimer);
     playbackTrace(request, 'bridge-delivered');
     const nativeLaunched = startup.consumeLaunch();

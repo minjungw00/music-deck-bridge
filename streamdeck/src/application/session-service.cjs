@@ -130,4 +130,4 @@ function createSessionService({ storage, activity, transitions, onChange, versio
     },
   };
 }
-module.exports = { createSessionService, createPairing };
+module.exports = { createSessionService, createPairing, EXTENSION_ONLINE_MS };

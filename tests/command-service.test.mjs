@@ -440,6 +440,59 @@ for (const type of ['toggle', 'open', 'volume_delta']) {
   });
 }
 
+for (const acknowledged of [true, false]) {
+  test(`a final ${acknowledged ? 'ACK' : 'sync'} just after input renews the wait for a missing poll`, async () => {
+    const h = withOriginalTab();
+    const poll = h.channel(true, true, true, [1], true, 'original');
+    Object.assign(h.session, { online: true, contactUntil: 4000 });
+    const old = h.commands.request('volume_delta', 4);
+    const [sent] = poll.replies[0].data.commands;
+    await h.advance(250);
+    const input = h.commands.request('toggle');
+    await h.advance(100);
+    h.session.contactUntil = 4350;
+    if (acknowledged) h.commands.acknowledge(sent.id, true);
+    await h.advance(2650);
+    assert.equal(h.commands.lastError, '');
+    assert.equal(h.launches.length, 0);
+    h.session.online = false;
+    await h.advance(350);
+    await h.advance(1);
+    assert.equal(h.launches.length, 1);
+    const [fresh] = h.channel(true, true, true, [2], true, 'new').replies[0].data.commands;
+    assert.equal(fresh.type, 'toggle');
+    assert.equal(fresh.nativeLaunched, true);
+    assert.notEqual(fresh.id, sent.id);
+    h.commands.acknowledge(fresh.id, true);
+    h.commands.acknowledge(sent.id, false, 'player-error');
+    assert.equal(await input, true);
+    assert.equal(await old, acknowledged ? true : null);
+    assert.equal(h.commands.lastError, '');
+    assert.equal(h.timers.size, 0);
+  });
+}
+
+test('continued status traffic cannot make a live Toggle launch after the browser eventually exits', async () => {
+  const h = withOriginalTab();
+  h.channel(true, true, true, [1], true, 'original');
+  Object.assign(h.session, { online: true, contactUntil: 4000 });
+  const old = h.commands.request('next');
+  const input = h.commands.request('toggle');
+  h.session.contactUntil = 5500;
+  await h.advance(3000);
+  h.session.contactUntil = 7000;
+  await h.advance(1500);
+  h.session.online = false;
+  await h.advance(1500);
+  await h.advance(2000);
+  assert.equal(await input, false);
+  assert.equal(h.commands.lastError, 'command-timeout');
+  assert.deepEqual(h.launches, []);
+  h.commands.cancelDeck();
+  assert.equal(await old, null);
+  assert.equal(h.timers.size, 0);
+});
+
 test('Open during a short polling gap still shares a successful delivery', async () => {
   const h = harness();
   Object.assign(h.session, { online: true, contactUntil: 4000 });
