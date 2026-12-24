@@ -2,7 +2,8 @@
 
 ## 1.4.0-dev
 
-- Keep the title and cover for display if the tab closes while the URL and player point to different songs. Prevent that record from reopening or rating either song.
+- Keep an unconfirmed track change from pairing the old title with the new URL, even after the browser restarts the extension worker. A closed tab can still provide the title and cover for display.
+- Wait for a matching saved song to finish loading before applying popup commands. Cancel if the saved target changes.
 - Require a song ID for Like and Dislike. Enable the buttons once Music identifies the song, even when another song has the same title and artist.
 - Share song IDs between sync and the popup for the same document. Prevent a closed tab from supplying the ID of a different song with matching labels.
 - Check the displayed song before reopening Music and again before applying saved commands. Leave the last track visible when its ID is uncertain and keep Open YouTube Music available.

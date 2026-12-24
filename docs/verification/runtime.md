@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `01a67be`, the local player kept title A while the URL changed to B. With either an empty API ID or an early API switch to B, Chromium and Windows Edge rejected Deck ratings. After the title changed, a fresh Like clicked B once. Chromium retained the block after a forced worker restart. Closing during the API gap and restarting the browser left the toolbar popup unable to open B. In two alternating trials per condition, restoring the same song clicked once with both zero and 350 ms of added sync delay. Before the change, both delayed trials returned `player-changed`.
+
+All 604 Node, 29 Chromium, 25 Windows Edge, 14 Firefox page and 11 Python checks passed, along with project and local Firefox package checks. A temporary Firefox 159 build with a test driver also recovered the pending change after its background identity cache was cleared and applied a fresh Like once. That check kept the background process running. These runs used local fixtures, temporary profiles and simulated Deck input. They did not exercise signed-in Music, physical hardware or a signed Firefox update.
+
 Through `9ef7bb1`, closing a Chromium tab with URL B while the title and API still showed A left a display-only record in both stores. After a browser restart the toolbar popup showed A, disabled Play and Like, kept Open available and created no Music tab on an attempted Like. With no ID on first observation, both ratings stayed disabled. A fresh Like after the API supplied B clicked B exactly once. Chromium and Windows Edge rejected delayed popup requests captured without an ID even after an ID appeared for the same labels.
 
 All 600 Node, 28 Chromium, 24 Windows Edge, 14 Firefox page and 11 Python checks passed, plus project and local Firefox package checks. Browser runs used local players and temporary profiles. Deck inputs were simulated. These checks did not cover signed-in Music, physical keys or the Firefox extension runtime.
