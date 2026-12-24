@@ -7,14 +7,20 @@
         (dispatchBy && Date.now() >= dispatchBy)) return false;
     const bar = document.querySelector('ytmusic-player-bar');
     if (!bar) return false;
-    const sliders = [...bar.querySelectorAll('#volume-slider, #expand-volume-slider')];
-    const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
-    const current = Number(slider?.value);
-    const writable = slider && !slider.disabled && Number.isFinite(current);
+    const selector = '#volume-slider, #expand-volume-slider';
+    function volumeControl() {
+      const sliders = [...bar.querySelectorAll(selector)].filter(item => item.isConnected !== false);
+      const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
+      const current = Number(slider?.value);
+      if (!slider || slider.disabled || slider.getAttribute?.('aria-disabled') === 'true' ||
+          !Number.isFinite(current)) return null;
+      return { slider, sliders, current };
+    }
+    const control = volumeControl();
     const slot = Symbol.for('music-deck-bridge.volume');
     const saved = bar[slot];
 
-    function writeVolume(next) {
+    function writeVolume({ slider, sliders }, next) {
       // A slider's 5-point step would round away the dial's 1–4 point steps.
       for (const item of sliders) item.step = 1;
       slider.value = next;
@@ -23,10 +29,10 @@
       slider.dispatchEvent(new Event('change', { bubbles: true }));
     }
     if (type !== 'mute') {
-      if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !writable) return false;
+      if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !control) return false;
       saved?.cancel();
-      const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : current + Math.max(-100, Math.min(100, amount))));
-      writeVolume(next);
+      const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : control.current + Math.max(-100, Math.min(100, amount))));
+      writeVolume(control, next);
       return true;
     }
 
@@ -68,12 +74,20 @@
 
     function remember(before) {
       const controller = new AbortController();
-      const entry = bar[slot] = { ...before, slider, value: current, cancel() {
+      const entry = bar[slot] = { ...before, value: control.current, cancel() {
         controller.abort();
         if (bar[slot] === entry) delete bar[slot];
       } };
       const options = { signal: controller.signal };
-      for (const item of sliders) item.addEventListener?.('input', entry.cancel, options);
+      // The compact menu can replace the slider while muted.
+      const cancelOnInput = event => {
+        if (event.composedPath().some(item => item.id === 'volume-slider' || item.id === 'expand-volume-slider')) {
+          entry.cancel();
+        }
+      };
+      for (const name of ['input', 'pointerdown', 'keydown']) {
+        bar.addEventListener(name, cancelOnInput, { ...options, capture: true });
+      }
       before.media.addEventListener('emptied', entry.cancel, options);
       before.media.addEventListener('volumechange', () => {
         if (before.media.volume !== before.volume || (!before.media.muted && !entry.restoring)) entry.cancel();
@@ -92,11 +106,10 @@
           !buttons.some(enabled) || !before.complete || !before.media.readyState ||
           typeof before.api.mute !== 'function' || typeof before.api.unMute !== 'function') return false;
     }
-    const restore = saved && !saved.restoring && writable && saved.slider === slider &&
-      matches(saved, before) && !muting;
+    const restore = saved && !saved.restoring && matches(saved, before) && !muting;
     if (restore) saved.restoring = true;
     else saved?.cancel();
-    const entry = muting && before.complete && writable && current > 0 && current <= 100 ? remember(before) : restore && saved;
+    const entry = muting && before.complete && control?.current > 0 && control.current <= 100 ? remember(before) : restore && saved;
 
     // Keep the content script's volume queue ordered through a delayed
     // transition. Never repeat a click or write after a newer user input.
@@ -107,16 +120,15 @@
       else if (muting) before.api.mute();
       else before.api.unMute();
       while ((!entry || bar[slot] === entry) && Date.now() < until) {
-        if (before.media.muted === muting && (!restore || slider.value > 0)) {
+        const active = restore && volumeControl();
+        if (before.media.muted === muting && (!restore || active?.current > 0)) {
           const after = observation();
           if (after) {
             if (before.media !== after.media || before.api !== after.api ||
                 document.querySelector('ytmusic-player-bar') !== bar) return false;
             if (!entry || !matches(entry, after)) break;
             if (muting) keep = true;
-            else if (slider.value !== entry.value && !slider.disabled && slider.isConnected !== false) {
-              writeVolume(entry.value);
-            }
+            else if (active.current !== entry.value) writeVolume(active, entry.value);
             break;
           }
         }

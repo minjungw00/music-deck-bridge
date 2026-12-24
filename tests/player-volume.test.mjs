@@ -82,15 +82,15 @@ function roundedPlayer() {
   const display = value => { for (const s of p.sliders) s._value = value; };
   display(27);
   const slider = p.sliders[0];
-  const events = new EventTarget();
-  slider.addEventListener = events.addEventListener.bind(events);
-  slider.dispatchInput = () => events.dispatchEvent(new Event("input"));
-  slider.dispatchEvent = event => {
-    assert.equal(event.type, 'change');
-    p.state.changes.push(slider.value);
-    media.volume = gain(slider.value) / 100;
-    display(slider.value);
-  };
+  for (const item of p.sliders) {
+    item.dispatchEvent = event => {
+      assert.equal(event.type, 'change');
+      assert.ok(item.getClientRects().length, 'only the active slider should receive a change');
+      p.state.changes.push(item.value);
+      media.volume = gain(item.value) / 100;
+      display(item.value);
+    };
+  }
   p.button.click = () => {
     p.state.muteClicks++;
     media.muted = !media.muted;
@@ -117,6 +117,21 @@ test('unmute restores the exact slider before the next relative adjustment', asy
   assert.equal(p.media.volume, 0.09);
   assert.equal(p.state.muteClicks, 2);
 });
+
+for (const compact of [true, false]) {
+  test(`unmute reselects the ${compact ? 'compact' : 'desktop'} slider after a layout change`, async () => {
+    const p = roundedPlayer();
+    const [desktop, menu] = p.sliders;
+    let expanded = !compact;
+    desktop.getClientRects = () => expanded ? [] : [{}];
+    menu.getClientRects = () => expanded ? [{}] : [];
+    await p.send();
+    expanded = compact;
+    await p.send();
+    await p.send('volume_delta', 4);
+    assert.deepEqual(p.state.changes, [27, 31]);
+  });
+}
 
 test('restore waits for a delayed site unmute without clicking twice', async () => {
   const p = roundedPlayer();

@@ -35,10 +35,17 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
       for (const slider of sliders) slider._value = audio.muted ? 0 : state.savedVolume;
     },
   };
-  const bar = {
+  const bar = Object.assign(new EventTarget(), {
     querySelectorAll: selector => selector === '.volume, #expand-volume' ? [button] :
       available && selector === '#volume-slider, #expand-volume-slider' ? sliders : [],
-  };
+  });
+  for (const slider of sliders) {
+    slider.dispatchInput = () => {
+      const event = new Event('input');
+      event.composedPath = () => [slider, bar];
+      bar.dispatchEvent(event);
+    };
+  }
   const page = { document: { querySelector: selector => available && selector === 'ytmusic-player-bar' ? bar : null,
     querySelectorAll: selector => selector === 'video, audio' ? [audio] : [] }, Event,
     setTimeout, clearTimeout, AbortController, Date: date };
