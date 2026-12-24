@@ -7,6 +7,44 @@
     let browserRetryTimer = null;
     let browserChannelAvailable = null;
 
+    // A local token can survive server-side revocation. Confirm access and
+    // any track binding immediately before dispatch, then check the token again.
+    async function stillPaired(token, command, diagnostic, confirm) {
+      if (await pairedToken() !== token) return false;
+      if (confirm) {
+        try {
+          const status = await post('/status', { token });
+          if (command.playerKey && (status.player?.id !== String(command.preferredTabId) ||
+              status.player?.key !== command.playerKey)) {
+            diagnostic.reason = 'player-changed';
+            return false;
+          }
+        } catch (error) {
+          diagnostic.reason = error.httpStatus === 401 ? 'authorization-lost' : 'bridge-unavailable';
+          return false;
+        }
+      }
+      return await pairedToken() === token;
+    }
+
+    async function executeCommand(token, command, release) {
+      const diagnostic = {};
+      const authorize = confirm => stillPaired(token, command, diagnostic, confirm);
+      let ok = false;
+      try {
+        ok = await tabCommands.perform(command, authorize, diagnostic, release);
+      } catch { diagnostic.reason = 'browser-api-failed'; }
+      try {
+        if (await pairedToken() !== token) return;
+        await post('/browser-result', { token, id: command.id, ok,
+          ...(ok && diagnostic.queueReordered && { queueReordered: true }),
+          ...(!ok && { reason: diagnostic.reason }) });
+      } finally {
+        // An early failure may never produce a dispatch receipt.
+        release();
+      }
+    }
+
     async function startBrowserListener() {
       if (browserListening || !chrome.tabs?.query) return;
       if (browserRetryTimer) clearTimeout(browserRetryTimer);
@@ -45,36 +83,7 @@
           for (const command of result.commands) {
             let release;
             const accepted = new Promise(resolve => { release = resolve; });
-            const execution = (async () => {
-              let ok = false;
-              const diagnostic = {};
-              try {
-                ok = await tabCommands.perform(command, async confirm => {
-                  if (await pairedToken() !== token) return false;
-                  // Recheck server-side authorization before each dispatch.
-                  if (confirm) {
-                    try {
-                      const status = await post('/status', { token });
-                      if (command.playerKey && (status.player?.id !== String(command.preferredTabId) ||
-                          status.player?.key !== command.playerKey)) {
-                        diagnostic.reason = 'player-changed';
-                        return false;
-                      }
-                    }
-                    catch (error) {
-                      diagnostic.reason = error.httpStatus === 401 ? 'authorization-lost' : 'bridge-unavailable';
-                      return false;
-                    }
-                  }
-                  return await pairedToken() === token;
-                }, diagnostic, release);
-              } catch { diagnostic.reason = 'browser-api-failed'; }
-              try {
-                if (await pairedToken() === token) await post('/browser-result',
-                  { token, id: command.id, ok, ...(ok && diagnostic.queueReordered && { queueReordered: true }),
-                    ...(!ok ? { reason: diagnostic.reason } : {}) });
-              } finally { release(); }
-            })();
+            const execution = executeCommand(token, command, release);
             active.add(execution);
             void execution.then(() => active.delete(execution), error => {
               executionFailure = error; active.delete(execution);
