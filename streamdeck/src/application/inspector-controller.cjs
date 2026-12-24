@@ -1,7 +1,7 @@
 'use strict';
 const protocol = require('../../../chrome-extension/protocol.js');
 const { PLUGIN_ID, VOLUME_ACTION_NAMES, actionName } = require('../domain/actions.cjs');
-const { PLAYER_STALE_MS } = require('../domain/player-state.cjs');
+const { isPlayerStale } = require('../domain/player-state.cjs');
 const { validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
 const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'clear-deck-failure', 'set-linked-fit', 'set-linked-gap']);
@@ -59,7 +59,7 @@ function createInspectorController({ displayed, current, browsers, ports, output
     const chosen = players.selected();
     const access = session.access;
     const failure = browsers?.recentDeckFailure;
-    const playerStale = Boolean(chosen) && now() - chosen[1].lastMediaSyncAt >= PLAYER_STALE_MS;
+    const playerStale = isPlayerStale(chosen?.[1], now());
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,
         targets: browsers?.targets, selectionFailed: request.selectionFailed,

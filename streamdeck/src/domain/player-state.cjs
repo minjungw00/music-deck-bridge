@@ -3,6 +3,10 @@ const { normalizeVolume, normalizePlayerControls } = require('../../../chrome-ex
 const { normalizeTrackIdentity, trackKey, normalizeControlIssues, observedVolume } = require('../../../chrome-extension/track-identity.js');
 const { choosePlayer, LIVE_MS } = require('../../../chrome-extension/player-priority.js');
 const PLAYER_STALE_MS = 35000;
+// Polls keep a tab alive even when it has stopped reporting media.
+function isPlayerStale(state, now = Date.now()) {
+  return now - state?.lastMediaSyncAt >= PLAYER_STALE_MS;
+}
 function normalizePlaybackTime({ positionSeconds, durationSeconds }) {
   if (!Number.isFinite(positionSeconds) || positionSeconds < 0 || !Number.isFinite(durationSeconds) ||
       durationSeconds < 1 || !Number.isSafeInteger(Math.floor(durationSeconds))) return null;
@@ -34,4 +38,4 @@ function selectPlayer(candidates, now = Date.now(), foregroundId, previousId) {
   const eligible = [...candidates].filter(([, state]) => now - state.lastSeen < LIVE_MS);
   return choosePlayer(eligible, foregroundId, previousId);
 }
-module.exports = { normalizeState, normalizePlayerControls, normalizePlaybackTime, selectPlayer, trackKey, LIVE_MS, PLAYER_STALE_MS };
+module.exports = { isPlayerStale, normalizeState, normalizePlayerControls, normalizePlaybackTime, selectPlayer, trackKey, LIVE_MS, PLAYER_STALE_MS };

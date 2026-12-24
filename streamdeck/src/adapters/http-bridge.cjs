@@ -3,7 +3,7 @@ const http = require('node:http');
 const protocol = require('../../../chrome-extension/protocol.js');
 const { isPopupCommand, isRatingCommand, isVolumeAdjustment } = require('../../../chrome-extension/command-policy.js');
 const { validOrigin } = require('../domain/credentials.cjs');
-const { PLAYER_STALE_MS, trackKey } = require('../domain/player-state.cjs');
+const { isPlayerStale, trackKey } = require('../domain/player-state.cjs');
 const LOCALHOST = '127.0.0.1';
 
 function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = false }) {
@@ -95,7 +95,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       popupControls: true, popupVolume: true, popupQueueControls: true, player: chosen ? playerInfo(chosen) : null,
       track: chosen ? chosen[1].title : '', standalone: chosen ? chosen[1].standalone : false,
       extensionOnline: session.extensionOnline(),
-      playerStale: !!chosen && Date.now() - chosen[1].lastMediaSyncAt >= PLAYER_STALE_MS,
+      playerStale: isPlayerStale(chosen?.[1]),
       canRefreshPlayer: commands.canRefreshPlayer,
       coverDetected: Boolean(chosen?.[1].cover),
       coverStatus: covers.status(chosen?.[1].cover) };
