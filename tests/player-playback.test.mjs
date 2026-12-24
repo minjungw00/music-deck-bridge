@@ -890,6 +890,20 @@ test('a disabled navigation button cannot outlive a site Pause during readiness'
   assert.equal(h.clicks(), 0);
 });
 
+test('pending navigation cannot resume a replacement API or a newly paused selection', async () => {
+  for (const change of ['api', 'paused-track']) {
+    const h = harness({ initialState: 1, ignoredTypes: ['next'] });
+    const receipt = await h.send('next', Date.now() + 800, true);
+    await until(() => h.clicks() === 1);
+    if (change === 'api') h.replaceApi();
+    else h.setTrack('bbbbbbbbbbb');
+    h.setState(2);
+    const result = await h.result(receipt.pending);
+    assert.equal(h.plays(), 0, change);
+    assert.equal(result.reason, change === 'api' ? 'player-changed' : 'command-superseded');
+  }
+});
+
 test('a delayed cued destination still starts after observing the old song play', async () => {
   const h = harness({ initialState: 1, ignoredTypes: ['next'] });
   const receipt = await h.send('next', Date.now() + 800, true);

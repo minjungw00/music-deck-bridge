@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium, firefox } from 'playwright';
 import { resolve } from 'node:path';
 
-test('responsive controls stay on one bar and serialize compact menu interactions', async t => {
+async function openPlayer(t) {
   const extension = resolve(process.env.MDB_TEST_EXTENSION || 'chrome-extension');
   const engine = process.env.MDB_TEST_BROWSER === 'firefox' ? firefox : chromium;
   const browser = await engine.launch({ executablePath: process.env.MDB_TEST_EXECUTABLE || undefined,
@@ -27,7 +27,7 @@ test('responsive controls stay on one bar and serialize compact menu interaction
       </ytmusic-player-expanding-menu>
     </ytmusic-player-bar>` }));
   await page.goto('https://music.youtube.com/');
-  for (const file of ['artwork-policy.js', 'content/metadata.js', 'background/player-playback.js']) {
+  for (const file of ['artwork-policy.js', 'content/metadata.js', 'background/player-playback.js', 'popup/player-selection.js']) {
     await page.addScriptTag({ path: resolve(extension, file) });
   }
   await page.evaluate(() => {
@@ -53,6 +53,60 @@ test('responsive controls stay on one bar and serialize compact menu interaction
   };
   const logs = () => page.evaluate(() => log.splice(0));
   const state = () => page.evaluate(async () => ({ ...read(), ...await run('state') }));
+  return { page, width, logs, state };
+}
+
+test('an unresolved Previous cannot play or claim success on a replacement bar', async t => {
+  const { page } = await openPlayer(t);
+  for (const sharedApi of [false, true]) {
+    const result = await page.evaluate(async shared => {
+      const other = document.createElement('ytmusic-player-bar');
+      other.textContent = 'Replacement';
+      other.hidden = true;
+      bar.after(other);
+      let switched = false, plays = 0;
+      const api = {
+        getPlayerState: () => switched && !plays ? 2 : 1,
+        getVideoData: () => ({ video_id: switched ? 'bbbbbbbbbbb' : 'aaaaaaaaaaa' }),
+        playVideo: () => { plays++; },
+      };
+      bar.playerApi = api;
+      other.playerApi = shared ? api : { ...api };
+      bar.querySelector('.previous-button').onclick = () => setTimeout(() => {
+        switched = bar.hidden = true;
+        other.hidden = false;
+      }, 30);
+      const outcome = await run('prev', Date.now() + 1000);
+      other.remove();
+      bar.hidden = false;
+      return [outcome.reason, plays];
+    }, sharedApi);
+    assert.deepEqual(result, ['player-changed', 0], sharedApi ? 'shared API' : 'new API');
+  }
+});
+
+test('the popup offers the same loaded-track Pause and Play as the Deck with no queue', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    bar.setAttribute('aria-disabled', 'true');
+    bar.insertAdjacentHTML('beforeend', '<button class="play-pause-button">Toggle</button><audio></audio>');
+    const media = bar.querySelector('audio');
+    let playing = true;
+    Object.defineProperties(media, { readyState: { value: 4 }, paused: { get: () => !playing } });
+    bar.queue = { getItems: () => [] };
+    Object.assign(bar.playerApi, { getPlayerState: () => playing ? 1 : 2,
+      pauseVideo: () => { playing = false; }, playVideo: () => { playing = true; } });
+    const disabled = async () => MusicDeckPopupPlayer.buttonState('toggle', await run('state'), new Set()).disabled;
+    const outcomes = [];
+    for (let i = 0; i < 2; i++) outcomes.push([await disabled(), (await run('toggle')).ok, playing]);
+    bar.querySelector('.play-pause-button').disabled = true;
+    return [outcomes, await disabled()];
+  });
+  assert.deepEqual(result, [[[false, true, false], [false, true, true]], true]);
+});
+
+test('responsive controls stay on one bar and serialize compact menu interactions', async t => {
+  const { page, width, logs, state } = await openPlayer(t);
   await width(1150);
   assert.equal((await state()).title, 'Song');
   await width(1149);

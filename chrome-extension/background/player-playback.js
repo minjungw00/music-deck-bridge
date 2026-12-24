@@ -61,8 +61,12 @@
 
     function read() { return diagnostic.observe(readPlayer()); }
     function failure(reason) { return diagnostic.failure(reason, recovery.attempts); }
+    function sameOwner(target, state) {
+      return target.bar === state.bar && target.api === state.api &&
+        (target.api != null || target.media === state.media);
+    }
     function samePlayer(target, state) {
-      if (target.api !== state.api || (Number.isInteger(target.index) && target.index !== state.index)) return false;
+      if (!sameOwner(target, state) || (Number.isInteger(target.index) && target.index !== state.index)) return false;
       if (!target.key || target.key === state.key) return true;
       // A cued player can expose its video ID only after playback starts.
       return !target.videoId && Boolean(state.videoId) && target.media === state.media &&
@@ -481,7 +485,7 @@
             after.media?.paused && after.media.readyState >= 2 && [-1, 2, 5].includes(after.state) &&
             samePlayer(before, after) && autoplayDenied(after.media)) return failure('autoplay-blocked');
         if (recoverBufferedPause) {
-          if (control.sequence !== sequence || after.api !== before.api || after.key !== before.key || after.index !== before.index) {
+          if (control.sequence !== sequence || !sameOwner(before, after) || after.key !== before.key || after.index !== before.index) {
             recoverBufferedPause = false;
           } else if (after.ready && started(after)) {
             // Retry an ignored buffering Pause once after the same track starts.
@@ -505,7 +509,9 @@
         // An unconfirmed same-track restart can leave us observing a playing
         // track for seconds. A later site Pause is not a failed startup.
         observedPlaying ||= started(after);
-        if (observedPlaying && !after.playing && samePlayer(before, after)) return failure('command-superseded');
+        if (observedPlaying && !after.playing && (samePlayer(before, after) || after.state === 2)) {
+          return failure('command-superseded');
+        }
         // A same-item restart can omit a seek event. Recovery and navigation
         // confirmation use separate evidence.
         const target = JSON.stringify([after.key, after.index]);
@@ -607,14 +613,14 @@
       return {
         get attempts() { return attempts; },
         arm(state) {
-          target = { api: state.api, key: state.key, index: state.index, nextAt: Date.now() + 1000 };
+          target = { bar: state.bar, api: state.api, key: state.key, index: state.index, nextAt: Date.now() + 1000 };
           attempts = 1;
         },
         clear() { target = null; },
         async step(state) {
           if (!target) return;
           // Progress/selection changes permanently cancel this input's recovery.
-          if (!canRecoverStartup(state) || state.api !== target.api || state.key !== target.key ||
+          if (!canRecoverStartup(state) || !sameOwner(target, state) || state.key !== target.key ||
               state.index !== target.index || !usable(playButton()) || error(state) ||
               control.interrupt > sequence || (!navigation && control.sequence > sequence) ||
               Date.now() >= deadline || attempts >= 4) {
@@ -656,6 +662,9 @@
           else failed = true;
         },
         failure(state) {
+          // Navigation may change the song and index, never the player that
+          // received the preparatory Play or the navigation click.
+          if (navigation && source && !sameOwner(source, state)) return 'player-changed';
           if (blocked) return 'autoplay-blocked';
           if (failed) return 'player-error';
           if (state.media?.error) {
@@ -763,14 +772,14 @@
       const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
       const queueReady = queue === 'ready' || queue === 'unknown';
       const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
-      // A known, loaded track can be paused or resumed without a queue.
+      // The popup's state probe checks the same loaded-track toggle route.
       // Navigation and initial cueing still require a usable queue.
-      const currentTrack = (type === 'toggle' || type === 'play') &&
+      const currentTrack = (type === 'toggle' || type === 'play' || type === 'state') &&
         (playing || (media?.readyState >= 2 && (!api || state === 2)));
       const ready = Boolean(playable && loaded && (queueReady || currentTrack));
       const position = Number.isFinite(time) ? time : media?.currentTime;
       const mediaSource = media?.currentSrc || media?.src || '';
-      return { api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
+      return { bar, api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
         videoId: typeof videoId === 'string' && /^[\w-]{11}$/.test(videoId) ? videoId : '',
         muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted),
         key: videoId || mediaSource,
