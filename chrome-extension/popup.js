@@ -3,21 +3,28 @@ const extensionApi = globalThis.browser ?? globalThis.chrome;
 const { selectStatus, describePlayer, commandPlayer, buttonState, issueKey } = MusicDeckPopupPlayer;
 const $ = id => document.getElementById(id);
 const asset = path => extensionApi.runtime.getURL?.(path) || path;
-const language = extensionApi.i18n.getMessage('uiLanguageCode') || 'en';
-const text = Object.fromEntries(
-  ["heading","subtitle","companionHint","installPlugin","guide","pin","connect","refresh","forget","portLabel","savePort","portHint","portInvalid","portSaved","portLocal","invalid","checking","fail","connected","unknown","player","app","tab","current","waiting","artwork","stale","paired","removed","nowPlayingLabel","playerWaiting","settingsSummary","connectionStatusLabel","previous","next","play","pause","likeLabel","dislikeLabel","controlFailed","controlAutoplay","controlChanged","controlUpdate","volumeLabel","mute","unmute","openPlayer","openPlayerFailed",
-    "controlHidden","controlDisabled","controlMissing","controlAmbiguous","repeatLabel","repeatOff","repeatAll","repeatOne","shuffleLabel","shuffleOff","shuffleOn","queueReordered","lastTrackLabel","openStreamDeck"]
-    .map(key => [key, extensionApi.i18n.getMessage(key)])
-);
+const messages = new Map();
+function t(key) {
+  if (!key) return '';
+  if (!messages.has(key)) messages.set(key, extensionApi.i18n.getMessage(key));
+  return messages.get(key);
+}
 const coverMessages = new Map([
   ['missing', 'coverMissing'], ['blocked', 'coverBlocked'], ['ready', 'coverReady'],
   ['downloading', 'coverDownloading'], ['waiting', 'coverWaiting'], ['failed', 'coverFailed'],
-].map(([code, key]) => [code, extensionApi.i18n.getMessage(key)]));
-document.documentElement.lang = language;
-document.title = extensionApi.i18n.getMessage('extensionName');
-for (const [id, key] of [['heading','heading'],['subtitle','subtitle'],['companionHint','companionHint'],['installPluginLabel','installPlugin'],['openStreamDeckLabel','openStreamDeck'],['guide','guide'],['pinLabel','pin'],['connect','connect'],['refresh','refresh'],['forget','forget'],['portLabel','portLabel'],['savePort','savePort'],['portHint','portHint'],['nowPlayingLabel','nowPlayingLabel'],['settingsSummary','settingsSummary'],['connectionStatusLabel','connectionStatusLabel'],['likeLabel','likeLabel'],['dislikeLabel','dislikeLabel'],['openPlayer','openPlayer']]) {
-  $(id).textContent = text[key];
+].map(([code, key]) => [code, t(key)]));
+document.documentElement.lang = t('uiLanguageCode') || 'en';
+document.title = t('extensionName');
+for (const id of ['heading', 'subtitle', 'companionHint', 'guide', 'connect', 'refresh', 'forget',
+  'portLabel', 'savePort', 'portHint', 'nowPlayingLabel', 'settingsSummary', 'connectionStatusLabel',
+  'likeLabel', 'dislikeLabel', 'openPlayer', 'copyDiagnostics']) {
+  $(id).textContent = t(id);
 }
+$('installPluginLabel').textContent = t('installPlugin');
+$('openStreamDeckLabel').textContent = t('openStreamDeck');
+$('pinLabel').textContent = t('pin');
+$('launchLabel').textContent = t('launchBrowser');
+
 let latestRequest = 0;
 let portRevision = 0;
 let pendingActions = 0;
@@ -61,22 +68,23 @@ function updateControls() {
     button.setAttribute('data-unavailable', String(state.unavailable));
     button.setAttribute('aria-busy', String(state.busy));
   }
-  const hint = text[issueKey('volume', currentPlayer)];
-  $('volumeSlider').setAttribute('title', hint || text.volumeLabel);
+  const hint = t(issueKey('volume', currentPlayer));
+  $('volumeSlider').setAttribute('title', hint || t('volumeLabel'));
   volume.render(!enabled || !volumeSupported || Boolean(hint) || !Number.isFinite(currentPlayer?.volume));
+  $('volumeLabel').textContent = hint ? t('volumeLabel') + ' · ' + hint : t('volumeLabel');
   renderButtonLabelsAndIcons(currentPlayer);
 }
 function renderButtonLabelsAndIcons(currentPlayer) {
   const playing = currentPlayer?.playing === true;
   const repeat = playerFor('repeat')?.repeatMode;
   const shuffle = playerFor('shuffle')?.shuffleEnabled;
-  const repeatLabel = ({ NONE: text.repeatOff, ALL: text.repeatAll, ONE: text.repeatOne })[repeat] || text.repeatLabel;
-  const shuffleLabel = shuffle == null ? text.shuffleLabel : shuffle ? text.shuffleOn : text.shuffleOff;
-  for (const [id, label] of [['previous', text.previous], ['next', text.next], ['playPause', playing ? text.pause : text.play],
-    ['mute', currentPlayer?.muted ? text.unmute : text.mute], ['like', text.likeLabel], ['dislike', text.dislikeLabel],
+  const repeatLabel = ({ NONE: t('repeatOff'), ALL: t('repeatAll'), ONE: t('repeatOne') })[repeat] || t('repeatLabel');
+  const shuffleLabel = shuffle == null ? t('shuffleLabel') : shuffle ? t('shuffleOn') : t('shuffleOff');
+  for (const [id, label] of [['previous', t('previous')], ['next', t('next')], ['playPause', playing ? t('pause') : t('play')],
+    ['mute', currentPlayer?.muted ? t('unmute') : t('mute')], ['like', t('likeLabel')], ['dislike', t('dislikeLabel')],
     ['repeat', repeatLabel], ['shuffle', shuffleLabel]]) {
     const command = controlButtons[id];
-    const hint = text[issueKey(command, playerFor(command))];
+    const hint = t(issueKey(command, playerFor(command)));
     const description = hint ? label + ' · ' + hint : label;
     $(id).setAttribute('aria-label', description);
     $(id).setAttribute('title', description);
@@ -94,8 +102,6 @@ function renderButtonLabelsAndIcons(currentPlayer) {
   updateIcon('repeatIcon', `icons/controls/repeat-${repeat?.toLowerCase() || 'unavailable'}.png`);
   updateIcon('shuffleIcon', `icons/controls/shuffle-${shuffle == null ? 'unavailable' : shuffle ? 'on' : 'off'}.png`);
   updateIcon('muteIcon', `icons/controls/${currentPlayer?.muted ? 'mute' : 'volume'}.png`);
-  const hint = text[issueKey('volume', currentPlayer)];
-  $('volumeLabel').textContent = hint ? text.volumeLabel + ' · ' + hint : text.volumeLabel;
 }
 
 function clearArtwork() {
@@ -130,9 +136,9 @@ async function loadArtwork(player, key, revision) {
 function showPlayer(result) {
   playback = describePlayer(result);
   const { player, saved, artworkKey: key } = playback;
-  $('nowPlayingLabel').textContent = saved ? text.lastTrackLabel : text.nowPlayingLabel;
+  $('nowPlayingLabel').textContent = saved ? t('lastTrackLabel') : t('nowPlayingLabel');
   volume.observe(player);
-  const title = playback.title || text.playerWaiting;
+  const title = playback.title || t('playerWaiting');
   if ($('trackTitle').textContent !== title) $('trackTitle').textContent = title;
   $('trackArtist').textContent = player?.artist || '';
   if (key !== artworkKey) {
@@ -178,10 +184,9 @@ function onAction(id, handler) {
   });
 }
 function showVersions(value) {
-  $('versions').textContent = value ? `${extensionApi.i18n.getMessage('pluginLabel')} ${value.pluginVersion || '—'} · ${extensionApi.i18n.getMessage('extensionLabel')} ${value.extensionVersion || '—'}\n${extensionApi.i18n.getMessage('protocolLabel')}: ${value.negotiatedProtocolVersion || '—'}${value.legacy ? ` (${extensionApi.i18n.getMessage('legacyProtocol')})` : ''}` : '';
+  $('versions').textContent = value ? `${t('pluginLabel')} ${value.pluginVersion || '—'} · ${t('extensionLabel')} ${value.extensionVersion || '—'}\n${t('protocolLabel')}: ${value.negotiatedProtocolVersion || '—'}${value.legacy ? ` (${t('legacyProtocol')})` : ''}` : '';
 }
 const launcher = $('launchBrowser');
-$('launchLabel').textContent = extensionApi.i18n.getMessage('launchBrowser');
 const agent = globalThis.navigator?.userAgent || '';
 const firefox = globalThis.location?.protocol === 'moz-extension:';
 launcher.value = firefox ? 'firefox' : agent.includes('Edg/') ? 'edge' : agent.includes('OPR/') ? 'opera' :
@@ -192,15 +197,15 @@ let launcherTouched = false;
 launcher.addEventListener('change', () => { launcherTouched = true; });
 onAction('connect', async request => {
   const pin = $('pin').value.trim();
-  if (!/^\d{6}$/.test(pin)) return info(text.invalid);
-  info(text.checking);
+  if (!/^\d{6}$/.test(pin)) return info(t('invalid'));
+  info(t('checking'));
   try {
     const response = await extensionApi.runtime.sendMessage({ type:'pair', pin, browser: launcher.value });
     if (request !== latestRequest) return;
     showVersions(response?.compatibility);
-    if (!response?.ok) return info(response?.error || text.fail);
+    if (!response?.ok) return info(response?.error || t('fail'));
     $('pin').value = '';
-    info(text.connected, true);
+    info(t('connected'), true);
   } catch (e) { if (request === latestRequest) info(e.message); }
 });
 async function refreshStatus(automatic = false) {
@@ -221,13 +226,13 @@ async function refreshStatus(automatic = false) {
       if (!settingsTouched) $('connectionSettings').open = !r?.ok && !localStatus?.active;
       settingsInitialized = true;
     }
-    if (!r?.ok) return display('status', r?.error || text.unknown);
-    if (!r.active) return display('status', text.paired, true);
+    if (!r?.ok) return display('status', r?.error || t('unknown'));
+    if (!r.active) return display('status', t('paired'), true);
     const cover = coverMessages.get(r.coverStatus) || coverMessages.get('waiting');
-    const data = `${text.player} · ${r.standalone ? text.app : text.tab}` +
-      (r.coverStatus === 'ready' ? '' : `\n${text.artwork}: ${cover}`) +
-      (r.popupControls === true || localStatus?.active ? '' : `\n${text.controlUpdate}`);
-    display('status', r.playerStale ? `${data}\n${text.stale}` : data, !r.playerStale);
+    const data = `${t('player')} · ${r.standalone ? t('app') : t('tab')}` +
+      (r.coverStatus === 'ready' ? '' : `\n${t('artwork')}: ${cover}`) +
+      (r.popupControls === true || localStatus?.active ? '' : `\n${t('controlUpdate')}`);
+    display('status', r.playerStale ? `${data}\n${t('stale')}` : data, !r.playerStale);
   } catch (e) {
     if (!closed && request === latestRequest && revision === selectionRevision) { bridgeStatus = null; applyPlayback(); display('status', e.message); }
   }
@@ -241,26 +246,26 @@ onAction('forget', async request => {
   try {
     const result = await extensionApi.runtime.sendMessage({ type:'unpair' });
     if (request !== latestRequest) return;
-    if (!result?.ok) return info(result?.error || text.fail);
+    if (!result?.ok) return info(result?.error || t('fail'));
     showVersions(null);
     bridgeStatus = null;
     if (localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
     applyPlayback();
     display('status', '');
-    info(text.removed, true);
+    info(t('removed'), true);
   } catch (error) { if (request === latestRequest) info(error.message); }
 });
 $('port').addEventListener('input', () => { portRevision++; });
 onAction('savePort', async request => {
   const revision = ++portRevision;
   const port = Number($('port').value);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) return info(text.portInvalid);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return info(t('portInvalid'));
   try {
     const result = await extensionApi.runtime.sendMessage({ type: 'set-port', port });
     if (request !== latestRequest) return;
-    if (!result?.ok) return info(result?.error || text.fail);
+    if (!result?.ok) return info(result?.error || t('fail'));
     if (revision === portRevision) $('port').value = String(result.port);
-    info(result.localOnly ? text.portLocal : `${text.portSaved} ${result.port}`, !result.localOnly);
+    info(result.localOnly ? t('portLocal') : `${t('portSaved')} ${result.port}`, !result.localOnly);
   } catch (error) { if (request === latestRequest) info(error.message); }
 });
 (async () => {
@@ -281,15 +286,15 @@ async function executeControl(command, player, extra = {}) {
       playerId: player.id, trackKey: player.key, ...extra });
     if (closed || request !== latestControl) return result;
     if (!result?.ok) {
-      const message = result?.reason === 'autoplay-blocked' ? text.controlAutoplay :
-        result?.reason === 'player-changed' ? text.controlChanged : text.controlFailed;
+      const message = result?.reason === 'autoplay-blocked' ? t('controlAutoplay') :
+        result?.reason === 'player-changed' ? t('controlChanged') : t('controlFailed');
       display('controlFeedback', message);
     } else if (command === 'shuffle' && result.queueReordered) {
-      display('controlFeedback', text.queueReordered, true);
+      display('controlFeedback', t('queueReordered'), true);
     }
     return result;
   } catch {
-    if (!closed && request === latestControl) display('controlFeedback', text.controlFailed);
+    if (!closed && request === latestControl) display('controlFeedback', t('controlFailed'));
   } finally {
     if (['prev', 'next', 'dislike'].includes(command)) selectionRevision++;
     pendingControls.delete(request);
@@ -312,9 +317,9 @@ $('openPlayer').addEventListener('click', async () => {
   updateControls();
   try {
     const result = await extensionApi.runtime.sendMessage({ type: 'open-player' });
-    if (!closed && request === latestControl && !result?.ok) display('controlFeedback', text.openPlayerFailed);
+    if (!closed && request === latestControl && !result?.ok) display('controlFeedback', t('openPlayerFailed'));
   } catch {
-    if (!closed && request === latestControl) display('controlFeedback', text.openPlayerFailed);
+    if (!closed && request === latestControl) display('controlFeedback', t('openPlayerFailed'));
   } finally {
     openingPlayer = false;
     if (!closed) { updateControls(); void refreshStatus(true); void refreshLocalPlayer(); }
@@ -344,7 +349,6 @@ window.addEventListener('pagehide', () => {
   clearInterval(statusTimer);
 }, { once: true });
 
-$('copyDiagnostics').textContent = extensionApi.i18n.getMessage('copyDiagnostics');
 $('copyDiagnostics').addEventListener('click', async () => {
   const status = $('copyStatus'), fallback = $('diagnosticText');
   fallback.hidden = true;
@@ -355,12 +359,12 @@ $('copyDiagnostics').addEventListener('click', async () => {
     const report = JSON.stringify(result.report, null, 2);
     try {
       await navigator.clipboard.writeText(report);
-      status.textContent = extensionApi.i18n.getMessage('diagnosticsCopied');
+      status.textContent = t('diagnosticsCopied');
     } catch {
       fallback.value = report;
       fallback.hidden = false;
       fallback.select();
-      status.textContent = extensionApi.i18n.getMessage('copyManually');
+      status.textContent = t('copyManually');
     }
-  } catch { status.textContent = text.fail; }
+  } catch { status.textContent = t('fail'); }
 });
