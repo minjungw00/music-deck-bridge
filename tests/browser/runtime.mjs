@@ -202,6 +202,16 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     if (type === 'like' || type === 'dislike') assert.equal(await page.evaluate(() => playing), false);
     if (type === 'mute') {
       await until(() => worker.evaluate(() => playerSnapshots.some(state => state.muted)), 'MAIN mute state reflected in sync');
+      // This document has only labels so far. It must not inherit the Next
+      // destination from the preceding tab. Let Music identify it before close.
+      await until(async () => {
+        const saved = await readSavedTrack();
+        return saved.muted && !saved.playerTrackId;
+      }, 'a new tab cannot inherit an API ID from matching labels');
+      await page.evaluate(() => { index = 3; initialized = true; });
+    }
+    if (type === 'mute' || type === 'like') {
+      await until(async () => (await readSavedTrack()).playerTrackId === 'ddddddddddd', 'confirmed cold rating target');
     }
     assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
   }

@@ -1,6 +1,6 @@
 'use strict';
 const { targetFields, isQueueControl, isRatingCommand, canRestoreTab } = require('../../../chrome-extension/command-policy.js');
-const { trackKey } = require('./player-state.cjs');
+const { trackKey, restorableTrackId } = require('../../../chrome-extension/track-identity.js');
 
 // Keep the input's identity independent of later polls, selection and launch state.
 function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, listening }) {
@@ -9,7 +9,7 @@ function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, liste
   const rating = isRatingCommand(type);
   const queue = isQueueControl(type);
   const saved = !track && (rating || (queue && !popup)) ? savedTrack() : null;
-  const song = track || saved;
+  const song = track || (rating && restorableTrackId(saved) ? saved : null);
   const queueSource = state?.playlistId ? state : saved;
   return Object.freeze({
     popup, tabId: entry ? Number(entry[0]) : null,

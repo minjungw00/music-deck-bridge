@@ -17,7 +17,7 @@ function normalizeState(data, timestamp = monotonicNow()) {
   const s = data && typeof data === 'object' ? data : {};
   const volume = normalizeVolume(observedVolume(s));
   const identity = normalizeTrackIdentity({ title: String(s.title ?? ''), artist: String(s.artist ?? ''),
-    trackId: s.trackId, playerTrackId: s.playerTrackId, playlistId: s.playlistId });
+    trackId: s.trackId, playerTrackId: s.playerTrackId, retainedPlayerId: s.retainedPlayerId, playlistId: s.playlistId });
   return {
     ...identity,
     ...(typeof s.pageId === 'string' && /^[a-f0-9-]{36}$/.test(s.pageId) ? { pageId: s.pageId } : {}),

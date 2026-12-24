@@ -148,3 +148,16 @@ test('an incomplete snapshot cannot erase a saved API target on the Deck', t => 
   open().observe(normalizeState({ ...shared, artist: 'Different' }));
   assert.equal(open().snapshot.playerTrackId, undefined);
 });
+
+test('a different document cannot donate its song ID or rating to a new Deck selection', t => {
+  const { open } = fixture(t);
+  const current = open();
+  const shared = { title: 'Same', artist: 'Artist', trackConfirmed: true };
+  current.observe(normalizeState({ ...shared, pageId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    playerTrackId: 'aaaaaaaaaaa', playlistId: 'PLfirst', rating: 'LIKE' }));
+  current.observe(normalizeState({ ...shared, pageId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', playlistId: 'PLsecond' }));
+  const saved = open().snapshot;
+  assert.equal(saved.playlistId, 'PLsecond');
+  assert.equal(saved.playerTrackId, undefined);
+  assert.equal(saved.rating, undefined);
+});

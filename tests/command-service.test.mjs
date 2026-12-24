@@ -1161,3 +1161,15 @@ test('a Deck queue command with no live tab captures the saved playlist before s
     assert.equal(await input, true);
   }
 });
+
+test('cold ratings require an observed song ID before opening a browser', async () => {
+  for (const identity of [{}, { playerTrackId: 'aaaaaaaaaaa', retainedPlayerId: true }]) {
+    for (const command of ['like', 'dislike']) {
+      const h = harness({ savedTrack: () => ({ title: 'Song', artist: 'Artist', ...identity }) });
+      const pending = h.commands.request(command);
+      assert.equal(h.commands.lastError, 'player-not-ready');
+      assert.equal(await pending, false);
+      assert.equal(h.launches.length, 0);
+    }
+  }
+});
