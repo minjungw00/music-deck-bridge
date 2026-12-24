@@ -231,7 +231,11 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       before = await worker.evaluate(() => acknowledgments.length);
       await postEvent(type);
       const ack = await until(async () => (await worker.evaluate(() => acknowledgments))[before], `${launch} then ${type} ACK`);
-      if (!ack.ok) t.diagnostic(JSON.stringify({ launch, type, failure: await worker.evaluate(() => browserChannel.lastFailure) }));
+      if (!ack.ok) {
+        const timing = await page.evaluate(() => ({ ready, cued,
+          elapsedMs: Math.round(performance.now()), wallMs: Math.round(Date.now() - performance.timeOrigin) }));
+        t.diagnostic(JSON.stringify({ launch, type, timing, failure: await worker.evaluate(() => browserChannel.lastFailure) }));
+      }
       assert.equal(ack.ok, true, JSON.stringify(ack));
       assert.equal(await page.evaluate(type => Number(document.body.dataset[type]), type), clicks+1, 'navigate once');
       assert.equal(await page.evaluate(() => document.querySelector('#movie_player').getPlayerState()), 1, 'destination is playing before ACK');
@@ -505,7 +509,8 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     const controls = await popupEvaluate(`[playback.player?.mode, playback.player?.controlIssues,
       document.getElementById("volumeSlider").disabled, volume.sending, volume.editing,
       document.getElementById("controlFeedback").textContent]`).catch(() => null);
-    t.diagnostic(`Toolbar controls: ${JSON.stringify(controls)}`);
+    const clockDeltaMs = await music.evaluate(() => Math.round(Date.now() - performance.timeOrigin - performance.now()));
+    t.diagnostic(`Toolbar controls: ${JSON.stringify(controls)}, wall clock delta ${clockDeltaMs} ms`);
     throw error;
   }
   finally {

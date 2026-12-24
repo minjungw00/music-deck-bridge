@@ -79,6 +79,24 @@ On December 24, the signed-in Windows Chrome tab stayed paused at 33 seconds and
 - The rating controls were visible at 936px and hidden at 934px. At 799px the Like request failed with `player-not-ready` while the page retained the original rating. Previous and the menu opener were visible at 618px and hidden at 614px. Play/Pause and Next stayed visible at both widths. Playback and navigation were not triggered.
 - After shrinking to 275px and widening again, a hidden `.top-player-bar` preceded the visible player bar. Both passed the 1.3.0 button eligibility checks. The development volume function from `0c00bc6`, executed directly on the page, failed to mute at 799px and 1189px. An in-memory comparison changing only the bar lookups to select the visible bar muted and restored 27% at both widths. This does not establish when the duplicate first appears or explain the reporter's automatic playback.
 
+#### Responsive controls in 1.4.0-dev
+
+On December 24, a direct check in the signed-in Chrome tab found that the collapsed menu used `aria-hidden="true"` while `hidden` was false. Its children still had rendered boxes briefly after closing. The first implementation missed that route. After adding the accessibility-state check, the in-progress observation and queue code ran directly in the page with unrelated branches removed for console input. The installed extension stayed in place.
+
+| Chrome viewport | Observed result |
+| --- | --- |
+| 799 CSS px | The closed menu exposed off states. Five requests cycled Repeat through ALL, ONE and NONE, then Shuffle through on and off. The menu closed after each request. |
+| 614 CSS px | Repeat, Shuffle, Previous and Mute reported hidden. No input was sent at this width. |
+| 1189 CSS px | Repeat and Shuffle reported off again. The page function reported no restrictions on transport, queue or volume. |
+
+The media stayed paused at 34 seconds and 27% throughout these measurements. The original tab selection and window bounds were restored. The checks did not exercise the installed plugin or the isolated rating reader on the live site. They establish the mode transitions, without a comparison of individual queue positions.
+
+For `d573851`, 463 Node tests, 11 Python tests, static checks and the local Firefox package check passed. All six Chromium 159.0.8154.6 browser fixtures passed in the final run. Intermediate runs included a standalone popup volume timeout and intermittent `player-not-ready` after opening a new tab. The test now checks slider readiness separately and logs timing and control state on failure. The volume timeout was not reproduced in the final runs. Its cause remains unknown.
+
+A focused comparison opened a new fixture tab through Dislike and immediately requested Previous. It succeeded 24/24 times on `7831b77` and 23/24 on `d573851`. On the missed input, the ready API still reported state −1, no track and media readiness 0. The enabled button received no input before the original two-second deadline. At measurement, wall time since document creation was 2,337 ms and the monotonic elapsed time was 1,054 ms. The 1,283 ms difference explains how the deadline could expire before the delayed fixture selection. Its origin and any connection to the code changes remain unconfirmed. Keep the deadline to prevent late input after suspension.
+
+Windows Edge 159.0.4402.78 passed the paired controls and layout fixtures. Firefox 159 passed the layout fixture. A temporary Firefox extension using the development ZIP with a test driver passed compact Repeat and Shuffle, volume restoration at 27%, a four-point increase, delayed slider updates and browser switching with the Chromium package. These tests used local player fixtures. Live-site checks in Firefox and Edge, a new signed Firefox installation and physical hardware checks remain separate. No signing submission was made.
+
 ### December 24 multiple browsers
 
 The 1.4.0-dev plugin ran with two Playwright Chromium 159.0.8154.6 profiles using the same extension origin. Real MV3 workers remained paired during target switches. Play, mute and next reached only the intended page. Unpairing one left the other authenticated.
