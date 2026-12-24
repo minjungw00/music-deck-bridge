@@ -5,10 +5,16 @@
     const command = createCommands({ isActive: () => active, scheduleSync });
     const browserRequests = new Map();
     chrome.runtime.onMessage.addListener((message, sender, respond) => {
-      if (!['bridge-command', 'bridge-toggle', 'bridge-command-result', 'bridge-refresh'].includes(message?.type) ||
+      if (!['bridge-command', 'bridge-toggle', 'bridge-command-result', 'bridge-refresh', 'bridge-guard'].includes(message?.type) ||
           sender.id !== chrome.runtime.id || sender.tab || !active) return;
       if (message.pageId && message.pageId !== pageId) {
         respond({ ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } });
+        return false;
+      }
+      if (message.type === 'bridge-guard') {
+        const ok = Boolean(pageId && message.pageId === pageId && message.record?.phase);
+        if (ok) root.window.__MUSIC_DECK_BRIDGE_GUARD__ = message.record;
+        respond({ ok });
         return false;
       }
       if (Number.isFinite(message.expiresAt) && Date.now() >= message.expiresAt) {

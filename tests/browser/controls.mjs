@@ -928,7 +928,7 @@ test('a saved mute with slow observations still rechecks the song within the nor
     assert.deepEqual(await page.evaluate(() => [muted, document.body.dataset.mute, playing]), [true, '1', false]);
   });
 
-test('ratings and saved restores remain blocked when the API briefly reports a different ID', { timeout: 30000 }, async t => {
+async function trackTransitionFixture(t) {
   const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
   const page = await context.newPage();
   await page.goto(music + 'watch?v=aaaaaaaaaaa');
@@ -937,21 +937,26 @@ test('ratings and saved restores remain blocked when the API briefly reports a d
   await waitFor(async () => (await live())?.key === 'aaaaaaaaaaa');
   // Use a volume change as a marker that each observation has reached the
   // bridge, even when the visible title and disabled rating stay unchanged.
-  async function observe(track, title, apiTitle, volume) {
-    await page.evaluate(({ track, title, apiTitle, volume }) => {
+  async function observe(track, title, apiTitle, volume, urlTrack = track) {
+    await page.evaluate(({ track, title, apiTitle, volume, urlTrack }) => {
       initialized = true;
       index = track;
-      history.replaceState(null, '', '/watch?v=' + tracks[2]);
+      history.replaceState(null, '', '/watch?v=' + tracks[urlTrack]);
       playerBar.querySelector('.title').textContent = title;
       playerTitle = apiTitle;
       slider.setAttribute('aria-valuenow', slider.value = volume);
       document.dispatchEvent(new Event('yt-navigate-finish'));
-    }, { track, title, apiTitle, volume });
+    }, { track, title, apiTitle, volume, urlTrack });
     await waitFor(async () => (await live())?.volume === volume);
   }
+  return { worker, page, live, observe, waitFor, press };
+}
+
+test('ratings and saved restores remain blocked when the API briefly reports a different ID', { timeout: 30000 }, async t => {
+  const { worker, page, live, observe, waitFor, press } = await trackTransitionFixture(t);
   await observe(2, 'Second', 'Third', 31);
-  await observe(0, 'Second', '', 32);
-  await observe(3, 'Second', 'Fourth', 33);
+  await observe(0, 'Second', '', 32, 2);
+  await observe(3, 'Second', 'Fourth', 33, 2);
   await worker.evaluate(() => lastPlayer.identities.clear());
   await observe(2, 'Second', '', 34);
   assert.equal((await live()).rating, null);
@@ -964,6 +969,59 @@ test('ratings and saved restores remain blocked when the API briefly reports a d
   await observe(2, 'Third', '', 35);
   assert.equal((await live()).key, 'ccccccccccc');
   assert.equal((await worker.evaluate(() => lastPlayer.get())).trackId, 'ccccccccccc');
+  assert.equal(await press('like'), 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+});
+
+test('a titleless return and a failed guard injection cannot revive a disputed rating', { timeout: 30000 }, async t => {
+  const { worker, page, live, observe, waitFor, press } = await trackTransitionFixture(t);
+  await worker.evaluate(() => {
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    globalThis.backupWrites = 0;
+    chrome.tabs.sendMessage = (id, message, options) => {
+      if (message.type === 'bridge-guard') backupWrites++;
+      return send(id, message, options);
+    };
+  });
+  await observe(2, 'Third', '', 41);
+  await observe(2, 'Second', '', 42);
+  assert.equal((await live()).rating, null);
+  await observe(3, 'Fourth', '', 43);
+  assert.equal((await live()).key, 'ddddddddddd');
+  await observe(2, 'Second', '', 44);
+  await expectBlockedRating(worker, waitFor, 'like');
+  await observe(2, 'Third', '', 45);
+  assert.equal((await live()).key, 'ccccccccccc');
+
+  assert.equal(await worker.evaluate(() => backupWrites), 0);
+  // Only the content script can preserve this new conflict while the
+  // injection is failing. The next worker never sees the API title.
+  await worker.evaluate(() => {
+    const inject = chrome.scripting.executeScript.bind(chrome.scripting);
+    globalThis.failedWrites = 0;
+    chrome.scripting.executeScript = options => {
+      if (options.func?.name === 'pageGuard' && options.args[1]?.phase === 'conflicted') {
+        failedWrites++;
+        return Promise.reject(new Error('injected guard write failure'));
+      }
+      return inject(options);
+    };
+  });
+  await observe(4, 'Second', 'Fifth', 46);
+  assert.equal((await live()).rating, null);
+  await page.evaluate(() => { playerTitle = ''; });
+  assert.ok(await worker.evaluate(() => {
+    lastPlayer.identities.clear();
+    return failedWrites > 0 && failedWrites === backupWrites;
+  }));
+  await observe(4, 'Second', '', 47);
+  await expectBlockedRating(worker, waitFor, 'dislike');
+  const saved = await worker.evaluate(() => lastPlayer.get());
+  assert.equal(saved.displayOnly, true);
+  assert.equal(saved.trackId, '');
+  assert.deepEqual(await page.evaluate(() => [document.body.dataset.like, document.body.dataset.dislike]), [undefined, undefined]);
+  await observe(4, 'Fifth', '', 48);
+  assert.equal((await live()).key, 'eeeeeeeeeee');
   assert.equal(await press('like'), 'ok');
   assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
 });

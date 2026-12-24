@@ -4,7 +4,8 @@ import tracks from '../chrome-extension/track-identity.js';
 import policy from '../chrome-extension/command-policy.js';
 
 const id = x => x.repeat(11);
-function guardResult(record) {
+function guardResult(record, written) {
+  if (written) return [{ result: { saved: true } }];
   return [{ result: { record: structuredClone(record ?? null) } }];
 }
 function documentReader() {
@@ -108,7 +109,7 @@ test('a delayed page guard cannot overwrite a newer worker decision during suspe
       if (++writes === 1) await held;
       guard = record;
     }
-    return guardResult(guard);
+    return guardResult(guard, record);
   } };
   const memory = tracks.createTrackMemory(null, scripting);
   const read = (title, song) => memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(song) },
@@ -145,7 +146,7 @@ test('a title conflict follows the API ID through URL loss, worker suspension an
     let page;
     const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
       if (record) page = structuredClone(record);
-      return guardResult(page);
+      return guardResult(page, record);
     } });
     const read = (title, url, api, observedTitle) => memory.observe(1, 'doc', {
       pageId: 'page', title, trackId: id(url), rating: 'LIKE', volume: 37, playing: true,
@@ -203,7 +204,7 @@ test('title evidence survives a worker restart but stays in its own document', a
   const pages = new Map();
   const memory = tracks.createTrackMemory(null, { async executeScript({ args: [page, record] }) {
     if (record) pages.set(page, structuredClone(record));
-    return guardResult(pages.get(page));
+    return guardResult(pages.get(page), record);
   } });
   const read = (page, title, api, observedTitle) => memory.observe(1, page, {
     pageId: page, title, trackId: id('c'), rating: 'LIKE', volume: 37, playing: true,
@@ -221,7 +222,7 @@ test('overflow during a conflict cannot authorize an evicted song, and evidence 
   let guard;
   const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
     if (record) guard = structuredClone(record);
-    return guardResult(guard);
+    return guardResult(guard, record);
   } });
   const read = async (title, api, observedTitle) => {
     const state = await memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(api),
@@ -291,7 +292,7 @@ test('failed page reads cannot overwrite disputed titles after a restart or a do
         if (failure === 'missing') return [{}];
         return [{ result: null }];
       }
-      return guardResult(pages.get(page));
+      return guardResult(pages.get(page), record);
     } });
     const read = (page, title, api, observedTitle) => memory.observe(1, page, {
       pageId: page, title, trackId: id(api), rating: 'LIKE', volume: 37, playing: true,
@@ -317,7 +318,7 @@ test('a failed newer guard read still supersedes an older observation', async ()
   const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
     if (++calls === 1) await held;
     else if (calls === 2) throw new Error('injection failed');
-    return guardResult(record);
+    return guardResult(record, record);
   } });
   const read = () => memory.observe(1, 'doc', { pageId: 'page', title: 'a', trackId: id('a'),
     rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id('a') });
@@ -333,7 +334,7 @@ test('new title evidence during a guard outage survives recovery alongside the s
   const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
     if (outage) return [];
     if (record) saved = record;
-    return guardResult(saved);
+    return guardResult(saved, record);
   } });
   const read = (title, api, observedTitle) => memory.observe(1, 'doc', { pageId: 'p', title,
     trackId: id(api), rating: 'LIKE', volume: 37, playing: true }, memory.begin(),
@@ -357,7 +358,7 @@ test('an unreadable page revokes the earlier rating epoch and cannot restart a l
     const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
       if (fail) return [];
       if (record) saved = record;
-      return guardResult(saved);
+      return guardResult(saved, record);
     } });
     const read = api => memory.observe(1, 'doc', { pageId: 'page', title: 'a', trackId: id('a'),
       rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id(api) });
@@ -397,7 +398,7 @@ test('an accepted bar title constrains its own ID across detours without an API 
     let guard;
     const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
       if (record) guard = structuredClone(record);
-      return guardResult(guard);
+      return guardResult(guard, record);
     } });
     const read = (title, api, observedTitle) => memory.observe(1, 'doc', {
       pageId: 'p', title, trackId: url ? id(api) : '', rating: 'LIKE', volume: 37, playing: true,
@@ -426,4 +427,58 @@ test('a bar title cannot corroborate an ID-only switch or break a long titleless
   for (let cycle = 0; cycle < 2; cycle++) {
     for (const song of 'cdefghijklmnop') confirmed(await read(song, song, song), song);
   }
+});
+
+test('a failed guard write reaches the same page before a fresh worker reads it', async () => {
+  for (const failure of ['throw', 'empty', 'stale']) {
+    let guard, outage = false, alternateWrites = 0;
+    const scripting = { async executeScript({ args: [, record] }) {
+      if (record && outage) {
+        if (failure === 'throw') throw new Error('write failed');
+        if (failure === 'empty') return [];
+        return guardResult(guard);
+      }
+      if (record) guard = structuredClone(record);
+      return guardResult(guard, record);
+    } };
+    const tabs = { async sendMessage(tabId, message, options) {
+      assert.equal(tabId, 1);
+      assert.equal(message.type, 'bridge-guard');
+      assert.equal(message.pageId, 'page');
+      assert.equal(options.frameId, 0);
+      guard = structuredClone(message.record);
+      alternateWrites++;
+      return { ok: true };
+    } };
+    let memory = tracks.createTrackMemory(null, scripting, tabs);
+    const read = (title, api, observedTitle) => memory.observe(1, 'doc', {
+      pageId: 'page', title, trackId: id(api), rating: 'LIKE', volume: 37, playing: true,
+    }, memory.begin(), { observedTrackId: id(api), observedTitle });
+    confirmed(await read('a', 'a', 'a'), 'a');
+    outage = true;
+    blocked(await read('b', 'c', 'c'));
+    outage = false;
+    memory = tracks.createTrackMemory(null, scripting, tabs);
+    blocked(await read('b', 'c'));
+    confirmed(await read('c', 'c'), 'c');
+    assert.equal(alternateWrites, 1);
+  }
+});
+
+test('a missing backup acknowledgement keeps the song unavailable and retries the write', async () => {
+  let attempts = 0;
+  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+    return record ? [] : guardResult(null);
+  } }, { async sendMessage() {
+    if (++attempts === 1) throw new Error('no receiver');
+    return { ok: attempts > 2 };
+  } });
+  const read = () => memory.observe(1, 'doc', { pageId: 'p', title: 'a', trackId: id('a'),
+    rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id('a') });
+  blocked(await read());
+  assert.equal(memory.pending(1, 'doc'), true);
+  blocked(await read());
+  confirmed(await read(), 'a');
+  assert.equal(memory.pending(1, 'doc'), false);
+  assert.equal(attempts, 3);
 });

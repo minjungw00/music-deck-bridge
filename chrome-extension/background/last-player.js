@@ -60,8 +60,8 @@
     } };
   }
 
-  function create({ storage, scripting, ready, now = Date.now }) {
-    const identities = createTrackMemory(get, scripting);
+  function create({ storage, scripting, tabs, ready, now = Date.now }) {
+    const identities = createTrackMemory(get, scripting, tabs);
     const observations = createObservations(now);
     let latest, written, reading, writing, clearing;
     let selectionRevision = 0;

@@ -132,17 +132,33 @@
   // cannot seed a new document even if the browser reuses its tab ID.
   function pageGuard(pageId, record) {
     if (window.__MUSIC_DECK_BRIDGE_PAGE__ !== pageId) return null;
-    if (record) window.__MUSIC_DECK_BRIDGE_GUARD__ = record;
+    if (record) {
+      window.__MUSIC_DECK_BRIDGE_GUARD__ = record;
+      return { saved: true };
+    }
     // Only a matching page can explicitly report an empty guard.
     return { record: window.__MUSIC_DECK_BRIDGE_GUARD__ ?? null };
   }
 
-  function createTrackMemory(readSaved, scripting) {
+  function createTrackMemory(readSaved, scripting, tabs) {
     const entries = new Map();
     async function access(tabId, pageId, record) {
       const [result] = await scripting.executeScript({ target: { tabId, frameIds: [0] },
         world: 'ISOLATED', func: pageGuard, args: [pageId, record ?? null] });
-      if (!result?.error) return result?.result?.record;
+      if (!result?.error) return record ? result?.result?.saved === true : result?.result?.record;
+    }
+    async function save(tabId, pageId, entry) {
+      const { record } = entry;
+      try {
+        if (await access(tabId, pageId, record)) return true;
+      } catch { /* The content script may still be reachable by message. */ }
+      if (!tabs || entries.get(tabId) !== entry) return false;
+      // Use the same isolated document copy so a new worker cannot read a
+      // stale confirmation after an injection failure. Never replay a command.
+      try {
+        const reply = await tabs.sendMessage(tabId, { type: 'bridge-guard', pageId, record }, { frameId: 0 });
+        return reply?.ok === true;
+      } catch { return false; }
     }
     function current(entry, documentId) {
       const record = entry?.record;
@@ -193,8 +209,7 @@
         next.write = (async () => {
           if (entry?.write) await entry.write;
           if (entries.get(tabId) !== next) return;
-          try { next.unsaved = !await access(tabId, pageId, record); }
-          catch { /* The page may have closed or navigated. */ }
+          next.unsaved = !await save(tabId, pageId, next);
         })();
         await next.write;
         delete next.write;
@@ -205,13 +220,14 @@
     return { begin: () => ++revision, observe, remove: id => entries.delete(id),
       clear() { cleared = revision; entries.clear(); },
       loadingUrl(id, page) {
-        const record = entries.get(id)?.record;
-        if (record?.documentId !== page || record?.phase !== 'observing') return '';
+        const entry = entries.get(id);
+        const record = entry?.record;
+        if (entry?.unsaved || record?.documentId !== page || record?.phase !== 'observing') return '';
         return record.candidate.sawApi ? '' : record.candidate.url;
       },
       pending: (id, page) => {
-        const record = entries.get(id)?.record;
-        return record && record.documentId === page && record.phase !== 'confirmed';
+        const entry = entries.get(id);
+        return entry && entry.record.documentId === page && (entry.unsaved || entry.record.phase !== 'confirmed');
       } };
   }
   // Only live snapshots carry control availability. Ignore arbitrary page data

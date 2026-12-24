@@ -370,3 +370,22 @@ test('ratings cannot bind to labels when neither ID was available at capture', a
   assert.deepEqual(result.ratingClicks, []);
   assert.deepEqual(result.browserResponses.map(response => response.reason), ['player-not-ready', 'player-not-ready']);
 });
+
+test('only a trusted guard update for this exact page can suspend a pending rating', async () => {
+  const record = { phase: 'conflicted', documentId: 'doc' };
+  const update = { type: 'bridge-guard', pageId: 'current', record };
+  const like = { type: 'bridge-command', command: { type: 'like',
+    trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } };
+  const result = await scenario(false, { commands: [], browserInputs: [
+    { message: update, sender: { id: 'foreign' } },
+    { message: update, sender: { id: 'this-extension', tab: { id: 5 } } },
+    { message: { ...update, pageId: 'old' } },
+    { message: { ...update, pageId: undefined } },
+    { message: like }, { message: update }, { message: like },
+  ] });
+  assert.ok(result.browserResponses.slice(0, 4).every(r => !r.ok));
+  assert.equal(result.browserResponses[4].ok, true);
+  assert.equal(result.browserResponses[5].ok, true);
+  assert.equal(result.browserResponses[6].reason, 'player-changed');
+  assert.deepEqual(result.ratingClicks, ['like']);
+});
