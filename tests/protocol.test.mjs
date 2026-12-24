@@ -29,6 +29,18 @@ test('protocol ranges ignore application versions, negotiate common ranges and r
   assert.deepEqual(JSON.parse(JSON.stringify(browser.MusicDeckProtocol.descriptor)), protocol.descriptor);
 });
 
+test('browser polls opt into individual capabilities regardless of the build label', () => {
+  const released = { concurrent: true, repeat: true, shuffle: true, queueStartup: true };
+  for (const extensionVersion of ['1.3.0', '1.4.0-dev', '9.9.9']) {
+    const peer = { ...released, extensionVersion, strictTargets: 'true', refreshPlayer: 1, token: 'private' };
+    assert.deepEqual(protocol.readBrowserCapabilities(peer), { ...released, strictTargets: false, refreshPlayer: false });
+    assert.deepEqual(protocol.readBrowserCapabilities({ ...peer, refreshPlayer: true }),
+      { ...released, strictTargets: false, refreshPlayer: true });
+  }
+  assert.deepEqual(protocol.readBrowserCapabilities(protocol.browserCapabilities),
+    { ...released, strictTargets: true, refreshPlayer: true });
+});
+
 test('malformed explicit protocol metadata never falls back to legacy compatibility', () => {
   for (const peer of [{ protocolVersion: null }, { protocolVersion: '1' }, { protocolVersion: true },
     { protocolVersion: 0 }, { protocolVersion: 65536 }, { protocolVersion: 1.5 },

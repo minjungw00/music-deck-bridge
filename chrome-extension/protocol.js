@@ -3,6 +3,13 @@
 // versions are diagnostic only; compatibility depends on this wire range.
 (function (root) {
   const descriptor = Object.freeze({ protocolVersion: 1, minProtocolVersion: 1 });
+  // Browser polls advertise independent features. Only a literal true opts in.
+  const browserCapabilities = Object.freeze({
+    concurrent: true, strictTargets: true, repeat: true, shuffle: true, queueStartup: true, refreshPlayer: true,
+  });
+  function readBrowserCapabilities(peer) {
+    return Object.fromEntries(Object.keys(browserCapabilities).map(key => [key, peer[key] === true]));
+  }
   const valid = value => Number.isSafeInteger(value) && value >= 1 && value <= 65535;
   const versionLabel = value => typeof value === 'string' && value.length <= 80 && /^\d+\.\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?$/.test(value) ? value : null;
   function negotiate(peer, component, local = descriptor) {
@@ -21,7 +28,7 @@
     return { compatible: true, legacy, negotiatedProtocolVersion: Math.min(max, local.protocolVersion),
       updateRequired: null, errorCode: null };
   }
-  const api = Object.freeze({ descriptor, negotiate, versionLabel });
+  const api = Object.freeze({ descriptor, negotiate, versionLabel, browserCapabilities, readBrowserCapabilities });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckProtocol = api;
 })(globalThis);

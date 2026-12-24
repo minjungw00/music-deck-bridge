@@ -872,6 +872,26 @@ test('a reused tab ID accepts inputs between the new poll and the first fresh sn
   assert.equal(h.timers.size, 0);
 });
 
+test('a contact gap identifies a new connection only when the worker cannot identify itself', async () => {
+  for (const [first, next, gap, restored] of [
+    [undefined, undefined, false, false], [undefined, undefined, true, true],
+    ['same', 'same', true, false], ['first', 'second', false, true],
+    [undefined, 'new', false, true], ['old', undefined, false, true],
+  ]) {
+    const h = harness({ selected: ['1', { title: 'Song', pageId: originalPage, workerId: first }] });
+    h.session.contactEpoch = 1;
+    h.channel(true, true, true, [1], false, first);
+    if (gap) h.session.contactEpoch++;
+    const poll = h.channel(true, true, true, [1], false, next);
+    const input = h.commands.request('toggle');
+    const [command] = poll.replies[0].data.commands;
+    assert.equal(command.pageId, restored ? undefined : originalPage);
+    assert.equal(command.resumeFromPageId, restored ? originalPage : undefined);
+    h.commands.acknowledge(command.id, true);
+    assert.equal(await input, true);
+  }
+});
+
 test('a worker reconnect never detaches a fresh publication or a track-bound input', async () => {
   for (const [type, popup, published, ids] of [
     ['toggle', false, true, [1]], ['toggle', false, false, [1, 2]], ['next', true, false, [1]],

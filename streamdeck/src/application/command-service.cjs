@@ -6,7 +6,7 @@ const { createCommandLifecycle } = require('./command-lifecycle.cjs');
 const crypto = require('node:crypto');
 const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeAdjustment, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
-const { captureTarget, restoreBatch, deliveryPlan } = require('../domain/command-target.cjs');
+const { captureTarget, restoringPlayer, restoreBatch, deliveryPlan } = require('../domain/command-target.cjs');
 const { isPlayerStale } = require('../domain/player-state.cjs');
 const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
 const { ACTION_NAMES, actionName } = require('../domain/actions.cjs');
@@ -74,32 +74,23 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       ...plan.fields, issuedAt: sent - (at - request.issuedAt), expiresAt: sent + remainingMs, remainingMs, nativeLaunched,
       ...(checkResume && { resumeFromPageId: request.target.pageId }) }] });
   }
-  function listenForBrowser(channel, { concurrent = false, repeat = false, shuffle = false, queueStartup = false, refreshPlayer = false, strictTargets = false, clientIds, workerId } = {}) {
-    // One paired extension profile owns the browser-wide channel, even with no tabs.
-    const { contactEpoch } = getSession();
+  function listenForBrowser(channel, { clientIds, workerId, ...capabilities } = {}) {
     const previous = browserChannel;
+    // Worker IDs are strings. Peers without them use the numeric contact
+    // epoch, so switching between the two also starts a new connection.
+    const connectionId = workerId ?? getSession().contactEpoch;
     browserWaiter?.reply({ commands: [] });
-    const restarted = previous?.concurrent && (workerId || previous.workerId ?
-      workerId !== previous.workerId : contactEpoch !== previous.contactEpoch);
+    const restarted = previous?.concurrent && connectionId !== previous.connectionId;
     if (restarted) lifecycle.disconnect();
-    restoreBatch(browserRequests.values(), { clientIds, restarted, workerId }, startup.tabPending);
-    // A reused tab ID survives reconciliation. Keep only the exact snapshot
-    // left by the previous worker until the new one publishes its own state.
-    let restoring;
-    if (clientIds?.length === 1 && (restarted || previous?.restoring)) {
-      const entry = selectedEntry();
-      const state = entry?.[1];
-      if (state?.pageId && Number(entry[0]) === clientIds[0] &&
-          (restarted ? !workerId || state.workerId !== workerId : previous.restoring === state)) {
-        restoring = state;
-      }
-    }
-    browserChannel = { negotiated: true, concurrent, repeat, shuffle, refreshPlayer, workerId, contactEpoch, restoring };
+    const source = { clientIds, workerId, restarted };
+    restoreBatch(browserRequests.values(), source, startup.tabPending);
+    const restoring = restoringPlayer(source, previous?.restoring, selectedEntry);
+    browserChannel = { ...capabilities, negotiated: true, connectionId, restoring };
     const poll = createCommandPoll(channel, interrupted => {
       browserWaiter = null;
-      if (interrupted && concurrent) lifecycle.disconnect();
+      if (interrupted && capabilities.concurrent) lifecycle.disconnect();
     }, { setTimeout, clearTimeout });
-    browserWaiter = { concurrent, clientIds, repeat, shuffle, queueStartup, strictTargets, refreshPlayer, restarted, reply: poll.reply, onDelivery: channel.onDelivery };
+    browserWaiter = { ...capabilities, clientIds, restarted, reply: poll.reply, onDelivery: channel.onDelivery };
     poll.start();
     flushBrowserRequest();
   }

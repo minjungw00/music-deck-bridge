@@ -21,13 +21,27 @@ function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, liste
   });
 }
 
+function publishedByWorker(target, workerId) {
+  return Boolean(workerId && target.pageId && target.workerId === workerId);
+}
+
+// A tab ID can survive a restart. Only the exact snapshot left by the
+// previous worker is eligible until a new publication replaces it.
+function restoringPlayer({ clientIds, workerId, restarted }, previous, selectedEntry) {
+  if (clientIds?.length !== 1 || (!restarted && !previous)) return;
+  const entry = selectedEntry();
+  const state = entry?.[1];
+  if (!state?.pageId || Number(entry[0]) !== clientIds[0]) return;
+  if (restarted ? !publishedByWorker(state, workerId) : previous === state) return state;
+}
+
 function restoreBatch(requests, poll, launched) {
   const { clientIds, restarted, workerId } = poll;
   if (!clientIds || (!restarted && !launched)) return;
   for (const request of requests) {
     const { target } = request;
     if (request.state !== 'queued' || request.live || target.popup) continue;
-    if (workerId && target.workerId === workerId && target.pageId) continue;
+    if (publishedByWorker(target, workerId)) continue;
     if (!clientIds.length) request.route = 'startup';
     else if (clientIds.length === 1) {
       const restoreTransport = restarted && target.pageId && canRestoreTab(request.type);
@@ -77,4 +91,4 @@ function deliveryPlan(request, poll, selectedEntry) {
     },
   };
 }
-module.exports = { captureTarget, restoreBatch, deliveryPlan };
+module.exports = { captureTarget, restoringPlayer, restoreBatch, deliveryPlan };

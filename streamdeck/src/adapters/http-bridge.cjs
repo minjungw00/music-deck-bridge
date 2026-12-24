@@ -143,9 +143,9 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       }
       players.reconcile(body.clientIds);
     }
-    return commands.listenBrowser({ ...channel, onDelivery: session.contact }, { concurrent: body.concurrent === true, strictTargets: body.strictTargets === true, workerId: body.workerId,
-      repeat: body.repeat === true, shuffle: body.shuffle === true,
-      refreshPlayer: body.refreshPlayer === true, queueStartup: body.queueStartup === true, clientIds: body.clientIds });
+    return commands.listenBrowser({ ...channel, onDelivery: session.contact }, {
+      ...protocol.readBrowserCapabilities(body), workerId: body.workerId, clientIds: body.clientIds,
+    });
   }
 
   function handlePlayer(path, body, { players, commands }, channel) {
