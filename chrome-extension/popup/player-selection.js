@@ -13,6 +13,8 @@
     const saved = result?.ok && !result.active && result.savedPlayer;
     const player = result?.ok && result.active && result.player ? { ...result.player, mode: result.mode || 'bridge' } :
       saved ? { ...saved, id: 'saved', mode: 'saved', playing: false } : null;
+    // Older plugins substitute zero when no slider can be read.
+    if (['hidden', 'ambiguous'].includes(player?.controlIssues?.volume)) player.volume = null;
     if (saved || result?.playerStale) delete player?.controlIssues;
     return {
       player,

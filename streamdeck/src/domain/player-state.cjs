@@ -21,7 +21,7 @@ function normalizeState(data, timestamp = Date.now()) {
     playbackConfirmed: typeof s.playbackConfirmed === 'boolean' ? s.playbackConfirmed : s.playing === true,
     trackConfirmed: s.trackConfirmed === true,
     muted: s.muted === true,
-    volume: volume ?? 0,
+    volume,
     volumeReported: volume !== null,
     standalone: s.standalone === true,
     ...normalizePlayerControls(s),

@@ -10,6 +10,18 @@ function harness(output) {
   return { item, displayed, state, renderer };
 }
 
+test('live dial clears unknown percentages but still displays a reported zero', async () => {
+  const values = [];
+  const h = harness({ setFeedback: (_, { value }) => values.push(value) });
+  h.item.action = 'volume';
+  for (const volume of [27, null, 0, null, 27]) {
+    h.state.volume = volume;
+    h.renderer.paint();
+    await h.renderer.settled();
+  }
+  assert.deepEqual(values, ['27%', '—', '0%', '—', '27%']);
+});
+
 test('failed and skipped image/title outputs retry on unchanged repaint and cache successful sends', async () => {
   for (const skipped of [false, true]) {
     let imageCalls = 0, titleCalls = 0;

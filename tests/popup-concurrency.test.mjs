@@ -567,13 +567,22 @@ test('paired and standalone popups explain layout restrictions per command and c
     assert.equal(h.element('dislike').disabled, false);
     assert.equal(h.element('next').disabled, false);
     assert.equal(h.element('volumeSlider').disabled, true);
+    assert.equal(h.element('volumeValue').textContent, '—');
     assert.match(h.element('previous').attrs.title, /controlDisabled/);
+    // Older bridges can turn a missing percentage into zero.
+    player.volume = 0;
+    player.controlIssues.volume = 'hidden';
+    await h.tick();
+    h.take('check').resolve(mode === 'bridge' ? status : { ok: false });
+    await flush();
+    assert.equal(h.element('volumeValue').textContent, '—');
     delete player.controlIssues;
     await h.tick();
     h.take('check').resolve(mode === 'bridge' ? status : { ok: false });
     await flush();
     assert.equal(h.element('like').disabled, false);
     assert.equal(h.element('volumeSlider').disabled, false);
+    assert.equal(h.element('volumeValue').textContent, '0%');
     h.close();
   }
 });

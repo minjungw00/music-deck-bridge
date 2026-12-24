@@ -47,6 +47,20 @@ test('paired controls survive partial player state and ignore inactive duplicate
       }
     };
     await waitForPlayer(player => player?.key);
+    // Losing the slider must clear the live percentage even with a saved player.
+    await music.evaluate(() => { slider.hidden = true; });
+    await waitForPlayer(p => p?.controlIssues?.volume === 'hidden');
+    const volumes = () => worker.evaluate(async () =>
+      [(await management.check()).player.volume, (await localPlayer.check()).player.volume]);
+    assert.deepEqual(await volumes(), [null, null]);
+    await music.evaluate(() => {
+      slider.hidden = false;
+      slider.setAttribute('aria-valuenow', slider.value = 0);
+    });
+    await waitForPlayer(p => p?.volume === 0 && !p.controlIssues?.volume);
+    assert.deepEqual(await volumes(), [0, 0]);
+    await music.evaluate(() => slider.setAttribute('aria-valuenow', slider.value = 50));
+    await waitForPlayer(p => p?.volume === 50);
     // A responsive layout can leave a complete but hidden bar before the live one.
     await music.evaluate(() => {
       const ghost = document.createElement('ytmusic-player-bar');

@@ -178,10 +178,11 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
   }
 
   function renderVolumeDial(context, item, state) {
-    const volume = state?.volume ?? 0;
-    const value = state ? `${state.muted ? tr('muted') + ' ' : ''}${volume}%` : tr('absent');
+    const volume = state?.volume;
+    const percent = volume == null ? '—' : `${volume}%`;
+    const value = state ? `${state.muted ? tr('muted') + ' ' : ''}${percent}` : tr('absent');
     const icon = transparentBadge(keyIcon('mute', state));
-    const feedback = { title: 'YouTube Music', icon, value, indicator: { value: volume, range: { min: 0, max: 100 } } };
+    const feedback = { title: 'YouTube Music', icon, value, indicator: { value: volume ?? 0, range: { min: 0, max: 100 } } };
     cache.write(context, item, 'lastVolumeFeedback', feedback, next => setFeedback(context, next), JSON.stringify([icon, value, volume]));
   }
 

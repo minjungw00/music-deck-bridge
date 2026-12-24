@@ -34,6 +34,8 @@ test('the extension and Deck agree on controls while distinguishing missing volu
     [{ volume: 102, rating: 'DISLIKE', repeatMode: 'NONE', shuffleEnabled: true }, [100, 'DISLIKE', 'NONE', true]],
     [{ volume: 26.6, rating: 'INDIFFERENT', repeatMode: 'ALL' }, [27, 'INDIFFERENT', 'ALL', null]],
     [{ volume: -1 }, [0, null, null, null]],
+    [{ volume: null }, [null, null, null, null]],
+    [{}, [null, null, null, null]],
     [{ volume: '42', rating: 'like', repeatMode: 'all', shuffleEnabled: 1 }, [null, null, null, null]],
   ]) {
     const state = track('a', 'Track', fields);
@@ -42,7 +44,7 @@ test('the extension and Deck agree on controls while distinguishing missing volu
     const saved = await cache.get();
     const deck = playerState.normalizeState(state);
     assert.deepEqual([saved.volume, saved.rating, saved.repeatMode, saved.shuffleEnabled], expected);
-    assert.deepEqual([deck.volume, deck.volumeReported], [expected[0] ?? 0, expected[0] !== null]);
+    assert.deepEqual([deck.volume, deck.volumeReported], [expected[0], expected[0] !== null]);
     assert.deepEqual([deck.rating, deck.repeatMode, deck.shuffleEnabled], expected.slice(1));
   }
 });
