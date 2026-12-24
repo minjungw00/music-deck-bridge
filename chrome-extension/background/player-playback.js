@@ -18,29 +18,8 @@
     const control = globalThis[key] ||= { sequence: 0, latest: 0, interrupt: 0,
       dispatch: Promise.resolve(), results: new Map() };
     if (type === 'result') return await readCompletion(expiresAt);
-    if (type === 'state') {
-      const scope = resolveBar();
-      const state = readPlayer(scope);
-      const playbackConfirmed = state.playable && started(state);
-      const repeat = {}, shuffle = {};
-      const repeatMode = readQueueControl('repeat', repeat, scope)?.mode ?? null;
-      const shuffleEnabled = readQueueControl('shuffle', shuffle, scope)?.mode ?? null;
-      const issues = controlIssues(state, repeat.button, shuffle.button, scope);
-      return { observedTrackId: state.videoId,
-        playing: state.playing, playbackConfirmed, muted: state.muted,
-        repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
-        ...playbackTime(state) };
-    }
-    if (type === 'repeat' || type === 'shuffle') {
-      // Both commands share one menu. Bind the target now but read the mode
-      // only once any earlier transaction has finished cleaning up.
-      const beforeDeadline = deadlineGuard();
-      const target = readPlayer();
-      if (!target.videoId) target.pendingTrack = pendingTrack(target.bar);
-      const next = (control.menuDispatch || Promise.resolve()).then(() => changeQueueControl(target, beforeDeadline));
-      control.menuDispatch = next.catch(() => {});
-      return next;
-    }
+    if (type === 'state') return playerSnapshot();
+    if (type === 'repeat' || type === 'shuffle') return scheduleQueueChange();
     if (!['play', 'toggle', 'next', 'prev'].includes(type)) return { ok: false };
 
     const navigation = type === 'next' || type === 'prev';
@@ -94,10 +73,12 @@
     }
     function activeBar() { return resolveBar().bar; }
     function mediaFor(bar) {
-      return [...document.querySelectorAll('video, audio')].filter(item => {
+      const all = [...document.querySelectorAll('video, audio')].filter(item => {
         const owner = item.closest?.('ytmusic-player-bar');
         return !owner || owner === bar;
       });
+      return all.find(item => item.readyState > 0 && !item.paused) ||
+        all.find(item => item.readyState > 0 && Number.isFinite(item.duration)) || all[0];
     }
     function apiFor(bar) {
       const api = bar?.querySelector?.('#movie_player') || document.querySelector('#movie_player');
@@ -129,6 +110,22 @@
         barOnly: lock === 'bar' && visible.length === 1,
         status: button ? 'enabled' : visible.length ? 'disabled' : matches.length ? 'hidden' : 'missing' };
     }
+    function supportsMute(api) {
+      return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
+    }
+    function playerSnapshot() {
+      const scope = resolveBar();
+      const state = readPlayer(scope);
+      const playbackConfirmed = state.playable && started(state);
+      const repeat = {}, shuffle = {};
+      const repeatMode = readQueueControl('repeat', repeat, scope)?.mode ?? null;
+      const shuffleEnabled = readQueueControl('shuffle', shuffle, scope)?.mode ?? null;
+      const issues = controlIssues(state, repeat.button, shuffle.button, scope);
+      return { observedTrackId: state.videoId,
+        playing: state.playing, playbackConfirmed, muted: state.muted,
+        repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
+        ...playbackTime(state) };
+    }
     function controlIssues(state, repeat, shuffle, scope) {
       const { bar, ambiguous } = scope;
       const issues = {};
@@ -145,8 +142,7 @@
       record('volume', volumeControlTarget(bar).status);
       const mute = findButton('.volume, #expand-volume', scope);
       const api = apiFor(bar);
-      const compact = mute.status === 'hidden' && usable(bar?.querySelector('.expand-button')) &&
-        typeof api?.mute === 'function' && typeof api?.unMute === 'function';
+      const compact = mute.status === 'hidden' && usable(bar?.querySelector('.expand-button')) && supportsMute(api);
       record('mute', compact ? 'enabled' : mute.status);
       return issues;
     }
@@ -264,6 +260,16 @@
     function deadlineGuard() {
       const start = ticks(), wall = Date.now();
       return limit => Date.now() < limit && ticks() - start < limit - wall;
+    }
+    function scheduleQueueChange() {
+      // Both commands share one menu. Bind the target now but read the mode
+      // only once any earlier transaction has finished cleaning up.
+      const beforeDeadline = deadlineGuard();
+      const target = readPlayer();
+      if (!target.videoId) target.pendingTrack = pendingTrack(target.bar);
+      const next = (control.menuDispatch || Promise.resolve()).then(() => changeQueueControl(target, beforeDeadline));
+      control.menuDispatch = next.catch(() => {});
+      return next;
     }
     async function changeQueueControl(target, beforeDeadline) {
       const expires = Number(expiresAt) || Infinity;
@@ -471,6 +477,10 @@
         readinessRetries++;
         await wait(); before = read();
       }
+      return dispatchPrepared(before, primed);
+    }
+
+    async function dispatchPrepared(before, primed) {
       const finalError = dispatchError(before);
       if (finalError) return { result: failure(finalError) };
       if (!navigation) request.target = before;
@@ -798,14 +808,19 @@
       return Number.isFinite(duration) && duration > 0 ? { positionSeconds: position, durationSeconds: duration } : null;
     }
 
+    function queueStatus(bar) {
+      try {
+        if (typeof bar?.queue?.getItems !== 'function') return 'unknown';
+        return bar.queue.getItems()?.length ? 'ready' : 'empty';
+      } catch { return 'error'; }
+    }
+
     function readPlayer({ bar } = resolveBar()) {
       const barApi = bar?.playerApi;
       const api = [barApi, apiFor(bar)]
         .find(item => typeof item?.getPlayerState === 'function');
       const apiSource = !api ? 'none' : api === barApi ? 'player-bar' : 'movie-player';
-      const all = mediaFor(bar);
-      const media = all.find(item => item.readyState > 0 && !item.paused) ||
-        all.find(item => item.readyState > 0 && Number.isFinite(item.duration)) || all[0];
+      const media = mediaFor(bar);
       // Optional observations must not invalidate unrelated controls. A failed
       // readiness or playability check still blocks input.
       function observe(read, fallback) {
@@ -821,10 +836,7 @@
       const playable = !status || status === 'OK';
       const playing = Number.isFinite(state) ? state === 1 || state === 3 :
         Boolean(media && !media.paused && !media.ended);
-      let queue = 'unknown';
-      try {
-        if (typeof bar?.queue?.getItems === 'function') queue = bar.queue.getItems()?.length ? 'ready' : 'empty';
-      } catch { queue = 'error'; }
+      const queue = queueStatus(bar);
       const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
       const queueReady = queue === 'ready' || queue === 'unknown';
       const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
@@ -971,7 +983,7 @@
           const opener = bar.querySelector('.expand-button');
           if (!opener || !visible(opener) || !enabled(opener) || buttons.some(visible) ||
               !buttons.some(enabled) || !before.complete || !before.media.readyState ||
-              typeof before.api.mute !== 'function' || typeof before.api.unMute !== 'function') return null;
+              !supportsMute(before.api)) return null;
         }
         return { before, button };
       }
@@ -979,9 +991,7 @@
       // The slider and player use different scales. Capture the exact UI value,
       // never infer a percentage from the media gain or the player's integer.
       function observation() {
-        const all = mediaFor(bar);
-        const media = all.find(el => el.readyState > 0 && !el.paused) ||
-          all.find(el => el.readyState > 0 && Number.isFinite(el.duration)) || all[0];
+        const media = mediaFor(bar);
         if (typeof media?.muted !== 'boolean') return null;
         const api = apiFor(bar);
         const state = { media, api, muted: media.muted, source: media.currentSrc, volume: media.volume };
