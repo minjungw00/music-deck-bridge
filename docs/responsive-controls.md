@@ -34,6 +34,8 @@ For each action compute an observed value, a route (`api`, `button`, `menu` or `
 | Mute, volume keys and dial | Prefer a visible enabled slider on the active bar. If no slider is visible, allow the CSS-hidden desktop slider only with a usable opener and a closed compact menu. Explicit hiding, inert ancestors and disabled controls still block that route. | Check the media mute state and the active slider's value and displayed percentage. Drop saved restoration state on a conflicting target. |
 | Open | Keep the existing browser and tab selection policy. | Tab open or focus only. Never issue Play. |
 
+When the volume control is hidden or ownership is ambiguous, clear the live percentage and preserve the last confirmed value for the same track. A media element outside competing player bars cannot supply a slider percentage. Recheck availability when merging the two page observations.
+
 Explicit disablement, unplayable media and applicable site restrictions take precedence over alternatives. Keep each action independent. A missing rating or queue control cannot block Pause.
 
 ### Routes that need site validation
@@ -54,6 +56,8 @@ Use a visible enabled control first. If the user already opened the menu, use th
 2. Open once and allow up to 480 ms within the dispatch deadline for the menu and item to become visible. Observe both closure attributes so that closing and reopening between checks cancels the request. Recheck the root, track, baseline, locks and exact menu item before dispatch.
 3. Mark the action dispatched immediately before the single click or API call. Confirm by reading the resulting state, even if the menu closes. Never fall through to another route after an uncertain response. Keep the existing bounded startup and buffering exceptions independent of layout recovery.
 4. In cleanup, release observers and the shared queue. Close only the same still-open menu this request opened, while the document and owner match, the deadline permits and the user has not interacted with it. Never steal focus, send Escape, click outside the player or reopen a menu to clean up. A cleanup failure cannot replay the action.
+
+Measure menu and volume render waits with a monotonic clock. Bound each operation by both the sender's absolute deadline and the time remaining at entry to the page. A clock adjustment can expire a command early. Leave an open menu or a rounded slider value untouched once the command expires.
 
 If the user closes the menu or the layout changes during preparation, end the attempt without a media action. Once dispatched, a replacement control can supply confirmation only for the same logical player and expected transition. Otherwise report an unconfirmed outcome.
 
