@@ -40,7 +40,7 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
       available && selector === '#volume-slider, #expand-volume-slider' ? sliders : [],
   };
   const page = { document: { querySelector: selector => available && selector === 'ytmusic-player-bar' ? bar : null }, Event,
-    setTimeout, clearTimeout, Date: date };
+    setTimeout, clearTimeout, AbortController, Date: date };
   const scriptCalls = [];
   // MAIN-world globals persist across injections in a real document.
   const pageContext = vm.createContext(page);
@@ -62,7 +62,7 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
   };
   loadExtension({ chrome, Date: date });
   return {
-    audio, sliders, state, scriptCalls, setSiteVolume,
+    audio, sliders, button, state, scriptCalls, setSiteVolume,
     setQueue(queue) { bar.queue = queue; },
     setNavigator(properties) { page.navigator = properties; },
     setUserActivation(activation) { page.navigator = { userActivation: activation }; },

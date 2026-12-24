@@ -68,3 +68,113 @@ test('MAIN playback and volume target the sending document when Chrome identifie
   assert.equal(player.scriptCalls.length, 2);
   for (const call of player.scriptCalls) assert.deepEqual([...call.target.documentIds], ['original']);
 });
+
+// Observed in Music: the player retains gain 7 across mute, but renders 25
+// when unmuting a slider previously set to 26 or 27.
+function roundedPlayer() {
+  const p = playerHarness();
+  const gain = n => n <= 25 ? 6 : n <= 27 ? 7 : n <= 30 ? 8 : 9;
+  let media = Object.assign(new EventTarget(), p.audio, { volume: 0.07 });
+  const api = { isMuted: () => media.muted, getVolume: () => Math.round(media.volume * 100),
+    getVideoData: () => ({ video_id: 'aaaaaaaaaaa' }) };
+  p.setDocument({ querySelector: selector => selector === '#movie_player' ? api : null,
+    querySelectorAll: selector => selector === 'video, audio' ? [media] : [] });
+  const display = value => { for (const s of p.sliders) s._value = value; };
+  display(27);
+  const slider = p.sliders[0];
+  const events = new EventTarget();
+  slider.addEventListener = events.addEventListener.bind(events);
+  slider.dispatchInput = () => events.dispatchEvent(new Event("input"));
+  slider.dispatchEvent = event => {
+    assert.equal(event.type, 'change');
+    p.state.changes.push(slider.value);
+    media.volume = gain(slider.value) / 100;
+    display(slider.value);
+  };
+  p.button.click = () => {
+    p.state.muteClicks++;
+    media.muted = !media.muted;
+    display(media.muted ? 0 : 25);
+    media.dispatchEvent(new Event('volumechange'));
+  };
+  const send = async (command = 'mute', amount) => {
+    const result = await p.send({ type: 'player-volume', command, amount });
+    assert.equal(result.ok, true);
+  };
+  return { ...p, send, slider, api, display, get media() { return media; },
+    replace() { media = Object.assign(new EventTarget(), media); } };
+}
+
+test('unmute restores the exact slider before the next relative adjustment', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  assert.equal(p.slider.value, 0);
+  await p.send();
+  assert.equal(p.slider.value, 27);
+  assert.equal(p.media.volume, 0.07);
+  await p.send('volume_delta', 4);
+  assert.deepEqual(p.state.changes, [27, 31]);
+  assert.equal(p.media.volume, 0.09);
+  assert.equal(p.state.muteClicks, 2);
+});
+
+test('restore waits for a delayed site unmute without clicking twice', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  const click = p.button.click;
+  p.button.click = () => setTimeout(click, 30);
+  await p.send();
+  assert.equal(p.slider.value, 27);
+  assert.equal(p.state.muteClicks, 2);
+});
+
+test('an intervening gain, media, track, source or manual mute cycle invalidates the saved slider', async () => {
+  for (const change of [
+    p => { p.media.volume = 0.12; },
+    p => p.replace(),
+    p => { p.api.getVideoData = () => ({ video_id: 'bbbbbbbbbbb' }); },
+    p => { p.media.currentSrc = 'fixture://other'; },
+    p => { p.button.click(); p.button.click(); },
+    p => p.send('volume_set', 26),
+  ]) {
+    const p = roundedPlayer();
+    await p.send();
+    await change(p);
+    await p.send();
+    assert.equal(p.slider.value, 25, String(change));
+    assert.ok(!p.state.changes.includes(27));
+  }
+});
+
+test('unmute never writes a saved volume after a newer input', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  p.button.click = () => { p.media.muted = false; };
+  const unmute = p.send();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  await p.send('volume_set', 26);
+  await unmute;
+  assert.deepEqual(p.state.changes, [26]);
+});
+
+test('a delayed mute can still restore the previous value after the site confirms mute', async () => {
+  const p = roundedPlayer();
+  const click = p.button.click;
+  p.button.click = () => setTimeout(click, 25);
+  await p.send();
+  assert.equal(p.media.muted, true);
+  await p.send();
+  assert.equal(p.slider.value, 27);
+});
+
+test('a volume change during unmute wins even when the player rounds both values to the same gain', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  p.button.click = () => {
+    p.media.muted = false;
+    setTimeout(() => { p.display(26); p.slider.dispatchInput(); }, 25);
+  };
+  await p.send();
+  assert.equal(p.slider.value, 26);
+  assert.deepEqual(p.state.changes, []);
+});

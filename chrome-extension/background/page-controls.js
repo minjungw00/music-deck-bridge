@@ -2,37 +2,111 @@
 (function (root) {
   // Runs in the page's MAIN world: Polymer slider properties belong to the site,
   // and are not visible through the content script's isolated DOM wrappers.
-  function controlPlayerVolume(type, amount, dispatchBy, originTime) {
+  async function controlPlayerVolume(type, amount, dispatchBy, originTime) {
     if ((originTime && originTime !== globalThis.performance?.timeOrigin) ||
         (dispatchBy && Date.now() >= dispatchBy)) return false;
     const bar = document.querySelector('ytmusic-player-bar');
     if (!bar) return false;
-    if (type === 'mute') {
-      const button = [...bar.querySelectorAll('.volume, #expand-volume')].find(item =>
-        !item.hidden && !item.disabled && item.getAttribute('aria-disabled') !== 'true' &&
-        !item.closest?.('[disabled], [hidden], [inert], [aria-hidden="true"]') &&
-        (!item.closest?.('[aria-disabled="true"]') ||
-          (item.getAttribute('aria-disabled') === 'false' && item.closest('[aria-disabled="true"]') === bar &&
-           !bar.parentElement?.closest('[aria-disabled="true"]'))) &&
-        item.checkVisibility?.({ visibilityProperty: true }) !== false);
-      if (!button) return false;
-      button.click();
-      return true;
-    }
-    if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount)) return false;
     const sliders = [...bar.querySelectorAll('#volume-slider, #expand-volume-slider')];
     const slider = sliders.find(item => item.getClientRects().length) || sliders[0];
-    if (!slider || slider.disabled) return false;
-    const current = Number(slider.value);
-    if (!Number.isFinite(current)) return false;
-    const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : current + Math.max(-100, Math.min(100, amount))));
-    // A slider's 5-point step would round away the dial's 1–4 point steps.
-    for (const item of sliders) item.step = 1;
-    slider.value = next;
-    // Use the same handler as a mouse/keyboard change. The site owns its volume
-    // curve, saved volume, mute state and both desktop/compact slider displays.
-    slider.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
+    const current = Number(slider?.value);
+    const writable = slider && !slider.disabled && Number.isFinite(current);
+    const slot = Symbol.for('music-deck-bridge.volume');
+    const saved = bar[slot];
+
+    function writeVolume(next) {
+      // A slider's 5-point step would round away the dial's 1–4 point steps.
+      for (const item of sliders) item.step = 1;
+      slider.value = next;
+      // Use the same handler as a mouse/keyboard change. The site owns its volume
+      // curve, saved volume, mute state and both desktop/compact slider displays.
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (type !== 'mute') {
+      if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !writable) return false;
+      saved?.cancel();
+      const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : current + Math.max(-100, Math.min(100, amount))));
+      writeVolume(next);
+      return true;
+    }
+
+    const button = [...bar.querySelectorAll('.volume, #expand-volume')].find(item =>
+      !item.hidden && !item.disabled && item.getAttribute('aria-disabled') !== 'true' &&
+      !item.closest?.('[disabled], [hidden], [inert], [aria-hidden="true"]') &&
+      (!item.closest?.('[aria-disabled="true"]') ||
+        (item.getAttribute('aria-disabled') === 'false' && item.closest('[aria-disabled="true"]') === bar &&
+         !bar.parentElement?.closest('[aria-disabled="true"]'))) &&
+      item.checkVisibility?.({ visibilityProperty: true }) !== false);
+    if (!button) return false;
+
+    // The slider and player use different scales. Capture the exact UI value,
+    // never infer a percentage from the media gain or the player's integer.
+    function observation() {
+      try {
+        const all = [...document.querySelectorAll('video, audio')];
+        const media = all.find(el => el.readyState > 0 && !el.paused) ||
+          all.find(el => el.readyState > 0 && Number.isFinite(el.duration)) || all[0];
+        const api = document.querySelector('#movie_player');
+        const track = api?.getVideoData?.()?.video_id;
+        const gain = api?.getVolume?.();
+        if (!media || !track || !Number.isFinite(gain) || !Number.isFinite(media.volume) ||
+            api.isMuted() !== media.muted) return null;
+        return { media, api, track, gain, source: media.currentSrc, volume: media.volume };
+      } catch { return null; }
+    }
+    function matches(a, b) {
+      return b && a.media === b.media && a.api === b.api && a.track === b.track &&
+        a.source === b.source && a.gain === b.gain && a.volume === b.volume;
+    }
+
+    function remember(before) {
+      const controller = new AbortController();
+      const entry = bar[slot] = { ...before, slider, value: current, cancel() {
+        controller.abort();
+        if (bar[slot] === entry) delete bar[slot];
+      } };
+      const options = { signal: controller.signal };
+      for (const item of sliders) item.addEventListener?.('input', entry.cancel, options);
+      before.media.addEventListener('emptied', entry.cancel, options);
+      before.media.addEventListener('volumechange', () => {
+        if (before.media.volume !== before.volume || (!before.media.muted && !entry.restoring)) entry.cancel();
+      }, options);
+      return entry;
+    }
+
+    const before = observation();
+    const muting = before && !before.media.muted;
+    const restore = saved && !saved.restoring && writable && saved.slider === slider &&
+      matches(saved, before) && !muting;
+    if (restore) saved.restoring = true;
+    else saved?.cancel();
+    const entry = muting && writable && current > 0 && current <= 100 ? remember(before) : restore && saved;
+
+    // Keep the content script's volume queue ordered through a delayed
+    // transition. Never repeat a click or write after a newer user input.
+    const until = Math.min(dispatchBy || Infinity, Date.now() + 350);
+    let keep = false;
+    try {
+      button.click();
+      if (!entry) return true;
+      while (bar[slot] === entry && Date.now() < until) {
+        if (before.media.muted === muting && (muting || slider.value > 0)) {
+          const after = observation();
+          if (after) {
+            if (!matches(entry, after) || document.querySelector('ytmusic-player-bar') !== bar) break;
+            if (muting) keep = true;
+            else if (slider.value !== entry.value && !slider.disabled && slider.isConnected !== false) {
+              writeVolume(entry.value);
+            }
+            break;
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, 16));
+      }
+      return before.media.muted === muting;
+    } finally {
+      if (entry && !keep) entry.cancel();
+    }
   }
 
   root.MusicDeckPageControls = Object.freeze({ playerPlayback: root.MusicDeckPlayerPlayback.run, controlPlayerVolume });
