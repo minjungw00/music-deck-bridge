@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
+  const { isPlaybackCommand, isVolumeCommand, isRatingCommand } = root.MusicDeckCommandPolicy;
   function createMessageRouter({ chrome, client, pageControls, management, players, localPlayer, diagnostics }) {
     const { playerPlayback } = pageControls;
     const managementMethods = Object.freeze({ __proto__: null, pair: 'pair', check: 'check',
@@ -19,8 +19,17 @@
         { tabId, documentIds: [sender.documentId] } : { tabId, frameIds: [0] };
       const musicTab = sender.tab && sender.url?.startsWith('https://music.youtube.com/');
       const mainFrame = musicTab && Number.isInteger(tabId) && sender.frameId === 0;
-      if (client.blocked() && !localPlayer?.controlling(tabId) && ['player-playback', 'player-playback-result', 'player-volume'].includes(msg?.type)) {
+      if (client.blocked() && !localPlayer?.controlling(tabId) && ['player-playback', 'player-playback-result', 'player-volume', 'player-rating'].includes(msg?.type)) {
         respond({ ok: false, reason: 'protocol-incompatible' }); return false;
+      }
+      if (msg?.type === 'player-rating' && mainFrame) {
+        const trackId = root.MusicDeckTrackIdentity.normalizeTrackId(msg.trackId);
+        if (!isRatingCommand(msg.command) || !trackId ||
+            ![null, 'LIKE', 'DISLIKE', 'INDIFFERENT'].includes(msg.rating)) {
+          respond({ ok: false }); return false;
+        }
+        return runPlayback(target, [msg.command, { trackId, rating: msg.rating }, false, false, false,
+          msg.dispatchBy ?? null, msg.originTime ?? null], respond);
       }
       if (msg?.type === 'player-playback' && mainFrame) {
         if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }

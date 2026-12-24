@@ -451,3 +451,35 @@ test('responsive controls stay on one bar and serialize compact menu interaction
   assert.equal((await page.evaluate(() => run('repeat'))).ok, false);
   assert.deepEqual(await logs(), []);
 });
+
+test('rating dispatch requires matching URL and player IDs, a current rating and an enabled button', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  const send = () => page.evaluate(() => run('like', { trackId: 'aaaaaaaaaaa', rating: 'LIKE' }));
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/watch?v=aaaaaaaaaaa');
+    bar.querySelector('.like').onclick = () => log.push(song);
+    song = '';
+  });
+  assert.equal((await send()).retry, true);
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await send()).reason, 'player-changed');
+  await page.evaluate(() => { song = 'aaaaaaaaaaa'; history.replaceState(null, '', '/watch?v=bbbbbbbbbbb'); });
+  assert.equal((await send()).reason, 'player-changed');
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/watch?v=aaaaaaaaaaa');
+    bar.querySelector('ytmusic-like-button-renderer').setAttribute('like-status', 'INDIFFERENT');
+  });
+  assert.equal((await send()).reason, 'player-changed');
+  await page.evaluate(() => {
+    bar.querySelector('ytmusic-like-button-renderer').setAttribute('like-status', 'LIKE');
+    bar.querySelector('.like').disabled = true;
+  });
+  assert.equal((await send()).retry, true);
+  await page.evaluate(() => { bar.querySelector('.like').disabled = false; });
+  await width(900);
+  assert.equal((await send()).retry, true);
+  await width(1150);
+  assert.deepEqual(await logs(), []);
+  assert.equal((await send()).ok, true);
+  assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
+});

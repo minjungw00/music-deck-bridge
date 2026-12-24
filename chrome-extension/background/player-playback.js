@@ -4,16 +4,16 @@
   // the worker module only publishes its entry point, never page data.
   async function playerPlayback(type, argument, dispatchOnly = false, queueStartup = false, trace = false,
     dispatchBy, originTime, moreVolume = false) {
-    // Only the validated volume message supplies an amount instead of a deadline.
     if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {
       return controlPlayerVolume(type, argument, dispatchBy, originTime);
     }
-    const expiresAt = argument;
     // Also guard frame-based injection on browsers without a document target.
     if (originTime && originTime !== globalThis.performance?.timeOrigin) {
       return { ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } };
     }
     if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
+    if (type === 'like' || type === 'dislike') return rateCurrentTrack(type, argument);
+    const expiresAt = argument;
     const key = Symbol.for('music-deck-bridge.playback');
     const control = globalThis[key] ||= { sequence: 0, latest: 0, interrupt: 0,
       dispatch: Promise.resolve(), results: new Map() };
@@ -135,6 +135,32 @@
     }
     function supportsMute(api) {
       return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
+    }
+    function rateCurrentTrack(kind, { trackId, rating }) {
+      const bar = activeBar();
+      const changed = { ok: false, reason: 'player-changed' };
+      const unavailable = { ok: false, retry: true };
+      if (!bar) return unavailable;
+      // Match the isolated reader's controls. Recheck both identities and
+      // click in one task, without yielding to navigation or a new selection.
+      const selector = `#button-shape-${kind} button, #${kind}-button button, .${kind} button`;
+      for (const renderer of bar.querySelectorAll('ytmusic-like-button-renderer')) {
+        if (renderer.disabled || renderer.getAttribute('aria-disabled') === 'true') continue;
+        const controls = renderer.querySelectorAll(selector);
+        const buttons = controls.length ? controls : renderer.querySelectorAll(`#${kind}-button, .${kind}`);
+        const button = [...buttons].find(usable);
+        if (!button) continue;
+        const previous = renderer.getAttribute('like-status');
+        if (rating && ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(previous) && previous !== rating) return changed;
+        if (new URL(location.href).searchParams.get('v') !== trackId) return changed;
+        const { videoId } = readPlayer({ bar });
+        if (!videoId) return unavailable;
+        if (videoId !== trackId) return changed;
+        if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
+        button.click();
+        return { ok: true };
+      }
+      return unavailable;
     }
     function playerSnapshot() {
       const scope = resolveBar();

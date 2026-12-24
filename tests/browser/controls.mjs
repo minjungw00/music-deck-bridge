@@ -415,7 +415,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
   }
 });
 
-test('two discarded Music tabs never accept a rating based on tab order', { timeout: 30000 }, async t => {
+async function pairedRatingFixture(t) {
   let context;
   t.after(() => context?.close());
   const bridge = await createBridgeFixture(t);
@@ -446,6 +446,11 @@ test('two discarded Music tabs never accept a rating based on tab order', { time
       await new Promise(resolve => setTimeout(resolve, 35));
     }
   };
+  return { context, worker, music, waitFor };
+}
+
+test('two discarded Music tabs never accept a rating based on tab order', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor } = await pairedRatingFixture(t);
   const selected = () => worker.evaluate(async () => (await management.check()).player?.key);
   for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb']) {
     const page = await context.newPage();
@@ -473,5 +478,31 @@ test('two discarded Music tabs never accept a rating based on tab order', { time
     assert.equal(await worker.evaluate(i => results[i], i), 'target-ambiguous');
     assert.deepEqual(await worker.evaluate(async () =>
       (await chrome.tabs.query({ url: 'https://music.youtube.com/*' })).map(tab => tab.discarded)), [true, true]);
+  }
+});
+
+test('Deck ratings cannot follow the old URL when the player has advanced', { timeout: 25000 }, async t => {
+  const { context, worker, music, waitFor } = await pairedRatingFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa');
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; });
+  await waitFor(() => worker.evaluate(async () => (await management.check()).player?.key === 'aaaaaaaaaaa'));
+  for (const i of [1, 0]) {
+    await page.evaluate(i => {
+      index = i;
+      playerBar.querySelector('.title').textContent = i ? 'Another song' : 'Fixture song';
+    }, i);
+    for (const type of ['like', 'dislike']) {
+      const count = await worker.evaluate(async type => {
+        const before = results.length;
+        await post('/__test/event', { token: await pairedToken(), event: { event: 'keyDown',
+          action: 'io.github.minjungw00.musicdeckbridge.' + type, context: type, payload: {} } });
+        return before;
+      }, type);
+      await waitFor(() => worker.evaluate(n => results.length > n, count));
+      assert.equal(await worker.evaluate(n => results[n], count), i ? 'player-changed' : 'ok');
+      assert.equal(await page.evaluate(type => Number(document.body.dataset[type] || 0), type), i ? 0 : 1);
+    }
   }
 });

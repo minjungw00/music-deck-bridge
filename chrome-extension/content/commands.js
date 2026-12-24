@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
+  const { normalizeTrackId, normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
   const { ticks, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   // MutationObserver delivers a whole batch after the site has already
@@ -84,7 +84,18 @@
             observer.observe(label, { subtree: true, childList: true, characterData: true });
           }
         }
-        button.click();
+        if (normalizeTrackId(key)) {
+          // Only MAIN can see the player API. Keep the observer here so a
+          // synchronous Dislike + skip can be confirmed before the reply.
+          const response = await chrome.runtime.sendMessage({ type: 'player-rating', command: message.type,
+            trackId: key, rating: state.rating, originTime: globalThis.performance?.timeOrigin,
+            dispatchBy: message.dispatchBy ?? message.expiresAt });
+          if (!response?.ok) return response || { ok: false, reason: 'delivery-uncertain' };
+        } else {
+          // No URL video ID. The normalized title and artist were checked
+          // synchronously above and are the only available shared identity.
+          button.click();
+        }
         observe(observer?.takeRecords());
         while (!outcome && isActive() && ticks() < until) {
           await new Promise(resolve => setTimeout(resolve, 60));

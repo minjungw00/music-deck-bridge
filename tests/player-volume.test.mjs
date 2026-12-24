@@ -46,10 +46,11 @@ test('the worker rejects valid commands sent through the wrong player message', 
   const player = playerHarness();
   for (const [type, commands] of [
     ['player-playback', ['volume_set', 'volume_delta', 'mute', 'like', 'open', 'result']],
+    ['player-rating', ['play', 'toggle', 'volume_set', 'open', 'result']],
     ['player-volume', ['play', 'toggle', 'prev', 'next', 'repeat', 'shuffle', 'dislike']],
   ]) {
     for (const command of commands) {
-      const response = await player.send({ type, command, amount: 10 });
+      const response = await player.send({ type, command, amount: 10, trackId: 'aaaaaaaaaaa', rating: 'LIKE' });
       assert.equal(response.ok, false, command);
     }
   }
