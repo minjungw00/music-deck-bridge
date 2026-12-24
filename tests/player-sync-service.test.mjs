@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import playerFields from '../chrome-extension/player-fields.js';
+import priority from '../chrome-extension/player-priority.js';
 import trackIdentity from '../chrome-extension/track-identity.js';
 
 function deferred() {
@@ -11,7 +13,7 @@ function deferred() {
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ page = {}, observe = async () => [] } = {}) {
+function harness({ page = {}, lastPlayer, observe = async () => [] } = {}) {
   const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], saved = [];
@@ -40,7 +42,7 @@ function harness({ page = {}, observe = async () => [] } = {}) {
         return Promise.resolve({ ok: true });
       } },
     browserChannel: { start() {} }, pageControls: { playerPlayback() {} },
-    lastPlayer: { observe(_tab, state, provisional) { saved.push([state.title, provisional === true]); },
+    lastPlayer: lastPlayer ?? { observe(_tab, state, provisional) { saved.push([state.title, provisional === true]); },
       remove(id) { saved.push(['removed', id]); } },
   });
   return { players, requests, applied, saved, get published() { return published; }, get present() { return present; },
@@ -274,4 +276,35 @@ test('a URL change stays unconfirmed through an API gap, a stale title and a wor
   const guard = page.original.__MUSIC_DECK_BRIDGE_GUARD__;
   assert.equal(guard.candidate, undefined);
   assert.equal(guard.confirmed.id, next);
+});
+
+test('a repeated loading URL stays provisional throughout MAIN reads and a conflict revokes it', async () => {
+  const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity,
+    MusicDeckPlayerPriority: priority, MusicDeckPlayerFields: playerFields });
+  vm.runInContext(readFileSync(new URL('../chrome-extension/background/last-player.js', import.meta.url), 'utf8'), context);
+  const cache = context.MusicDeckLastPlayer.create({
+    storage: { get: async () => ({}), set: async () => {} }, ready: Promise.resolve(),
+  });
+  let observation;
+  const h = harness({ lastPlayer: cache, observe: () => observation.promise });
+  const trackId = 'aaaaaaaaaaa';
+  const input = { trackId, trackConfirmed: true, playlistId: 'PL1', pageId: 'a'.repeat(36) };
+  for (const [api, expectedDuring] of [
+    ['', trackId], ['', trackId], ['bbbbbbbbbbb', trackId], ['', ''], [trackId, ''],
+  ]) {
+    observation = deferred();
+    const sync = h.sync('Song', input);
+    await flush();
+    const during = await cache.get();
+    observation.resolve([{ result: { observedTrackId: api } }]);
+    await flush();
+    h.requests.at(-1).resolve();
+    await sync;
+    const after = await cache.get();
+    assert.equal(during.trackId, expectedDuring);
+    assert.equal(trackIdentity.restorableTrackId(during), '');
+    assert.equal(trackIdentity.restorableTrackId(after), api === trackId ? trackId : '');
+    if (api === 'bbbbbbbbbbb') assert.equal(after.trackId, '');
+    if (api !== trackId) assert.equal(trackIdentity.knownTrackId(h.published), '');
+  }
 });

@@ -23,7 +23,14 @@
         page };
       tab.latest = input;
       // Commit the visible title even if MAIN enrichment loses a closing tab.
-      if (input.captured) void lastPlayer?.observe(source, identities.pending(source.id, page) ? displaySnapshot(state) : state, true);
+      if (input.captured) {
+        const pending = identities.pending(source.id, page);
+        const loading = identities.loadingUrl(source.id, page);
+        // Preserve a matching startup URL during each read. It remains
+        // display-only, and a different URL or a conflict revokes it.
+        const provisional = pending && !(loading && loading === state.trackId) ? displaySnapshot(state) : state;
+        void lastPlayer?.observe(source, provisional, true);
+      }
       const request = syncTrack(tab, input, state, sender);
       tab.pending.add(request);
       return request.finally(() => { tab.pending.delete(request); });
