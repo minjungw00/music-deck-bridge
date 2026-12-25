@@ -1,7 +1,7 @@
 'use strict';
 const { monotonicNow } = require('../domain/clock.cjs');
 
-const CONNECTION = new Set(['pairing-required', 'authorization-lost', 'extension-unavailable',
+const CONNECTION = new Set(['site-access-required', 'pairing-required', 'authorization-lost', 'extension-unavailable',
   'bridge-unavailable', 'invalid-protocol', 'protocol-incompatible']);
 const PLAYBACK = new Set(['toggle', 'prev', 'next']);
 

@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "Navegador al vincular"
   },
+  "siteAccessRequired": {
+    "message": "En el menú de extensiones del navegador, permite que Music Deck Bridge acceda siempre a music.youtube.com y vuelve a intentarlo."
+  },
   "controlHidden": {
     "message": "El botón está oculto. Amplía la ventana de YouTube Music."
   },

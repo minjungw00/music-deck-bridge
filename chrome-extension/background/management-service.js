@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { targetFields, isPopupCommand, isVolumeAdjustment } = root.MusicDeckCommandPolicy;
-  function createManagementService({ client, browserChannel, lastPlayer, translate = () => '' }) {
+  function createManagementService({ client, browserChannel, lastPlayer, hasMusicAccess, translate = () => '' }) {
     const { post, pairedToken, configuredPort, setLocalPort, validPort } = client;
     let pending = Promise.resolve();
     function serialize(operation) {
@@ -91,6 +91,7 @@
       if (!isPopupCommand(command, amount)) {
         throw new Error(translate('controlFailed') || 'Could not control the player.');
       }
+      if (!await hasMusicAccess()) return { ok: false, reason: 'site-access-required' };
       // Wait for preceding credential/port writes, then release the management
       // queue. Outcome confirmation must not block status, unpair or later Pause.
       const token = await controlToken();

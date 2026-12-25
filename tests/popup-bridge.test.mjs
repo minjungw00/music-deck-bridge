@@ -99,3 +99,29 @@ test('artwork endpoint returns only the currently selected cached image and cove
   selected = ['13', { ...selected[1] }];
   assert.equal((await request(body)).reason, 'player-changed');
 });
+
+test('site access refresh wakes only the poll and preserves the pairing and player', async t => {
+  const bridge = await createBridgeFixture(t);
+  const { body: { token } } = await bridge.post('/pair', { pin: '654321' });
+  await bridge.post('/sync', { token, clientId: 12, state });
+  const denied = bridge.post('/browser-listen', { token, concurrent: true, siteAccess: false });
+  let status;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    status = (await bridge.post('/status', { token })).body;
+    if (status.siteAccessRequired) break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(status.siteAccessRequired, true);
+  assert.equal(status.player.id, '12');
+  const input = { token, command: 'toggle', playerId: '12', trackKey: state.trackId };
+  assert.equal((await bridge.post('/control', input)).body.reason, 'site-access-required');
+  await bridge.post('/status', { token, refreshAccess: true });
+  assert.deepEqual((await denied).body.commands, []);
+  const next = bridge.post('/browser-listen', { token, concurrent: true, clientIds: [12] });
+  const control = bridge.post('/control', input);
+  const [command] = (await next).body.commands;
+  assert.equal(command.preferredTabId, 12);
+  await bridge.post('/browser-result', { token, id: command.id, ok: true });
+  assert.equal((await control).body.ok, true);
+  assert.equal((await bridge.post('/status', { token })).body.siteAccessRequired, undefined);
+});

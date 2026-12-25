@@ -719,3 +719,22 @@ test('a saved slider edit cannot outlive an artist change and return on the same
   assert.equal(slider.value, '20');
   h.close();
 });
+
+test('missing site access overrides a live bridge selection and clears when granted', async () => {
+  const h = harness({ local: { ok: false, reason: 'site-access-required' } });
+  const live = { ok: true, active: true, popupControls: true, popupVolume: true, compatibility,
+    player: { id: '1', key: 'aaaaaaaaaaa', title: 'Song', volume: 40 } };
+  h.take('get-port').resolve({ ok: true, port: 17864 });
+  h.take('check').resolve(live);
+  await flush();
+  assert.equal(h.element('accessNotice').textContent, 'siteAccessRequired');
+  for (const id of ['openPlayer', 'playPause', 'mute', 'volumeSlider']) assert.equal(h.element(id).disabled, true);
+  await h.element('openPlayer').click();
+  assert.equal(h.requests.length, 0);
+  h.setLocal({ ...live, mode: 'local' });
+  await h.tick();
+  h.take('check').resolve(live);
+  await flush();
+  assert.equal(h.element('accessNotice').textContent, '');
+  for (const id of ['openPlayer', 'playPause', 'mute', 'volumeSlider']) assert.equal(h.element(id).disabled, false);
+});

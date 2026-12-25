@@ -69,7 +69,10 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       const result = await getPorts().change(body.port);
       return sendHttp(res, result.ok ? 200 : 409, result, origin);
     }
-    if (req.url === '/status') return sendHttp(res, 200, playerStatus(target), origin);
+    if (req.url === '/status') {
+      if (body.refreshAccess === true) commands.refreshBrowserPoll();
+      return sendHttp(res, 200, playerStatus(target), origin);
+    }
     if (req.url === '/control' || req.url === '/artwork') {
       return handlePopup(req.url, body, target, httpChannel(res, origin));
     }
@@ -97,6 +100,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       popupControls: true, popupVolume: true, popupQueueControls: true, player: chosen ? playerInfo(chosen) : null,
       track: chosen ? chosen[1].title : '', standalone: chosen ? chosen[1].standalone : false,
       extensionOnline: session.extensionOnline(),
+      ...(commands.siteAccessRequired && { siteAccessRequired: true }),
       playerStale: isPlayerStale(chosen?.[1]),
       canRefreshPlayer: commands.canRefreshPlayer,
       coverDetected: Boolean(chosen?.[1].cover),
@@ -106,6 +110,9 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
   async function handlePopup(path, body, { players, commands, covers }, channel) {
     if (path === '/control' && !isPopupCommand(body.command, body.amount)) {
       return channel.reply({ error: 'Invalid popup command' }, 400);
+    }
+    if (path === '/control' && commands.siteAccessRequired) {
+      return channel.reply({ ok: false, reason: 'site-access-required' });
     }
     const chosen = players.selected();
     const player = chosen && playerInfo(chosen);
@@ -143,12 +150,13 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     // Reconcile after Chrome/worker restart too: tab-close notifications can be
     // lost when the whole browser exits, leaving a closed PWA preferred
     // until its old metadata lease expires.
-    if (body.clientIds !== undefined) {
+    if (body.siteAccess !== false && body.clientIds !== undefined) {
       if (!validClientIds(body.clientIds)) return channel.reply({ error: 'Invalid clients' }, 400);
       players.reconcile(body.clientIds);
     }
     return commands.listenBrowser({ ...channel, onDelivery: session.contact }, {
-      ...protocol.readBrowserCapabilities(body), workerId: body.workerId, clientIds: body.clientIds,
+      ...protocol.readBrowserCapabilities(body), workerId: body.workerId,
+      ...(body.siteAccess === false ? { siteAccess: false } : { clientIds: body.clientIds }),
     });
   }
 

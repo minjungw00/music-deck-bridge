@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "Browser nach der Kopplung"
   },
+  "siteAccessRequired": {
+    "message": "Erlaube Music Deck Bridge im Erweiterungsmenü des Browsers immer den Zugriff auf music.youtube.com und versuche es erneut."
+  },
   "controlHidden": {
     "message": "Dieses Steuerelement ist ausgeblendet. Verbreitere das YouTube Music-Fenster."
   },

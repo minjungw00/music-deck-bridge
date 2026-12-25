@@ -58,6 +58,10 @@ Standalone popup messages (`player-status`, `local-control`, `saved-control`) re
 | Peer maximum is below local minimum | Update the peer component |
 | Malformed explicit metadata | Invalid compatibility information; no legacy fallback |
 
+### Music site access
+
+When the worker cannot confirm access to `https://music.youtube.com/*`, it sends `siteAccess: false` on the authenticated `/browser-listen` poll and omits `clientIds`. An unreadable tab list cannot retire players or authorize opening a tab. The plugin keeps the connection, sets `siteAccessRequired: true` on `/status` and reports `site-access-required` for commands while this poll is attached. A permission change wakes the poll with `refreshAccess: true` on `/status`. The next poll checks access again. Older peers can omit or ignore both fields. The worker independently checks access before opening or controlling Music.
+
 ### Optional channel announcement and player refresh
 
 The worker and plugin share the list of browser capabilities in [protocol.js](../chrome-extension/protocol.js). Each flag requires an explicit boolean `true`. A peer can advertise a subset. Intermediate development builds follow the same rules as released peers.

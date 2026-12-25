@@ -239,6 +239,9 @@ test('offline shuffle shows the browser wait state without a speculative queue w
   assert.equal(pi.elems.commandStatus.textContent, '');
   pi.subscribers.connection({payload:{...payload, extensionOnline:true, playerActive:true}});
   assert.match(pi.elems.commandStatus.textContent, /셔플/);
+  pi.subscribers.connection({payload:{...payload, extensionOnline:true, siteAccessRequired:true}});
+  assert.match(pi.elems.commandStatus.textContent, /music\.youtube\.com.*항상.*site-access-required/);
+  assert.doesNotMatch(pi.elems.pairState.textContent, /제어 가능/);
 });
 
 test('artwork settings and disconnected connection controls are exposed on their corresponding screens', async () => {

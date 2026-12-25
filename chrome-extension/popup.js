@@ -60,7 +60,7 @@ function updateIcon(id, path) {
 }
 function updateControls() {
   const { player: currentPlayer, controlsAvailable, volumeSupported } = playback;
-  $('openPlayer').disabled = openingPlayer || closed;
+  $('openPlayer').disabled = openingPlayer || closed || localStatus?.reason === 'site-access-required';
   $('openPlayer').setAttribute('aria-busy', String(openingPlayer));
   const enabled = controlsAvailable && currentPlayer && !pendingActions;
   const pending = new Set(pendingControls.values());
@@ -142,7 +142,9 @@ function showPlayer(result) {
   const { player, saved, artworkKey: key } = playback;
   $('nowPlayingLabel').textContent = saved ? t('lastTrackLabel') : t('nowPlayingLabel');
   volume.observe(player);
+  const denied = result?.reason === 'site-access-required';
   const title = playback.title || t('playerWaiting');
+  display('accessNotice', denied ? t('siteAccessRequired') : '');
   if ($('trackTitle').textContent !== title) $('trackTitle').textContent = title;
   $('trackArtist').textContent = player?.artist || '';
   if (key !== artworkKey) {
@@ -296,6 +298,10 @@ async function executeControl(command, player, extra = {}) {
       playerId: player.id, trackKey: player.key, ...fields(command, player), ...extra });
     if (closed || request !== latestControl) return result;
     if (!result?.ok) {
+      if (result?.reason === 'site-access-required') {
+        display('accessNotice', t('siteAccessRequired'));
+        return result;
+      }
       const message = result?.reason === 'autoplay-blocked' ? t('controlAutoplay') :
         result?.reason === 'player-changed' ? t('controlChanged') : t('controlFailed');
       display('controlFeedback', message);
@@ -320,14 +326,17 @@ for (const [id, command] of Object.entries(controlButtons)) {
   });
 }
 $('openPlayer').addEventListener('click', async () => {
-  if (openingPlayer || closed) return;
+  if ($('openPlayer').disabled || closed) return;
   openingPlayer = true;
   const request = ++latestControl;
   display('controlFeedback', '');
   updateControls();
   try {
     const result = await extensionApi.runtime.sendMessage({ type: 'open-player' });
-    if (!closed && request === latestControl && !result?.ok) display('controlFeedback', t('openPlayerFailed'));
+    if (!closed && request === latestControl && !result?.ok) {
+      if (result?.reason === 'site-access-required') display('accessNotice', t('siteAccessRequired'));
+      else display('controlFeedback', t('openPlayerFailed'));
+    }
   } catch {
     if (!closed && request === latestControl) display('controlFeedback', t('openPlayerFailed'));
   } finally {

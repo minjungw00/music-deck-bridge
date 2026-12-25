@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { MUSIC_URL } = root.MusicDeckTabCommands;
+  const { musicTabs } = root.MusicDeckTabCommands;
   function createBrowserChannel({ chrome, client, tabCommands }) {
     const { post, pairedToken } = client;
     // Ephemeral and local to this worker. A poll retry keeps the same ID.
@@ -70,8 +70,9 @@
           }
           let result;
           try {
-            const tabs = await chrome.tabs.query({ url: MUSIC_URL + '*' });
-            result = await post('/browser-listen', { token, workerId, clientIds: tabs.map(tab => tab.id),
+            const tabs = await musicTabs(chrome);
+            result = await post('/browser-listen', { token, workerId,
+              ...(tabs ? { clientIds: tabs.map(tab => tab.id) } : { siteAccess: false }),
               ...root.MusicDeckProtocol.browserCapabilities }, 15500);
           }
           catch (error) {
@@ -110,7 +111,13 @@
       }
     }
 
-    return { start: startBrowserListener, workerId,
+    async function refreshAccess() {
+      // Wake the authenticated long poll without interrupting delivered commands.
+      const token = await pairedToken();
+      if (token && browserListening) await post('/status', { token, refreshAccess: true });
+      else if (token) void startBrowserListener();
+    }
+    return { start: startBrowserListener, workerId, refreshAccess,
       get lastFailure() { return tabCommands.lastFailure; },
       get playbackTrace() { return tabCommands.playbackTrace; },
       get available() { return browserChannelAvailable; } };

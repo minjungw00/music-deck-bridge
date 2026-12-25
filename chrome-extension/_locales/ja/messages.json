@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "接続後に起動するブラウザー"
   },
+  "siteAccessRequired": {
+    "message": "ブラウザーの拡張機能メニューで Music Deck Bridge に music.youtube.com へのアクセスを常に許可してから、再試行してください。"
+  },
   "controlHidden": {
     "message": "ボタンが非表示です。YouTube Music のウィンドウを広げてください。"
   },

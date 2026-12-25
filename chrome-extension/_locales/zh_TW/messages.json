@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "配對後啟動的瀏覽器"
   },
+  "siteAccessRequired": {
+    "message": "請在瀏覽器的擴充功能選單中允許 Music Deck Bridge 一律存取 music.youtube.com，然後再試一次。"
+  },
   "controlHidden": {
     "message": "這個按鈕已隱藏。請加寬 YouTube Music 視窗。"
   },

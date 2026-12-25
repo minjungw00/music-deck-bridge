@@ -20,6 +20,7 @@ const localCommands = MusicDeckTabCommands.create({ chrome: extensionApi, conten
 const localPlayer = MusicDeckLocalPlayer.create({ chrome: extensionApi, pageControls: MusicDeckPageControls, lastPlayer,
   tabCommands: localCommands });
 const management = MusicDeckManagementService.create({ client: bridgeClient, browserChannel, lastPlayer,
+  hasMusicAccess: () => MusicDeckTabCommands.hasMusicAccess(extensionApi),
   translate: key => extensionApi.i18n?.getMessage?.(key) || '' });
 const players = MusicDeckPlayerSyncService.create({ chrome: extensionApi, client: bridgeClient,
   browserChannel, pageControls: MusicDeckPageControls, lastPlayer });
@@ -63,7 +64,8 @@ const performBrowserCommand = tabCommands.perform;
 // otherwise keep an invalidated extension context until manually refreshed.
 async function ensureMusicScripts() {
   try {
-    const tabs = await extensionApi.tabs.query({ url: 'https://music.youtube.com/*' });
+    const tabs = await MusicDeckTabCommands.musicTabs(extensionApi);
+    if (!tabs) return;
     for (const tab of tabs) {
       if (!Number.isInteger(tab.id) || tab.discarded) continue;
       try {
@@ -72,6 +74,12 @@ async function ensureMusicScripts() {
     }
   } catch { /* Chrome restarting or the extension host unavailable. */ }
 }
+function refreshMusicAccess() {
+  void browserChannel.refreshAccess().catch(() => {});
+  void ensureMusicScripts();
+}
+extensionApi.permissions?.onAdded?.addListener(refreshMusicAccess);
+extensionApi.permissions?.onRemoved?.addListener(refreshMusicAccess);
 function maintainConnection() {
   void extensionApi.alarms.create('pwa-check', { periodInMinutes: 1 });
   void ensureMusicScripts();

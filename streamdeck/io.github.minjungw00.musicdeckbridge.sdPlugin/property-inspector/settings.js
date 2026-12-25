@@ -256,6 +256,7 @@ function commandHint(error, browser, compatibility, issue = compatibility?.contr
   if (['hidden', 'disabled', 'missing', 'ambiguous'].includes(issue)) {
     return t('control' + issue[0].toUpperCase() + issue.slice(1));
   }
+  if (error === 'site-access-required') return t('siteAccessRequired');
   if (error === 'target-ambiguous') return t('commandAmbiguous');
   if (error === 'target-update-required') return t('commandTargetUpdate');
   if (error === 'player-changed') return t('commandChanged');
@@ -304,6 +305,7 @@ function connectionLabel(payload, error) {
   if (!payload.paired) return t('unpaired');
   if (payload.pairingRequired) return t('commandPairing') + ' (pairing-required)';
   if (!payload.extensionOnline) return t('extensionMissing');
+  if (payload.siteAccessRequired) return t('extensionConnected');
   if (!payload.playerActive) return t('playerMissing');
   if (payload.playerStale) return t('sleeping');
   return t(error === 'autoplay-blocked' ? 'extensionConnected' : 'connected');
@@ -311,6 +313,7 @@ function connectionLabel(payload, error) {
 function commandLabel(payload, browser, queueError, error) {
   const { compatibility } = payload;
   if (compatibility?.compatible === false || payload.pairingRequired) return '';
+  if (payload.siteAccessRequired || error === 'site-access-required') return t('siteAccessRequired') + ' (site-access-required)';
   if (queueError) {
     const issue = queueError === queueKey + '-unavailable' ? payload.controlIssues?.[queueKey] : null;
     return commandHint(queueError, browser, compatibility, issue);
@@ -331,7 +334,7 @@ function showConnection(payload) {
   const connected = payload.paired && payload.extensionOnline && payload.bridgeOnline !== false && payload.compatibility?.compatible !== false;
   prioritizeConnection(connected);
   const queueError = connected && queueKey ? payload[queueKey + 'Error'] : null;
-  const error = queueError ? null : payload.lastCommandError;
+  const error = payload.lastCommandError;
   const compatibility = payload.compatibility;
   const commandStatus = commandLabel(payload, browser, queueError, error);
   if ($('commandStatus').textContent !== commandStatus) $('commandStatus').textContent = commandStatus;

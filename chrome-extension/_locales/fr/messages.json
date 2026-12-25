@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "Navigateur à ouvrir après association"
   },
+  "siteAccessRequired": {
+    "message": "Dans le menu des extensions du navigateur, autorisez Music Deck Bridge à toujours accéder à music.youtube.com, puis réessayez."
+  },
   "controlHidden": {
     "message": "Ce bouton est masqué. Élargissez la fenêtre YouTube Music."
   },

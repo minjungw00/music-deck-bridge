@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "配对后启动的浏览器"
   },
+  "siteAccessRequired": {
+    "message": "请在浏览器的扩展菜单中允许 Music Deck Bridge 始终访问 music.youtube.com，然后重试。"
+  },
   "controlHidden": {
     "message": "此按钮已隐藏。请加宽 YouTube Music 窗口。"
   },

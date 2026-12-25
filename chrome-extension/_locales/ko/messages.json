@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "연결 후 실행할 브라우저"
   },
+  "siteAccessRequired": {
+    "message": "브라우저의 확장 프로그램 메뉴에서 Music Deck Bridge가 music.youtube.com에 항상 접근하도록 허용한 뒤 다시 시도하세요."
+  },
   "controlHidden": {
     "message": "버튼이 숨겨져 있습니다. YouTube Music 창을 넓혀 주세요."
   },

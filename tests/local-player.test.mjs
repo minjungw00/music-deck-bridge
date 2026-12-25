@@ -18,7 +18,7 @@ function harness(saved = null, onWait = () => {}) {
   const inputs = [], reads = [];
   const documents = new Map();
   let beforeDispatch = () => {}, service;
-  const chrome = { tabs: { query: async () => tabs }, scripting: { async executeScript(options) {
+  const chrome = { permissions: { contains: async () => true }, tabs: { query: async () => tabs }, scripting: { async executeScript(options) {
     reads.push(options);
     const state = states.get(options.target.tabId);
     if (options.world === 'MAIN') return [{ result: { playing: state.playing, muted: state.muted === true,
@@ -46,7 +46,7 @@ function harness(saved = null, onWait = () => {}) {
   let elapsed = 0;
   service = context.MusicDeckLocalPlayer.create({ chrome, pageControls: { playerPlayback() {} }, tabCommands,
     lastPlayer, now: () => elapsed, wait: async ms => { elapsed += ms; await onWait(elapsed); } });
-  return { service, tabs, states, inputs, reads, beforeDispatch(fn) { beforeDispatch = fn; } };
+  return { service, tabs, states, inputs, reads, permissions: chrome.permissions, beforeDispatch(fn) { beforeDispatch = fn; } };
 }
 
 test('standalone selection prefers the installed app and reads actual player/mute/volume state without HTTP or credentials', async () => {
@@ -107,6 +107,15 @@ test('popup Open prefers the selected PWA and never acquires a playback lease', 
   assert.equal(h.inputs[0].type, 'open');
   assert.equal(h.inputs[0].preferredTabId, 2);
   assert.equal(h.service.controlling(2), false);
+});
+
+test('withheld access cannot restore a saved song or activate another tab', async () => {
+  const h = harness({ title: 'Saved song', artist: 'Artist', trackId: 'bbbbbbbbbbb' });
+  h.permissions.contains = async () => false;
+  const result = await h.service.savedControl({ command: 'toggle', trackKey: 'bbbbbbbbbbb' });
+  assert.equal(result.reason, 'site-access-required');
+  assert.deepEqual(h.inputs, []);
+  assert.deepEqual(h.reads, []);
 });
 
 test('saved popup commands reopen the saved video and dispatch to its live track only', async () => {

@@ -12,7 +12,7 @@ const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
 const { ACTION_NAMES, actionName } = require('../domain/actions.cjs');
 const COMMAND_ERRORS = new Set(['target-ambiguous', 'target-update-required', 'pairing-required', 'extension-unavailable', 'command-timeout',
   'authorization-lost', 'injection-unavailable', 'receiver-unavailable', 'delivery-uncertain',
-  'player-rejected', 'player-not-ready', 'browser-api-failed', 'bridge-unavailable', 'command-failed',
+  'player-rejected', 'player-not-ready', 'site-access-required', 'browser-api-failed', 'bridge-unavailable', 'command-failed',
   'autoplay-blocked', 'player-error', 'playback-unconfirmed', 'command-superseded', 'protocol-incompatible',
   'invalid-protocol', 'player-changed', 'repeat-update-required', 'repeat-unavailable',
   'shuffle-update-required', 'shuffle-unavailable']);
@@ -54,6 +54,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const request = browserWaiter?.concurrent ? pending.find(item => lifecycle.unsent(item) && !item.duplicateOf) : pending[0];
     if (!browserWaiter || !request || request.state === 'delivered' || request.duplicateOf) return;
     if (expired(request)) return request.finish(false, 'command-timeout');
+    if (browserWaiter.siteAccess === false) return request.finish(false, 'site-access-required');
     const plan = deliveryPlan(request, browserWaiter, selectedEntry);
     if (plan.error) return request.finish(false, plan.error);
     if (browserWaiter.concurrent && pending.filter(item => item.state === 'delivered').length >= 8) return;
@@ -123,6 +124,12 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     if (session.pairingRequired) { lastCommandError = recordFailure('pairing-required'); return false; }
     if (session.blocked) { lastCommandError = recordFailure(session.errorCode); return false; }
     if (action) actionResults.set(action, result);
+    // Only a live poll can report a current denial. Never cache it across
+    // disconnects, or a closed browser could no longer be launched.
+    if (browserWaiter?.siteAccess === false) {
+      result.error = lastCommandError = recordFailure('site-access-required');
+      return false;
+    }
     const entry = selectedEntry();
     const confirmRecovery = history?.begin(type, entry, deck, amount);
     const state = entry?.[1];
@@ -233,6 +240,8 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       if (['protocol-incompatible', 'invalid-protocol'].includes(lastCommandError)) lastCommandError = '';
     },
     get canRefreshPlayer() { return canRefresh(selectedEntry()?.[1]); },
+    get siteAccessRequired() { return browserWaiter?.siteAccess === false; },
+    refreshBrowserPoll() { browserWaiter?.reply({ commands: [] }); },
     get browserPolling() { return Boolean(browserWaiter); },
     get polling() { return Boolean(browserWaiter) || legacy.polling; },
     cancelDeck() {

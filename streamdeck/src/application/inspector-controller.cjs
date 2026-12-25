@@ -65,6 +65,7 @@ function createInspectorController({ displayed, current, browsers, ports, output
         targets: browsers?.targets, selectionFailed: request.selectionFailed,
         browser: session.paired ? access.browser : null, pairingRequired: access?.pairingRequired === true,
         extensionOnline: session.extensionOnline(), playerActive: Boolean(chosen),
+        ...(commands.siteAccessRequired && { siteAccessRequired: true }),
         playerStale,
         ...(!playerStale && chosen?.[1].controlIssues && { controlIssues: chosen[1].controlIssues }),
         pin: session.pin, expiresAt: session.expiresAt,

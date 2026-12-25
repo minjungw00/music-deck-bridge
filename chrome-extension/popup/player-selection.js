@@ -4,6 +4,7 @@
   const { unreadableVolume, observedVolume, restorableTrackId, normalizeTrackId } = root.MusicDeckTrackIdentity;
 
   function selectStatus(bridgeStatus, localStatus) {
+    if (localStatus?.reason === 'site-access-required') return localStatus;
     const paired = bridgeStatus?.ok && bridgeStatus.active ? bridgeStatus : null;
     const liveBridge = paired && !paired.playerStale ? paired : null;
     const controlledBridge = liveBridge?.popupControls === true && liveBridge.popupVolume === true ? liveBridge : null;

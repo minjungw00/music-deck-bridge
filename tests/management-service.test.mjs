@@ -51,7 +51,7 @@ function harness({ paired = true, pairReply, tokenWrite, portReply, controlReply
       return { paired: true, serverPort: state.serverPort };
     },
   };
-  const service = context.MusicDeckManagementService.create({ client, browserChannel: { start() {} }, lastPlayer });
+  const service = context.MusicDeckManagementService.create({ client, hasMusicAccess: async () => true, browserChannel: { start() {} }, lastPlayer });
   return { service, state, requests, client };
 }
 

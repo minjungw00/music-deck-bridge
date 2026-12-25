@@ -915,3 +915,71 @@ test('a newly created tab remembers departures before injection while an existin
     } else assert.equal(inputs[0][2].command.playlistEpoch, 'current');
   }
 });
+
+test('withheld site access is never an empty player, even for startup or stale popup targets', async () => {
+  const h = harness();
+  const { chrome } = h.context;
+  const reason = 'site-access-required';
+  const patterns = [];
+  chrome.permissions.contains = async permission => { patterns.push(...permission.origins); return false; };
+  for (const type of ['open', 'toggle', 'next', 'prev', 'like', 'dislike', 'shuffle', 'repeat', 'volume_delta', 'mute']) {
+    const diagnostic = {};
+    assert.equal(await h.api.performBrowserCommand({ type, startup: true, source: 'deck' }, undefined, diagnostic), false);
+    assert.equal(diagnostic.reason, reason);
+    assert.equal(h.api.failure().reason, reason);
+  }
+  for (const type of ['open-player', 'player-status', 'control', 'local-control']) {
+    const result = await h.send({ type, command: 'toggle', playerId: '7', trackKey: 'aaaaaaaaaaa' }, {});
+    assert.equal(result.reason, reason);
+  }
+  assert.deepEqual([...new Set(patterns)], ['https://music.youtube.com/*']);
+  assert.deepEqual(h.calls, []);
+  chrome.permissions.contains = async () => { throw Error('unavailable'); };
+  assert.equal(await h.api.performBrowserCommand({ type: 'open' }), false);
+  assert.deepEqual(h.calls, []);
+  chrome.permissions.contains = async () => true;
+  assert.equal(await h.api.performBrowserCommand({ type: 'open' }), true);
+  assert.equal(h.calls.filter(([name]) => name === 'create').length, 1);
+});
+
+test('revocation during authorization or injection stops the operation before creation or retry', async () => {
+  for (const existing of [false, true]) {
+    const h = harness({ tabs: existing ? [{ id: 7 }] : [] });
+    const { chrome } = h.context;
+    let allowed = true;
+    chrome.permissions.contains = async () => allowed;
+    chrome.scripting.executeScript = async () => { allowed = false; throw Error('revoked'); };
+    const diagnostic = {};
+    const ok = await h.api.performBrowserCommand({ type: existing ? 'toggle' : 'open' }, async confirm => {
+      if (confirm && !existing) allowed = false;
+      return true;
+    }, diagnostic);
+    assert.equal(ok, false);
+    assert.equal(diagnostic.reason, 'site-access-required');
+    assert.deepEqual(h.calls.map(call => call[0]), ['query']);
+  }
+});
+
+test('a paired worker reports withheld access without retiring tabs and rejects commands from older hosts', async () => {
+  const h = harness({ tabs: [{ id: 4 }] });
+  await new Promise(resolve => setImmediate(resolve));
+  h.storage.bridgeToken = 'paired-token';
+  h.context.chrome.permissions.contains = async () => false;
+  let poll, acknowledgment;
+  h.context.fetch = async (url, options) => {
+    if (url.endsWith('/browser-listen')) {
+      poll = JSON.parse(options.body);
+      return { ok: true, json: async () => ({ commands: [{ id: 'id', type: 'next' }] }) };
+    }
+    if (url.endsWith('/browser-result')) {
+      acknowledgment = JSON.parse(options.body);
+      h.storage.bridgeToken = '';
+    }
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+  await h.api.startBrowserListener();
+  assert.equal(poll.siteAccess, false);
+  assert.equal(Object.hasOwn(poll, 'clientIds'), false);
+  assert.equal(acknowledgment.reason, 'site-access-required');
+  assert.deepEqual(h.calls, []);
+});

@@ -1203,3 +1203,30 @@ test('a live player between titles cannot fall back to the previous saved rating
   assert.equal(poll.replies.length, 0);
   assert.equal(h.launches.length, 0);
 });
+
+test('denied access blocks queued and fresh actions before target validation, then a new poll recovers', async () => {
+  const history = createDeckHistory();
+  const h = harness({ history: history.forBrowser('firefox') });
+  const action = { action: 'io.github.minjungw00.musicdeckbridge.nowplaying' };
+  const pending = h.commands.request('open', 0, { action });
+  const replies = [];
+  h.commands.listenBrowser({ reply: data => replies.push(data), onClose() {} }, { siteAccess: false, concurrent: true });
+  assert.equal(await pending, false);
+  assert.equal(h.commands.siteAccessRequired, true);
+  for (const type of ['repeat', 'shuffle', 'like', 'toggle', 'mute', 'open']) {
+    assert.equal(await h.commands.request(type, 0, { action }), false);
+    assert.equal(h.commands.errorFor(action), 'site-access-required');
+    assert.equal(history.latest.error, 'site-access-required');
+  }
+  assert.deepEqual(h.launches, []);
+  assert.deepEqual(replies, []);
+  h.commands.refreshBrowserPoll();
+  assert.deepEqual(replies, [{ commands: [] }]);
+  const poll = h.channel(true);
+  assert.equal(h.commands.siteAccessRequired, false);
+  const next = h.commands.request('toggle', 0, { action });
+  h.commands.acknowledge(poll.replies[0].data.commands[0].id, true);
+  assert.equal(await next, true);
+  assert.equal(history.latest.recovered, true);
+  assert.equal(h.commands.errorFor(action), '');
+});

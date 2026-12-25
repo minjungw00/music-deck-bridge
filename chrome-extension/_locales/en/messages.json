@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "Browser to launch after pairing"
   },
+  "siteAccessRequired": {
+    "message": "In the browser’s extensions menu, allow Music Deck Bridge to always access music.youtube.com. Then try again."
+  },
   "controlHidden": {
     "message": "This control is hidden. Widen the YouTube Music window."
   },

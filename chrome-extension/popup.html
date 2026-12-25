@@ -84,8 +84,8 @@
     #volumeValue { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .connection-status { border-top: 1px solid #303747; margin-top: 14px; }
-    #status, #feedback, #controlFeedback { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
-    #feedback:empty, #controlFeedback:empty, #trackArtist:empty { display: none; }
+    #status, #feedback, #accessNotice, #controlFeedback { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+    #feedback:empty, #accessNotice:empty, #controlFeedback:empty, #trackArtist:empty { display: none; }
   </style>
 </head>
 <body>
@@ -119,6 +119,7 @@
       <output id="volumeValue" aria-labelledby="volumeLabel">—</output>
     </div>
     <button id="openPlayer" class="popup-action">Open YouTube Music</button>
+    <p id="accessNotice" role="status" aria-live="polite"></p>
     <p id="controlFeedback" role="status" aria-live="polite"></p>
   </section>
   <details id="connectionSettings" open>

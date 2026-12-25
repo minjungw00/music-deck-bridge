@@ -42,7 +42,8 @@
     async function check(target) {
       if (!chrome.tabs?.query || !chrome.scripting?.executeScript) return { ok: true, active: false, mode: 'local' };
       const revision = identities.begin();
-      const tabs = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+      const tabs = await root.MusicDeckTabCommands.musicTabs(chrome);
+      if (!tabs) return { ok: false, reason: 'site-access-required' };
       if (Number.isInteger(target?.tabId)) {
         const status = await root.MusicDeckTabCommands.tabStatus(chrome.tabs, tabs, target);
         if (status === 'loading') return { identityPending: true };
@@ -78,9 +79,11 @@
       // Coalesce simultaneous clicks across popups; Open never dispatches playback.
       if (!opening) opening = (async () => {
         const selected = await check();
+        if (selected.reason) return selected;
+        const diagnostic = {};
         const ok = await tabCommands.perform({ type: 'open',
-          preferredTabId: selected.player ? Number(selected.player.id) : undefined });
-        return { ok };
+          preferredTabId: selected.player ? Number(selected.player.id) : undefined }, undefined, diagnostic);
+        return { ok, ...(!ok && diagnostic.reason && { reason: diagnostic.reason }) };
       })().finally(() => { opening = null; });
       return opening;
     }
@@ -103,6 +106,7 @@
         (!savedId || (result.player.key === trackKey && restorableTrackId(result.player) === savedId && target.trackEpoch &&
           target.trackEpoch === result.player.trackEpoch));
       const selected = await check(binding);
+      if (selected.reason) return selected;
       if (!matches(selected, input)) return { ok: false, reason: 'player-changed' };
       const reason = unavailable(command, selected.player);
       if (reason) return { ok: false, reason };
@@ -120,8 +124,10 @@
           // The dispatcher polls between steps and requests confirmation
           // before activation and each delivery. Only those boundaries need
           // a fresh tab scan. The ordinary dispatch deadline still applies.
-          if (!confirm || matches(await check(binding), selected.player)) return true;
-          diagnostic.reason = 'player-changed'; return false;
+          if (!confirm) return true;
+          const current = await check(binding);
+          if (matches(current, selected.player)) return true;
+          diagnostic.reason = current.reason || 'player-changed'; return false;
         }, diagnostic);
         return { ok, ...(ok && diagnostic.queueReordered && { queueReordered: true }),
           ...(!ok ? { reason: diagnostic.reason || 'command-failed' } : {}) };
@@ -153,6 +159,7 @@
       }
       const target = { videoId, queue: isQueueControl(command) };
       let selection = await check(target);
+      if (selection.reason) return selection;
       if (selection.lost || selection.identityPending) return changed;
       const initialEpoch = selection.player?.trackEpoch;
       const restoring = !selection.player;
@@ -160,9 +167,9 @@
       if (restoring) {
         const opened = {};
         resuming ??= tabCommands.perform({ type: 'open', videoId, playlistId: saved.playlistId }, undefined, opened)
-          .then(ok => ok ? opened : null).finally(() => { resuming = null; });
+          .then(ok => ok ? opened : { ok, reason: opened.reason || 'player-unavailable' }).finally(() => { resuming = null; });
         const result = await resuming;
-        if (!result) return { ok: false, reason: 'player-unavailable' };
+        if (result.reason) return result;
         target.tabId = result.openedTabId;
         target.createdTab = result.createdTab;
         selection = await check(target);
@@ -170,6 +177,7 @@
       const deadline = now() + 10000;
       let reason = 'player-not-ready';
       while (now() < deadline) {
+        if (selection.reason) return selection;
         const { player, lost } = selection;
         if (lost) return changed;
         const current = await lastPlayer.get();

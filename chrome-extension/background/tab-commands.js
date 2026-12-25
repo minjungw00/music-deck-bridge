@@ -3,6 +3,17 @@
   const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizePlaylistId, normalizeTrackId, restorableTrackId, restoreArtist } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
+  const musicPattern = MUSIC_URL + '*';
+  async function hasMusicAccess(chrome) {
+    try { return await chrome.permissions.contains({ origins: [musicPattern] }) === true; }
+    catch { return false; }
+  }
+  // A withheld host is indistinguishable from an empty URL-filtered query.
+  // Keep that state separate from [] so it can never trigger a restore.
+  async function musicTabs(chrome) {
+    if (!await hasMusicAccess(chrome)) return null;
+    return chrome.tabs.query({ url: musicPattern });
+  }
   const commandOrigin = source => ['deck', 'popup', 'standalone'].includes(source) ? source : 'unknown';
   const savedDeckTarget = command => command.source === 'deck' && command.preferredTabId == null &&
     !command.pageId && !command.playerKey && !command.trackEpoch;
@@ -122,11 +133,16 @@
           confirm = true;
           checkInAt = now + 1500;
         }
-        return await stillPaired(confirm) && !slot.canceled && !blocked() && current() < deadline;
+        if (!await stillPaired(confirm)) return false;
+        if (confirm && !await hasMusicAccess(chrome)) {
+          diagnostic.reason = 'site-access-required';
+          return false;
+        }
+        return !slot.canceled && !blocked() && current() < deadline;
       }
       const denied = () => {
         if (slot.canceled) return false;
-        const reason = blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed'].includes(diagnostic.reason) ? diagnostic.reason :
+        const reason = blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed', 'site-access-required'].includes(diagnostic.reason) ? diagnostic.reason :
           current() >= deadline ? 'command-timeout' : 'authorization-lost';
         // The last observation is authoritative when time runs out before
         // a readiness retry can send an input. A first dispatch timeout is distinct.
@@ -135,7 +151,12 @@
         return failed(reason);
       };
       if (!await allowed()) return denied();
-      const tabs = await chrome.tabs.query({ url: MUSIC_URL + '*' });
+      function noAccess() {
+        recordFailure(command.type, { reason: 'site-access-required' });
+        return failed('site-access-required');
+      }
+      const tabs = await musicTabs(chrome);
+      if (!tabs) return noAccess();
       if (slot.canceled) return false;
       const replacement = replacements.get(command.preferredTabId);
       const decision = resolveTab(command, tabs, replacement && ticks() - replacement.at < 45000
@@ -213,7 +234,8 @@
       async function retryUndelivered(reason) {
         // Navigation away can hide the new URL from onUpdated. Recheck
         // the original tab even if the first injection never succeeded.
-        const music = await chrome.tabs.query({ url: MUSIC_URL + '*' });
+        const music = await musicTabs(chrome);
+        if (!music) return noAccess();
         const status = await tabStatus(chrome.tabs, music, slot.target);
         if (slot.canceled) return false;
         if (status === 'lost') return changedDocument();
@@ -347,5 +369,5 @@
       get playbackTrace() { return diagnostics.playbackTrace; } };
   }
 
-  root.MusicDeckTabCommands = Object.freeze({ create: createTabCommandExecutor, MUSIC_URL, tabStatus });
+  root.MusicDeckTabCommands = Object.freeze({ create: createTabCommandExecutor, MUSIC_URL, tabStatus, musicTabs, hasMusicAccess });
 })(globalThis);
