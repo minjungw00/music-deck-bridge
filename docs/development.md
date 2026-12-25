@@ -98,6 +98,12 @@ Use matching development builds of both components for browser selection. The Wi
 
 **한국어** 브라우저별로 한 프로필씩 연결합니다. 모든 키와 다이얼이 공유하는 **제어 대상**은 액션 설정에서 전환합니다. Chromium 계열은 Chrome ZIP을 풀어 로드하고 PIN 입력 전에 **연결 후 실행할 브라우저**를 확인하세요. Firefox는 별도 ZIP을 풀고 `about:debugging#/runtime/this-firefox`에서 `manifest.json`을 임시로 로드하세요. 브라우저를 다시 시작하면 임시 설치가 종료됩니다.
 
+### Tracing volume inputs
+
+In matching development builds, correlate the command ID in the plugin's `Playback trace` lines with the extension background console's `extension-received` and `volume-result` events. The latter shows the action, mute flags, displayed levels, intended slider target and number of slider writes. An ignored unmute can have a target but zero writes. A blocked step does not run later. Check the current mute state before retrying the toggle, or set an explicit level.
+
+**한국어** 개발 버전에서 플러그인의 `Playback trace`와 확장 백그라운드 콘솔의 `extension-received`, `volume-result`를 같은 명령 ID로 대조하세요. `before`와 `after`는 표시 음량이고 `target`은 목표 음량, `writes`는 슬라이더에 쓴 횟수입니다. `blocked`로 거부된 증감은 나중에 실행되지 않습니다. 음소거 상태를 확인한 뒤 다시 해제하거나 음량을 직접 지정하세요.
+
 ## Browser integration regression
 
 On Linux, install Chromium once, then run the MV3 and property-inspector fixtures:

@@ -82,6 +82,14 @@ At minimum window widths (1120 pixels in Chrome and 1190 in Firefox), virtual Mu
 
 The updated components, Firefox site grant and both test profiles remained installed. All 64 files across the 13 original profiles matched the backup. The final selections were Chrome, the default Plus profile and MDB 1.4.0 Clean Virtual. Both Music tabs were paused at their original window sizes.
 
+#### Volume follow-up
+
+On the same installed Chrome build, a virtual Volume Up while deliberately muted moved the actual slider from 0 to 4. With an intervening Unmute, the slider returned to 27 and the step reached 31. Twice, the saved state still showed muted at 0 when the slider had already reached 27. The original incident had no per-command mute trace, so these comparisons cannot identify what happened to the second input.
+
+At `36c8ef4`, Windows Firefox 162.0.2 ran the unsigned extension with a temporary test driver and a local Music fixture. Ignoring the unmute click produced `command-timeout`. A subsequent step returned `player-rejected` at 0. An explicit retry restored 27 and the next step reached 31. The Chromium extension fixture also verified these commands against the plugin trace. Node fixtures covered a rollback to muted during confirmation with and without track metadata. The installed signed Firefox extension and signed-in Music sessions were unchanged.
+
+All 730 Node tests and 102 Chromium integration tests passed. Windows Chrome 159.0.8154.59 passed all 26 responsive page tests, including delayed and stuck zero levels without gain metadata.
+
 #### Signed Firefox 1.3.0.4 and site access recovery
 
 On Windows, the installed Firefox XPI matched the Mozilla-signed 1.3.0.4 file supplied by the maintainer. Its 61 payload files matched the development source with the signing manifest. After installation Firefox reported no local connection information while the plugin retained a pairing. The pre-install popup state was unknown. Firefox was paired again once. Chrome and the other browser pairings were left in place.
