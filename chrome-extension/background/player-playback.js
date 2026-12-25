@@ -151,6 +151,7 @@
       if (urlId !== trackId && (!apiOnly || urlId)) return changed;
       const player = bar && readPlayer({ bar });
       const videoId = player?.videoId;
+      if (beforeClick && player?.videoTitle === null) return changed;
       if (beforeClick && title) {
         const label = bar.querySelector('.title.ytmusic-player-bar') || bar.querySelector('.title');
         const visible = label?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 180);
@@ -197,7 +198,7 @@
       const repeatMode = readQueueControl('repeat', repeat, scope)?.mode ?? null;
       const shuffleEnabled = readQueueControl('shuffle', shuffle, scope)?.mode ?? null;
       const issues = controlIssues(state, repeat.button, shuffle.button, scope);
-      return { observedTrackId: state.videoId, ...(state.videoTitle && { observedTitle: state.videoTitle }),
+      return { observedTrackId: state.videoTitle === null ? '' : state.videoId, ...(state.videoTitle && { observedTitle: state.videoTitle }),
         playing: state.playing, playbackConfirmed, muted: state.muted,
         repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
         ...playbackTime(state) };
@@ -915,29 +916,41 @@
       return Number.isFinite(duration) && duration > 0 ? { positionSeconds: position, durationSeconds: duration } : null;
     }
 
-    function queueStatus(bar) {
+    function readQueue(bar) {
       try {
-        if (typeof bar?.queue?.getItems !== 'function') return 'unknown';
-        return bar.queue.getItems()?.length ? 'ready' : 'empty';
-      } catch { return 'error'; }
+        if (typeof bar?.queue?.getItems !== 'function') return { status: 'unknown' };
+        const items = bar.queue.getItems();
+        return { status: items?.length ? 'ready' : 'empty', items };
+      } catch { return { status: 'error' }; }
     }
 
-    // Read the same ID-bound title at observation and immediately before
-    // rating. A lagging response or a different queue item proves nothing.
-    function currentTitle(video, response, queue, index, id) {
+    // The selected index can lag the player. Use only rows for this ID.
+    // A conflict (null) must also veto a click in the final page task.
+    function currentTitle(video, response, items, index, id) {
       const text = value => typeof value === 'string' ? value.trim().slice(0, 256) : '';
       const primary = text(video?.title);
       if (primary || !id) return primary;
       const details = response?.videoDetails;
       if (details?.videoId === id && text(details.title)) return text(details.title);
-      if (!Number.isSafeInteger(index) || index < 0) return '';
-      const item = queue?.getItems?.()?.[index];
-      const row = item?.playlistPanelVideoRenderer ??
-        item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer ?? item;
-      if (row?.videoId !== id) return '';
-      const title = row.title;
-      if (Array.isArray(title?.runs)) return text(title.runs.map(run => run.text).join(''));
-      return text(title?.simpleText ?? title);
+      function rowTitle(item) {
+        const row = item?.playlistPanelVideoRenderer ??
+          item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer ?? item;
+        if (row?.videoId !== id) return '';
+        const title = row.title;
+        if (Array.isArray(title?.runs)) return text(title.runs.map(run => run.text).join(''));
+        return text(title?.simpleText ?? title);
+      }
+      const selected = Number.isSafeInteger(index) && index >= 0 && rowTitle(items?.[index]);
+      if (selected) return selected;
+      if (!Array.isArray(items) || items.length > 2048) return '';
+      let match = '';
+      for (const item of items) {
+        const title = rowTitle(item);
+        if (!title) continue;
+        if (match && match !== title) return null;
+        match = title;
+      }
+      return match;
     }
 
     function readPlayer({ bar } = resolveBar()) {
@@ -963,10 +976,10 @@
       const playable = !status || status === 'OK';
       const playing = Number.isFinite(state) ? state === 1 || state === 3 :
         Boolean(media && !media.paused && !media.ended);
-      const queue = queueStatus(bar);
+      const { status: queue, items } = readQueue(bar);
       const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
       const videoTitle = type === 'state' || type === 'like' || type === 'dislike'
-        ? observe(() => currentTitle(video, response, bar?.queue, index, videoId), '') : '';
+        ? observe(() => currentTitle(video, response, items, index, videoId), '') : '';
       const queueReady = queue === 'ready' || queue === 'unknown';
       const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
       // The popup's state probe checks the same loaded-track toggle route.

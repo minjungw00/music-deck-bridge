@@ -555,3 +555,28 @@ test('state and final rating use only fallback titles tied to this video ID', as
   assert.equal((await press()).ok, true);
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
 });
+
+test('a delayed queue index still resolves a unique ID and ignores unrelated or conflicting entries', async t => {
+  const { page, state, logs } = await openPlayer(t);
+  const press = () => page.evaluate(() => run('like', { trackId: song, title: 'Song', rating: 'LIKE' }));
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/watch?v=' + song);
+    bar.querySelector('.like').onclick = () => log.push(song);
+    window.rows = [{ videoId: 'bbbbbbbbbbb', title: 'Song' },
+      { playlistPanelVideoRenderer: { videoId: song, title: { simpleText: 'Different' } } }];
+    bar.queue = { getCurrentItemIndex: () => 0, getItems: () => rows };
+  });
+  assert.equal((await state()).observedTitle, 'Different');
+  assert.equal((await press()).reason, 'player-changed');
+  await page.evaluate(() => {
+    delete bar.queue.getCurrentItemIndex;
+    rows.push({ videoId: song, title: 'Different' });
+  });
+  assert.equal((await state()).observedTitle, 'Different');
+  assert.equal((await press()).reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
+  await page.evaluate(() => { rows.push({ videoId: song, title: 'Conflicting' }); });
+  assert.equal((await state()).observedTitle, undefined);
+  assert.equal((await press()).reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
+});
