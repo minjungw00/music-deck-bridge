@@ -4,7 +4,7 @@ import { loadContent } from './helpers/content.mjs';
 import { playerHarness } from './helpers/player.mjs';
 
 
-async function scenario(useMediaSession=false, { commands, manualVolume, compact = false,
+async function scenario(useMediaSession=false, { commands, manualVolume, compact = false, syncAfter,
   rating = 'INDIFFERENT', ariaOnly = false, ratingsAvailable = true, ratingsDisabled = false,
   browserInputs = [], initiallyPaused = false, displayMode = 'standalone', titleOnClose, clock = Date } = {}) {
   let playClicks = 0, nextClicks = 0, syncCount = 0, lastState;
@@ -18,6 +18,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
   const thumb = { matches(){return false;},querySelectorAll(){return useMediaSession?[]:[img];},style:{} };
   const eventHandlers = {};
   const ratingClicks = [];
+  const published = Promise.withResolvers();
   const ratingButtons = Object.fromEntries(['like', 'dislike'].map(kind => [kind, {
     disabled: ratingsDisabled,
     getAttribute(name) { return name === 'aria-pressed' ? String(rating === kind.toUpperCase()) : null; },
@@ -63,6 +64,9 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
       if(data.type==='listen') return {paired:false,commands:[]};
       if(data.type==='sync') {
         lastState=data.state; syncCount++;
+        if (syncAfter?.({ volumeWrites: player.state.changes.length, ratings: ratingClicks.length })) {
+          published.resolve();
+        }
         if(!gotCommands){
           gotCommands=true;
           return {paired:true,commands:commands || [{type:'volume_delta',amount:8},{type:'next'},{type:'toggle'}]};
@@ -96,8 +100,17 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
       if (keep !== true) resolve({ ignored: true });
     }));
   }
-  if (titleOnClose) title = titleOnClose;
-  eventHandlers.pagehide?.();
+  // A command receipt can precede the coalesced sync. Observe the first
+  // publication after the final input without forcing a refresh or retry.
+  try {
+    if (syncAfter) {
+      const timeout = setTimeout(() => published.reject(new Error('Missing sync after final input')), 1500);
+      try { await published.promise; } finally { clearTimeout(timeout); }
+    }
+    if (titleOnClose) title = titleOnClose;
+  } finally {
+    eventHandlers.pagehide?.();
+  }
   return {syncCount,lastState,playClicks,nextClicks,audio,interval,player,ratingClicks,eventHandlers,browserResponses};
 }
 
@@ -141,7 +154,8 @@ test('the minimal-ui app window is reported as an app while browser and fullscre
 });
 
 test('rapid dial commands stay ordered and report the site percentage rather than raw audio gain',async()=>{
-  const r=await scenario(false,{compact:true,commands:[1,2,3,4,5].map(amount=>({type:'volume_delta',amount}))});
+  const r=await scenario(false,{compact:true,commands:[1,2,3,4,5].map(amount=>({type:'volume_delta',amount})),
+    syncAfter: ({ volumeWrites }) => volumeWrites === 5 });
   assert.deepEqual(r.player.state.changes,[51,53,56,60,65]);
   assert.equal(r.lastState.volume,65);
   assert.equal(r.audio.volume,0.65 ** 2);
@@ -154,7 +168,7 @@ test('a manual site volume change is reported back to Stream Deck',async()=>{
 });
 
 test('rating commands toggle the current song, cancel on repeat and switch between like and dislike', async () => {
-  const result = await scenario(false, { commands: [], browserInputs:
+  const result = await scenario(false, { commands: [], syncAfter: ({ ratings }) => ratings === 6, browserInputs:
     ['like', 'like', 'dislike', 'like', 'dislike', 'dislike'].map((type, index) => ({
       message: { type: 'bridge-command', id: 'rate-' + index,
         command: { type, trackKey: JSON.stringify(['Sample song', 'Artist']), playerTrackId: 'aaaaaaaaaaa' } },
