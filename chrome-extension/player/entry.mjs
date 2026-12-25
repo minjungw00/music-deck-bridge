@@ -1,5 +1,5 @@
-import { activeBar, resolveBar, findButton, volumeControlTarget } from './dom.mjs';
-import { observe, started, canUsePlaybackApi, playbackTime } from './state.mjs';
+import { activeBar, resolveBar, volumeControlTarget } from './dom.mjs';
+import { observe, started, transportRoute, playbackTime } from './state.mjs';
 import { createPlayer } from './selection.mjs';
 import { checkRatingTarget, rateCurrentTrack } from './rating.mjs';
 import { muteTarget, controlPlayerVolume } from './volume.mjs';
@@ -51,12 +51,7 @@ function playerSnapshot(player) {
   }
   const repeatMode = mode('repeat');
   const shuffleEnabled = mode('shuffle');
-  inspect('prev', () => findButton('.previous-button', scope).status);
-  inspect('next', () => findButton('.next-button', scope).status);
-  inspect('toggle', () => {
-    const toggle = findButton('.play-pause-button', scope);
-    return toggle.barOnly && canUsePlaybackApi(state, 'state') ? 'enabled' : toggle.status;
-  });
+  for (const type of ['prev', 'next', 'toggle']) inspect(type, () => transportRoute(type, state).status);
   inspect('volume', () => volumeControlTarget(scope.bar).status);
   inspect('mute', () => muteTarget(scope.bar).status);
   return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),

@@ -1,4 +1,4 @@
-import { activeBar, ratingControl } from './dom.mjs';
+import { activeBar, ratingControl, ratingValue } from './dom.mjs';
 import { matchesTitle, selectionActive } from './selection.mjs';
 
 export function checkRatingTarget(player, target, bar, beforeClick) {
@@ -22,8 +22,8 @@ export function rateCurrentTrack(player, kind, target, dispatchBy) {
   // click in one task, without yielding to navigation or a new selection.
   const { button, renderer } = ratingControl(kind, bar);
   if (!button) return unavailable;
-  const previous = renderer.getAttribute('like-status');
-  if (rating && ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(previous) && previous !== rating) return changed;
+  const previous = ratingValue(renderer);
+  if (rating && previous && previous !== rating) return changed;
   const match = checkRatingTarget(player, target, bar, true);
   if (!match.ok) return match;
   // Only an active isolated listener with the original confirmation

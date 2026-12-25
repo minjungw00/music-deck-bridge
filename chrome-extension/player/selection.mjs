@@ -1,3 +1,4 @@
+import { songTitle } from './dom.mjs';
 import { readPlayer } from './state.mjs';
 
 export function selectionActive(checkId) {
@@ -5,8 +6,7 @@ export function selectionActive(checkId) {
 }
 export function matchesTitle({ title, checkId }, player) {
   if (!title || !player.bar || player.videoTitle === null) return false;
-  const label = player.bar.querySelector('.title.ytmusic-player-bar') || player.bar.querySelector('.title');
-  const visible = label?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 180);
+  const visible = songTitle(player.bar, true).slice(0, 180);
   const apiTitle = player.videoTitle.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
   return title === visible && (apiTitle ? title === apiTitle : Boolean(checkId));
 }

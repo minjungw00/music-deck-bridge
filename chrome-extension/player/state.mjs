@@ -1,4 +1,4 @@
-import { resolveBar, mediaFor, apiFor } from './dom.mjs';
+import { resolveBar, mediaFor, apiFor, adShowing, transportButton } from './dom.mjs';
 
 // The site mounts independent controls at different times. A property
 // can exist before its owner is ready. Only read-only probes may fall
@@ -23,14 +23,13 @@ export function started(state) {
 }
 
 // Never bootstrap navigation or guess a toggle from stale media.
-export function canUsePlaybackApi(state, type) {
-  if (type === 'next' || type === 'prev' || !state.ready || !state.apiReady ||
+function canUsePlaybackApi(state) {
+  if (!state.ready || !state.apiReady ||
       !/^[\w-]{11}$/.test(state.videoId) || !(state.media?.readyState >= 2) ||
       state.media.ended || state.media.error || state.media.paused !== !state.playing ||
       ![-1, 1, 2].includes(state.state)) return false;
   try {
-    if (document.querySelector('#movie_player.ad-showing, #movie_player.ad-interrupting') ||
-        state.api.getAdState?.() > 0) return false;
+    if (adShowing() || state.api.getAdState?.() > 0) return false;
     return typeof state.api[state.playing ? 'pauseVideo' : 'playVideo'] === 'function';
   } catch { return false; }
 }
@@ -115,4 +114,23 @@ export function readPlayer(type, selection, { bar } = resolveBar()) {
     muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted), mediaPaused: media?.paused,
     key: videoId || mediaSource,
     time: position || 0, position };
+}
+
+// The snapshot and the last synchronous dispatch check share this choice.
+// Held toggles may use an explicit API action while the button lags.
+export function transportRoute(type, state, held = false) {
+  const match = transportButton(type, state);
+  const { button } = match;
+  const navigation = type === 'next' || type === 'prev';
+  if (navigation) return { ...match, input: 'navigate-button' };
+  const explicit = (button ? state.state === 1 && state.playing : match.barOnly) && canUsePlaybackApi(state);
+  if (!button && !explicit) return match;
+  const bufferingPause = type === 'toggle' && state.state === 3 &&
+    /^[\w-]{11}$/.test(state.key) && typeof state.api?.pauseVideo === 'function';
+  const startup = state.ready && state.state === -1 && !(state.media?.readyState > 0);
+  const useApi = explicit || (held && state.ready);
+  const pause = bufferingPause || (useApi && state.playing && typeof state.api?.pauseVideo === 'function');
+  const play = (useApi || startup) && !state.playing && typeof state.api?.playVideo === 'function';
+  const input = pause ? 'pause-api' : play ? 'play-api' : state.playing ? 'pause-button' : 'play-button';
+  return { ...match, status: 'enabled', input, bufferingPause };
 }

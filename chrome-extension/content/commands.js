@@ -3,18 +3,6 @@
   const { observedId, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, artistStatus, restoreStatus } = root.MusicDeckTrackIdentity;
   const { ticks, followsPlaylist, matchesTarget, targetFields, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
-  // Mutation order can rule out a Dislike shown after the new title.
-  // It cannot establish which song the player API was reporting.
-  function dislikedBeforeSkip(records, renderer, previous) {
-    const change = records.findIndex(record => record.type !== 'attributes');
-    if (change < 1) return false;
-    const ratings = records.filter(record => record.target === renderer && record.attributeName === 'like-status');
-    const first = ratings[0];
-    if (!first || first.oldValue !== previous || records.indexOf(first) >= change) return false;
-    const value = ratings.length > 1 ? ratings[1].oldValue : renderer.getAttribute('like-status');
-    return value === 'DISLIKE';
-  }
-
   function createCommandExecutor({ chrome, metadata, isActive, scheduleSync }) {
     const { track, media, siteVolume, ratingControl } = metadata;
     let volumeTail = { result: Promise.resolve() };
@@ -164,19 +152,12 @@
         if (outcome || !isActive()) return;
         const after = { ...track(), ...metadata.rating() };
         if (keyFor(after) !== key) {
-          const beforeSkip = expected === 'DISLIKE' && dislikedBeforeSkip(records, renderer, rating);
+          const beforeSkip = expected === 'DISLIKE' && metadata.dislikedBeforeSkip(records, renderer, rating);
           outcome = beforeSkip ? { ok: true } : { ok: false, reason: 'player-changed' };
         } else if (after.rating === expected && after.rating !== rating) outcome = { ok: true };
       }
-      const observer = renderer && typeof MutationObserver !== 'undefined' ? new MutationObserver(observe) : null;
+      const observer = metadata.observeRating(renderer, expected === 'DISLIKE', observe);
       try {
-        observer?.observe(renderer, { subtree: true, attributeOldValue: true, attributeFilter: ['like-status', 'aria-pressed'] });
-        if (observer && expected === 'DISLIKE') {
-          const bar = renderer.closest('ytmusic-player-bar');
-          for (const label of bar.querySelectorAll('.title, .byline')) {
-            observer.observe(label, { subtree: true, childList: true, characterData: true });
-          }
-        }
         // Only MAIN can check the player API in the same task as the click.
         const response = await ratingRequest('player-rating');
         if (!response?.ok) return response || { ok: false, reason: 'delivery-uncertain' };

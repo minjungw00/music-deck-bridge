@@ -1,4 +1,4 @@
-import { resolveBar, hidden, disabled, disabledBy, usable, collapsed } from './dom.mjs';
+import { resolveBar, hidden, disabled, collapsed, ownsMenu, queueRoute, songLabels } from './dom.mjs';
 import { observe, sameOwner, samePlayer } from './state.mjs';
 import { ticks, deadlineGuard, wait } from './timing.mjs';
 
@@ -6,45 +6,6 @@ export function readQueueControl(command, details = {}, scope = resolveBar()) {
   const route = observe(() => queueRoute(command, details, scope));
   if (route === undefined) details.button = 'missing';
   return route;
-}
-function queueRoute(command, details, { bar, ambiguous }) {
-  const buttons = [...(bar?.querySelectorAll(`yt-icon-button.${command}, #expand-${command}`) || [])];
-  const visible = buttons.filter(item => !hidden(item));
-  details.buttonCount = buttons.length;
-  details.button = ambiguous ? 'ambiguous' : buttons.length ? 'hidden' : 'missing';
-  for (const button of visible.length ? visible : buttons) {
-    const nested = button.closest('ytmusic-player-controls');
-    const owner = nested && (command === 'repeat' ? nested.repeatMode != null : nested.shuffleOn != null)
-      ? nested : bar;
-    const locked = [bar, nested].some(item => command === 'repeat' ? item?.isRepeatButtonDisabled === true :
-      item?.isShuffleDisabled === true || item?.isShuffleButtonDisabled === true);
-    const menu = button.closest('#expanding-menu, ytmusic-player-expanding-menu');
-    let opener;
-    if (!visible.length) {
-      if (!collapsed(menu) || button.id !== 'expand-' + command || button.hidden ||
-          button.closest('[inert]') || button.closest('[hidden], [aria-hidden="true"]') !== menu) continue;
-      opener = bar.querySelector('.expand-button');
-      if (!opener || hidden(opener)) continue;
-    }
-    const lock = disabledBy(button) || (opener && disabledBy(opener));
-    if (locked || lock) {
-      details.button = 'disabled';
-      details.disabledBy = locked || lock === 'button' ? 'button' : 'ancestor';
-      continue;
-    }
-    const mode = command === 'repeat' ? owner.repeatMode : shuffleMode(owner, button);
-    details.button = 'enabled';
-    details.disabledBy = null;
-    if (command === 'repeat' ? ['NONE', 'ALL', 'ONE'].includes(mode) : typeof mode === 'boolean') {
-      return { bar, owner, button, mode, menu, opener };
-    }
-  }
-  return null;
-}
-function shuffleMode(owner, button) {
-  const pressed = button.getAttribute('aria-pressed') ?? button.querySelector?.('button')?.getAttribute('aria-pressed');
-  if (pressed === 'true' || pressed === 'false') return pressed === 'true';
-  return owner.shuffleOn;
 }
 function queueItems(owner) {
   try {
@@ -70,15 +31,14 @@ function reordered(before, after) {
 // Without a playlist ID or an API song ID, keep a conservative
 // fallback while the compact menu opens.
 function pendingTrack(bar) {
-  const text = selector => bar?.querySelector(selector)?.textContent?.trim() || '';
   const id = new URLSearchParams(globalThis.location?.search).get('v');
   return { id: /^[\w-]{11}$/.test(id || '') ? id : '',
-    title: text('.title.ytmusic-player-bar') || text('.title'), byline: text('.byline').replace(/\s+/g, ' ').split(/ •(?: |$)/, 1)[0] };
+    ...songLabels(bar) };
 }
 function samePendingTrack(target, current) {
   const before = target.pendingTrack;
   const after = pendingTrack(current.bar);
-  if (before.id !== after.id || before.title !== after.title || before.byline !== after.byline ||
+  if (before.id !== after.id || before.title !== after.title || before.artist !== after.artist ||
       target.media !== current.media) return false;
   if (current.videoId && before.id) return current.videoId === before.id;
   return target.key === current.key;
@@ -173,7 +133,7 @@ export function scheduleQueueChange(player, control, { type, playlistId, expires
           await wait();
           if (!beforeDeadline(dispatchLimit)) return timeout;
           if (interrupted || !matches() || !button.isConnected || !menu.contains(button) ||
-              !bar.contains(menu) || bar.querySelector('.expand-button') !== opener || !usable(opener)) return changed;
+              !ownsMenu(before)) return changed;
           if (collapsed(menu) || hidden(button)) {
             if (ticks() < until && !disabled(button)) continue;
             return unavailable;
@@ -204,8 +164,7 @@ export function scheduleQueueChange(player, control, { type, playlistId, expires
     } finally {
       menuObserver?.disconnect();
       listeners?.abort();
-      if (opener && !interrupted && matches(dispatched) && bar.contains(menu) && !hidden(menu) &&
-          bar.querySelector('.expand-button') === opener && usable(opener) &&
+      if (opener && !interrupted && matches(dispatched) && ownsMenu(before) && !hidden(menu) &&
           beforeDeadline(dispatched ? expires : dispatchLimit)) {
         try { opener.click(); } catch { /* Cleanup cannot change the command result. */ }
       }

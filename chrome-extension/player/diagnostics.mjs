@@ -1,6 +1,6 @@
-import { findButton } from './dom.mjs';
+import { transportButton } from './dom.mjs';
 
-export function createDiagnostics(selector, held) {
+export function createDiagnostics(type, held) {
   let snapshot, fault = null, input = null;
   const exceptionName = value => ['Error', 'TypeError', 'ReferenceError', 'NotAllowedError',
     'InvalidStateError', 'SecurityError', 'AbortError', 'NotSupportedError'].includes(value) ? value : 'Other';
@@ -24,7 +24,7 @@ export function createDiagnostics(selector, held) {
     failure(reason, startupAttempts, readinessRetries) {
       let buttonState = null, buttonCount = null, disabledBy = null;
       try {
-        const match = findButton(selector);
+        const match = transportButton(type);
         buttonState = match.status;
         buttonCount = match.count;
         disabledBy = match.disabledBy;

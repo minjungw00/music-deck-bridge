@@ -1,5 +1,5 @@
-import { findButton, resolveBar, usable } from './dom.mjs';
-import { sameOwner, samePlayer, started, canUsePlaybackApi } from './state.mjs';
+import { transportButton, resolveBar, usable } from './dom.mjs';
+import { sameOwner, samePlayer, started, transportRoute } from './state.mjs';
 import { ticks, wait } from './timing.mjs';
 import { createDiagnostics } from './diagnostics.mjs';
 
@@ -12,8 +12,7 @@ export async function readCompletion(control, receipt) {
 
 export async function transport(player, control, { type, expiresAt, dispatchBy, dispatchOnly, trace }) {
   const navigation = type === 'next' || type === 'prev';
-  const selector = type === 'next' ? '.next-button' : type === 'prev' ? '.previous-button' : '.play-pause-button';
-  const actionButton = () => findButton(selector).button;
+  const actionButton = () => transportButton(type).button;
   let readinessRetries = 0, waitingPlayer = null;
   const pausedBeforeNavigation = navigationPauseGuard();
   const request = registerRequest();
@@ -23,7 +22,7 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
   const tickStart = ticks(), wallStart = Date.now();
   const currentTime = () => Date.now() - wallStart >= 30000 ? Infinity : wallStart + (ticks() - tickStart);
   let deadline = Math.min(expires, dispatchBy || Infinity, currentTime() + (dispatchOnly ? 30000 : 10000));
-  const diagnostic = createDiagnostics(selector, Boolean(preceding));
+  const diagnostic = createDiagnostics(type, Boolean(preceding));
   const events = createPlayerEvents();
   const recovery = createStartupRecovery();
 
@@ -62,7 +61,7 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
         samePlayer(active, state);
     };
   }
-  function playButton() { return findButton('.play-pause-button').button; }
+  function playButton() { return transportButton('toggle').button; }
   function canStart(state) {
     // CUED can precede loaded media/metadata; an initialized API alone cannot.
     return state.playable && state.queueReady && state.apiReady && state.state === 5 && usable(playButton());
@@ -70,10 +69,6 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
   function canRecoverStartup(state) {
     return state.ready && state.state === -1 && !(state.media?.readyState > 0) &&
       /^[\w-]{11}$/.test(state.key) && typeof state.api?.playVideo === 'function';
-  }
-  function canPauseDuringBuffering(state) {
-    return type === 'toggle' && state.state === 3 &&
-      /^[\w-]{11}$/.test(state.key) && typeof state.api?.pauseVideo === 'function';
   }
   function error(state) {
     if (superseded()) return 'command-superseded';
@@ -109,7 +104,7 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
   function waitForButton(state, primed = false) {
     // Stay in this document with the original sequence. Never return a
     // re-dispatchable request after a preparatory Play.
-    if (state.ready && findButton(selector).status === 'hidden') return { result: failure('player-not-ready') };
+    if (state.ready && transportButton(type).status === 'hidden') return { result: failure('player-not-ready') };
     if (navigation && started(state)) waitingPlayer = state;
     if (primed && !dispatchOnly) return { result: failure('player-not-ready') };
     return { result: { ok: false, retry: true } };
@@ -127,19 +122,6 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
     deadline = Math.min(expires, currentTime() + 10000);
     diagnostic.phase = 'confirm';
   }
-  function playbackInput(state, explicitApi, bufferingPause) {
-    // The toggle button may still show the previous state for held inputs.
-    const heldReady = preceding && state.ready;
-    if (bufferingPause || ((heldReady || explicitApi) && state.playing && typeof state.api?.pauseVideo === 'function')) {
-      return 'pause-api';
-    }
-    const startupPlay = !navigation && state.ready && state.state === -1 && !(state.media?.readyState > 0);
-    if ((heldReady || startupPlay || explicitApi) && !state.playing && typeof state.api?.playVideo === 'function') {
-      return 'play-api';
-    }
-    return navigation ? 'navigate-button' : state.playing ? 'pause-button' : 'play-button';
-  }
-
   async function prepareAndDispatch() {
     let before = read();
     const initialError = dispatchError(before);
@@ -195,18 +177,11 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
       beginConfirmation();
       return { before };
     }
-    const match = findButton(selector);
-    const button = match.button;
-    // The button can lag behind playback. When the API and media agree,
-    // send one explicit Pause without risking a second toggle.
-    const pausePlaying = button && before.state === 1 && before.playing;
-    const explicitApi = (pausePlaying || (!button && match.barOnly)) && canUsePlaybackApi(before, type);
-    if (!button && !explicitApi) return waitForButton(before, primed);
+    const { status, button, input, bufferingPause } = transportRoute(type, before, Boolean(preceding));
+    if (status !== 'enabled') return waitForButton(before, primed);
     if (!events.subscribed) events.subscribe(before);
     events.watchSeek(before.media);
     control.latest = sequence;
-    const bufferingPause = canPauseDuringBuffering(before);
-    const input = playbackInput(before, explicitApi, bufferingPause);
     if (input === 'pause-api') requestPause(before);
     else if (input === 'play-api') await requestPlay(before, true);
     else {

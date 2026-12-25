@@ -1,4 +1,4 @@
-import { activeBar, mediaFor, apiFor, muteControl, volumeControlTarget } from './dom.mjs';
+import { activeBar, mediaFor, apiFor, muteControl, volumeControlTarget, displayedVolume, isVolumeSlider } from './dom.mjs';
 import { ticks, deadlineGuard } from './timing.mjs';
 
 function supportsMute(api) {
@@ -121,9 +121,7 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
     const { button: slider } = volumeControlTarget(bar);
     const current = Number(slider?.value);
     if (!slider || !Number.isFinite(current)) return null;
-    const aria = slider.getAttribute('aria-valuenow');
-    const displayed = aria == null || aria === '' ? null : Number(aria);
-    return { slider, current, displayed };
+    return { slider, current, displayed: displayedVolume(slider) };
   }
   function confirmed(active, value) {
     return active?.current === value && active.displayed === value;
@@ -197,7 +195,7 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
     const options = { signal: controller.signal };
     // The compact menu can replace the slider while muted.
     const cancelOnInput = event => {
-      if (event.composedPath().some(item => item.id === 'volume-slider' || item.id === 'expand-volume-slider')) {
+      if (event.composedPath().some(isVolumeSlider)) {
         entry.cancel();
       }
     };
