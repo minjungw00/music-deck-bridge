@@ -13,6 +13,9 @@
           () => respond(failed('script-execution')));
       return true;
     }
+    function validCheckId(value) {
+      return typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
+    }
     function onMessage(msg, sender, respond) {
       const tabId = sender.tab?.id;
       const target = sender.documentId && globalThis.location?.protocol !== 'moz-extension:' ?
@@ -32,7 +35,7 @@
         const identity = { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true };
         if (typeof msg.title === 'string') identity.title = msg.title.slice(0, 180);
         if (!checking && msg.checkId !== undefined) {
-          if (typeof msg.checkId !== 'string' || !/^[a-f0-9-]{36}$/.test(msg.checkId)) {
+          if (!validCheckId(msg.checkId)) {
             respond({ ok: false, reason: 'player-changed' }); return false;
           }
           identity.checkId = msg.checkId;
@@ -41,8 +44,13 @@
           checking ? null : msg.dispatchBy ?? null, msg.originTime ?? null], respond);
       }
       const savedId = msg?.savedTrackId;
-      if (savedId != null && (!root.MusicDeckTrackIdentity.normalizeTrackId(savedId) || !mainFrame)) {
-        respond({ ok: false, reason: 'player-changed' }); return false;
+      let savedTarget;
+      if (savedId != null) {
+        if (!mainFrame || !root.MusicDeckTrackIdentity.normalizeTrackId(savedId) ||
+            !validCheckId(msg.checkId) || typeof msg.title !== 'string' || !msg.title) {
+          respond({ ok: false, reason: 'player-changed' }); return false;
+        }
+        savedTarget = { trackId: savedId, title: msg.title.slice(0, 180), checkId: msg.checkId };
       }
       if (msg?.type === 'player-playback' && mainFrame) {
         if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
@@ -54,7 +62,7 @@
           if (!playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
         }
         if (playlistId || savedId) args.push(false, playlistId);
-        if (savedId) args.push(savedId);
+        if (savedTarget) args.push(savedTarget);
         return runPlayback(target, args, respond);
       }
       if (msg?.type === 'player-playback-result' && mainFrame && Number.isSafeInteger(msg.pending) && msg.pending > 0) {
@@ -72,7 +80,7 @@
           world: 'MAIN',
           func: playerPlayback,
           args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, false, false, false, msg.dispatchBy ?? null,
-            msg.originTime ?? null, msg.moreVolume === true, ...(savedId ? [null, savedId] : [])],
+            msg.originTime ?? null, msg.moreVolume === true, ...(savedTarget ? [null, savedTarget] : [])],
         }).then(results => {
           const result = results[0]?.result;
           respond(result?.reason === 'player-changed' ? { ok: false, reason: result.reason } : { ok: result === true });

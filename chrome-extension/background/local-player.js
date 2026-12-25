@@ -75,7 +75,8 @@
       }
       const started = now();
       const matches = (result, target) => result.player?.id === String(playerId) && result.player?.key === trackKey &&
-        (!savedId || restorableTrackId(result.player) === savedId) && matchesTarget(command, target, result.player);
+        (!savedId || (restorableTrackId(result.player) === savedId && target.trackEpoch &&
+          target.trackEpoch === result.player.trackEpoch)) && matchesTarget(command, target, result.player);
       const selected = await check();
       if (!matches(selected, input)) return { ok: false, reason: 'player-changed' };
       const reason = unavailable(command, selected.player);
@@ -88,7 +89,8 @@
         // Reuse the exact same bounded dispatch/confirmation engine as bridge inputs.
         const ok = await tabCommands.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
           amount, issuedAt: Date.now() - (now() - started), source: 'standalone', preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: !!savedId && command === 'toggle',
-          ...(savedId && { savedTrackId: savedId }), ...targetFields(command, selected.player), ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
+          ...(savedId && { savedTrackId: savedId, trackEpoch: selected.player.trackEpoch }),
+          ...targetFields(command, selected.player), ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
         async confirm => {
           // The dispatcher polls between steps and requests confirmation
           // before activation and each delivery. Only those boundaries need
@@ -139,7 +141,8 @@
           return { ok: false, reason: 'player-changed' };
         } else if (sameSong(player)) {
           reason = unavailable(command, player);
-          if (!reason) return control({ command, amount, playerId: player.id, trackKey: player.key, ...targetFields(command, player) }, videoId);
+          if (!reason) return control({ command, amount, playerId: player.id, trackKey: player.key,
+            trackEpoch: player.trackEpoch, ...targetFields(command, player) }, videoId);
         }
         await wait(150);
         ({ player } = await check());

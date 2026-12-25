@@ -18,12 +18,36 @@
   function createCommandExecutor({ chrome, metadata, isActive, scheduleSync }) {
     const { current, media, siteVolume, ratingControl } = metadata;
     let volumeTail = { result: Promise.resolve() };
+    // MAIN rechecks the isolated selection synchronously before applying
+    // an input. A lost confirmation also invalidates a return to the same ID.
+    async function sendForSelection(request, guard) {
+      if (!guard) return chrome.runtime.sendMessage(request);
+      const checkId = root.crypto.randomUUID();
+      const verify = event => {
+        const latest = root.window.__MUSIC_DECK_BRIDGE_GUARD__;
+        if (isActive() && latest?.phase === 'confirmed' && latest.confirmed.epoch === guard.confirmed.epoch) {
+          event.preventDefault();
+        }
+      };
+      root.window.addEventListener(checkId, verify);
+      try {
+        return await chrome.runtime.sendMessage({ ...request, checkId, title: guard.confirmed.title });
+      } finally {
+        root.window.removeEventListener(checkId, verify);
+      }
+    }
+
     async function command(message) {
       if (!message || typeof message.type !== 'string' || !isActive()) return { ok: false };
       const queueStartup = message.queueStartup === true && isQueueControl(message.type);
       const scopedTrack = message.playerKey || isQueueControl(message.type) ? current() : null;
       if (queueStartup && !scopedTrack.trackConfirmed) return { ok: false, retry: true };
       const guard = root.window?.__MUSIC_DECK_BRIDGE_GUARD__;
+      const saved = message.savedTrackId && guard;
+      if (message.savedTrackId && (saved?.phase !== 'confirmed' || !message.trackEpoch ||
+          saved.confirmed.epoch !== message.trackEpoch || saved.confirmed.id !== message.savedTrackId)) {
+        return { ok: false, reason: 'player-changed' };
+      }
       const liveLabels = guard && guard.phase !== 'confirmed' && !message.savedTrackId &&
         !isRatingCommand(message.type) && scopedTrack && keyFor({ ...scopedTrack, trackId: '' });
       if ((message.playerKey && keyFor(scopedTrack) !== message.playerKey && liveLabels !== message.playerKey) ||
@@ -35,7 +59,7 @@
       if (isRatingCommand(message.type)) {
         result = await rateTrack(message, scopedTrack || current(), guard);
       } else if (isVolumeCommand(message.type)) {
-        result = await changeVolume(message);
+        result = await changeVolume(message, saved);
       } else if (isPlaybackCommand(message.type) || message.type === 'playback-result') {
         const originTime = globalThis.performance?.timeOrigin;
         const playlistId = isQueueControl(message.type) && normalizePlaylistId(scopedTrack.playlistId);
@@ -45,7 +69,7 @@
               expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
               ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
               ...(playlistId && { playlistId }), ...(queueStartup && { queueStartup }), ...(message.trace === true && { trace: true }) };
-        result = await chrome.runtime.sendMessage(request) || { ok: false, reason: 'playback-unconfirmed' };
+        result = await sendForSelection(request, saved) || { ok: false, reason: 'playback-unconfirmed' };
       } else {
         result = { ok: false };
       }
@@ -80,24 +104,10 @@
       const target = message.type.toUpperCase();
       const expected = state.rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
-      async function ratingRequest(type) {
-        // MAIN cannot read isolated state. Answer one synchronous check in
-        // the click task, without exposing the epoch or accepting page input.
-        const checkId = type === 'player-rating' && guard ? root.crypto.randomUUID() : null;
-        const verify = event => {
-          const latest = root.window.__MUSIC_DECK_BRIDGE_GUARD__;
-          if (isActive() && latest?.phase === 'confirmed' && latest.confirmed.epoch === guard.confirmed.epoch) {
-            event.preventDefault();
-          }
-        };
-        if (checkId) root.window.addEventListener(checkId, verify, { once: true });
-        try {
-          return await chrome.runtime.sendMessage({ type, command: message.type, trackId, title, apiOnly: !urlId,
-            ...(checkId && { checkId }), rating: state.rating, originTime: globalThis.performance?.timeOrigin,
-            dispatchBy: message.dispatchBy ?? message.expiresAt });
-        } finally {
-          if (checkId) root.window.removeEventListener(checkId, verify);
-        }
+      function ratingRequest(type) {
+        return sendForSelection({ type, command: message.type, trackId, title, apiOnly: !urlId,
+          rating: state.rating, originTime: globalThis.performance?.timeOrigin,
+          dispatchBy: message.dispatchBy ?? message.expiresAt }, type === 'player-rating' && guard);
       }
       // Music may skip immediately after acknowledging Dislike. Latch the
       // first result on the original song before the next polling tick.
@@ -137,7 +147,7 @@
       } finally { observer?.disconnect(); }
     }
 
-    function changeVolume(message) {
+    function changeVolume(message, saved) {
       if (message.type !== 'mute' && !Number.isFinite(message.amount)) return { ok: false };
       const el = media();
       if (!el) return { ok: false, retry: true };
@@ -160,12 +170,12 @@
       slot.result = prior.result.then(async () => {
         if (!isActive()) return { ok: false };
         if (Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
-        const response = await chrome.runtime.sendMessage({
+        const response = await sendForSelection({
           originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
           type: 'player-volume', command: message.type, amount: message.amount,
           ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
           ...((slot.moreVolume || message.moreVolume) && message.type !== 'mute' && { moreVolume: true }),
-        });
+        }, saved);
         if (response?.reason === 'player-changed') return { ok: false, reason: response.reason };
         if (!response?.ok && Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
         return { ok: response?.ok === true };

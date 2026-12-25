@@ -3,15 +3,16 @@
   // Chrome serializes this function into MAIN. All helpers must stay inside it;
   // the worker module only publishes its entry point, never page data.
   async function playerPlayback(type, argument, dispatchOnly = false, queueStartup = false, trace = false,
-    dispatchBy, originTime, moreVolume = false, playlistId, savedTrackId) {
-    // A saved input may outlive the worker's last read. A cued watch URL
-    // can supply the ID before the API is ready, but a disagreement cancels.
+    dispatchBy, originTime, moreVolume = false, playlistId, savedTarget) {
+    // The watch URL can keep a restore waiting. Only a live selection
+    // with the original confirmation can authorize its input.
     function matchesSavedSong(state) {
-      if (!savedTrackId) return true;
+      if (!savedTarget) return true;
       const urlId = new URL(location.href).searchParams.get('v');
-      return (!urlId || urlId === savedTrackId) && (state.videoId || urlId) === savedTrackId;
+      return state.videoId === savedTarget.trackId && (!urlId || urlId === state.videoId) &&
+        matchesTitle(savedTarget, state) && selectionActive(savedTarget.checkId);
     }
-    if (savedTrackId && !matchesSavedSong(readPlayer())) return { ok: false, reason: 'player-changed' };
+    if (savedTarget && !matchesSavedSong(readPlayer())) return { ok: false, reason: 'player-changed' };
     if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {
       return controlPlayerVolume(type, argument, dispatchBy, originTime);
     }
@@ -49,7 +50,9 @@
 
     const operation = complete();
     const completion = request.result = trace ? operation.then(result => ({ ...result, trace: diagnostic.trace() })) : operation;
-    if (!dispatchOnly) return await completion;
+    // Keep the saved command's isolated listener alive through readiness
+    // waits and any preparatory Play. Live inputs retain split receipts.
+    if (!dispatchOnly || savedTarget) return await completion;
     return retainCompletion();
 
     function read() { return diagnostic.observe(readPlayer()); }
@@ -145,22 +148,26 @@
     function supportsMute(api) {
       return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
     }
-    function checkRatingTarget({ trackId, apiOnly, title, checkId }, bar, beforeClick) {
+    function selectionActive(checkId) {
+      return Boolean(checkId) && !window.dispatchEvent(new Event(checkId, { cancelable: true }));
+    }
+    function matchesTitle({ title, checkId }, player) {
+      if (!title || !player.bar || player.videoTitle === null) return false;
+      const label = player.bar.querySelector('.title.ytmusic-player-bar') || player.bar.querySelector('.title');
+      const visible = label?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 180);
+      const apiTitle = player.videoTitle.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
+      return title === visible && (apiTitle ? title === apiTitle : Boolean(checkId));
+    }
+    function checkRatingTarget(target, bar, beforeClick) {
+      const { trackId, apiOnly } = target;
       const urlId = new URL(location.href).searchParams.get('v');
       const changed = { ok: false, reason: 'player-changed' };
       if (urlId !== trackId && (!apiOnly || urlId)) return changed;
       const player = bar && readPlayer({ bar });
-      const videoId = player?.videoId;
       // Only an input that has not yet clicked may request a retry.
-      if (!videoId) return beforeClick ? { ok: false, retry: true } : { ok: false, reason: 'playback-unconfirmed' };
-      if (beforeClick && (!title || player?.videoTitle === null)) return changed;
-      if (beforeClick) {
-        const label = bar.querySelector('.title.ytmusic-player-bar') || bar.querySelector('.title');
-        const visible = label?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 180);
-        const apiTitle = player.videoTitle.replace(/\s+/g, ' ').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
-        if (title !== visible || (apiTitle ? title !== apiTitle : !checkId)) return changed;
-      }
-      return videoId === trackId ? { ok: true } : changed;
+      if (!player?.videoId) return beforeClick ? { ok: false, retry: true } : { ok: false, reason: 'playback-unconfirmed' };
+      if (player.videoId !== trackId || (beforeClick && !matchesTitle(target, player))) return changed;
+      return { ok: true };
     }
     function rateCurrentTrack(kind, target) {
       const { rating } = target;
@@ -183,7 +190,7 @@
         if (!match.ok) return match;
         // Only an active isolated listener with the original confirmation
         // cancels this event. A missing listener also cancels the rating.
-        if (target.checkId && window.dispatchEvent(new Event(target.checkId, { cancelable: true }))) return changed;
+        if (target.checkId && !selectionActive(target.checkId)) return changed;
         if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
         button.click();
         return { ok: true };
@@ -451,7 +458,7 @@
     function wait() { return new Promise(resolve => setTimeout(resolve, 80)); }
     function error(state) {
       if (superseded()) return 'command-superseded';
-      if (resolveBar().ambiguous) return 'player-changed';
+      if (resolveBar().ambiguous || !matchesSavedSong(state)) return 'player-changed';
       return events.failure(state);
     }
 
@@ -505,7 +512,6 @@
     // Check the same target and deadline both before and after waiting for
     // readiness. Keep the final check and the input on the same event turn.
     function dispatchError(state) {
-      if (!matchesSavedSong(state)) return 'player-changed';
       return playbackScopeError(state) || error(state) || (currentTime() >= deadline ? 'command-timeout' : null);
     }
     function readyForInput(state) {
@@ -600,6 +606,8 @@
       else {
         diagnostic.phase = input;
         diagnostic.capture(before);
+        // Navigation deliberately leaves the original track at this point.
+        if (navigation) savedTarget = null;
         button.click();
       }
       beginConfirmation();
@@ -975,7 +983,7 @@
         Boolean(media && !media.paused && !media.ended);
       const { status: queue, items } = readQueue(bar);
       const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
-      const videoTitle = type === 'state' || type === 'like' || type === 'dislike'
+      const videoTitle = savedTarget || type === 'state' || type === 'like' || type === 'dislike'
         ? observe(() => currentTitle(video, response, items, videoId), null) : '';
       const queueReady = queue === 'ready' || queue === 'unknown';
       const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
@@ -999,7 +1007,7 @@
     async function controlPlayerVolume(type, amount, dispatchBy, originTime) {
       const beforeDeadline = deadlineGuard();
       const inTime = (until = Infinity) => ticks() < until && beforeDeadline(dispatchBy || Infinity) &&
-        (!savedTrackId || matchesSavedSong(readPlayer()));
+        (!savedTarget || matchesSavedSong(readPlayer()));
       if ((originTime && originTime !== globalThis.performance?.timeOrigin) || !inTime()) return false;
       const bar = activeBar();
       if (!bar) return false;

@@ -1188,3 +1188,84 @@ test('a repeated title followed by a leading label cannot authorize a rating or 
   await observe(3, 'Fourth', 'Fourth', 75);
   assert.equal((await live()).key, 'ddddddddddd');
 });
+
+test('saved commands cannot use a stale watch URL during delivery', { timeout: 30000 }, async t => {
+  const { context, worker, music, waitFor } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa');
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; window.originalData = api.getVideoData; });
+  await worker.evaluate(() => {
+    const inject = chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.scripting.executeScript = async options => {
+      if (options.world === 'MAIN' && ['play', 'repeat', 'mute', 'volume_set', 'next'].includes(options.args?.[0])) {
+        await new Promise(resolve => { globalThis.deliverSaved = resolve; });
+      }
+      return inject(options);
+    };
+  });
+  for (const change of ['gap', 'label', 'conflict', 'return']) {
+    for (const command of ['toggle', 'repeat', 'mute', 'volume_set', 'next']) {
+      await page.evaluate(() => {
+        api.getVideoData = originalData;
+        playerBar.querySelector('.title').textContent = 'Fixture song';
+        delete api.getPlayerResponse;
+        index = 0;
+        document.dispatchEvent(new Event('yt-navigate-finish'));
+      });
+      await waitFor(() => worker.evaluate(async () => {
+        const s = await lastPlayer.get();
+        return s?.trackId === 'aaaaaaaaaaa' && !s.displayOnly;
+      }));
+      const input = worker.evaluate(command => localPlayer.savedControl({
+        command, amount: 35, trackKey: 'aaaaaaaaaaa',
+      }), command);
+      await Promise.race([
+        waitFor(() => worker.evaluate(() => !!globalThis.deliverSaved)),
+        input.then(result => assert.fail(command + ' settled before injection ' + JSON.stringify(result))),
+      ]);
+      await page.evaluate(change => {
+        if (change === 'gap') {
+          index = 1;
+          api.getVideoData = () => ({ video_id: '' });
+        }
+        if (change === 'label' || change === 'return') playerBar.querySelector('.title').textContent = 'Other';
+        if (change === 'conflict') api.getPlayerResponse = () => ({ videoDetails: { videoId: tracks[0], title: 'Other' } });
+      }, change);
+      if (change === 'return') {
+        assert.ok(await worker.evaluate(async () => (await localPlayer.check()).player.displayOnly));
+        await page.evaluate(() => { playerBar.querySelector('.title').textContent = 'Fixture song'; });
+        await waitFor(() => worker.evaluate(async () => !!(await localPlayer.check()).player.trackEpoch));
+      }
+      await worker.evaluate(() => { deliverSaved(); globalThis.deliverSaved = null; });
+      assert.equal((await input).reason, 'player-changed', command + ' / ' + change);
+      assert.deepEqual(await page.evaluate(() => [playing, muted, slider.value, playerBar.repeatMode,
+        document.body.dataset.next, document.body.dataset.playRequest]), [false, false, 50, 'NONE', undefined, undefined]);
+    }
+  }
+});
+
+test('a confirmed saved selection permits controls and the requested navigation exactly once',
+  { timeout: 20000 }, async t => {
+    const { context, worker, music, waitFor } = await pairedControlFixture(t);
+    const page = await context.newPage();
+    await page.goto(music + 'watch?v=aaaaaaaaaaa');
+    await page.waitForFunction(() => ready && cued);
+    await page.evaluate(() => { initialized = true; });
+    await waitFor(() => worker.evaluate(async () => {
+      const s = await lastPlayer.get();
+      return s?.trackId === 'aaaaaaaaaaa' && !s.displayOnly;
+    }));
+    // The same confirmed document may temporarily lose its independent title.
+    await page.evaluate(() => { playerTitle = ''; });
+    for (const command of ['like', 'repeat', 'volume_set', 'next']) {
+      const result = await worker.evaluate(command => localPlayer.savedControl({
+        command, amount: 35, trackKey: 'aaaaaaaaaaa',
+      }), command);
+      assert.equal(result.ok, true, command + ' / ' + result.reason);
+    }
+    assert.deepEqual(await page.evaluate(() => {
+      const { like, repeatModes, volume_delta, next } = document.body.dataset;
+      return [like, repeatModes, volume_delta, slider.value, next, index, playing];
+    }), ['1', ' ALL', '1', 35, '1', 1, true]);
+  });
