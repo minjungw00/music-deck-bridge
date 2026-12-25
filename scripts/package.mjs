@@ -4,10 +4,14 @@ import { fileURLToPath } from 'node:url';
 const candidates = process.platform === 'win32'
   ? [['py', ['-3']], ['python', []]]
   : [['python3', []], ['python', []]];
-if (['chrome', 'firefox', 'firefox-signing'].includes(process.argv[2])) await import('./build-player.mjs');
-const firefoxSigning = process.argv[2] === 'firefox-signing';
-const tool = fileURLToPath(new URL(firefoxSigning ? './firefox_sign.py' : './package.py', import.meta.url));
-const args = process.argv.slice(firefoxSigning ? 3 : 2);
+const component = process.argv[2];
+if (['chrome', 'firefox', 'firefox-signing', 'firefox-listed', 'amo'].includes(component)) {
+  await import('./build-player.mjs');
+}
+const script = component === 'firefox-signing' ? './firefox_sign.py'
+  : component === 'firefox-listed' ? './firefox_listed.py' : './package.py';
+const tool = fileURLToPath(new URL(script, import.meta.url));
+const args = process.argv.slice(script === './package.py' ? 2 : 3);
 for (const [command, prefix] of candidates) {
   const probe = spawnSync(command, [...prefix, '-c', 'import sys; sys.exit(sys.version_info < (3, 10))']);
   if (probe.status !== 0) continue;

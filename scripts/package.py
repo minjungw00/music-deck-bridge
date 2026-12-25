@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +38,7 @@ STREAMDECK_FILES = (
 )
 
 
-def stage(component, output):
+def stage(component, output, *, listed=False):
     extension = component in ("chrome", "firefox")
     source = ROOT / ("chrome-extension" if extension else f"streamdeck/{PLUGIN}")
     if output.exists():
@@ -68,9 +69,12 @@ def stage(component, output):
         del manifest["minimum_chrome_version"]
         # Both browsers use storage.session for interrupted document writes.
         version = manifest.pop("version_name", manifest["version"])
+        if listed and version != manifest["version"]:
+            raise ValueError("Firefox must report the stable product version")
         # Firefox rejects version_name. Preserve the display label on the wire.
         (output / "build-version.js").write_text(
-            f"globalThis.MusicDeckBuildVersion = {json.dumps(version)};\n", encoding="utf-8")
+            f"globalThis.MusicDeckBuildVersion = {json.dumps(version)};\n", encoding="utf-8",
+            newline="\n" if listed else None)
         manifest["background"] = {"scripts": ["build-version.js", *modules, "background/firefox-storage.js", "background.js"]}
         manifest["browser_specific_settings"] = {"gecko": {
             "id": "music-deck-bridge@minjungw00.github.io", "strict_min_version": "128.0",
@@ -85,13 +89,68 @@ def stage(component, output):
         shutil.copyfile(ROOT / name, output / name)
 
 
+def stage_candidate(folder, source, version, *, listed=False):
+    stage("firefox", folder, listed=listed)
+    path = folder / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if manifest["version"] != source.removesuffix("-dev"):
+        raise ValueError("Firefox and source versions differ")
+    gecko = manifest["browser_specific_settings"]["gecko"]
+    if listed and ("update_url" in gecko or "update_url" in manifest):
+        raise ValueError("Listed packages must use AMO updates")
+    # One Firefox minimum covers built-in consent on desktop (140) and Android
+    # (142) without opting into Android listing. Temporary ZIPs retain 128.
+    gecko["strict_min_version"] = "142.0"
+    manifest["version"] = version
+    # AMO returned the 1.3.0.1 manifest without a trailing newline. Generate those
+    # exact bytes so the comparison remains strict for every file, including JSON.
+    path.write_bytes(json.dumps(manifest, indent=2).encode("utf-8"))
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def listed_version(source, requested):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}", source):
+        raise ValueError("Listed builds require a stable product version")
+    if not re.fullmatch(re.escape(source) + r"(?:\.[1-9][0-9]{0,8})?", requested or ""):
+        raise ValueError(f"Expected {source} or {source}.N with a positive AMO revision")
+    return requested
+
+
+def write_archive(path, files):
+    # Fixed metadata keeps local rebuilds independent of checkout times and file modes.
+    with zipfile.ZipFile(path, "w") as bundle:
+        for name, data in sorted(files.items()):
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            bundle.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def build_for_amo(folder, output, source, version):
+    listed_version(source, version)
+    files = stage_candidate(folder, source, version, listed=True)
+    output.mkdir(parents=True, exist_ok=True)
+    archive = output / f"music-deck-bridge-firefox-{version}.zip"
+    write_archive(archive, files)
+    return archive, files
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("component", choices=("chrome", "firefox", "streamdeck"))
+    parser.add_argument("component", choices=("chrome", "firefox", "streamdeck", "amo"))
     parser.add_argument("--output", type=Path, help="Separate output directory for a development build")
+    parser.add_argument("amo_version", nargs="?")
     args = parser.parse_args()
+    if args.amo_version is not None and args.component != "amo":
+        parser.error("Only amo accepts a package version")
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     output = args.output.resolve() if args.output else ROOT / "dist"
+    if args.component == "amo":
+        with tempfile.TemporaryDirectory() as tmp:
+            archive, _ = build_for_amo(Path(tmp) / "extension", output / "amo", version,
+                                       args.amo_version if args.amo_version is not None else version)
+            print(archive)
+        return
     staged = output / "staging" / (PLUGIN if args.component == "streamdeck" else f"{args.component}-extension")
     stage(args.component, staged)
     if args.component != "streamdeck":

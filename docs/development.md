@@ -6,6 +6,7 @@ Use the [installation guides](installation.en.md) for normal use. This guide cov
 - [Local checks](#local-checks)
 - [Source files](#source-files)
 - [Firefox signing](#firefox-signing)
+- [Firefox store submission](#firefox-store-submission)
 - [Browser development builds](#browser-development-builds)
 - [Browser integration regression](#browser-integration-regression)
 - [Packaging](#packaging)
@@ -87,6 +88,30 @@ If verification fails, keep the original XPI. Use the same source files as the s
 Signing candidates require Firefox 142+ so the manifest can use [Firefox's built-in data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) on both desktop and Android without advertising Android support. The temporary ZIP retains its Firefox 128 minimum for local development. Older browsers may ignore the data declaration. Review [data handling](../PRIVACY.md) before submitting.
 
 **한국어** `npm run check:firefox -- 1.3.0.1`은 로컬 검사만 수행합니다. 실제로 Mozilla에 비공개 서명을 요청할 때는 미사용 버전을 확인한 뒤 `npm run sign:firefox -- <미사용 버전>`을 실행하세요. 터미널에서 JWT issuer와 secret을 입력하면 화면에 표시되지 않습니다. 다운로드 후 검사에 실패하면 재제출하지 않고 `npm run recover:firefox -- 1.3.0.1`로 복구하세요. 직접 받은 XPI가 있으면 마지막에 파일 경로를 추가하세요. 서명된 XPI는 Firefox 142 이상에서 `about:addons`의 **파일에서 부가 기능 설치**로 설치할 수 있습니다.
+
+## Firefox store submission
+
+From a stable Git checkout with the locked development dependencies installed, check the version history in the [AMO Developer Hub](https://addons.mozilla.org/developers/addons). The local tool cannot check remote or pending AMO submissions. For the first public revision of the self-distributed 1.4.0 release, run
+
+```sh
+npm run package:amo -- 1.4.0.1
+```
+
+Use the stable product version for a new release or append a positive fourth number for a packaging revision. The fourth number affects only the Firefox manifest. If the matching unlisted product XPI is present locally, the tool checks that the extension payload differs only in that version. Use a new product release for functional changes.
+
+The command runs Mozilla lint, extracts the review source in a separate temporary directory, installs its locked esbuild dependency and runs `npm run build-for-amo`. It checks every file against the unsigned upload. npm may need registry access. No AMO credentials or uploads are involved. A different existing output directory is preserved.
+
+Use **Upload a New Version** on the existing Music Deck Bridge add-on and choose **On this site**. Under `dist/firefox-listed/<version>/` select the following files.
+
+| File | Destination |
+| --- | --- |
+| `music-deck-bridge-firefox-<version>.zip` | Extension upload |
+| `music-deck-bridge-firefox-source-<version>.zip` | Source code upload with reviewer README and pinned build script |
+| `BUILD-INFO.json`, `SHA256SUMS.txt` | Keep locally with the submission record |
+
+The review ZIP contains its own package files. After extraction, `npm ci` and `npm run build-for-amo` reproduce the extension ZIP under `dist/amo/`. In the repository, pass the revision explicitly, for example `npm run build-for-amo -- 1.4.0.1`, to rebuild only the extension. The [unlisted signing command](#firefox-signing) consumes a version on AMO and is unnecessary for a listed submission.
+
+**한국어** 기존 확장 프로그램의 버전 목록에서 미사용 번호를 확인하고 `npm run package:amo -- 1.4.0.1`을 실행하세요. `dist/firefox-listed/1.4.0.1/`의 일반 ZIP은 확장 프로그램, `-source-` ZIP은 심사용 소스입니다. 기존 Music Deck Bridge의 새 버전 업로드에서 **On this site**를 선택하세요. 패키지 생성 과정에는 Mozilla 제출이나 JWT 입력이 없습니다.
 
 ## Browser development builds
 

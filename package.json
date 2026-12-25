@@ -18,6 +18,8 @@
     "pretest:browser": "npm run build:player && npm run build:plugin",
     "check": "node scripts/check.mjs",
     "build:firefox": "node scripts/package.mjs firefox",
+    "build-for-amo": "node scripts/package.mjs amo",
+    "package:amo": "node scripts/package.mjs firefox-listed",
     "check:firefox": "node scripts/package.mjs firefox-signing check",
     "sign:firefox": "node scripts/package.mjs firefox-signing sign",
     "recover:firefox": "node scripts/package.mjs firefox-signing recover",

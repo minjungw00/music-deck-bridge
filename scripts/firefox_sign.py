@@ -14,7 +14,7 @@ import tempfile
 import warnings
 import zipfile
 
-from package import ROOT, stage
+from package import ROOT, stage_candidate
 
 
 def submission_version(source, requested):
@@ -27,22 +27,6 @@ def submission_version(source, requested):
     if tuple(map(int, requested.split(".")[:3])) >= tuple(map(int, source[:-4].split("."))):
         raise ValueError("The AMO test version must sort before the target release")
     return requested
-
-
-def stage_candidate(folder, source, version):
-    stage("firefox", folder)
-    path = folder / "manifest.json"
-    manifest = json.loads(path.read_text(encoding="utf-8"))
-    if manifest["version"] != source.removesuffix("-dev"):
-        raise ValueError("Firefox and source versions differ")
-    # One Firefox minimum covers built-in consent on desktop (140) and Android
-    # (142) without opting into Android listing. Temporary ZIPs retain 128.
-    manifest["browser_specific_settings"]["gecko"]["strict_min_version"] = "142.0"
-    manifest["version"] = version
-    # AMO returned the 1.3.0.1 manifest without a trailing newline. Generate those
-    # exact bytes so the comparison remains strict for every file, including JSON.
-    path.write_bytes(json.dumps(manifest, indent=2).encode("utf-8"))
-    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
 
 def verify_payload(archive, expected, *, signed):
