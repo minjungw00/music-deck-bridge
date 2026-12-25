@@ -72,7 +72,7 @@
           try {
             const tabs = await musicTabs(chrome);
             result = await post('/browser-listen', { token, workerId,
-              ...(tabs ? { clientIds: tabs.map(tab => tab.id) } : { siteAccess: false }),
+              siteAccess: tabs !== null, ...(tabs && { clientIds: tabs.map(tab => tab.id) }),
               ...root.MusicDeckProtocol.browserCapabilities }, 15500);
           }
           catch (error) {

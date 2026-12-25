@@ -1231,6 +1231,51 @@ test('denied access blocks queued and fresh actions before target validation, th
   assert.equal(h.commands.errorFor(action), '');
 });
 
+test('only a confirmed Music permission grant resolves all access warnings for that browser before input', async () => {
+  const history = createDeckHistory();
+  const firefox = harness({ history: history.forBrowser('firefox') });
+  const chrome = harness({ history: history.forBrowser('chrome') });
+  const action = name => ({ action: 'io.github.minjungw00.musicdeckbridge.' + name });
+  const play = action('toggle'), mute = action('mute'), other = action('like');
+  function poll(h, siteAccess) {
+    h.commands.listenBrowser({ reply() {}, onClose() {} }, { siteAccess, concurrent: true });
+  }
+  poll(chrome, false);
+  await chrome.commands.request('like', 0, { action: other });
+  poll(firefox, false);
+  await firefox.commands.request('toggle', 0, { action: play });
+  await firefox.commands.request('mute', 0, { action: mute });
+  const failure = { ...history.latest };
+  firefox.commands.refreshBrowserPoll();
+  poll(firefox, undefined);
+  assert.equal(firefox.commands.errorFor(play), 'site-access-required');
+  assert.equal(history.latest.recovered, false);
+  poll(firefox, true);
+  assert.equal(firefox.commands.errorFor(play), '');
+  assert.equal(firefox.commands.errorFor(mute), '');
+  assert.equal(firefox.commands.lastError, '');
+  assert.deepEqual(history.latest, { ...failure, recovered: true });
+  assert.equal(chrome.commands.errorFor(other), 'site-access-required');
+  poll(firefox, false);
+  await firefox.commands.request('toggle', 0, { action: play });
+  assert.equal(firefox.commands.errorFor(play), 'site-access-required');
+  assert.equal(history.latest.recovered, false);
+  assert.notEqual(history.latest.id, failure.id);
+});
+
+test('permission confirmation leaves unrelated connection failures intact', async () => {
+  const history = createDeckHistory();
+  const h = harness({ history: history.forBrowser('firefox') });
+  const key = { action: 'io.github.minjungw00.musicdeckbridge.toggle' };
+  const poll = h.channel(true);
+  const pending = h.commands.request('toggle', 0, { action: key });
+  h.commands.acknowledge(poll.replies[0].data.commands[0].id, false, 'bridge-unavailable');
+  assert.equal(await pending, false);
+  h.commands.listenBrowser({ reply() {}, onClose() {} }, { siteAccess: true });
+  assert.equal(h.commands.errorFor(key), 'bridge-unavailable');
+  assert.equal(history.latest.recovered, false);
+});
+
 test('only a bounded restriction on the matching failed command overrides its input snapshot', async () => {
   const history = createDeckHistory();
   const track = { title: 'Song', controlIssues: { volume: 'disabled' }, lastMediaSyncAt: 1000 };

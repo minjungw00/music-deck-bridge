@@ -83,6 +83,11 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     browserWaiter?.reply({ commands: [] });
     const restarted = previous?.concurrent && connectionId !== previous.connectionId;
     if (restarted) lifecycle.disconnect();
+    // A poll gap or a legacy peer omitting the field cannot prove a grant.
+    if (capabilities.siteAccess === true) {
+      history?.confirmSiteAccess();
+      if (lastCommandError === 'site-access-required') lastCommandError = '';
+    }
     const source = { clientIds, workerId, restarted };
     restoreBatch(browserRequests.values(), source, startup.tabPending);
     const restoring = restoringPlayer(source, previous?.restoring, selectedEntry);

@@ -156,7 +156,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     }
     return commands.listenBrowser({ ...channel, onDelivery: session.contact }, {
       ...protocol.readBrowserCapabilities(body), workerId: body.workerId,
-      ...(body.siteAccess === false ? { siteAccess: false } : { clientIds: body.clientIds }),
+      siteAccess: body.siteAccess, clientIds: body.siteAccess === false ? undefined : body.clientIds,
     });
   }
 

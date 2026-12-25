@@ -1,11 +1,12 @@
 'use strict';
 const { monotonicNow } = require('../domain/clock.cjs');
 
-const CONNECTION = new Set(['site-access-required', 'pairing-required', 'authorization-lost', 'extension-unavailable',
+const CONNECTION = new Set(['pairing-required', 'authorization-lost', 'extension-unavailable',
   'bridge-unavailable', 'invalid-protocol', 'protocol-incompatible']);
 const PLAYBACK = new Set(['toggle', 'prev', 'next']);
 
 function recoveryScope(command, amount, error) {
+  if (error === 'site-access-required') return 'site-access';
   if (CONNECTION.has(error)) return 'connection';
   if (['receiver-unavailable', 'injection-unavailable'].includes(error)) return 'receiver';
   if (error === 'autoplay-blocked') return 'autoplay';
@@ -37,6 +38,10 @@ function createDeckHistory({ now = monotonicNow } = {}) {
         cancelPlaybackCheck();
       },
       cancelPlaybackCheck,
+      confirmSiteAccess() {
+        const flag = pending.get('site-access');
+        if (flag) resolve(flag, flag.id);
+      },
       fail(failure, amount) {
         const scope = recoveryScope(failure.command, amount, failure.error);
         if (scope === 'autoplay') cancelPlaybackCheck();
@@ -51,7 +56,7 @@ function createDeckHistory({ now = monotonicNow } = {}) {
         if (!deck || !pending.size) return;
         // Capture each generation before dispatch. Late acknowledgements must
         // not resolve failures that occurred while the command was in flight.
-        const scopes = ['connection', recoveryScope(command, amount)];
+        const scopes = ['connection', 'site-access', recoveryScope(command, amount)];
         if (command !== 'open') scopes.push('receiver');
         const matches = scopes.map(scope => pending.get(scope)).filter(Boolean).map(flag => [flag, flag.id]);
         let attempt;

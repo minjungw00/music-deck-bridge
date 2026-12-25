@@ -368,6 +368,8 @@ test('paired worker listens without music tabs and acknowledges each command onc
   };
   await h.api.startBrowserListener();
   assert.ok(requests[0][0].endsWith('/browser-listen'));
+  assert.equal(requests[0][1].siteAccess, true);
+  assert.deepEqual(requests[0][1].clientIds, []);
   const acknowledgment = requests.find(([url]) => url.endsWith('/browser-result'));
   assert.equal(acknowledgment[1].id, 'request');
   assert.equal(acknowledgment[1].ok, true);
