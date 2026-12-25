@@ -77,6 +77,23 @@
     return known?.title ? 'confirmed' : 'unresolved';
   }
 
+  // A newer observation may fill an empty credit but cannot replace one
+  // captured by the sender or a preceding request for this selection.
+  function restoreArtist(input, saved, prior) {
+    let captured = input.savedArtist;
+    if (!normalizeTrackId(input.trackKey)) {
+      let labels;
+      try { labels = JSON.parse(input.trackKey); } catch { return null; }
+      if (!Array.isArray(labels) || labels.length !== 2 || labels[0] !== saved.title ||
+          typeof labels[1] !== 'string' || (captured && labels[1] && captured !== labels[1])) return null;
+      captured ||= labels[1];
+    }
+    const expected = captured || prior || saved.artist || '';
+    if (typeof expected !== 'string' || expected.length > 180 ||
+        (prior && prior !== expected) || (saved.artist && saved.artist !== expected)) return null;
+    return expected;
+  }
+
   function artistStatus(expected, actual) {
     if (!expected || expected === actual) return 'ready';
     return actual ? 'changed' : 'waiting';
@@ -350,7 +367,7 @@
     return merged;
   }
   const api = Object.freeze({ normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, restorableTrackId, retainPlayerId, createTrackMemory, normalizeControlIssues,
-    artistStatus, restoreStatus, unreadableVolume, observedVolume, mergePlaybackObservation });
+    restoreArtist, artistStatus, restoreStatus, unreadableVolume, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;
 })(globalThis);

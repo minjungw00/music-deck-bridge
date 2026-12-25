@@ -957,14 +957,16 @@ test('a layout hint belongs to the browser and input that failed', async () => {
 
 test('a cold Deck rating captures the saved song once and requires target support', async () => {
   for (const strictTargets of [true, false]) {
-    let saved = { title: 'B', trackId: 'bbbbbbbbbbb' };
+    let saved = { title: 'B', trackId: 'bbbbbbbbbbb', artist: 'Original' };
     const h = harness({ savedTrack: () => saved });
     const input = h.commands.request('like');
+    saved.artist = 'Replacement';
     saved = { title: 'A', trackId: 'aaaaaaaaaaa' };
     const poll = h.channel(true, true, true, [1], true, 'worker', strictTargets);
     if (strictTargets) {
       const [command] = poll.replies[0].data.commands;
       assert.equal(command.trackKey, 'bbbbbbbbbbb');
+      assert.equal(command.savedArtist, 'Original');
       h.commands.acknowledge(command.id, true);
       assert.equal(await input, true);
     } else {

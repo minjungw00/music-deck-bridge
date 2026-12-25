@@ -863,3 +863,25 @@ test('a saved rating keeps the artist captured by the Deck even if the saved bro
     else assert.deepEqual(h.calls.map(([op]) => op), ['query']);
   }
 });
+
+test('queued URL ratings keep the first browser credit even with an older sender', async () => {
+  for (const artist of ['Artist', '', 'Other']) {
+    const h = harness({ pageId: 'restored', response: async msg => {
+      if (msg.id === 'first') {
+        await vm.runInContext('lastPlayer', h.context).observe({ id: 100 }, {
+          title: 'Song', artist, trackConfirmed: true, trackId: 'aaaaaaaaaaa',
+        });
+        return { ok: false, reason: 'player-changed' };
+      }
+      return { ok: true };
+    } });
+    h.storage.lastTrack = { title: 'Song', artist: 'Artist', trackId: 'aaaaaaaaaaa' };
+    const input = { source: 'deck', startup: true, trackKey: 'aaaaaaaaaaa' };
+    const results = await Promise.all(['first', 'second'].map(id => h.api.performBrowserCommand({
+      ...input, type: id === 'first' ? 'like' : 'dislike', id,
+    })));
+    assert.deepEqual(results, [false, artist !== 'Other']);
+    assert.deepEqual(h.calls.filter(c => c[0] === 'message').map(c => c[2].command.savedArtist),
+      artist === 'Other' ? ['Artist'] : ['Artist', 'Artist']);
+  }
+});

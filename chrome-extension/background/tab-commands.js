@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
-  const { normalizePlaylistId, normalizeTrackId, restorableTrackId } = root.MusicDeckTrackIdentity;
+  const { normalizePlaylistId, normalizeTrackId, restorableTrackId, restoreArtist } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
   const commandOrigin = source => ['deck', 'popup', 'standalone'].includes(source) ? source : 'unknown';
   const savedDeckTarget = command => command.source === 'deck' && command.preferredTabId == null &&
@@ -17,17 +17,6 @@
       if (opening?.status === 'loading' && !opening.discarded) return 'loading';
     }
     return 'lost';
-  }
-
-  // An API-only key carries the labels the Deck displayed. The browser
-  // may have saved a newer observation before this command arrived.
-  function ratingArtist(command, saved) {
-    if (normalizeTrackId(command.trackKey)) return saved.artist;
-    let labels;
-    try { labels = JSON.parse(command.trackKey); } catch { return null; }
-    if (!Array.isArray(labels) || labels.length !== 2 || labels[0] !== saved.title ||
-        typeof labels[1] !== 'string' || (labels[1] && saved.artist && labels[1] !== saved.artist)) return null;
-    return labels[1] || saved.artist;
   }
 
   function createTabCommandExecutor({ chrome, contentScripts, lastPlayer, blocked = () => false }) {
@@ -178,11 +167,14 @@
           return failed('player-changed');
         }
         if (restoringRating) {
-          savedArtist = ratingArtist(command, saved);
+          // Older senders may omit the credit. Bind it once for all
+          // pending ratings in this restore, before the first tab opens.
+          savedArtist = restoreArtist(command, saved, slot.target.savedArtist);
           if (savedArtist === null) {
             recordFailure(command.type, { reason: 'player-changed' });
             return failed('player-changed');
           }
+          slot.target.savedArtist ||= savedArtist;
         }
       }
       let opened = command.nativeLaunched === true;

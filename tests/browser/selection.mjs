@@ -379,7 +379,7 @@ test('closing a waiting rating releases the next saved song without replaying th
 });
 
 for (const before of [true, false]) for (const after of [true, false]) for (const late of ['match', 'conflict']) {
-  test(`saved rating with a delayed artist (${form(before)} to ${form(after)}, ${late})`, async t => {
+  test(`queued saved ratings with a delayed artist (${form(before)} to ${form(after)}, ${late})`, async t => {
     const { browser, worker, settings, selectedTrack, postEvent } = await createRuntime(t);
     settings.homeTrack = { index: 2, watch: before };
     const page = await browser.newPage();
@@ -392,17 +392,21 @@ for (const before of [true, false]) for (const after of [true, false]) for (cons
       document.querySelector('.byline').textContent = '';
     }));
     const command = before ? 'dislike' : 'like';
-    await postEvent(command);
+    // Capture all three before the restored tab publishes a new artist.
+    const other = before ? 'like' : 'dislike';
+    for (const input of [command, command, other]) await postEvent(input);
     const restored = await until(() => browser.pages().find(p => p.url().startsWith(musicURL)), 'restoring');
     await restored.waitForFunction(() => ready && cued);
     assert.deepEqual(await worker.evaluate(() => acknowledgments), []);
     assert.equal(await restored.evaluate(key => document.body.dataset[key], command), undefined);
     await restored.evaluate(late => {
       document.querySelector('.byline').textContent = late === 'match' ? 'Fixture artist' : 'Other';
+      document.dispatchEvent(new Event('yt-navigate-finish'));
     }, late);
-    const ack = await until(() => worker.evaluate(() => acknowledgments[0]), 'rating result');
-    assert.equal(ack.reason || ack.ok, late === 'match' ? true : 'player-changed');
-    assert.equal(await restored.evaluate(key => document.body.dataset[key], command), late === 'match' ? '1' : undefined);
+    const results = await until(() => worker.evaluate(() => acknowledgments.length === 3 && acknowledgments), 'rating results');
+    assert.deepEqual(results.map(ack => ack.reason || ack.ok), Array(3).fill(late === 'match' ? true : 'player-changed'));
+    const counts = await restored.evaluate(keys => keys.map(key => Number(document.body.dataset[key] || 0)), [command, other]);
+    assert.deepEqual(counts, late === 'match' ? [2, 1] : [0, 0]);
   });
 }
 

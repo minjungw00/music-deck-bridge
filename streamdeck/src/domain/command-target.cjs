@@ -1,5 +1,5 @@
 'use strict';
-const { targetFields, isQueueControl, isRatingCommand, canRestoreTab } = require('../../../chrome-extension/command-policy.js');
+const { targetFields, savedTargetFields, isQueueControl, isRatingCommand, canRestoreTab } = require('../../../chrome-extension/command-policy.js');
 const { trackKey, knownTrackId, restorableTrackId } = require('../../../chrome-extension/track-identity.js');
 
 // Keep the input's identity independent of later polls, selection and launch state.
@@ -11,13 +11,14 @@ function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, liste
   const saved = !state?.displayOnly && !track && (rating || (queue && !popup)) ? savedTrack() : null;
   const song = track || (rating && restorableTrackId(saved) ? saved : null);
   const queueSource = state?.playlistId ? state : saved;
+  const fields = rating && !track ? savedTargetFields : targetFields;
   return Object.freeze({
     popup, tabId: entry ? Number(entry[0]) : null,
     pageId: type !== 'open' ? track?.pageId : undefined,
     workerId: state?.workerId,
     trackKey: rating && song?.title && knownTrackId(song) ? trackKey(song) : undefined,
     playerKey: playerKey || (queue && track ? trackKey(track) : undefined),
-    ...targetFields(type, rating ? song : queueSource),
+    ...fields(type, rating ? song : queueSource),
     queueStartup: queue && !popup && (!track || !listening),
     refresh: stale, cold: !popup && !track,
   });
@@ -90,6 +91,7 @@ function deliveryPlan(request, poll, selectedEntry) {
       ...(trackKey && { trackKey }), ...(playerKey && { playerKey }),
       ...(refreshPlayer && { refreshPlayer: true }), ...(queueStartup && { queueStartup: true }),
       ...targetFields(type, target),
+      ...(target.savedArtist && { savedArtist: target.savedArtist }),
     },
   };
 }

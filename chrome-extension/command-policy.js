@@ -25,7 +25,10 @@
   // A saved command can create a tab. Bind every such request to the
   // displayed song, including queue, transport and volume controls.
   function savedTargetFields(type, player) {
-    return { ...targetFields(type, player), ...(player?.playerTrackId && { playerTrackId: player.playerTrackId }) };
+    // The watch key encodes only the video ID. Preserve the displayed
+    // credit before a later publication can replace the saved record.
+    return { ...targetFields(type, player), ...(player?.playerTrackId && { playerTrackId: player.playerTrackId }),
+      ...(player?.trackId && player.artist && { savedArtist: player.artist }) };
   }
   function matchesTarget(type, input, player) {
     return Object.entries(targetFields(type, input)).every(([key, value]) => player?.[key] === value);
