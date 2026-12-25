@@ -924,33 +924,30 @@
       } catch { return { status: 'error' }; }
     }
 
-    // The selected index can lag the player. Use only rows for this ID.
-    // A conflict (null) must also veto a click in the final page task.
-    function currentTitle(video, response, items, index, id) {
-      const text = value => typeof value === 'string' ? value.trim().slice(0, 256) : '';
-      const primary = text(video?.title);
-      if (primary || !id) return primary;
+    // The queue index can lag, and even the selected ID may occur twice.
+    // Missing evidence ('') allows a cached title. Conflicts (null) revoke it.
+    function currentTitle(video, response, items, id) {
+      if (!id) return '';
+      let match = '';
+      function agrees(value) {
+        if (typeof value !== 'string') return true;
+        const title = value.replace(/\s+/g, ' ').trim();
+        if (!title) return true;
+        if (!match) match = title;
+        return match === title;
+      }
       const details = response?.videoDetails;
-      if (details?.videoId === id && text(details.title)) return text(details.title);
-      function rowTitle(item) {
+      if (!agrees(video?.title) || (details?.videoId === id && !agrees(details.title))) return null;
+      const rows = Array.isArray(items) ? items : Object.values(items ?? {});
+      for (const item of rows) {
         const row = item?.playlistPanelVideoRenderer ??
           item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer ?? item;
-        if (row?.videoId !== id) return '';
+        if (row?.videoId !== id) continue;
         const title = row.title;
-        if (Array.isArray(title?.runs)) return text(title.runs.map(run => run.text).join(''));
-        return text(title?.simpleText ?? title);
+        const value = Array.isArray(title?.runs) ? title.runs.map(run => run?.text).join('') : title?.simpleText ?? title;
+        if (!agrees(value)) return null;
       }
-      if (!Array.isArray(items) || items.length > 2048) {
-        return Number.isSafeInteger(index) && index >= 0 ? rowTitle(items?.[index]) : '';
-      }
-      let match = '';
-      for (const item of items) {
-        const title = rowTitle(item);
-        if (!title) continue;
-        if (match && match !== title) return null;
-        match = title;
-      }
-      return match;
+      return match.slice(0, 256);
     }
 
     function readPlayer({ bar } = resolveBar()) {
@@ -979,7 +976,7 @@
       const { status: queue, items } = readQueue(bar);
       const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
       const videoTitle = type === 'state' || type === 'like' || type === 'dislike'
-        ? observe(() => currentTitle(video, response, items, index, videoId), '') : '';
+        ? observe(() => currentTitle(video, response, items, videoId), null) : '';
       const queueReady = queue === 'ready' || queue === 'unknown';
       const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
       // The popup's state probe checks the same loaded-track toggle route.

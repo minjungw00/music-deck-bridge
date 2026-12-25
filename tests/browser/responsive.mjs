@@ -553,6 +553,10 @@ test('state and final rating use only fallback titles tied to this video ID', as
   assert.equal((await press()).reason, 'player-changed');
   assert.deepEqual(await logs(), []);
   await page.evaluate(() => { bar.playerApi.getVideoData = () => ({ video_id: song, title: 'Song' }); });
+  assert.equal((await state()).observedTitle, null);
+  assert.equal((await press()).reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
+  await page.evaluate(() => { bar.queue.getItems = () => []; });
   assert.equal((await state()).observedTitle, 'Song');
   assert.equal((await press()).ok, true);
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
@@ -584,4 +588,47 @@ test('a delayed queue index still resolves a unique ID and ignores unrelated or 
   assert.equal((await state()).observedTitle, null);
   assert.equal((await press()).reason, 'player-changed');
   assert.deepEqual(await logs(), []);
+});
+
+test('all available titles for the current ID must agree before a rating', async t => {
+  const { page, state, logs } = await openPlayer(t);
+  const press = () => page.evaluate(() => run('like', { trackId: song, title: 'Song', rating: 'LIKE' }));
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/watch?v=' + song);
+    bar.querySelector('.like').onclick = () => log.push(song);
+    bar.playerApi.getVideoData = () => ({ video_id: song, title: 'Song' });
+    bar.playerApi.getPlayerResponse = () => ({ videoDetails: { videoId: song, title: 'Other' } });
+  });
+  assert.equal((await state()).observedTitle, null);
+  assert.equal((await press()).reason, 'player-changed');
+  await page.evaluate(() => {
+    bar.playerApi.getVideoData = () => ({ video_id: song });
+    bar.playerApi.getPlayerResponse = () => ({ videoDetails: { videoId: song, title: 'Song' } });
+    bar.queue = { getItems: () => [{ videoId: song, title: 'Other' }] };
+  });
+  assert.equal((await state()).observedTitle, null);
+  assert.equal((await press()).reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
+  await page.evaluate(() => { bar.queue.getItems = () => [{ videoId: song, title: ' Song  ' }]; });
+  assert.equal((await state()).observedTitle, 'Song');
+  assert.equal((await press()).ok, true);
+  assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
+});
+
+test('a duplicate ID beyond row 2048 can veto a selected queue title', async t => {
+  const { page, state, logs } = await openPlayer(t);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/watch?v=' + song);
+    bar.querySelector('.like').onclick = () => log.push(song);
+    window.rows = [{ videoId: song, title: 'Song' }, ...Array(2047).fill({ videoId: 'bbbbbbbbbbb' })];
+    bar.queue = { getItems: () => rows, getCurrentItemIndex: () => 0 };
+  });
+  assert.equal((await state()).observedTitle, 'Song');
+  await page.evaluate(() => rows.push({ videoId: song, title: 'Other' }));
+  assert.equal((await state()).observedTitle, null);
+  const result = await page.evaluate(() => run('like', { trackId: song, title: 'Song', rating: 'LIKE' }));
+  assert.equal(result.reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
+  await page.evaluate(() => { rows.at(-1).title = 'Song'; });
+  assert.equal((await state()).observedTitle, 'Song');
 });
