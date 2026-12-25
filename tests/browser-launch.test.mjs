@@ -711,3 +711,22 @@ test('reopening a saved video includes only a validated playlist ID', async () =
       'https://music.youtube.com/watch?v=aaaaaaaaaaa' + (playlistId === 'PLfirst' ? '&list=PLfirst' : ''));
   }
 });
+
+test('a stale saved Deck target cannot open or operate a tab after a missed publication', async () => {
+  for (const type of ['like', 'dislike', 'repeat', 'shuffle']) {
+    const rating = ['like', 'dislike'].includes(type);
+    for (const tabs of [[], [{ id: 4 }]]) {
+      for (const saved of [null, { playerTrackId: 'ccccccccccc', playlistId: 'PLother' },
+        { trackId: 'aaaaaaaaaaa', playlistId: 'PLsame', displayOnly: true }]) {
+        const h = harness({ tabs: [...tabs] });
+        if (saved) h.storage.lastTrack = { title: 'Song', ...saved };
+        const diagnostic = {};
+        const input = { type, source: 'deck', startup: true, ...(rating ?
+          { trackKey: 'aaaaaaaaaaa' } : { queueStartup: true, playlistId: 'PLsame' }) };
+        assert.equal(await h.api.performBrowserCommand(input, undefined, diagnostic), false, type);
+        assert.equal(diagnostic.reason, 'player-changed');
+        assert.deepEqual(h.calls.map(([name]) => name), ['query']);
+      }
+    }
+  }
+});

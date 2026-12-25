@@ -1,10 +1,10 @@
 'use strict';
 (function (root) {
   const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
-  const { normalizePlaylistId, normalizeTrackId } = root.MusicDeckTrackIdentity;
+  const { normalizePlaylistId, normalizeTrackId, restorableTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
 
-  function createTabCommandExecutor({ chrome, contentScripts, blocked = () => false }) {
+  function createTabCommandExecutor({ chrome, contentScripts, lastPlayer, blocked = () => false }) {
     const diagnostics = root.MusicDeckCommandDiagnostics.create();
     const development = (globalThis.MusicDeckBuildVersion || chrome.runtime.getManifest?.().version_name)?.endsWith('-dev');
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -59,8 +59,9 @@
       const queueStartup = isQueueControl(command.type) && command.queueStartup === true;
       // Only a Deck rating captured without a live player may cross from
       // a watch URL to an API-only player or back during restoration.
-      const restoringRating = command.source === 'deck' && isRatingCommand(command.type) &&
-        command.preferredTabId == null && !command.pageId && !command.playerKey && !command.trackEpoch;
+      const savedDeck = command.source === 'deck' && command.preferredTabId == null &&
+        !command.pageId && !command.playerKey && !command.trackEpoch;
+      const restoringRating = savedDeck && isRatingCommand(command.type);
       let deadline = expiresAt;
       let retries = 0, lastRetry;
       const retryLater = () => wait(Math.min(200, Math.max(0, deadline - current())));
@@ -100,6 +101,18 @@
       if (decision.error) {
         recordFailure(command.type, { reason: decision.error });
         return failed(decision.error);
+      }
+      // Check before opening or activating anything. The new tab can replace
+      // the saved record, so it cannot prove what was selected at capture.
+      if (restoringRating || (savedDeck && queueStartup && command.playlistId)) {
+        const saved = await lastPlayer.get();
+        const id = normalizeTrackId(command.trackKey) || normalizeTrackId(command.playerTrackId);
+        if (!saved || saved.displayOnly || (restoringRating
+          ? !id || restorableTrackId(saved) !== id
+          : saved.playlistId !== command.playlistId)) {
+          recordFailure(command.type, { reason: 'player-changed' });
+          return failed('player-changed');
+        }
       }
       let opened = command.nativeLaunched === true;
       if (!tab) {
