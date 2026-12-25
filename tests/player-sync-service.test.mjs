@@ -27,7 +27,8 @@ function localCache(scripting) {
 function harness({ page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
   const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
-  const requests = [], applied = [];
+  const requests = [], applied = [], closures = [];
+  let token = paired ? 'fixture-token' : null;
   // Wait for publication itself, including asynchronous page guard writes.
   let nextPublication = deferred();
   async function waitForPublication() {
@@ -46,7 +47,7 @@ function harness({ page = {}, lastPlayer, observe = async () => [], paired = tru
   lastPlayer ??= localCache(scripting).cache;
   const players = context.MusicDeckPlayerSyncService.create({
     chrome: { scripting }, lastPlayer,
-    client: { pairedToken: async () => paired ? 'fixture-token' : null, blocked: () => false,
+    client: { pairedToken: async () => token, blocked: () => false,
       post(route, body) {
         if (route === '/sync') {
           assert.equal(body.browserCommands, true);
@@ -58,12 +59,14 @@ function harness({ page = {}, lastPlayer, observe = async () => [], paired = tru
           });
         }
         assert.equal(route, '/player-closed');
+        closures.push(body);
         present = false; applied.push('closed');
         return Promise.resolve({ ok: true });
       } },
     browserChannel: { start() {} }, pageControls: { playerPlayback() {} },
   });
-  return { players, requests, waitForPublication, applied, lastPlayer, get published() { return published; }, get present() { return present; },
+  return { players, requests, waitForPublication, applied, lastPlayer, closures, pair(value) { token = value; },
+    get published() { return published; }, get present() { return present; },
     sync: (title, fields, id = 7) => players.synchronize('sync', { title, ...fields }, { tab: { id }, frameId: 0 }) };
 }
 
@@ -469,5 +472,29 @@ test('a repeated loading URL stays provisional throughout MAIN reads and a confl
     }
     if (api === 'bbbbbbbbbbb') assert.equal(after.trackId, '');
     if (!confirmed) assert.equal(trackIdentity.knownTrackId(h.published), '');
+  }
+});
+
+test('a failed final snapshot stays bound to its original selection and pairing through retirement', async () => {
+  for (const change of ['none', 'selection', 'pairing', 'unpair', 'disputed']) {
+    const h = harness({ observe: async () => [{ result: {
+      observedTrackId: 'aaaaaaaaaaa', observedTitle: change === 'disputed' ? 'Other' : 'Song',
+    } }] });
+    const sync = h.sync('Song', { trackConfirmed: true, trackId: 'aaaaaaaaaaa' });
+    await h.waitForPublication();
+    h.players.onRemoved(7);
+    if (change === 'selection') await h.lastPlayer.observe({ id: 8 }, { title: 'Other', trackConfirmed: true });
+    if (change === 'pairing') h.pair('next-pair');
+    if (change === 'unpair') h.pair(null);
+    h.requests[0].reject(Error('lost reply'));
+    await assert.rejects(sync, /lost reply/);
+    await flush();
+    assert.equal(h.closures.length, change === 'unpair' ? 0 : 1);
+    const state = h.closures[0]?.state;
+    if (change === 'none') assert.equal(trackIdentity.restorableTrackId(state), 'aaaaaaaaaaa');
+    else if (change === 'disputed') {
+      assert.equal(state.displayOnly, true);
+      assert.equal(trackIdentity.restorableTrackId(state), '');
+    } else assert.equal(state, undefined);
   }
 });

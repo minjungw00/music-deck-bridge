@@ -101,10 +101,14 @@
           if (others.length) await Promise.all(others.map(retire));
           if (tab.latest !== input || tab.retiring || client.blocked()) return inactive;
         }
+        const snapshot = { state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) };
         tab.inFlight = forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
-          ...(unacknowledged.size && { closedClientIds: [...unacknowledged] }),
-          state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) });
+          ...snapshot });
         try { return await tab.inFlight; }
+        catch (error) {
+          if (input.captured) input.failed = { token, snapshot };
+          throw error;
+        }
         finally { tab.inFlight = null; }
       };
       // Documents in the same tab can overlap during navigation or pagehide.
@@ -115,11 +119,16 @@
       try { return await publication; }
       finally { if (tab.publication === publication) tab.publication = null; }
     }
-    async function forward(route, body, timeout) {
+    async function publish(route, body, timeout) {
+      if (unacknowledged.size) body.closedClientIds = [...unacknowledged];
       const result = await post(route, body, timeout);
       if (body.closedClientIds && result.retired === true) {
         for (const id of body.closedClientIds) unacknowledged.delete(id);
       }
+      return result;
+    }
+    async function forward(route, body, timeout) {
+      const result = route === '/sync' ? await publish(route, body, timeout) : await post(route, body, timeout);
       void browserChannel.start();
       return { paired: true, commands: result.commands || [], idle: result.idle === true };
     }
@@ -132,7 +141,11 @@
           try {
             const token = await pairedToken();
             if (!token) return;
-            await post('/player-closed', { token, clientId: tab.id }, 1000);
+            // Recover only the final selected snapshot, under its original
+            // pairing. Closing cannot dequeue a command or revive the tab.
+            const failed = tab.latest?.failed;
+            const final = failed?.token === token && tab.finishClose?.(failed.snapshot.state);
+            await publish('/player-closed', { token, clientId: tab.id, ...(final && failed.snapshot) }, 1000);
             return;
           } catch (error) {
             if (error?.compatibility || error?.httpStatus === 401) break;

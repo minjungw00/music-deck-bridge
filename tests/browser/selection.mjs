@@ -312,3 +312,39 @@ for (const playlist of ['PLsame', 'PLother', '']) {
     assert.deepEqual(await waiting.evaluate(() => [Number(document.body.dataset.shuffle || 0), playing]), [Number(same), false]);
   });
 }
+
+for (const recover of [true, false]) {
+  test(`a missed final sync ${recover ? 'recovers on close' : 'cannot authorize a stale Deck rating'}`, async t => {
+    const { worker, browser, settings, selectedTrack, readSavedTrack, postEvent } = await createRuntime(t);
+    settings.homeTrack = { index: 0, watch: false };
+    const page = await browser.newPage();
+    await page.goto(musicURL);
+    await until(() => worker.evaluate(() => completedSync.id === 'aaaaaaaaaaa' && !!completedSync.epoch), 'saved A');
+    await worker.evaluate(recover => {
+      const original = fetch;
+      globalThis.fetch = async (url, options) => {
+        if (url.endsWith('/sync') && JSON.parse(options.body).state.playerTrackId === 'ccccccccccc') {
+          globalThis.droppedSync = true;
+          throw Error('unreachable sync');
+        }
+        // Simulate a peer which only knows how to retire the old player.
+        if (!recover && url.endsWith('/player-closed')) {
+          const { token, clientId } = JSON.parse(options.body);
+          return original(url, { ...options, body: JSON.stringify({ token, clientId }) });
+        }
+        return original(url, options);
+      };
+    }, recover);
+    await page.evaluate(() => { index = 2; document.dispatchEvent(new Event('yt-navigate-finish')); });
+    await until(() => worker.evaluate(() => globalThis.droppedSync), 'lost C');
+    await page.close();
+    await until(async () => !await selectedTrack(), 'retired');
+    assert.equal((await readSavedTrack()).playerTrackId, recover ? 'ccccccccccc' : 'aaaaaaaaaaa');
+    assert.equal(await worker.evaluate(async () => (await lastPlayer.get()).playerTrackId), 'ccccccccccc');
+    if (recover) return;
+    await postEvent('like');
+    const ack = await until(() => worker.evaluate(() => acknowledgments[0]), 'mismatch rejected');
+    assert.equal(ack.reason, 'player-changed');
+    assert.equal(browser.pages().some(p => p.url().startsWith(musicURL)), false);
+  });
+}

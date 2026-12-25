@@ -155,17 +155,13 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
   function handlePlayer(path, body, { players, commands }, channel) {
     const clientId = String(body.clientId ?? '');
     if (!/^\d{1,12}$/.test(clientId)) return channel.reply({ error: 'Invalid client' }, 400);
-    function retire(id) {
-      players.remove(id);
-      commands.removePlayer(id);
-    }
-    if (path === '/player-closed') {
-      retire(clientId);
-      return channel.reply({ ok: true });
-    }
     if (path === '/listen') {
       if (!players.touch(clientId)) return channel.reply({ commands: [], idle: true });
       return commands.listen(clientId, channel);
+    }
+    function retire(id) {
+      players.remove(id);
+      commands.removePlayer(id);
     }
     // A close request or its reply may have been lost. Apply all removals
     // before selecting and saving this snapshot, within the same session.
@@ -176,9 +172,17 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       }
       for (const id of new Set(closedClientIds)) retire(String(id));
     }
+    const ack = closedClientIds ? { retired: true } : {};
+    if (path === '/player-closed') {
+      // A final snapshot repairs a lost publication without dispatching
+      // legacy commands. Never expose the closing client to another request.
+      if (body.state) players.sync(clientId, body.state, body.foreground);
+      retire(clientId);
+      return channel.reply({ ok: true, ...ack });
+    }
     if (body.browserCommands === true) commands.expectBrowserChannel();
     const selected = players.sync(clientId, body.state, body.foreground);
-    return channel.reply({ commands: commands.dispatch(clientId), selected, ...(closedClientIds && { retired: true }) });
+    return channel.reply({ commands: commands.dispatch(clientId), selected, ...ack });
   }
 
   function makeServer() {
