@@ -23,11 +23,6 @@
       const entry = players.get(id);
       const previous = entry?.pageId === state?.pageId ? entry?.record : null;
       const record = retainPlayerId(normalize(state), previous);
-      if (record?.displayOnly && !record.trackId) {
-        delete record.playlistId;
-        record.rating = null;
-        if (!state.queueOnly) record.repeatMode = record.shuffleEnabled = null;
-      }
       const sameSong = !record?.displayOnly && previous?.key === record?.key && previous?.playerTrackId === record?.playerTrackId;
       if (!record || !(state.trackConfirmed || (state.playbackConfirmed ?? state.playing) || sameSong)) {
         players.delete(id);
@@ -39,21 +34,24 @@
           previous.title === record.title && previous.artist === record.artist) {
         entry.seen = seen;
       } else {
-        // The visible URL can already point to the next song. Keep this
-        // snapshot non-actionable until MAIN finishes checking the player.
-        if (provisional && record.trackId) record.displayOnly = true;
-        if (sameSong) {
+        // An unverified label has the same status with or without a URL.
+        // Strip queue fields only after comparing against the prior record.
+        if ((provisional || record.displayOnly) && !record.trackId) {
+          delete record.playlistId;
+          record.rating = null;
+          if (!state.queueOnly) record.repeatMode = record.shuffleEnabled = null;
+        } else if (sameSong) {
           for (const field of ['rating', 'repeatMode', 'shuffleEnabled', 'volume', 'coverKey']) {
             if (!sameQueue && (field === 'repeatMode' || field === 'shuffleEnabled')) continue;
             if (record[field] == null || record[field] === '') record[field] = previous[field];
           }
         }
-        players.set(id, { record, seen, pageId: state.pageId, standalone: state.standalone === true, playing: state.playing === true });
+        players.set(id, { record, provisional, seen, pageId: state.pageId, standalone: state.standalone === true, playing: state.playing === true });
       }
       for (const [tabId, player] of players) if (seen - player.seen >= LIVE_MS) players.delete(tabId);
       const selected = choosePlayer(players, foreground?.tabId, selectedId);
       selectedId = selected?.[0];
-      return selected?.[1].record;
+      return selected?.[1];
     }
     function remove(id) {
       return players.delete(id) && selectedId === id;
@@ -96,8 +94,9 @@
       return writing;
     }
     async function observe(tab, state, provisional = false, foreground) {
-      let selected = observations.observe(tab.id, state, provisional, foreground);
-      if (!selected) return;
+      const selection = observations.observe(tab.id, state, provisional, foreground);
+      if (!selection) return;
+      let selected = selection.record;
       const revision = ++selectionRevision;
       // A restarted worker can see the song before its slider is mounted.
       // Only the saved record may inherit a percentage, never a live snapshot.
@@ -119,6 +118,9 @@
           }
         }
       }
+      // Apply this after same-page recovery. A retained ID can constrain
+      // later reads, but cannot authorize a new restore.
+      if (selection.provisional) selected = { ...selected, displayOnly: true };
       return replace(selected);
     }
     function replace(selected) {

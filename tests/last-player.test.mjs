@@ -371,3 +371,19 @@ test('the popup cache stores startup queue observations separately from a confli
     assert.equal(saved.shuffleEnabled, queueOnly ? false : null);
   }
 });
+
+test('an API-only provisional read is display-only until confirmed and preserves an unchanged confirmed record', async () => {
+  const cache = openCache({ async set() {} });
+  const song = track('', 'Song', { pageId: 'a'.repeat(36), playlistId: 'PLsame', rating: 'LIKE', shuffleEnabled: true });
+  await cache.observe({ id: 1 }, song, true);
+  const waiting = await cache.get();
+  assert.equal(waiting.displayOnly, true);
+  assert.equal(waiting.playlistId, undefined);
+  assert.equal(waiting.rating, null);
+  await cache.observe({ id: 1 }, { ...song, playerTrackId: 'aaaaaaaaaaa' });
+  await cache.observe({ id: 1 }, song, true);
+  const confirmed = await cache.get();
+  assert.equal(trackIdentity.restorableTrackId(confirmed), 'aaaaaaaaaaa');
+  assert.equal(confirmed.playlistId, 'PLsame');
+  assert.equal(confirmed.shuffleEnabled, true);
+});
