@@ -22,7 +22,10 @@
       async check() {
         const token = await pairedToken();
         if (!token) {
-          await post('/status', { token: '' }).catch(() => {});
+          try { await post('/status', { token: '' }); }
+          catch (error) {
+            if (error.code === 'bridge-access-unconfirmed') throw error;
+          }
           return { ok: false, error: (translate('notPaired') || 'Not paired yet.') };
         }
         let result;
@@ -68,6 +71,7 @@
           try { await post('/unpair', { token }); }
           catch (error) {
             // An invalid token is already revoked; network/server failures must be retried.
+            if (error.code === 'bridge-access-unconfirmed') throw error;
             if (error.httpStatus !== 401) throw new Error(translate('unpairFailed') ||
               'Could not unpair. Start Stream Deck, check the port and try again.');
           }

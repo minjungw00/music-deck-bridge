@@ -723,6 +723,40 @@ test('a saved slider edit cannot outlive an artist change and return on the same
   h.close();
 });
 
+test('Music and bridge guidance clear independently and a bridge outage leaves local controls available', async () => {
+  const h = harness({ local: { ok: false, reason: 'site-access-required' } });
+  const offline = { ok: false, reason: 'bridge-access-unconfirmed' };
+  h.take('get-port').resolve({ ok: true, port: 17864 });
+  h.take('check').resolve(offline);
+  await flush();
+  assert.equal(h.element('accessNotice').textContent, 'siteAccessRequired');
+  assert.equal(h.element('status').textContent, 'bridgeAccessCheck');
+  await h.tick();
+  h.take('check').resolve({ ok: true, active: false, siteAccessRequired: true });
+  await flush();
+  assert.equal(h.element('status').textContent, 'player', 'avoid opening or reloading Music while access is withheld');
+  assert.equal(h.element('accessNotice').textContent, 'siteAccessRequired');
+  h.setLocal({ ok: true, active: true, mode: 'local', popupControls: true,
+    player: { id: '7', key: 'aaaaaaaaaaa', title: 'Song' } });
+  await h.tick();
+  h.take('check').resolve(offline);
+  await flush();
+  assert.equal(h.element('accessNotice').textContent, '');
+  assert.equal(h.element('playPause').disabled, false);
+  h.element('pin').value = '654321';
+  const pair = h.element('connect').click();
+  h.take('pair').resolve(offline);
+  await pair;
+  assert.equal(h.element('pin').value, '654321');
+  assert.equal(h.element('status').textContent, 'bridgeAccessCheck');
+  await h.tick();
+  h.take('check').resolve({ ok: true, active: false });
+  await flush();
+  assert.equal(h.element('status').textContent, 'paired');
+  assert.equal(h.element('feedback').textContent, '');
+  assert.equal(h.requests.length, 0);
+});
+
 test('missing site access overrides a live bridge selection and clears when granted', async () => {
   const h = harness({ local: { ok: false, reason: 'site-access-required' } });
   const live = { ok: true, active: true, popupControls: true, popupVolume: true, compatibility,
@@ -731,6 +765,7 @@ test('missing site access overrides a live bridge selection and clears when gran
   h.take('check').resolve(live);
   await flush();
   assert.equal(h.element('accessNotice').textContent, 'siteAccessRequired');
+  assert.equal(h.element('status').textContent, 'player', 'the bridge may have returned stale player data first');
   for (const id of ['openPlayer', 'playPause', 'mute', 'volumeSlider']) assert.equal(h.element(id).disabled, true);
   await h.element('openPlayer').click();
   assert.equal(h.requests.length, 0);

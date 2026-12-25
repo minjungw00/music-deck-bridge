@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "Browser to launch after pairing"
   },
+  "bridgeAccessCheck": {
+    "message": "Couldn’t reach Stream Deck. Check that the app is running and both ports match. Allow 127.0.0.1 in the extension’s site access settings."
+  },
   "siteAccessRequired": {
     "message": "In the browser’s extensions menu, allow Music Deck Bridge to always access music.youtube.com. Then try again."
   },

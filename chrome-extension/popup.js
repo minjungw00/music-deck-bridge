@@ -164,6 +164,7 @@ function showPlayer(result) {
 }
 function applyPlayback() {
   showPlayer(selectStatus(bridgeStatus, localStatus));
+  if (bridgeStatus?.ok) showConnectedStatus(bridgeStatus);
 }
 async function refreshLocalPlayer() {
   if (closed || localRequests || document.hidden) return;
@@ -190,6 +191,27 @@ function display(id, message, ok = false) {
   $(id).style.color = ok ? '#8ceba2' : '#fbabb6';
 }
 function info(message, ok = false) { display('feedback', message, ok); }
+function setBridgeStatus(result) {
+  bridgeStatus = result;
+  applyPlayback();
+  if (!result?.ok) display('status', result?.reason === 'bridge-access-unconfirmed' ?
+    t('bridgeAccessCheck') : result?.error || t('unknown'));
+}
+function showConnectedStatus(r) {
+  if (r.siteAccessRequired || localStatus?.reason === 'site-access-required') return display('status', t('player'), true);
+  if (!r.active) return display('status', t('paired'), true);
+  const cover = coverMessages.get(r.coverStatus) || coverMessages.get('waiting');
+  const data = `${t('player')} · ${r.standalone ? t('app') : t('tab')}` +
+    (r.coverStatus === 'ready' ? '' : `\n${t('artwork')}: ${cover}`) +
+    (r.popupControls === true || localStatus?.active ? '' : `\n${t('controlUpdate')}`);
+  display('status', r.playerStale ? `${data}\n${t('stale')}` : data, !r.playerStale);
+}
+function actionFailure(result) {
+  if (result?.reason !== 'bridge-access-unconfirmed') return info(result?.error || t('fail'));
+  // Keep the warning in live status so the next check can clear it.
+  info('');
+  setBridgeStatus(result);
+}
 function onAction(id, handler) {
   $(id).addEventListener('click', async () => {
     const request = ++latestRequest;
@@ -220,9 +242,9 @@ onAction('connect', async request => {
     const response = await extensionApi.runtime.sendMessage({ type:'pair', pin, browser: launcher.value });
     if (request !== latestRequest) return;
     showVersions(response?.compatibility);
-    if (!response?.ok) return info(response?.error || t('fail'));
+    if (!response?.ok) return actionFailure(response);
     $('pin').value = '';
-    info(t('connected'), true);
+    info(t(localStatus?.reason === 'site-access-required' ? 'player' : 'connected'), true);
   } catch (e) { if (request === latestRequest) info(e.message); }
 });
 async function refreshStatus(automatic = false) {
@@ -238,19 +260,11 @@ async function refreshStatus(automatic = false) {
     showVersions(r?.compatibility);
     if (!launcherTouched && r?.browser && !firefox) launcher.value = r.browser;
     bridgeRevision = revision;
-    bridgeStatus = r;
-    applyPlayback();
+    setBridgeStatus(r);
     if (!settingsInitialized) {
       if (!settingsTouched) $('connectionSettings').open = !r?.ok && !localStatus?.active;
       settingsInitialized = true;
     }
-    if (!r?.ok) return display('status', r?.error || t('unknown'));
-    if (!r.active) return display('status', t('paired'), true);
-    const cover = coverMessages.get(r.coverStatus) || coverMessages.get('waiting');
-    const data = `${t('player')} · ${r.standalone ? t('app') : t('tab')}` +
-      (r.coverStatus === 'ready' ? '' : `\n${t('artwork')}: ${cover}`) +
-      (r.popupControls === true || localStatus?.active ? '' : `\n${t('controlUpdate')}`);
-    display('status', r.playerStale ? `${data}\n${t('stale')}` : data, !r.playerStale);
   } catch (e) {
     if (!closed && request === latestRequest && revision === selectionRevision) { bridgeStatus = null; applyPlayback(); display('status', e.message); }
   }
@@ -264,7 +278,7 @@ onAction('forget', async request => {
   try {
     const result = await extensionApi.runtime.sendMessage({ type:'unpair' });
     if (request !== latestRequest) return;
-    if (!result?.ok) return info(result?.error || t('fail'));
+    if (!result?.ok) return actionFailure(result);
     showVersions(null);
     bridgeStatus = null;
     if (localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
@@ -281,7 +295,7 @@ onAction('savePort', async request => {
   try {
     const result = await extensionApi.runtime.sendMessage({ type: 'set-port', port });
     if (request !== latestRequest) return;
-    if (!result?.ok) return info(result?.error || t('fail'));
+    if (!result?.ok) return actionFailure(result);
     if (revision === portRevision) $('port').value = String(result.port);
     info(result.localOnly ? t('portLocal') : `${t('portSaved')} ${result.port}`, !result.localOnly);
   } catch (error) { if (request === latestRequest) info(error.message); }
@@ -305,6 +319,7 @@ async function executeControl(command, player, extra = {}) {
       playerId: player.id, trackKey: player.key, ...fields(command, player), ...extra });
     if (closed || request !== latestControl) return result;
     if (!result?.ok) {
+      if (result?.reason === 'bridge-access-unconfirmed') setBridgeStatus(result);
       if (result?.reason === 'site-access-required') {
         display('accessNotice', t('siteAccessRequired'));
         return result;

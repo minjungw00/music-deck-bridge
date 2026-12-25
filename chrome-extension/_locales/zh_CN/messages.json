@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "配对后启动的浏览器"
   },
+  "bridgeAccessCheck": {
+    "message": "无法连接到 Stream Deck。请检查应用是否正在运行、两端的端口是否一致，并在扩展程序的网站访问设置中允许访问 127.0.0.1。"
+  },
   "siteAccessRequired": {
     "message": "请在浏览器的扩展菜单中允许 Music Deck Bridge 始终访问 music.youtube.com，然后重试。"
   },

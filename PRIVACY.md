@@ -48,7 +48,7 @@ The plugin fetches album artwork over HTTPS from `i.ytimg.com`, `img.youtube.com
 
 No listening data is sent to the project maintainer or sold. Diagnostic logs may contain connection details, artwork URLs or errors; review logs before sharing them. The project does not define a retention policy for logs maintained by Stream Deck or your browser.
 
-The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Choosing Copy diagnostics copies these records along with their age, the extension version and browser engine family and major version. Sharing is manual. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
+The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Choosing Copy diagnostics copies these records along with their age, the extension version, browser engine family and major version, and the current permission status for Music and the local bridge. Sharing is manual. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
 
 ## Permissions
 

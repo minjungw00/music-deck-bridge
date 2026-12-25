@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "Navegador al vincular"
   },
+  "bridgeAccessCheck": {
+    "message": "No se pudo conectar con Stream Deck. Comprueba que la aplicación esté abierta y que ambos puertos coincidan. Permite el acceso a 127.0.0.1 en la configuración de acceso a sitios de la extensión."
+  },
   "siteAccessRequired": {
     "message": "En el menú de extensiones del navegador, permite que Music Deck Bridge acceda siempre a music.youtube.com y vuelve a intentarlo."
   },

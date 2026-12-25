@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "配對後啟動的瀏覽器"
   },
+  "bridgeAccessCheck": {
+    "message": "無法連線至 Stream Deck。請確認應用程式正在執行且兩端的連接埠一致，並在擴充功能的網站存取設定中允許存取 127.0.0.1。"
+  },
   "siteAccessRequired": {
     "message": "請在瀏覽器的擴充功能選單中允許 Music Deck Bridge 一律存取 music.youtube.com，然後再試一次。"
   },

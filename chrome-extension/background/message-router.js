@@ -100,8 +100,8 @@
         return true;
       }
       if (msg?.type === 'diagnostics' && !sender.tab) {
-        respond({ ok: true, report: diagnostics() });
-        return false;
+        diagnostics().then(report => respond({ ok: true, report }), () => respond({ ok: false }));
+        return true;
       }
       const managementMethod = managementMethods[msg?.type];
       if (localPlayer && !sender.tab && ['player-status', 'local-control', 'saved-control', 'open-player'].includes(msg?.type)) {

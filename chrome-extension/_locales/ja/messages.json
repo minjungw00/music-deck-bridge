@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "接続後に起動するブラウザー"
   },
+  "bridgeAccessCheck": {
+    "message": "Stream Deck に接続できません。アプリが起動していて双方のポートが一致していることを確認し、拡張機能のサイトアクセス設定で 127.0.0.1 へのアクセスを許可してください。"
+  },
   "siteAccessRequired": {
     "message": "ブラウザーの拡張機能メニューで Music Deck Bridge に music.youtube.com へのアクセスを常に許可してから、再試行してください。"
   },

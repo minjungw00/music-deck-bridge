@@ -47,6 +47,14 @@ The original signed Firefox package was reactivated and matched the saved XPI. B
 
 #### Site access and layout regression checks
 
+In temporary profiles with a local player fixture, Chromium 159.0.8154.6 reported all four combinations of Music and loopback grants correctly. Withholding Music access hid the open tab and blocked Open without duplicating it. Withholding loopback access alone still allowed authenticated status requests. Stopping the local server then produced `bridge-access-unconfirmed`. Restoring the grant while the server was down produced an ordinary network failure. Restarting the server restored the same pairing.
+
+The Chromium toolbar popup showed both warnings while the server was down and both grants were withheld. Restarting the server cleared only the loopback warning. The popup reported a connection without prompting the user to reopen Music.
+
+Windows Firefox 162.0.2 ran a temporary extension copy with a test driver. Diagnostics tracked both grants, then only loopback, then neither. Status and Unpair still succeeded with neither grant. The Music restriction stopped page commands.
+
+A separate page-level comparison bypassed browser permissions entirely. With a loaded track, media ready state 4 and a working button, an empty or throwing queue reproduced the reported `prepare` / `player-not-ready` diagnostics on v1.3.0 for states −1 and 1. Both toggles succeeded with a populated queue. On 1.4.0-dev the same invalid queue allowed Pause in state 1 and still blocked startup in state −1. The original logs omitted queue state. This comparison cannot identify the reporter’s queue condition or explain automatic resumption.
+
 At `cd659b9`, Windows Firefox 162.0.2 ran a temporary copy of the packaged extension with a test driver and a local player fixture. Fourteen paired commands succeeded before the driver removed the Music host permission. The plugin then reported the access restriction. Local status, Open and seven worker commands returned `site-access-required`. The tab count stayed at two. A separate HTTP test restored the poll with the original token and delivered a fresh command to the original tab.
 
 The 25 responsive tests passed in Windows Chrome 159.0.8154.59 and Playwright Firefox 159.0. In the minimum layout the fixture withheld Mute, volume, Repeat and Shuffle. Widening the window caused no deferred input and a new volume step moved 27 to 31. The tests used local pages and temporary profiles. The signed-in sessions and physical keys above were not retested on this revision.

@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "Browser nach der Kopplung"
   },
+  "bridgeAccessCheck": {
+    "message": "Stream Deck ist nicht erreichbar. Prüfe, ob die App läuft und beide Ports übereinstimmen. Erlaube in den Website-Zugriffseinstellungen der Erweiterung den Zugriff auf 127.0.0.1."
+  },
   "siteAccessRequired": {
     "message": "Erlaube Music Deck Bridge im Erweiterungsmenü des Browsers immer den Zugriff auf music.youtube.com und versuche es erneut."
   },

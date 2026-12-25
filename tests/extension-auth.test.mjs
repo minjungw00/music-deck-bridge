@@ -25,8 +25,59 @@ function harness({ access = Promise.resolve(), response = 200, offline = false }
     return { ok: response === 200, status: response, async json() { return response === 200 ? { ok: true } : { error: 'Failed' }; } };
   };
   loadExtension({ chrome, fetch, AbortSignal });
-  return { saved, events, send: (message, sender = {}) => new Promise(resolve => listener(message, sender, resolve)) };
+  return { saved, events, permissions: chrome.permissions,
+    send: (message, sender = {}) => new Promise(resolve => listener(message, sender, resolve)) };
 }
+
+test('diagnostics read both current host grants independently without disclosing credentials or probing the server', async () => {
+  const h = harness();
+  for (const music of [true, false, null]) {
+    for (const bridge of [true, false, null]) {
+      h.permissions.contains = async ({ origins }) => {
+        const value = ({ 'https://music.youtube.com/*': music, 'http://127.0.0.1/*': bridge })[origins.join()];
+        if (value === null) throw Error('private browser error');
+        return value;
+      };
+      const { report } = await h.send({ type: 'diagnostics' });
+      assert.deepEqual({ ...report.hostPermissions }, { music, bridge });
+      assert.doesNotMatch(JSON.stringify(report), /private browser error|dummy-pairing-token/);
+    }
+  }
+  assert.deepEqual(h.events, [['restrict', 'TRUSTED_CONTEXTS']]);
+});
+
+test('missing loopback grant does not override working CORS, HTTP errors or Music access', async () => {
+  for (const response of [200, 401, 500]) {
+    const h = harness({ response });
+    h.permissions.contains = async ({ origins }) => origins[0] !== 'http://127.0.0.1/*';
+    const check = await h.send({ type: 'check' });
+    assert.equal(check.ok, response === 200);
+    assert.equal(check.reason, undefined);
+    if (response === 401) assert.match(check.error, /Pair again/);
+    const control = await h.send({ type: 'control', command: 'toggle' });
+    assert.equal(control.ok, response === 200);
+    assert.equal(control.reason, undefined);
+    assert.equal(h.events.filter(e => e[0] === 'post' && e[1].endsWith('/control')).length, 1);
+  }
+});
+
+test('loopback guidance requires a failed request and a missing grant, and preserves credentials', async () => {
+  const h = harness({ offline: true });
+  h.permissions.contains = async ({ origins }) => origins[0] !== 'http://127.0.0.1/*';
+  for (const input of [{ type: 'check' }, { type: 'control', command: 'toggle' },
+    { type: 'unpair' }, { type: 'pair', pin: '123456' }]) {
+    assert.equal((await h.send(input)).reason, 'bridge-access-unconfirmed');
+  }
+  assert.equal(h.saved.bridgeToken, 'dummy-pairing-token');
+  h.permissions.contains = async () => true;
+  assert.equal((await h.send({ type: 'check' })).error, 'Offline');
+  h.permissions.contains = async () => { throw Error('Unavailable'); };
+  assert.equal((await h.send({ type: 'check' })).error, 'Offline');
+  delete h.saved.bridgeToken;
+  h.permissions.contains = async () => false;
+  assert.equal((await h.send({ type: 'check' })).reason, 'bridge-access-unconfirmed');
+  assert.equal((await h.send({ type: 'control', command: 'toggle' })).reason, 'site-access-required');
+});
 
 test('storage is restricted on each worker start before any token read or request', async () => {
   let allow;

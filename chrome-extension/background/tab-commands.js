@@ -5,8 +5,8 @@
   const MUSIC_URL = 'https://music.youtube.com/';
   const musicPattern = MUSIC_URL + '*';
   async function hasMusicAccess(chrome) {
-    try { return await chrome.permissions.contains({ origins: [musicPattern] }) === true; }
-    catch { return false; }
+    try { return await chrome.permissions.contains({ origins: [musicPattern] }); }
+    catch { return null; } // Unknown in diagnostics. Commands still require a confirmed grant.
   }
   // A withheld host is indistinguishable from an empty URL-filtered query.
   // Keep that state separate from [] so it can never trigger a restore.

@@ -245,6 +245,9 @@
   "launchBrowser": {
     "message": "연결 후 실행할 브라우저"
   },
+  "bridgeAccessCheck": {
+    "message": "Stream Deck에 연결할 수 없습니다. 앱 실행 여부와 양쪽 포트를 확인하고, 확장 프로그램의 사이트 접근 설정에서 127.0.0.1을 허용하세요."
+  },
   "siteAccessRequired": {
     "message": "브라우저의 확장 프로그램 메뉴에서 Music Deck Bridge가 music.youtube.com에 항상 접근하도록 허용한 뒤 다시 시도하세요."
   },

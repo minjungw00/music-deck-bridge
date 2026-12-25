@@ -100,6 +100,10 @@ On 1.4.0-dev, reproduce one failed action, then choose **Copy diagnostics** in t
 1.4.0-dev에서 실패하는 버튼을 한 번 누른 뒤 확장 프로그램 팝업의 **진단 정보 복사**를 선택하세요. 자동 복사가 차단되면 표시된 내용을 직접 복사하세요. 해당 버튼 이름과 브라우저 버전을 함께 알려 주세요. `bridge`는 플러그인 경유, `standalone`은 확장 단독 경로의 마지막 실패입니다. `ageSeconds`와 `command`로 방금 발생한 오류인지 확인하세요. 명령이 전달되기 전에 실패했거나 백그라운드가 재시작되면 기록이 없을 수 있습니다.
 
 
+`hostPermissions` shows the grants **when you copy the report**. `music` covers `music.youtube.com` and `bridge` covers `127.0.0.1`. Values are `true` (granted), `false` (withheld) or `null` (unknown). A working bridge can report `false`. If the connection also fails, check that Stream Deck is running, both ports match and the extension has access to the local address.
+
+`hostPermissions`는 **진단 정보를 복사한 시점**의 권한입니다. `music`은 `music.youtube.com`, `bridge`는 `127.0.0.1`에 해당합니다. 값은 `true`(허용), `false`(미허용), `null`(확인 불가)입니다. `bridge`가 `false`여도 통신이 가능할 수 있습니다. 연결도 실패한다면 Stream Deck 실행 여부, 양쪽 포트 일치 여부, 확장 프로그램의 로컬 주소 접근 권한을 확인하세요.
+
 Both stable and development builds retain the latest supported playback failure in the extension worker. The record survives successful commands until the worker restarts.
 
 정식 빌드와 개발 빌드 모두 지원하는 재생 실패의 마지막 진단 기록을 확장 프로그램 워커에 보관합니다. 명령이 나중에 성공해도 워커가 재시작되기 전까지 기록이 남습니다.

@@ -26,7 +26,7 @@ const players = MusicDeckPlayerSyncService.create({ chrome: extensionApi, client
   browserChannel, pageControls: MusicDeckPageControls, lastPlayer });
 const router = MusicDeckMessageRouter.create({ chrome: extensionApi, client: bridgeClient,
   pageControls: MusicDeckPageControls, management, players, localPlayer,
-  diagnostics: () => {
+  diagnostics: async () => {
     const manifest = extensionApi.runtime.getManifest();
     const report = failure => {
       if (!failure) return null;
@@ -34,8 +34,12 @@ const router = MusicDeckMessageRouter.create({ chrome: extensionApi, client: bri
       return { ...fields, ageSeconds: Math.max(0, Math.floor((Date.now() - observedAt) / 1000)) };
     };
     const agent = globalThis.navigator?.userAgent || '';
+    const [music, bridge] = await Promise.all([
+      MusicDeckTabCommands.hasMusicAccess(extensionApi), bridgeClient.hasBridgeAccess(),
+    ]);
     return { extension: globalThis.MusicDeckBuildVersion || manifest.version_name || manifest.version,
       engine: isFirefox ? 'Firefox' : 'Chromium', engineMajor: Number(agent.match(/(?:Chrome|Firefox)\/(\d+)/)?.[1]) || null,
+      hostPermissions: { music, bridge },
       bridge: report(tabCommands.lastFailure), standalone: report(localCommands.lastFailure) };
   } });
 extensionApi.runtime.onMessage.addListener(router.onMessage);

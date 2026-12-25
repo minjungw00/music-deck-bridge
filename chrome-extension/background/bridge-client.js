@@ -18,7 +18,12 @@
         updateExtension: 'Update the Chrome extension to connect.', protocolInvalid: 'Invalid compatibility information. Update both components and check again.' })[key];
     }
     function failure(error) {
+      if (error.code === 'bridge-access-unconfirmed') return { ok: false, reason: error.code };
       return { ok: false, error: error.message, ...(error.compatibility ? { compatibility: error.compatibility } : {}) };
+    }
+    async function hasBridgeAccess() {
+      try { return await chrome.permissions.contains({ origins: ['http://127.0.0.1/*'] }); }
+      catch { return null; }
     }
     // Service worker; bearer token never leaves the extension background context.
     const storage = privateStorage || chrome.storage.local;
@@ -68,6 +73,13 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, ...protocol.descriptor, extensionVersion: EXTENSION_VERSION }),
         signal: AbortSignal.timeout(timeout),
+      }).catch(async cause => {
+        // CORS can allow a working bridge without a host grant. Only offer
+        // permission guidance when the request itself could not reach HTTP.
+        if (await hasBridgeAccess() === false) {
+          throw Object.assign(new Error('Bridge access unconfirmed', { cause }), { code: 'bridge-access-unconfirmed' });
+        }
+        throw cause;
       });
       const data = await response.json();
       if (endpoint !== '/unpair' && (response.ok || ['protocol-incompatible', 'invalid-protocol'].includes(data.errorCode))) {
@@ -101,7 +113,7 @@
       return data.bridgeToken || '';
     }
 
-    return { post, pairedToken, configuredPort, setLocalPort, validPort, failure, storageReady,
+    return { post, pairedToken, configuredPort, setLocalPort, validPort, failure, storageReady, hasBridgeAccess,
       async saveToken(token) { connectionRevision++; await storageReady; await storage.set({ bridgeToken: token }); },
       async removeToken() { connectionRevision++; await storageReady; await storage.remove('bridgeToken'); },
       blocked: protocolBlocked, get compatibility() { return bridgeCompatibility; },
