@@ -55,7 +55,10 @@
       selectedId = selected?.[0];
       return selected?.[1].record;
     }
-    return { observe, remove: id => players.delete(id), clear() {
+    function remove(id) {
+      return players.delete(id) && selectedId === id;
+    }
+    return { observe, remove, clear() {
       players.clear(); foreground = selectedId = undefined;
     } };
   }
@@ -116,8 +119,26 @@
           }
         }
       }
+      return replace(selected);
+    }
+    function replace(selected) {
       if (JSON.stringify(selected) !== JSON.stringify(latest)) latest = selected;
       return persist()?.catch(() => { /* A subsequent observation can retry the write. */ });
+    }
+    function remove(id, pendingDisplay) {
+      if (!observations.remove(id)) return () => false;
+      // Block saved commands immediately, including while the last read is
+      // still pending. Never add the closed player back to live candidates.
+      if (pendingDisplay) {
+        selectionRevision++;
+        void replace(normalize(pendingDisplay));
+      }
+      const revision = selectionRevision;
+      return function finishClose(state) {
+        if (revision !== selectionRevision) return false;
+        if (pendingDisplay) void replace(normalize(state));
+        return true;
+      };
     }
     function clear() {
       selectionRevision++;
@@ -132,7 +153,7 @@
       }).finally(() => { clearing = null; });
       return clearing;
     }
-    return { get, observe, identities, remove: observations.remove, clear };
+    return { get, observe, identities, remove, clear };
   }
   root.MusicDeckLastPlayer = Object.freeze({ create, normalize });
 })(globalThis);

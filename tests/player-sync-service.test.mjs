@@ -13,7 +13,17 @@ function deferred() {
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ page = {}, lastPlayer, observe = async () => [] } = {}) {
+function localCache() {
+  const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity,
+    MusicDeckPlayerPriority: priority, MusicDeckPlayerFields: playerFields });
+  vm.runInContext(readFileSync(new URL('../chrome-extension/background/last-player.js', import.meta.url), 'utf8'), context);
+  let disk = {};
+  const storage = { get: async () => disk, set: async data => { disk = data; }, remove: async () => { disk = {}; } };
+  const open = () => context.MusicDeckLastPlayer.create({ storage, ready: Promise.resolve() });
+  return { cache: open(), restart: open };
+}
+
+function harness({ page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
   const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], saved = [];
@@ -33,7 +43,7 @@ function harness({ page = {}, lastPlayer, observe = async () => [] } = {}) {
       const result = vm.runInNewContext('(' + options.func.toString() + ')(...args)', { window, args: options.args });
       return [{ result }];
     } } },
-    client: { pairedToken: async () => 'fixture-token', blocked: () => false,
+    client: { pairedToken: async () => paired ? 'fixture-token' : null, blocked: () => false,
       post(route, body) {
         if (route === '/sync') {
           assert.equal(body.browserCommands, true);
@@ -122,33 +132,112 @@ for (const closeDuringRead of [true, false]) {
   });
 }
 
-test('losing the last MAIN read at close revokes an earlier ID even with identical labels', async () => {
+async function closeDuringConfirmation(trackId = '') {
+  const { cache, restart } = localCache();
   const reading = deferred(), started = deferred();
-  const h = harness({ observe: () => {
+  const h = harness({ lastPlayer: cache, observe: () => {
     if (h.published) {
       started.resolve();
       return reading.promise;
     }
     return [{ result: { observedTrackId: 'aaaaaaaaaaa', observedTitle: 'Song' } }];
   } });
-  const state = { pageId: 'page', trackConfirmed: true };
+  const state = { pageId: 'a'.repeat(36), trackId, trackConfirmed: true, rating: 'LIKE', playlistId: 'PLfirst' };
   const confirmed = h.sync('Song', state);
   await h.waitForPublication();
   h.requests[0].resolve();
   await confirmed;
   assert.equal(trackIdentity.restorableTrackId(h.published), 'aaaaaaaaaaa');
+  assert.equal(trackIdentity.restorableTrackId(await cache.get()), 'aaaaaaaaaaa');
 
   const final = h.sync('Song', state);
   await started.promise;
   h.players.onRemoved(7);
-  reading.reject(new Error('tab closed'));
+  return { h, cache, restart, reading, final };
+}
+
+for (const id of ['', 'aaaaaaaaaaa']) {
+  test(`closing during the last read revokes the ${id ? 'URL' : 'API'} ID in both stores even with identical labels`, async () => {
+    const { h, cache, restart, reading, final } = await closeDuringConfirmation(id);
+    const atClose = await cache.get();
+    reading.reject(new Error('tab closed'));
+    await h.waitForPublication();
+    h.requests[1].resolve();
+    await final;
+    await flush();
+    assert.deepEqual(h.applied, ['Song', 'Song', 'closed']);
+    for (const record of [h.published, atClose, await cache.get(), await restart().get()]) {
+      assert.equal(record.title, 'Song');
+      assert.equal(record.displayOnly, true);
+      assert.equal(trackIdentity.restorableTrackId(record), '');
+      assert.ok(!record.rating && !record.playlistId && !record.playerTrackId && !record.trackId);
+    }
+  });
+}
+
+test('a successful final read can confirm a same-title successor without re-registering the closed tab', async () => {
+  const { h, cache, restart, reading, final } = await closeDuringConfirmation();
+  reading.resolve([{ result: { observedTrackId: 'bbbbbbbbbbb', observedTitle: 'Song', playing: true } }]);
   await h.waitForPublication();
   h.requests[1].resolve();
   await final;
   await flush();
-  assert.deepEqual(h.applied, ['Song', 'Song', 'closed']);
-  assert.equal(h.published.displayOnly, true);
-  assert.equal(trackIdentity.restorableTrackId(h.published), '');
+  for (const state of [h.published, await cache.get(), await restart().get()]) {
+    assert.equal(trackIdentity.restorableTrackId(state), 'bbbbbbbbbbb');
+  }
+  await cache.observe({ id: 8 }, { title: 'Other', trackId: 'ccccccccccc', trackConfirmed: true });
+  assert.equal((await cache.get()).title, 'Other');
+});
+
+test('a closing tab cannot publish over a newer selection', async () => {
+  const { h, cache, restart, reading, final } = await closeDuringConfirmation();
+  await cache.observe({ id: 8 }, { title: 'Song', pageId: 'c'.repeat(36), trackId: 'ccccccccccc', trackConfirmed: true });
+  reading.reject(new Error('tab closed'));
+  await flush();
+  h.requests[1]?.resolve();
+  await final;
+  await flush();
+  assert.deepEqual(h.applied, ['Song', 'closed']);
+  assert.equal(trackIdentity.restorableTrackId(await restart().get()), 'ccccccccccc');
+});
+
+test('a queued publication from a closed tab cannot displace a newer saved selection', async () => {
+  const { cache, restart } = localCache();
+  const h = harness({ lastPlayer: cache, observe: async () =>
+    [{ result: { observedTrackId: 'aaaaaaaaaaa', observedTitle: 'Song' } }] });
+  const state = { pageId: 'a'.repeat(36), trackConfirmed: true };
+  const first = h.sync('Song', state);
+  await h.waitForPublication();
+  const queued = h.sync('Song', state);
+  await flush();
+  h.players.onRemoved(7);
+  await cache.observe({ id: 8 }, { title: 'New', trackId: 'ccccccccccc', trackConfirmed: true });
+  h.requests[0].resolve();
+  await first;
+  await flush();
+  h.requests[1]?.resolve();
+  await queued;
+  await flush();
+  assert.deepEqual(h.applied, ['Song', 'closed']);
+  assert.equal(trackIdentity.restorableTrackId(await restart().get()), 'ccccccccccc');
+});
+
+test('a standalone popup cannot restore a closing tab or overwrite an unpair', async () => {
+  const { cache, restart } = localCache();
+  const reading = deferred();
+  const h = harness({ lastPlayer: cache, paired: false, observe: () => reading.promise });
+  const state = { trackId: 'aaaaaaaaaaa', title: 'Song', pageId: 'a'.repeat(36), trackConfirmed: true };
+  await cache.observe({ id: 7 }, state);
+  const pending = h.sync('Song', state);
+  h.players.onRemoved(7);
+  h.players.onRemoved(7);
+  assert.equal(trackIdentity.restorableTrackId(await cache.get()), '');
+  await cache.clear();
+  reading.resolve([{ result: { observedTrackId: state.trackId, observedTitle: state.title } }]);
+  await pending;
+  assert.equal(await cache.get(), null);
+  assert.equal(await restart().get(), null);
+  assert.deepEqual(h.applied, []);
 });
 
 test('a failed publication does not prevent a queued confirmed snapshot from being applied before closure', async () => {
@@ -315,12 +404,7 @@ test('a URL change stays unconfirmed through an API gap, a stale title and a wor
 });
 
 test('a repeated loading URL stays provisional throughout MAIN reads and a conflict revokes it', async () => {
-  const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity,
-    MusicDeckPlayerPriority: priority, MusicDeckPlayerFields: playerFields });
-  vm.runInContext(readFileSync(new URL('../chrome-extension/background/last-player.js', import.meta.url), 'utf8'), context);
-  const cache = context.MusicDeckLastPlayer.create({
-    storage: { get: async () => ({}), set: async () => {} }, ready: Promise.resolve(),
-  });
+  const { cache } = localCache();
   let observation;
   const h = harness({ lastPlayer: cache, observe: () => observation.promise });
   const trackId = 'aaaaaaaaaaa';

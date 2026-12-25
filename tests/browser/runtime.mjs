@@ -170,6 +170,49 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   assert.equal(closedTrack.title, 'Fixture song');
   assert.equal(closedTrack.positionSeconds, undefined);
   assert.equal(closedTrack.repeatMode, undefined);
+
+  // Hold one real MAIN read until Chromium has retired its tab. A matching
+  // title and stale watch URL must not leave a clickable saved rating.
+  const closingPage = await browser.newPage();
+  await closingPage.goto(watch);
+  await until(async () => (await readSavedTrack()).trackId === 'aaaaaaaaaaa' &&
+    await worker.evaluate(async () => MusicDeckTrackIdentity.restorableTrackId(await lastPlayer.get()) === 'aaaaaaaaaaa'),
+  'both stores confirmed the original selection');
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+    const original = chrome.scripting.executeScript;
+    chrome.scripting.executeScript = async options => {
+      if (options.target.tabId === tab.id && options.world === 'MAIN' && options.args?.[0] === 'state') {
+        chrome.scripting.executeScript = original;
+        await new Promise(resolve => {
+          function removed(id) {
+            if (id !== tab.id) return;
+            chrome.tabs.onRemoved.removeListener(removed);
+            delete globalThis.readHeld;
+            resolve();
+          }
+          chrome.tabs.onRemoved.addListener(removed);
+          globalThis.readHeld = true;
+        });
+      }
+      return original.call(chrome.scripting, options);
+    };
+  });
+  await until(() => worker.evaluate(() => globalThis.readHeld), 'last player read started');
+  assert.equal(await closingPage.evaluate(() => { index = 1; return api.getVideoData().video_id; }), 'bbbbbbbbbbb');
+  await closingPage.close();
+  await until(async () => (await readSavedTrack()).displayOnly, 'bridge withdrew the interrupted track');
+  const interruptedSaved = await worker.evaluate(async () => (await localPlayer.check()).savedPlayer);
+  assert.equal(interruptedSaved.displayOnly, true);
+  assert.equal(interruptedSaved.trackId, '');
+  await until(() => worker.evaluate(async () => (await chrome.storage.local.get('lastTrack')).lastTrack.displayOnly),
+    'the popup persisted the interrupted selection for display only');
+  for (const [trackKey, reason] of [['aaaaaaaaaaa', 'player-changed'], [interruptedSaved.key, 'player-not-ready']]) {
+    const result = await worker.evaluate(trackKey => localPlayer.savedControl({ command: 'like', trackKey }), trackKey);
+    assert.deepEqual(result, { ok: false, reason });
+  }
+  assert.equal(browser.pages().some(page => page.url().startsWith(musicURL)), false);
+
   const firstTab = await browser.newPage();
   const secondTab = await browser.newPage();
   await firstTab.goto(watch);

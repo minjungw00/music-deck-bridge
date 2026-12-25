@@ -24,11 +24,12 @@
       tab.latest = input;
       // Commit the visible title even if MAIN enrichment loses a closing tab.
       if (input.captured) {
+        input.pendingDisplay = displaySnapshot(state);
         const pending = identities.pending(source.id, page);
         const loading = identities.loadingUrl(source.id, page);
         // Preserve a matching startup URL during each read. It remains
         // display-only, and a different URL or a conflict revokes it.
-        const provisional = pending && !(loading && loading === state.trackId) ? displaySnapshot(state) : state;
+        const provisional = pending && !(loading && loading === state.trackId) ? input.pendingDisplay : state;
         void lastPlayer?.observe(source, provisional, true);
       }
       const request = syncTrack(tab, input, state, sender);
@@ -73,9 +74,11 @@
         foreground = await readingForeground;
         if (tab.latest !== input) return pairedIdle;
         const merged = await identities.observe(source.id, input.page, state, input.revision, observation);
-        if (tab.latest !== input || !merged) return pairedIdle;
-        state = tab.closed && merged.displayOnly ? displaySnapshot(merged) : merged;
+        if (tab.latest !== input) return pairedIdle;
+        state = tab.closed && (!merged || merged.displayOnly) ? input.pendingDisplay : merged;
+        if (!state) return pairedIdle;
         if (!tab.closed) {
+          input.pendingDisplay = null;
           // Keep only an unopposed startup URL in the local loading record.
           // It lets an already accepted restore wait, never start a new one.
           const loading = identities.loadingUrl(source.id, input.page);
@@ -83,14 +86,19 @@
           void lastPlayer?.observe(source, saved, false, foreground);
         }
       }
-      if (!bridge) return token ? pairedIdle : idle;
+      const inactive = token ? pairedIdle : idle;
       const send = () => {
-        if (client.blocked() || tab.latest !== input || (tab.closed && !input.captured)) return pairedIdle;
+        if (tab.latest !== input || (tab.closed && !input.captured)) return inactive;
+        // A different tab may have become the saved selection while the
+        // final read or a preceding publication was still pending.
+        if (tab.finishClose && !tab.finishClose(state)) return inactive;
+        if (!bridge || client.blocked()) return inactive;
         return forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
           state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) });
       };
       // Documents in the same tab can overlap during navigation or pagehide.
       // Finish an in-flight publication before sending its replacement.
+      if (!bridge) return send();
       const publication = tab.publication ? tab.publication.then(send, send) : Promise.resolve(send());
       tab.publication = publication;
       try { return await publication; }
@@ -102,11 +110,15 @@
       return { paired: true, commands: result.commands || [], idle: result.idle === true };
     }
     function onRemoved(tabId) {
+      if (removedTabs.has(tabId)) return;
       removedTabs.add(tabId);
       if (removedTabs.size > 1024) removedTabs.delete(removedTabs.values().next().value);
       const tab = tabs.get(tabId);
-      if (tab) tab.closed = true;
-      lastPlayer?.remove(tabId);
+      const finishClose = lastPlayer?.remove(tabId, tab?.latest?.pendingDisplay);
+      if (tab) {
+        tab.closed = true;
+        tab.finishClose = finishClose;
+      }
       void (async () => {
         if (tab) await Promise.allSettled(tab.pending);
         identities.remove(tabId);
