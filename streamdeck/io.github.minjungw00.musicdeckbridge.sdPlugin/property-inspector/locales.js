@@ -2,6 +2,7 @@
 (function (root) {
   root.MusicDeckInspectorStrings = {
   "en": {
+    "siteAccessRecovered": "Site access confirmed since then",
     "siteAccessRequired": "In the browser’s extensions menu, allow Music Deck Bridge to always access music.youtube.com. Then try again.",
     "controlHidden": "This control is hidden. Widen the YouTube Music window.",
     "controlDisabled": "YouTube Music has disabled this control.",
@@ -123,6 +124,7 @@
     "linkedGapInvalid": "Enter a whole percent from 0 to 100 for each gap."
   },
   "ko": {
+    "siteAccessRecovered": "이후 사이트 접근 권한 확인",
     "siteAccessRequired": "브라우저의 확장 프로그램 메뉴에서 Music Deck Bridge가 music.youtube.com에 항상 접근하도록 허용한 뒤 다시 시도하세요.",
     "controlHidden": "버튼이 숨겨져 있습니다. YouTube Music 창을 넓혀 주세요.",
     "controlDisabled": "YouTube Music에서 이 기능을 비활성화했습니다.",
@@ -244,6 +246,7 @@
     "linkedGapInvalid": "가로·세로 간격에 0~100 사이의 정수를 입력하세요."
   },
   "zh_CN": {
+    "siteAccessRecovered": "已确认后续网站访问权限",
     "siteAccessRequired": "请在浏览器的扩展菜单中允许 Music Deck Bridge 始终访问 music.youtube.com，然后重试。",
     "controlHidden": "此按钮已隐藏。请加宽 YouTube Music 窗口。",
     "controlDisabled": "YouTube Music 已停用此功能。",
@@ -365,6 +368,7 @@
     "linkedGapInvalid": "每个间距请输入 0 到 100 之间的整数。"
   },
   "zh_TW": {
+    "siteAccessRecovered": "已確認後續網站存取權限",
     "siteAccessRequired": "請在瀏覽器的擴充功能選單中允許 Music Deck Bridge 一律存取 music.youtube.com，然後再試一次。",
     "controlHidden": "這個按鈕已隱藏。請加寬 YouTube Music 視窗。",
     "controlDisabled": "YouTube Music 已停用這項功能。",
@@ -486,6 +490,7 @@
     "linkedGapInvalid": "每個間距請輸入 0 到 100 之間的整數。"
   },
   "ja": {
+    "siteAccessRecovered": "その後、サイトへのアクセス権を確認済み",
     "siteAccessRequired": "ブラウザーの拡張機能メニューで Music Deck Bridge に music.youtube.com へのアクセスを常に許可してから、再試行してください。",
     "controlHidden": "ボタンが非表示です。YouTube Music のウィンドウを広げてください。",
     "controlDisabled": "YouTube Music でこの操作は無効になっています。",
@@ -607,6 +612,7 @@
     "linkedGapInvalid": "それぞれの間隔に 0～100 の整数を入力してください。"
   },
   "es": {
+    "siteAccessRecovered": "Se confirmó el acceso al sitio posteriormente",
     "siteAccessRequired": "En el menú de extensiones del navegador, permite que Music Deck Bridge acceda siempre a music.youtube.com y vuelve a intentarlo.",
     "controlHidden": "El botón está oculto. Amplía la ventana de YouTube Music.",
     "controlDisabled": "YouTube Music ha desactivado este control.",
@@ -728,6 +734,7 @@
     "linkedGapInvalid": "Introduce un porcentaje entero entre 0 y 100 para cada separación."
   },
   "fr": {
+    "siteAccessRecovered": "Accès au site confirmé depuis",
     "siteAccessRequired": "Dans le menu des extensions du navigateur, autorisez Music Deck Bridge à toujours accéder à music.youtube.com, puis réessayez.",
     "controlHidden": "Ce bouton est masqué. Élargissez la fenêtre YouTube Music.",
     "controlDisabled": "YouTube Music a désactivé ce bouton.",
@@ -849,6 +856,7 @@
     "linkedGapInvalid": "Saisissez un pourcentage entier de 0 à 100 pour chaque écart."
   },
   "de": {
+    "siteAccessRecovered": "Websitezugriff inzwischen bestätigt",
     "siteAccessRequired": "Erlaube Music Deck Bridge im Erweiterungsmenü des Browsers immer den Zugriff auf music.youtube.com und versuche es erneut.",
     "controlHidden": "Dieses Steuerelement ist ausgeblendet. Verbreitere das YouTube Music-Fenster.",
     "controlDisabled": "YouTube Music hat dieses Steuerelement deaktiviert.",

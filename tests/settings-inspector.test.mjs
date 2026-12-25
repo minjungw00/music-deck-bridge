@@ -210,6 +210,21 @@ test('the dial inspector distinguishes key failure history from current dial war
   assert.equal(failureHint.textContent, '');
 });
 
+test('permission recovery records the grant without claiming that a command succeeded', async () => {
+  const pi = makeInspector();
+  await pi.ready();
+  const payload = { type:'connection', paired:true, browser:'firefox', extensionOnline:true, playerActive:true };
+  const failure = { at:Date.now(), browser:'firefox', label:'음소거', error:'site-access-required' };
+  pi.subscribers.connection({ payload: { ...payload, siteAccessRequired:true, recentDeckFailure:failure } });
+  assert.match(pi.elems.commandStatus.textContent, /site-access-required/);
+  assert.equal(pi.elems.failureRecovery.textContent, '');
+  pi.subscribers.connection({ payload: { ...payload, recentDeckFailure:{ ...failure, recovered:true } } });
+  assert.equal(pi.elems.commandStatus.textContent, '');
+  assert.match(pi.elems.failureInfo.textContent, /site-access-required/);
+  assert.equal(pi.elems.failureRecovery.textContent, '이후 사이트 접근 권한 확인');
+  assert.equal(pi.elems.failureHint.hidden, true);
+});
+
 test('store launch errors offer manual installation only for the selected browser', async () => {
   const pi = makeInspector();
   await pi.ready();

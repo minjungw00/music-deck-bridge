@@ -296,7 +296,8 @@ function showRecentFailure(failure) {
   const time = new Date(failure.at).toLocaleString(MusicDeckLanguage.html(language));
   $('failureTitle').textContent = t('recentFailure') + ' · ' + browsers.get(browser);
   $('failureInfo').textContent = `${time}\n${failure.label} (${failure.error})`;
-  $('failureRecovery').textContent = failure.recovered ? t('failureRecovered') : '';
+  const recoveryKey = failure.error === 'site-access-required' ? 'siteAccessRecovered' : 'failureRecovered';
+  $('failureRecovery').textContent = failure.recovered ? t(recoveryKey) : '';
   $('failureHint').hidden = Boolean(failure.recovered);
   $('failureHint').textContent = failure.recovered ? '' : commandHint(failure.error, browser, failure);
 }
