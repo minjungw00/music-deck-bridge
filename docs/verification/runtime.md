@@ -27,6 +27,14 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `161e939`, the local Chromium player switched from A to B while the URL still identified A. Before the fix, saved Play, Repeat and Mute inputs reached B when the API ID disappeared. The same inputs and both ratings were rejected after the fix, with either an absent ID or the new ID. Chromium and Windows Edge also rejected saved inputs on conflicting metadata and after the original song lost and regained confirmation. A confirmed selection still allowed Like, Repeat, volume adjustment and Next exactly once each.
+
+In two Chromium restores a 650 ms delay in A's title previously returned `player-changed` in 163 and 166 ms. Both matched retests applied Mute once, as did two delayed-ID controls. Disagreements between title sources, including conflicting rows in a 2,049-entry queue, produced zero rating clicks. The matching control clicked once. A temporary instrumented Firefox extension applied Repeat, rejected a held Mute after an ID loss and applied one fresh Mute after reconfirmation.
+
+Two earlier Chromium runs timed out waiting for a rating tab. The second recorded a display-only target after closure. The exact timing of those failures remains unknown. In a controlled test, interrupting the final player read at close revoked the previous ID even with unchanged labels. The successful restore test now waits for a fresh confirmed sync and checks that the saved ID survives closure. The original deadlines still apply.
+
+All 664 Node, 45 Chromium, 41 Windows Edge, 18 Firefox page and 11 Python checks passed, along with the project and local Firefox package checks. These tests used local player models and simulated Deck input. They did not exercise signed-in Music, physical Deck keys or a newly signed Firefox build.
+
 Through `66e44c3`, the repeated-title regression starts with A and B sharing a label. The next label C appears while both IDs still identify B. The previous decision accepted C as B. In the revised Chromium and Windows Edge fixtures neither rating clicked, and neither the popup nor the saved record exposed a restore ID. The target stayed unavailable after both IDs reached C until a matching queue row identified C despite a stale selection index. A fresh Like then clicked once. A missing independent title can now leave a legitimate song unavailable indefinitely.
 
 The two-skip tests cover 90 separate update orders and 409 orders with simultaneous changes, including shared titles and song revisits. A separate three-skip sweep covered 16,081 orders across five ID and label patterns and four title availability patterns. All 321,620 sequences matched the expected rating and restore decisions and recovered on final independent evidence. The sweep assumes that the player pairs each supplied title with its correct ID.

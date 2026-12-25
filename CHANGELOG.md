@@ -3,9 +3,9 @@
 ## 1.4.0-dev
 
 - Require an independent title for the current song ID before allowing Like, Dislike or saved-song restores. Playback and volume remain available even if Music never supplies a matching title.
-- Check the player response and matching queue entries when the primary title is missing. Handle delayed queue selection, repeated titles and rapid skips without inferring song identity from the number of changes.
+- Withhold ratings and saved controls if the player, response or queue disagree on the title for a song ID. Handle delayed queue selection, repeated titles and rapid skips without inferring song identity from the number of changes.
 - Recover interrupted reads and writes after a background restart using temporary browser session storage. Check the selection again immediately before a rating click, even when Music returns to the original song.
-- Keep a saved popup command waiting while the same song loads. Avoid duplicate player checks that could cause a delayed mute to time out. Cancel if the saved target changes.
+- Allow a saved popup command to wait for a delayed player ID or title. Cancel if the confirmed song changes before dispatch, even if the address bar still shows the original song.
 - Share song IDs between sync and the popup for the same document. Prevent a closed tab from supplying the ID of a different song with matching labels.
 - Check the displayed song before reopening Music and again before applying saved commands. Leave the last track visible when its ID is uncertain and keep Open YouTube Music available.
 
