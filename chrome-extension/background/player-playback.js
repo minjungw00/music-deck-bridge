@@ -922,6 +922,24 @@
       } catch { return 'error'; }
     }
 
+    // Read the same ID-bound title at observation and immediately before
+    // rating. A lagging response or a different queue item proves nothing.
+    function currentTitle(video, response, queue, index, id) {
+      const text = value => typeof value === 'string' ? value.trim().slice(0, 256) : '';
+      const primary = text(video?.title);
+      if (primary || !id) return primary;
+      const details = response?.videoDetails;
+      if (details?.videoId === id && text(details.title)) return text(details.title);
+      if (!Number.isSafeInteger(index) || index < 0) return '';
+      const item = queue?.getItems?.()?.[index];
+      const row = item?.playlistPanelVideoRenderer ??
+        item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer ?? item;
+      if (row?.videoId !== id) return '';
+      const title = row.title;
+      if (Array.isArray(title?.runs)) return text(title.runs.map(run => run.text).join(''));
+      return text(title?.simpleText ?? title);
+    }
+
     function readPlayer({ bar } = resolveBar()) {
       const barApi = bar?.playerApi;
       const api = [barApi, apiFor(bar)]
@@ -936,17 +954,19 @@
       const state = observe(() => api?.getPlayerState());
       const video = observe(() => api?.getVideoData?.());
       const videoId = observe(() => video?.video_id) || '';
-      const title = (type === 'state' || type === 'like' || type === 'dislike') && observe(() => video?.title);
       const muted = observe(() => api?.isMuted?.());
       const time = observe(() => api?.getCurrentTime?.());
       const apiReady = Boolean(api && Number.isFinite(state) &&
         observe(() => typeof api.isReady !== 'function' || api.isReady(), false));
-      const status = observe(() => api?.getPlayerResponse?.()?.playabilityStatus?.status, 'ERROR');
+      const response = observe(() => api?.getPlayerResponse?.(), { playabilityStatus: { status: 'ERROR' } });
+      const status = observe(() => response?.playabilityStatus?.status, 'ERROR');
       const playable = !status || status === 'OK';
       const playing = Number.isFinite(state) ? state === 1 || state === 3 :
         Boolean(media && !media.paused && !media.ended);
       const queue = queueStatus(bar);
       const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
+      const videoTitle = type === 'state' || type === 'like' || type === 'dislike'
+        ? observe(() => currentTitle(video, response, bar?.queue, index, videoId), '') : '';
       const queueReady = queue === 'ready' || queue === 'unknown';
       const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
       // The popup's state probe checks the same loaded-track toggle route.
@@ -957,7 +977,7 @@
       const position = Number.isFinite(time) ? time : media?.currentTime;
       const mediaSource = media?.currentSrc || media?.src || '';
       return { bar, api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
-        videoTitle: typeof title === 'string' ? title.slice(0, 256) : '',
+        videoTitle,
         videoId: typeof videoId === 'string' && /^[\w-]{11}$/.test(videoId) ? videoId : '',
         muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted), mediaPaused: media?.paused,
         key: videoId || mediaSource,

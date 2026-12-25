@@ -524,3 +524,34 @@ test('a queue request retains its playlist through compact rendering and rejects
   assert.equal((await perform()).reason, 'player-changed');
   assert.deepEqual(await logs(), ['open']);
 });
+
+test('state and final rating use only fallback titles tied to this video ID', async t => {
+  const { page, state, logs } = await openPlayer(t);
+  const press = () => page.evaluate(() => run('like', { trackId: song, title: 'Song', rating: 'LIKE' }));
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/watch?v=' + song);
+    bar.querySelector('.like').onclick = () => log.push(song);
+    bar.playerApi.getPlayerResponse = () => ({ videoDetails: { videoId: song, title: 'Different' } });
+  });
+  assert.equal((await state()).observedTitle, 'Different');
+  assert.equal((await press()).reason, 'player-changed');
+  await page.evaluate(() => {
+    bar.playerApi.getPlayerResponse = () => ({ videoDetails: { videoId: 'bbbbbbbbbbb', title: 'Stale' } });
+    bar.queue = { getCurrentItemIndex: () => 0, getItems: () => [
+      { playlistPanelVideoRenderer: { videoId: 'bbbbbbbbbbb', title: { simpleText: 'Stale' } } },
+    ] };
+  });
+  assert.equal((await state()).observedTitle, undefined);
+  await page.evaluate(() => {
+    bar.queue.getItems = () => [{ playlistPanelVideoWrapperRenderer: { primaryRenderer: {
+      playlistPanelVideoRenderer: { videoId: song, title: { runs: [{ text: 'Another' }, { text: ' song' }] } },
+    } } }];
+  });
+  assert.equal((await state()).observedTitle, 'Another song');
+  assert.equal((await press()).reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
+  await page.evaluate(() => { bar.playerApi.getVideoData = () => ({ video_id: song, title: 'Song' }); });
+  assert.equal((await state()).observedTitle, 'Song');
+  assert.equal((await press()).ok, true);
+  assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
+});
