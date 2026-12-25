@@ -6,7 +6,7 @@
 - Withhold ratings and saved controls if the player, response or queue disagree on the title for a song ID. Handle delayed queue selection, repeated titles and rapid skips without inferring song identity from the number of changes.
 - Recover interrupted reads and writes after a background restart using temporary browser session storage. Check the selection again immediately before a rating click, even when Music returns to the original song.
 - Allow a saved popup command to wait for a delayed player ID or title. Cancel if the confirmed song changes before dispatch, even if the address bar still shows the original song.
-- Share song IDs between sync and the popup for the same document. Prevent a closed tab from supplying the ID of a different song with matching labels.
+- Keep the popup and Stream Deck in agreement when a tab closes during a song change. Withhold saved controls until the last check confirms the song, and discard late results after another tab takes over.
 - Check the displayed song before reopening Music and again before applying saved commands. Leave the last track visible when its ID is uncertain and keep Open YouTube Music available.
 
 - Wait for a fresh popup selection after Previous, Next or Dislike before enabling ratings.

@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+At `88b0699`, a Chromium fixture held the final player read while moving from A to B with identical labels and A's URL, then closed the tab. Previously the plugin dropped A's ID while the popup reopened A and clicked Like once. After the fix both records were display-only. Neither a stale nor a refreshed popup request opened a tab. A clean close still restored A and applied one Like. Windows Edge and a temporary instrumented Firefox extension also withdrew the interrupted ID from browser storage and the local plugin file and rejected Like.
+
+All 669 Node, 45 Chromium and 11 Python checks passed along with project and local Firefox package validation. The Node tests included a late successful read, a newer tab selection during a pending read or queued publication, and clearing the standalone cache. These checks used local models without signed-in Music, physical Deck input or new Firefox signing.
+
 Through `161e939`, the local Chromium player switched from A to B while the URL still identified A. Before the fix, saved Play, Repeat and Mute inputs reached B when the API ID disappeared. The same inputs and both ratings were rejected after the fix, with either an absent ID or the new ID. Chromium and Windows Edge also rejected saved inputs on conflicting metadata and after the original song lost and regained confirmation. A confirmed selection still allowed Like, Repeat, volume adjustment and Next exactly once each.
 
 In two Chromium restores a 650 ms delay in A's title previously returned `player-changed` in 163 and 166 ms. Both matched retests applied Mute once, as did two delayed-ID controls. Disagreements between title sources, including conflicting rows in a 2,049-entry queue, produced zero rating clicks. The matching control clicked once. A temporary instrumented Firefox extension applied Repeat, rejected a held Mute after an ID loss and applied one fresh Mute after reconfirmation.
