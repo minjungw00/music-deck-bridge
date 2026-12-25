@@ -183,17 +183,13 @@ The extension captures a visible player-bar title before checking the pairing or
 
 The popup and sync use one decision per tab and document. The isolated content script keeps a copy across worker suspension. The page ID protects replacement documents, and ordered writes prevent older observations from replacing newer ones.
 
-The page checks `getVideoData()` first. If the title is missing, it checks `getPlayerResponse().videoDetails` and then the indexed current queue item. Both fallbacks must carry the player's exact video ID. The same lookup runs in the click task. The extension makes no extra network request for titles.
+The player must supply a video ID and a title associated with that ID. The visible bar title must match, as must any URL video ID. A bar label and a matching pair of IDs cannot prove the association on their own. Two songs can share a name and a later label can appear while the player still reports the preceding ID.
 
-Each document caches up to eight API titles by song ID, giving priority to the current song and unresolved titles. IDs whose API titles leave the cache require a fresh matching API title. Only an API title can confirm an ID change with an unchanged label or replace a conflicting title.
+The page checks `getVideoData()` first, then `getPlayerResponse().videoDetails`, then queue rows carrying the exact player ID. It checks up to 2,048 rows for a consistent title even if the selected index lags. For larger queues or non-array collections it checks only the indexed item. The same lookup runs immediately before a rating click and needs no extra network requests.
 
-The worker compares bar labels using a SHA-256 digest of the page ID and normalized title. On confirmation without an API title, it associates the digest with the song ID. A later API title replaces that association. The digests and ID set can grow with the document's distinct songs. The comparison history stays out of persistent storage and bridge messages.
+Each document caches up to eight ID-specific titles or conflict markers, prioritizing the current song and unresolved corrections. A missing title can reuse an independent observation for that ID in the same document. Conflicting queue rows invalidate the old title. An evicted ID needs new evidence. The cache stays out of persistent storage and bridge messages.
 
-During a transition the worker collects distinct URL and player IDs together and distinct bar digests separately. It compares both sets against the last confirmed song. Repetition and gaps add no evidence. A label already associated with a competing ID requires corroboration. Previously unseen IDs and labels can settle when both have advanced equally, or when known titles rule out the competing IDs. A confirmed bar digest can recognize a returning song. Confirmation clears the temporary sets.
-
-This fallback assumes observable, distinct changes. For example, if two titles advance while only one new ID appears, the worker withholds ratings and restores until the next ID arrives or independent evidence resolves the title. When all intermediate observations are missing, a stale label and a new ID can look identical to a single simultaneous change.
-
-Only the matching document can report an empty record. A missing or failed read suspends ratings and restores without overwriting the page copy. The worker retains new API titles and unresolved URL and player observations in `storage.session` for this tab and page. Even after a restart it must read the original guard and merge those observations before confirming a song with a new rating epoch.
+Only the matching document can report an empty record. A missing or failed read suspends ratings and restores without overwriting the page copy. The worker retains new title evidence and whether a player ID appeared in `storage.session` for this tab and page. Even after a restart it must read the original guard and merge those observations before confirming a song with a new rating epoch. If the missed evidence exceeded the cache limit, recovery discards older cached titles to avoid reviving an evicted correction.
 
 If the isolated script fails to acknowledge a write, the worker sends the same record to the top-frame content script. Only an active receiver in the original document accepts this extension message. The worker withholds ratings and restores until a write succeeds and retries on the next observation. Both paths use the same in-memory page copy.
 
@@ -204,8 +200,8 @@ If both writes fail, the session holds the complete latest constraints without a
 | No title or ID | Empty. Keep any prior confirmation as a comparison point. |
 | First incomplete observation | Observe until the player bar and API supply the missing fields. |
 | URL and API IDs disagree, or the known title for this ID contradicts the visible title | Block the disputed song. Consult only the current API ID's title, even after gaps, URL changes or intervening IDs. |
-| Only the title has changed, or only the ID has changed without a corroborating API title | Keep the candidate separate from the last confirmed pair. Repeated reads cannot promote it. |
-| Visible title and API ID agree with available evidence | Confirm the song. Without an API title, require compatible progress and no conflicting evidence. |
+| No independent title for the current ID | Hold ratings and restores. Repetition, elapsed time and the number of label or ID changes cannot authorize a song. |
+| Visible title matches the independently identified song and any URL ID agrees | Confirm the song and allow fresh rating requests. |
 
 An unresolved observation immediately withdraws the rating and saved-song target. The same player can still handle transport, volume and available queue controls. The stores may show the title, cover and measured volume. A queue ready before the first song can also supply its observed Repeat and Shuffle values. These records cannot start a new saved command.
 
@@ -293,7 +289,7 @@ Previous may restart the same song. At its beginning, an unchanged ID/position w
 
 Like and Dislike capture the confirmed song and its live `trackEpoch`. The epoch changes when a confirmation is lost and regained, even on a return to the same song. It stays out of saved records. The content script checks the epoch, ID and labels before dispatch. With no live player the Deck may capture the saved confirmed song ID. It cannot borrow that ID for an unresolved live player.
 
-A URL-less player carries its API ID alongside the title and artist key. In the same task as the click, the top-frame `MAIN` function checks the live API ID, captured URL ID when present, visible title and any API title. A missing API ID permits a bounded retry only before the click.
+A URL-less player carries its API ID alongside the title and artist key. In the same task as the click, the top-frame `MAIN` function checks the live API ID, captured URL ID when present, visible title and any API title. Without a fresh title the click requires a synchronous confirmation from the isolated script for the original selection. A missing API ID permits a bounded retry only before the click.
 
 For a confirmed live selection the content script registers a one-use listener with a random event name. Just before clicking, `MAIN` dispatches that cancelable event synchronously. Only the active listener for the original epoch calls `preventDefault()`. An unanswered event stops the click. The event has no song data or epoch, triggers no command, and the content script removes the listener when the request settles.
 

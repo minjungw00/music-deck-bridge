@@ -2,11 +2,10 @@
 
 ## 1.4.0-dev
 
-- Check the player title, URL and player ID together across track changes and worker restarts. Keep transport and volume available while Like, Dislike and saved-song restores wait for a confirmed song.
-- Keep ratings and saved restores blocked across temporary ID changes and failed page reads or writes. Keep checking previously confirmed labels when playlists longer than eight songs loop without API titles. Recover interrupted reads and writes after a background restart using temporary browser session storage. Check the selection again immediately before a rating click, even when Music returns to the original song.
-- Track title and ID changes independently across rapid skips. Check matching player response and queue titles when the primary title is missing. Hold ratings and restores while the observed changes disagree.
+- Require an independent title for the current song ID before allowing Like, Dislike or saved-song restores. Playback and volume remain available even if Music never supplies a matching title.
+- Check the player response and matching queue entries when the primary title is missing. Handle delayed queue selection, repeated titles and rapid skips without inferring song identity from the number of changes.
+- Recover interrupted reads and writes after a background restart using temporary browser session storage. Check the selection again immediately before a rating click, even when Music returns to the original song.
 - Keep a saved popup command waiting while the same song loads. Avoid duplicate player checks that could cause a delayed mute to time out. Cancel if the saved target changes.
-- Require a song ID for Like and Dislike. Enable the buttons once Music identifies the song, even when another song has the same title and artist.
 - Share song IDs between sync and the popup for the same document. Prevent a closed tab from supplying the ID of a different song with matching labels.
 - Check the displayed song before reopening Music and again before applying saved commands. Leave the last track visible when its ID is uncertain and keep Open YouTube Music available.
 
