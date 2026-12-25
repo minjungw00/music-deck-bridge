@@ -6,7 +6,7 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Target and delivery checks](#december-25-target-and-delivery-checks) | Both stores retained the last confirmed song after overlapping tab closures. Restored ratings followed the verified ID across URL changes and rejected a different ID. | Chromium with a local player and simulated Deck input. Separate Edge, Firefox and session checks are detailed below. |
+| [Target and delivery checks](#december-25-target-and-delivery-checks) | Tab closure retries and the next publication recovered lost notifications. A disagreement between stores blocked stale Deck ratings. Saved controls waited for independent title evidence. | Chromium with a local player and simulated Deck input. Separate Edge, Firefox and session checks are detailed below. |
 | [Pause, volume and disconnects](#december-25-pause-volume-and-disconnects) | Site Pause stopped navigation recovery. Rejected adjustments preserved the muted level. Lost replies no longer blocked fresh launches after disconnect. Losing the SDK host released the HTTP port. | Local player models and a temporary plugin on the Windows Stream Deck runtime. |
 | [Responsive controls](#responsive-controls-in-140-dev) | The fallback track key stayed stable across two collapses. The popup and dial distinguish unknown volume from zero. | Signed-in Windows Chrome for identity. Local player fixtures for the new volume displays. |
 | [Fresh profiles](#fresh-profiles-and-signed-firefox-1302) | Signed Firefox restored 26% after mute. Both browsers lost Repeat and Shuffle in narrow windows and recovered when widened. | New Windows browser and Virtual Stream Deck profiles, signed-in Music tabs, signed Firefox 1.3.0.2 and unpacked Chrome. |
@@ -26,6 +26,12 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 25 Target and delivery checks
+
+Through `f04c890`, a local Chromium player moved from a playing tab A to paused C. Before recovery, losing a single close notification left A selected and allowed a simulated Like on A. The updated bridge saved C after a single loss, persistent failure of the close route or a lost response. A missed final sync also recovered C on close. When the test stripped the optional recovery fields, the plugin retained A and the extension rejected the stale input without opening Music.
+
+With a delayed player title, all four URL combinations previously returned `player-changed`. They now wait and apply one rating. Mute completed while Like waited. An intervening conflict canceled the old request but allowed a fresh rating. One full run exposed an intermittent rejection of popup Shuffle before the first API-only observation was marked display-only. An instrumented retry reproduced it on the third run. After the cache fix the same probe passed 18 consecutive runs. The playlist tests separately require a matching list and reject a different or missing list.
+
+The final runs passed 678 Node, 72 Chromium and 11 Python checks, project validation and local Firefox packaging checks. Windows Edge passed 42 control and layout checks before the provisional cache fix and all eight affected checks on rerun. Playwright Firefox passed 19 page checks, including the delayed title and intervening conflict. Only Chromium exercised the complete failure and recovery sequence with the local plugin. No signed-in session, hardware input or signing submission was used.
 
 Through `ade6f51`, four new Chromium assertions failed on the earlier implementation. When the playing tab's final read was held through two closures, the plugin kept A while the popup saved C. After the fix both saved C. A simulated Deck Like clicked C once on restoration and never clicked A. With a single tab, switching between a watch URL and API-only identification previously rejected the same song in both directions. Across all four URL combinations the updated tests observed one rating click for the saved ID and none for an identically titled different ID. Playback stayed paused.
 
