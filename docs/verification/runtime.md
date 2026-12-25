@@ -6,7 +6,7 @@ Evidence through December 26, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Volume follow-up](#volume-follow-up) | A rejected unmute protected the next step even when the button was disabled or the API disagreed with the media element. | Local player fixtures in Chromium, Windows Chrome and Firefox. |
+| [Volume follow-up](#volume-follow-up) | After a failed narrow-window unmute, both players stayed muted through three volume steps. An explicit retry restored the original level. | Installed `1a1086b`, signed-in Windows Chrome and signed Firefox 1.3.0.6, Virtual Stream Deck and a physical Chrome check. Disabled controls and conflicting API readings used fixtures. |
 | [Signed Firefox 1.3.0.5 and Chrome](#signed-firefox-1305-and-chrome) | Both players stayed paused for over a minute. One unexpected Chrome volume result remains unexplained. | Installed `b7607b5`, signed-in Windows Music tabs, toolbar popups, Virtual Stream Deck and maintainer-operated Stream Deck +. |
 | [Signed Firefox 1.3.0.4](#signed-firefox-1304-and-site-access-recovery) | Granting access cleared the active warning before the next input and kept the failure in history. Physical Mute restored 26%. | Signed-in Windows Firefox and Chrome, Virtual Stream Deck and maintainer-operated Stream Deck +. |
 | [December 25 signed-in checks](#december-25-signed-in-checks) | Both players stayed paused for over a minute. Firefox recognized the open tab and accepted Repeat, Shuffle and Like after site access was granted. | Windows Chrome and Firefox, real toolbar popups and Virtual Stream Deck, maintainer-operated Stream Deck +. |
@@ -94,6 +94,14 @@ All 730 Node tests and 102 Chromium integration tests passed. Windows Chrome 159
 On December 26, the previous code allowed a step from 0 to 4 after a disabled button or conflicting API reading prevented an unmute click. The revised Windows Firefox 162.0.2 fixture rejected both steps and restored 27 on explicit retries. It also exposed a stale unmuted indicator during the API conflict. After the indicator began reading the media element, the same test reported muted at 0 for both failures, four actual clicks across six toggle requests, and a final step from 27 to 31. The temporary extension used a local page and test driver. Windows Chrome and Playwright Firefox also retained the guard across compact and wide layouts. These results do not identify the cause of the earlier live incident.
 
 The final runs passed 735 Node tests, 103 Chromium integration tests and 27 Windows Chrome responsive tests. Earlier concurrent runs timed out on polling recovery and delayed unmute. Both passed separately with unchanged deadlines. A rating test used an API-only mute as a synchronization marker. Updating the fixture to change the audio element too restored the check for a missing video ID. The local Firefox signing check passed for candidate 1.3.0.6 without submission.
+
+Later on December 26, the maintainer supplied signed Firefox 1.3.0.6. The active XPI matched that file byte for byte and retained persistent Music access. The installed plugin (118 files) and unpacked Chrome extension (59 files) matched `1a1086b`. Both popups reported 1.4.0-dev and protocol 1 and restored their own volume after muting.
+
+On both signed-in, paused Music tabs, Virtual Stream Deck muted at full width. With the window narrowed to 1,120 pixels in Chrome or 1,190 in Firefox, Unmute returned `player-not-ready`. After widening, Up, Down and Up each returned `player-rejected` and left the player muted at zero. Explicit Unmute, Up and Down reached 27, 31 and 27 in Chrome and 26, 30 and 26 in Firefox. The inspector retained the Firefox error with a subsequent success indicator.
+
+At both ordinary and short intervals between Unmute and Up, Chrome reached 31 and Firefox reached 30. With no intervening unmute request, Up from mute reached 4 in both browsers. The popup sliders restored the initial levels. These comparisons do not establish which inputs reached the player in the earlier Chrome incident. The maintainer operated the physical Chrome mute key twice and the volume dial one step each way. All four commands succeeded and recorded levels followed 27 → 0 → 27 → 31 → 27.
+
+All 57 distinct command traces had one queue, delivery and result entry each. The eight deliberate rejections above accounted for all failures. Both tabs ended paused at their original positions and widths. Chrome remained selected. Both original profile selections were restored, all 72 files across 15 prior profiles matched the backup and the two new profiles stayed installed. This run did not exercise playback or navigation.
 
 #### Signed Firefox 1.3.0.4 and site access recovery
 
