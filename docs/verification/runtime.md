@@ -6,6 +6,7 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Signed Firefox 1.3.0.4](#signed-firefox-1304-and-site-access-recovery) | Granting access cleared the active warning before the next input and kept the failure in history. Physical Mute restored 26%. | Signed-in Windows Firefox and Chrome, Virtual Stream Deck and maintainer-operated Stream Deck +. |
 | [December 25 signed-in checks](#december-25-signed-in-checks) | Both players stayed paused for over a minute. Firefox recognized the open tab and accepted Repeat, Shuffle and Like after site access was granted. | Windows Chrome and Firefox, real toolbar popups and Virtual Stream Deck, maintainer-operated Stream Deck +. |
 | [Target and delivery checks](#december-25-target-and-delivery-checks) | Late volume rounding preserved the next step. Losing a confirmed song revoked its command epoch. Live Repeat and Shuffle followed the playlist. | Local players, simulated Deck input and browser checks detailed below. |
 | [Pause, volume and disconnects](#december-25-pause-volume-and-disconnects) | Site Pause stopped navigation recovery. Rejected adjustments preserved the muted level. Lost replies no longer blocked fresh launches after disconnect. Losing the SDK host released the HTTP port. | Local player models and a temporary plugin on the Windows Stream Deck runtime. |
@@ -49,6 +50,16 @@ The original signed Firefox package was reactivated and matched the saved XPI. B
 At `cd659b9`, Windows Firefox 162.0.2 ran a temporary copy of the packaged extension with a test driver and a local player fixture. Fourteen paired commands succeeded before the driver removed the Music host permission. The plugin then reported the access restriction. Local status, Open and seven worker commands returned `site-access-required`. The tab count stayed at two. A separate HTTP test restored the poll with the original token and delivered a fresh command to the original tab.
 
 The 25 responsive tests passed in Windows Chrome 159.0.8154.59 and Playwright Firefox 159.0. In the minimum layout the fixture withheld Mute, volume, Repeat and Shuffle. Widening the window caused no deferred input and a new volume step moved 27 to 31. The tests used local pages and temporary profiles. The signed-in sessions and physical keys above were not retested on this revision.
+
+#### Signed Firefox 1.3.0.4 and site access recovery
+
+On Windows, the installed Firefox XPI matched the Mozilla-signed 1.3.0.4 file supplied by the maintainer. Its 61 payload files matched the development source with the signing manifest. After installation Firefox reported no local connection information while the plugin retained a pairing. The pre-install popup state was unknown. Firefox was paired again once. Chrome and the other browser pairings were left in place.
+
+At `41e8bc1`, the signed-in Firefox tab had access set to “Only when clicked”. Virtual Mute, Repeat and Mute left the total Firefox tab count at 24. Granting access cleared the active warning before another command. Mute restored 26, volume moved to 30 and back, and Repeat cycled through all modes. Chrome stayed at 27. In Chrome, virtual controls muted and restored 27 and stepped to 31 and back. The narrow layout showed a width hint before input. A rejected Mute had no deferred effect after widening.
+
+At `880c79c`, only the inspector script and translations changed in the packages. With access restricted again, the maintainer pressed Mute on Stream Deck +. The inspector recorded `site-access-required` at 21:54:21. After the grant, that record showed “이후 사이트 접근 권한 확인” and the active warning cleared without a key press. The tab count stayed at 24. Two more physical presses changed Firefox from 26 to muted and back to 26. The narrow Firefox popup and inspector explained hidden controls. Both players stayed paused during these checks. Playback and navigation were outside this run.
+
+The installed plugin and unpacked Chrome files matched the final staging directories. All 56 pre-existing profile files were unchanged. Both new test profiles remained available. The previous profile selections, Chrome target, browser window sizes and Firefox “Only when clicked” setting were restored.
 
 ### December 25 Target and delivery checks
 
