@@ -371,6 +371,26 @@ test('ratings cannot bind to labels when neither ID was available at capture', a
   assert.deepEqual(result.browserResponses.map(response => response.reason), ['player-not-ready', 'player-not-ready']);
 });
 
+test('a restored rating needs a captured ID and a verified selection before changing key format', async () => {
+  const label = JSON.stringify(['Sample song', 'Artist']);
+  const input = (command, url = '') => ({
+    message: { type: 'bridge-command', command: { type: 'like', trackKey: label, ...command } },
+    before: ({ location }) => { location.href = 'https://music.youtube.com/' + url; },
+  });
+  const playerTrackId = 'aaaaaaaaaaa';
+  const watch = 'watch?v=' + playerTrackId;
+  const result = await scenario(false, { commands: [], browserInputs: [
+    input({ playerTrackId }, watch),
+    input({ restoringRating: true }, watch),
+    input({ restoringRating: true, playerTrackId }, 'watch?v=bbbbbbbbbbb'),
+    input({ restoringRating: true, playerTrackId }, watch),
+    input({ restoringRating: true, trackKey: playerTrackId }),
+  ] });
+  assert.deepEqual(result.ratingClicks, []);
+  assert.deepEqual(result.browserResponses.map(r => r.retry ? 'retry' : r.reason),
+    ['player-changed', 'player-changed', 'player-changed', 'retry', 'retry']);
+});
+
 test('only a trusted guard update for this exact page can suspend a pending rating', async () => {
   const record = { phase: 'conflicted', documentId: 'doc' };
   const update = { type: 'bridge-guard', pageId: 'current', record };

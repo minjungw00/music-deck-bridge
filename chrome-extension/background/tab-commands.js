@@ -57,6 +57,10 @@
       const traceId = development && command.type === 'toggle' && /^[a-f0-9]{24}$/.test(command.id) ? command.id : null;
       diagnostics.recordTrace(traceId, 'extension-received');
       const queueStartup = isQueueControl(command.type) && command.queueStartup === true;
+      // Only a Deck rating captured without a live player may cross from
+      // a watch URL to an API-only player or back during restoration.
+      const restoringRating = command.source === 'deck' && isRatingCommand(command.type) &&
+        command.preferredTabId == null && !command.pageId && !command.playerKey && !command.trackEpoch;
       let deadline = expiresAt;
       let retries = 0, lastRetry;
       const retryLater = () => wait(Math.min(200, Math.max(0, deadline - current())));
@@ -153,6 +157,7 @@
             ...deadlines(deadline), dispatchOnly: true, command: {
               type,
               amount: command.amount, trackKey, ...targetFields(type, command),
+              ...(restoringRating && { restoringRating: true }),
               ...(command.source === 'standalone' && command.savedTrackId && {
                 savedTrackId: command.savedTrackId, trackEpoch: command.trackEpoch,
               }),

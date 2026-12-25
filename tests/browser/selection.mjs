@@ -188,3 +188,22 @@ for (const restoredIndex of [0, 2]) {
     await rateAfterClose(runtime, 'like', restoredIndex, false, restoredIndex === 2);
   });
 }
+
+const form = watch => watch ? 'watch URL' : 'API only';
+for (const before of [false, true]) for (const after of [false, true]) {
+  for (const same of [true, false]) {
+    test(`cold Deck rating from ${form(before)} to ${form(after)} with ${same ? 'the same' : 'a different'} ID`, async t => {
+      const runtime = await createRuntime(t);
+      const { settings, browser, worker, readSavedTrack } = runtime;
+      settings.homeTrack = { index: 2, watch: before };
+      const page = await browser.newPage();
+      await page.goto(musicURL);
+      await until(() => worker.evaluate(() => completedSync.id === 'ccccccccccc' && !!completedSync.epoch),
+        'confirmed source before close');
+      await page.close();
+      const saved = await readSavedTrack();
+      assert.equal(before ? saved.trackId : saved.playerTrackId, 'ccccccccccc');
+      await rateAfterClose(runtime, before ? 'like' : 'dislike', same ? 2 : 0, after, same);
+    });
+  }
+}

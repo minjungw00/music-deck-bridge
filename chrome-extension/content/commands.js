@@ -86,10 +86,18 @@
       if (!message.trackKey) return { ok: false, reason: 'player-not-ready' };
       if (!state.title || !state.trackConfirmed) return { ok: false, retry: true };
       const key = keyFor(state);
-      if (message.trackKey !== key) return { ok: false, reason: 'player-changed' };
       const urlId = normalizeTrackId(key);
-      const trackId = urlId || normalizeTrackId(message.playerTrackId);
-      if (message.playerTrackId && trackId !== message.playerTrackId) return { ok: false, reason: 'player-changed' };
+      const capturedUrl = normalizeTrackId(message.trackKey);
+      const trackId = capturedUrl || normalizeTrackId(message.playerTrackId);
+      const changed = { ok: false, reason: 'player-changed' };
+      if (message.playerTrackId && trackId !== message.playerTrackId) return changed;
+      if (message.trackKey !== key) {
+        // A change in key format alone is harmless for a saved rating.
+        // Never derive its target from the player opened by the command.
+        const switchedFormat = Boolean(capturedUrl) !== Boolean(urlId);
+        if (!message.restoringRating || !switchedFormat || !trackId || (urlId && urlId !== trackId)) return changed;
+        if (!guard) return { ok: false, retry: true };
+      }
       const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
       if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);
       // A later ID cannot identify the song shown when this input was sent.
