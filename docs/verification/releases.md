@@ -1,6 +1,23 @@
 # Release verification
 
-Publication evidence updated November 29, 2026 (Asia/Seoul). The [latest-release API](https://api.github.com/repos/minjungw00/music-deck-bridge/releases/latest) identifies v1.3.0 as the latest stable release. Store submissions are recorded [separately](stores.md).
+Publication evidence updated December 26, 2026 (Asia/Seoul). [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest) and [store availability](stores.md) are tracked separately.
+
+## v1.4.0
+
+[Published on GitHub](https://github.com/minjungw00/music-deck-bridge/releases/tag/v1.4.0) on December 26, 2026 at 02:57:33 KST. Annotated tag `3f046869aa4918a82a967fb46d0e91e3206b5f01` resolves to `9fdb99b281b52547b421107c03ca3fb283e8f0a7`. Chrome and Firefox report 1.4.0, the plugin manifest reports 1.4.0.0 and the bridge protocol remains at 1.
+
+The [first run](https://github.com/minjungw00/music-deck-bridge/actions/runs/51824145708) on `2639b83` observed intermediate volume and rating snapshots on Windows. Coarse local timers reproduced both failures. The test fixture now waits for a sync following the final input before closing the page. The product files stayed unchanged. Local checks passed 735 Node tests, 103 Chromium cases, 11 Python tests, official Elgato validation and the Firefox signing candidate check.
+
+[Final CI](https://github.com/minjungw00/music-deck-bridge/actions/runs/51824601251) passed on Windows and Ubuntu. Both artifact downloads matched their GitHub digests, source metadata and inner inventories. The 118 plugin and 59 Chrome files matched local builds, comparing the Elgato manifest as JSON. Of 61 unsigned Firefox files, only the Windows-generated `manifest.json` and `build-version.js` differed from local output, entirely due to CRLF line endings. The public plugin and Chromium ZIP use Windows CI bytes. The maintainer supplied the unlisted XPI. All 61 payload files matched the signing candidate, including the Firefox 142 minimum, and the archive contained the expected signature files. Firefox verifies the signature at installation. The direct release inventory covers all three packages.
+
+| Public file | Bytes | SHA-256 |
+| --- | --- | --- |
+| `SHA256SUMS.txt` | 323 | `18dd10a146497625a29981d51ccb11994a0a9e63295b064fa9486e5404da4ccc` |
+| `io.github.minjungw00.musicdeckbridge.streamDeckPlugin` | 767541 | `54490d6145e0c94a28185f924efa3871112d6e5379435b0b5ec80f714590f77e` |
+| `music-deck-bridge-chrome-1.4.0.zip` | 249800 | `c85459d4e2fe1464ef9aef33308dab1870ea23b710a9c6b4cb850b554d73febd` |
+| `music-deck-bridge-firefox-1.4.0.xpi` | 270297 | `b1f4b4c52375ebc381f6e8ca0a76dbff8d701f02d7d463a552d84ec9d90a9d87` |
+
+Draft and public downloads matched all four files. The source ZIP matched all 414 tagged files. The [live checks](runtime.md#volume-follow-up) used development builds. Installation of the final signed XPI, Windows upgrade and removal across configurations and Marketplace DRM verification remain separate checks.
 
 ## v1.3.0
 

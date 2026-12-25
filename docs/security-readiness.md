@@ -20,6 +20,8 @@ Authenticated release checks on October 29 and November 14 confirmed private rep
 
 The November 29 1.3.0 review rechecked the settings and open alerts with the same results. Both full and production-only npm audits reported zero vulnerabilities on the reviewed development lockfile and on the published release lockfile. [Release verification](verification/releases.md#v130)
 
+The December 26 review for 1.4.0 confirmed private reporting, secret scanning, push protection, vulnerability alerts and automated fixes were enabled. Default workflow permissions were read-only and pull request approval was disabled. Open Dependabot and secret scanning alert counts were both zero. The full and production-only npm audits reported zero vulnerabilities. Chrome's requested permissions and host patterns matched 1.3.0. The local packages included the privacy policy, license and notices.
+
 ## Rechecking settings
 
 Read-only rechecks (GitHub CLI, with authenticated repository access):
