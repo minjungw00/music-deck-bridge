@@ -283,6 +283,107 @@ for (const [command, amount] of [['volume_delta', -4], ['volume_set', 0]]) {
   });
 }
 
+const volumeRequest = (p, command, amount, budget = 250) =>
+  p.request({ type: 'player-volume', command, amount, dispatchBy: Date.now() + budget });
+
+test('a deliberate step from mute still starts at zero', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  await p.send('volume_delta', 4);
+  assert.deepEqual(p.state.changes, [4]);
+});
+
+test('a genuine zero and deliberate muted steps on a new selection remain adjustable', async () => {
+  const zero = playerHarness();
+  zero.setSiteVolume(0);
+  zero.audio.muted = false;
+  assert.equal((await zero.send({ type: 'player-volume', command: 'volume_delta', amount: 4 })).ok, true);
+  assert.deepEqual(zero.state.changes, [4]);
+  for (const reset of ['manual', 'track', 'source', 'media']) {
+    const p = roundedPlayer();
+    await p.send();
+    p.button.click = () => {};
+    assert.equal((await volumeRequest(p, 'mute', 0, 80)).ok, false);
+    if (reset === 'manual') p.slider.dispatchInput();
+    if (reset === 'track') p.api.getVideoData = () => ({ video_id: 'bbbbbbbbbbb' });
+    if (reset === 'source') p.media.currentSrc = 'fixture://other';
+    if (reset === 'media') p.replace();
+    await p.send('volume_delta', 4);
+    assert.deepEqual(p.state.changes, [4], reset);
+  }
+});
+
+test('an ignored unmute protects the same mute across a dial burst until explicit retry', async () => {
+  for (const complete of [true, false]) {
+    const p = roundedPlayer();
+    if (!complete) p.api.getVideoData = () => ({});
+    await p.send();
+    const click = p.button.click;
+    p.button.click = () => {};
+    assert.equal((await volumeRequest(p, 'mute', 0, 80)).ok, false);
+    for (const amount of [4, -4, 2]) assert.equal((await volumeRequest(p, 'volume_delta', amount)).ok, false);
+    assert.deepEqual(p.state.changes, []);
+    p.button.click = click;
+    await p.send();
+    await p.send('volume_delta', 4);
+    assert.equal(p.slider.value, complete ? 31 : 29);
+  }
+});
+
+test('unmute never releases a zero slider hiding positive gain, even without a usable snapshot', async () => {
+  for (const phase of ['before mute', 'before unmute', 'after click', 'complete']) {
+    const p = roundedPlayer();
+    const loseTrack = () => { p.api.getVideoData = () => ({}); };
+    if (phase === 'before mute') loseTrack();
+    await p.send();
+    if (phase === 'before unmute') loseTrack();
+    p.button.click = () => {
+      if (phase === 'after click') loseTrack();
+      p.media.muted = false;
+    };
+    assert.equal((await volumeRequest(p, 'mute', 0, 90)).ok, false, phase);
+    for (const amount of [4, -4]) assert.equal((await volumeRequest(p, 'volume_delta', amount)).ok, false, phase);
+    assert.deepEqual(p.state.changes, []);
+    p.display(27);
+    await p.send('volume_delta', 4);
+    assert.deepEqual(p.state.changes, [31]);
+  }
+});
+
+test('unmute without metadata waits for a consistent rendered level and never writes an inferred gain', async () => {
+  const p = roundedPlayer();
+  p.api.getVideoData = () => ({});
+  await p.send();
+  let published = 0;
+  p.slider.getAttribute = () => String(published);
+  p.button.click = () => {
+    p.media.muted = false;
+    p.display(25);
+    setTimeout(() => { published = 25; }, 65);
+  };
+  await p.send();
+  assert.equal(published, 25);
+  assert.deepEqual(p.state.changes, []);
+});
+
+test('a concurrent relative step cannot cancel unmute, an explicit set can recover a failed one', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  const click = p.button.click;
+  p.button.click = () => setTimeout(click, 65);
+  const unmute = p.send();
+  assert.equal((await volumeRequest(p, 'volume_delta', 4)).ok, false);
+  await unmute;
+  assert.deepEqual(p.state.changes, [27]);
+  p.button.click = click;
+  await p.send();
+  p.button.click = () => {};
+  assert.equal((await volumeRequest(p, 'mute', 0, 80)).ok, false);
+  await p.send('volume_set', 36);
+  await p.send('volume_delta', 4);
+  assert.deepEqual(p.state.changes, [27, 36, 40]);
+});
+
 test('a failed unmute preserves the exact level for a later explicit retry only', async () => {
   for (const intervening of ['none', 'input', 'track', 'gain', 'manual cycle']) {
     const p = roundedPlayer();

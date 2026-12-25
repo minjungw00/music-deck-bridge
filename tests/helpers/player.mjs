@@ -6,8 +6,9 @@ export const musicSender = { tab: { id: 55 }, frameId: 0, url: 'https://music.yo
 // Model the two site sliders and a deliberately nonlinear audio volume curve.
 // The isolated content script only sees shared DOM attributes, not page properties.
 export function playerHarness({ compact = false, available = true, delay = 0, date = Date } = {}) {
-  const audio = { readyState: 4, paused: false, ended: false, muted: false, volume: 0.25, duration: 120,
-    currentSrc: 'fixture://initial', currentTime: 0 };
+  const audio = Object.assign(new EventTarget(), {
+    readyState: 4, paused: false, ended: false, muted: false, volume: 0.25, duration: 120,
+    currentSrc: 'fixture://initial', currentTime: 0 });
   const state = { savedVolume: 50, changes: [], muteClicks: 0 };
   const sliders = ['volume-slider', 'expand-volume-slider'].map((id, index) => ({
     id, step: 5, disabled: false, _value: 50,

@@ -207,6 +207,33 @@ test('two visible bars cannot substitute raw media gain for the slider percentag
   assert.equal((await state()).volume, 27);
 });
 
+test('unmute with no track gain waits for the rendered level and rejects a stale zero', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    bar.insertAdjacentHTML('beforeend', '<button class="volume">Mute</button>' +
+      '<div id="volume-slider">Volume</div><audio></audio>');
+    const media = bar.querySelector('audio');
+    const slider = bar.querySelector('#volume-slider');
+    const display = value => slider.setAttribute('aria-valuenow', slider.value = value);
+    const toggle = () => run({ type: 'mute', dispatchBy: Date.now() + 350 });
+    const step = () => run({ type: 'volume_delta', amount: 4 });
+    media.volume = 0.07;
+    display(27);
+    let delayed = false;
+    bar.querySelector('.volume').onclick = () => {
+      media.muted = !media.muted;
+      if (media.muted) display(0);
+      else if (delayed) setTimeout(() => display(27), 65);
+    };
+    slider.onchange = () => { log.push(slider.value); display(slider.value); };
+    const stale = [await toggle(), await toggle(), await step(), slider.value];
+    display(27);
+    delayed = true;
+    return { stale, recovered: [await toggle(), await toggle(), await step(), slider.value], log };
+  });
+  assert.deepEqual(result, { stale: [true, false, false, 0], recovered: [true, true, true, 31], log: [31] });
+});
+
 test('compact mute reports the same availability to the popup and the command', async t => {
   const { page, width } = await openPlayer(t);
   await width(799);

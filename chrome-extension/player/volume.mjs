@@ -63,18 +63,22 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
   if (target.status !== 'enabled' || !inTime()) return false;
   const { before, button } = target;
   const muting = !before.muted;
-  const restore = saved && !saved.restoring && matches(saved, before) && !muting;
-  if (restore) saved.restoring = true;
-  else saved?.cancel();
+  const restore = !muting && saved?.value > 0 && !saved.restoring && matches(saved, before);
+  if (!restore) saved?.cancel();
   const canRemember = muting && before.complete && control?.displayed > 0 && control.displayed <= 100;
-  const entry = canRemember ? remember(before) : restore && saved;
+  // A missing track or gain rules out a correction, not observation. Keep
+  // an ignored unmute distinct from deliberately stepping up while muted.
+  let entry = restore ? saved : null;
+  if (canRemember) entry = watch(before, control.displayed);
+  if (!muting && !entry) entry = watch(before, null);
+  if (!muting) entry.restoring = true;
 
   // Keep the content script's volume queue ordered through a delayed
   // transition. Never repeat a click or write after a newer user input.
   // A replacement slider and the site's second rounding can arrive in
   // separate renders. Use the remaining dispatch budget for both. The
   // local cap also bounds startup commands with a longer sender lifetime.
-  const until = ticks() + (restore ? 1000 : 350);
+  const until = ticks() + (muting ? 350 : 1000);
   const waitForSlider = restore && sliderConfirmation(entry.value, button, until);
   function samePlayer(state) {
     return state?.media === before.media && state.api === before.api &&
@@ -90,29 +94,30 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
       const after = before.media.muted === muting && muteObservation(bar);
       if (after) {
         if (!samePlayer(after)) return false;
-        if (!entry || !matches(entry, after)) break;
         if (muting) {
-          keep = true;
+          keep = entry && matches(entry, after);
           break;
         }
         entry.sawUnmute = true;
-        if (!waitForSlider()) break;
+        if (restore && matches(entry, after)) {
+          if (!waitForSlider()) break;
+        } else if (rendered(after)) break;
       }
       await wait();
     }
     const final = muteObservation(bar);
-    if (restore && bar[slot] === entry && matches(entry, final) &&
-        !confirmed(volumeControl(), entry.value)) return false;
-    return samePlayer(final) && final.muted === muting;
+    if (!samePlayer(final) || final.muted !== muting) return false;
+    if (muting) return true;
+    if (restore && bar[slot] === entry && matches(entry, final)) return confirmed(volumeControl(), entry.value);
+    return rendered(final);
   } finally {
     // An ignored click leaves the original mute in effect. Only an explicit
     // subsequent command may retry it, while the same mute is still intact.
-    if (restore && bar[slot] === entry && !entry.sawUnmute && before.media.muted) {
-      const current = muteObservation(bar);
-      if (samePlayer(current) && matches(entry, current)) {
-        entry.restoring = false;
-        keep = true;
-      }
+    if (!muting && bar[slot] === entry && !entry.sawUnmute && before.media.muted && samePlayer(muteState(bar))) {
+      entry.restoring = false;
+      entry.unmuteFailed = true;
+      if (!matches(entry, muteObservation(bar))) entry.value = null;
+      keep = true;
     }
     if (entry && !keep) entry.cancel();
   }
@@ -126,6 +131,13 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
   function confirmed(active, value) {
     return active?.current === value && active.displayed === value;
   }
+  function rendered(state) {
+    const active = volumeControl();
+    // A compact player can have a mute control but no slider at all.
+    if (!active) return !control && !restore;
+    return confirmed(active, active.current) && active.current >= 0 && active.current <= 100 &&
+      (active.current > 0 || (state.volume === 0 && !(state.gain > 0)));
+  }
 
   function writeVolume({ slider }, next) {
     // A slider's 5-point step would round away the dial's 1–4 point steps.
@@ -138,13 +150,27 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
 
   async function adjustVolume() {
     if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !control) return false;
-    if (saved?.restoring) saved.cancel();
     // An ignored change can leave our property assignment in place. Use the
     // percentage published to the Deck as the base for the next dial step.
     const base = control.displayed;
     if (!Number.isFinite(base) || base < 0 || base > 100) return false;
     const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : base + amount));
     const initial = muteState(bar);
+    if (type === 'volume_delta') {
+      if (saved?.restoring) return false;
+      if (saved?.unmuteFailed && initial.muted) {
+        const current = muteObservation(bar);
+        if (saved.media === initial.media && saved.source === initial.media.currentSrc &&
+            !(saved.track && current?.track && saved.track !== current.track)) return false;
+        saved.cancel();
+      }
+      // A late zero after unmute is not a usable base. A deliberate mute
+      // or a genuine zero level can still be raised from zero.
+      if (base === 0) {
+        const state = muteObservation(bar);
+        if (!state || (!state.muted && !rendered(state))) return false;
+      }
+    } else if (saved?.restoring) saved.cancel();
     const expectUnmuted = next > 0 && !initial.muted && !initial.apiMuted;
     if (!inTime()) return false;
     // A muted zero can hide a nonzero gain. Rewriting that zero would
@@ -186,9 +212,9 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
       a.source === b.source && a.gain === b.gain && a.volume === b.volume;
   }
 
-  function remember(before) {
+  function watch(before, value) {
     const controller = new AbortController();
-    const entry = bar[slot] = { ...before, value: control.displayed, cancel() {
+    const entry = bar[slot] = { ...before, value, cancel() {
       controller.abort();
       if (bar[slot] === entry) delete bar[slot];
     } };

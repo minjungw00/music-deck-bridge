@@ -154,7 +154,10 @@ test('paired controls survive partial player state and ignore inactive duplicate
         { once: true, capture: true });
     });
     assert.equal(await tryMute(), false, 'ignored unmute must fail without a second click');
-    assert.equal(await music.evaluate(() => muted), true);
+    assert.equal(await worker.evaluate(() => performBrowserCommand({
+      type: 'volume_delta', amount: 4, expiresAt: Date.now() + 600,
+    })), false, 'a new command after an ignored unmute cannot overwrite the retained gain');
+    assert.deepEqual(await music.evaluate(() => [muted, slider.value]), [true, 0]);
     await control('mute');
     assert.equal(await music.evaluate(() => slider.value), 27);
     await control('volume_delta', 4);
