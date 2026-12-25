@@ -7,33 +7,32 @@ import { readQueueControl, scheduleQueueChange } from './queue.mjs';
 import { readCompletion } from './playback-order.mjs';
 import { transport } from './transport.mjs';
 
-// Only the worker boundary uses positional arguments. Route each action
-// with its own input and lifetime, keeping page state inside the injection.
-export async function execute(type, argument, dispatchOnly = false, queueStartup = false, trace = false,
-  dispatchBy, originTime, moreVolume = false, playlistId, selection) {
+// The worker constructs one serializable request per injection. Each
+// handler reads only the options for its command.
+export async function execute(request) {
+  const { type, selection, originTime, dispatchBy } = request;
   const player = createPlayer(type, selection);
   if (player.guarded && !player.matches(player.read())) return { ok: false, reason: 'player-changed' };
   if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {
-    return controlPlayerVolume(player, { type, amount: argument, dispatchBy, originTime, moreVolume });
+    return controlPlayerVolume(player, request);
   }
   // Also guard frame-based injection on browsers without a document target.
   if (originTime && originTime !== globalThis.performance?.timeOrigin) {
     return { ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } };
   }
   if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
-  if (type === 'rating-result') return checkRatingTarget(player, argument, activeBar(), false);
-  if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, argument, dispatchBy);
+  if (type === 'rating-result') return checkRatingTarget(player, request.identity, activeBar(), false);
+  if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, request.identity, dispatchBy);
   if (type === 'state') return playerSnapshot(player);
-  const expiresAt = argument;
   const key = Symbol.for('music-deck-bridge.playback');
   const control = globalThis[key] ||= { sequence: 0, latest: 0, interrupt: 0,
     dispatch: Promise.resolve(), results: new Map() };
-  if (type === 'result') return readCompletion(control, argument);
+  if (type === 'result') return readCompletion(control, request.receipt);
   if (type === 'repeat' || type === 'shuffle') {
-    return scheduleQueueChange(player, control, { type, playlistId, expiresAt, dispatchBy, queueStartup });
+    return scheduleQueueChange(player, control, request);
   }
   if (!['play', 'toggle', 'next', 'prev'].includes(type)) return { ok: false };
-  return transport(player, control, { type, expiresAt, dispatchBy, dispatchOnly, trace });
+  return transport(player, control, request);
 }
 
 function playerSnapshot(player) {

@@ -66,7 +66,7 @@
         let observation;
         try {
           const [result] = await chrome.scripting.executeScript({ target: { tabId: source.id, frameIds: [0] },
-            world: 'MAIN', func: playerPlayback, args: ['state'] });
+            world: 'MAIN', func: playerPlayback, args: [{ type: 'state' }] });
           if (documentId && result?.documentId && documentId !== result.documentId) return pairedIdle;
           observation = result?.result;
         } catch { /* A tab can close between the two reads. */ }

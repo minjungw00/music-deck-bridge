@@ -26,7 +26,7 @@ test('mute uses the site button and restores its remembered volume', async () =>
   assert.equal(player.audio.muted, false);
   assert.equal(player.sliders[0].value, 50);
   assert.equal(player.state.muteClicks, 2);
-  assert.ok(player.scriptCalls.every(call => call.args[1] === 0));
+  assert.ok(player.scriptCalls.every(call => call.args.length === 1 && call.args[0].amount === 0));
 });
 
 test('volume control rejects unrelated senders and invalid commands without executing page code', async () => {

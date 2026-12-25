@@ -98,7 +98,7 @@ async function holdPlayerRead(worker) {
     const [tab] = await chrome.tabs.query({ active: true, url: 'https://music.youtube.com/*' });
     const original = chrome.scripting.executeScript;
     chrome.scripting.executeScript = async options => {
-      if (options.target.tabId === tab.id && options.world === 'MAIN' && options.args?.[0] === 'state') {
+      if (options.target.tabId === tab.id && options.world === 'MAIN' && options.args?.[0]?.type === 'state') {
         chrome.scripting.executeScript = original;
         await new Promise(resolve => {
           globalThis.readHeld = true;

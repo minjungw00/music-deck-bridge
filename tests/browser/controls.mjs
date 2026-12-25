@@ -902,7 +902,7 @@ test('the last MAIN dispatch rejects a rating after leaving and returning to the
     await worker.evaluate(kind => {
       const inject = chrome.scripting.executeScript.bind(chrome.scripting);
       chrome.scripting.executeScript = async options => {
-        if (options.world === 'MAIN' && options.args?.[0] === kind) {
+        if (options.world === 'MAIN' && options.args?.[0]?.type === kind) {
           chrome.scripting.executeScript = inject;
           await new Promise(resolve => { globalThis.releaseRating = resolve; });
         }
@@ -933,7 +933,7 @@ test('a saved mute with slow observations still rechecks the song within the nor
     const result = await worker.evaluate(async () => {
       const inject = chrome.scripting.executeScript.bind(chrome.scripting);
       chrome.scripting.executeScript = async options => {
-        if (options.world === 'MAIN' && options.args?.[0] === 'state') {
+        if (options.world === 'MAIN' && options.args?.[0]?.type === 'state') {
           await new Promise(resolve => setTimeout(resolve, 260));
         }
         return inject(options);
@@ -1213,7 +1213,7 @@ test('saved commands cannot use a stale watch URL during delivery', { timeout: 3
   await worker.evaluate(() => {
     const inject = chrome.scripting.executeScript.bind(chrome.scripting);
     chrome.scripting.executeScript = async options => {
-      if (options.world === 'MAIN' && ['play', 'repeat', 'mute', 'volume_set', 'next'].includes(options.args?.[0])) {
+      if (options.world === 'MAIN' && ['play', 'repeat', 'mute', 'volume_set', 'next'].includes(options.args?.[0]?.type)) {
         await new Promise(resolve => { globalThis.deliverSaved = resolve; });
       }
       return inject(options);
@@ -1293,7 +1293,7 @@ test('live queue controls follow the same playlist while saved controls retain t
   await worker.evaluate(() => {
     const inject = chrome.scripting.executeScript.bind(chrome.scripting);
     chrome.scripting.executeScript = async options => {
-      if (options.world === 'MAIN' && ['repeat', 'shuffle'].includes(options.args?.[0])) {
+      if (options.world === 'MAIN' && ['repeat', 'shuffle'].includes(options.args?.[0]?.type)) {
         await new Promise(resolve => { globalThis.releaseQueue = resolve; });
       }
       return inject(options);
@@ -1491,7 +1491,7 @@ test('live queue inputs follow API-only songs in one playlist without authorizin
   await worker.evaluate(() => {
     const inject = chrome.scripting.executeScript.bind(chrome.scripting);
     chrome.scripting.executeScript = async options => {
-      if (globalThis.hold && options.world === 'MAIN' && ['repeat', 'shuffle'].includes(options.args?.[0])) {
+      if (globalThis.hold && options.world === 'MAIN' && ['repeat', 'shuffle'].includes(options.args?.[0]?.type)) {
         await new Promise(resolve => { globalThis.resumeQueue = resolve; });
       }
       return inject(options);

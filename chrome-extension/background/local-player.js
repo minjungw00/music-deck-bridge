@@ -23,7 +23,7 @@
       if (!isolated?.result) return null;
       const { firstEpoch, ...data } = isolated.result;
       const observed = await chrome.scripting.executeScript({ target, world: 'MAIN',
-        func: pageControls.playerPlayback, args: ['state'] });
+        func: pageControls.playerPlayback, args: [{ type: 'state' }] });
       if (isolated.documentId && observed[0]?.documentId && isolated.documentId !== observed[0].documentId) return null;
       const documentId = isolated.documentId ?? observed[0]?.documentId ?? data.pageId;
       const state = await identities.observe(tab.id, documentId, data, revision, observed[0]?.result);

@@ -55,7 +55,7 @@ async function openPlayer(t) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   };
   const logs = () => page.evaluate(() => log.splice(0));
-  const state = () => page.evaluate(async () => ({ ...read(), ...await run('state') }));
+  const state = () => page.evaluate(async () => ({ ...read(), ...await run({ type: 'state' }) }));
   return { page, width, logs, state };
 }
 
@@ -79,7 +79,7 @@ test('an unresolved Previous cannot play or claim success on a replacement bar',
         switched = bar.hidden = true;
         other.hidden = false;
       }, 30);
-      const outcome = await run('prev', Date.now() + 1000);
+      const outcome = await run({ type: 'prev', expiresAt: Date.now() + 1000 });
       other.remove();
       bar.hidden = false;
       return [outcome.reason, plays];
@@ -107,7 +107,7 @@ for (const paused of [2, -1]) test(`site Pause (${paused}) while buffering cance
       state = 3;
       setTimeout(() => { state = paused; }, 30);
     };
-    const outcome = await run('prev', Date.now() + 1500);
+    const outcome = await run({ type: 'prev', expiresAt: Date.now() + 1500 });
     return [outcome.reason, state, log];
   }, paused);
   assert.deepEqual(result, ['command-superseded', paused, ['prev']]);
@@ -124,9 +124,9 @@ test('the popup offers the same loaded-track Pause and Play as the Deck with no 
     bar.queue = { getItems: () => [] };
     Object.assign(bar.playerApi, { getPlayerState: () => playing ? 1 : 2,
       pauseVideo: () => { playing = false; }, playVideo: () => { playing = true; } });
-    const disabled = async () => MusicDeckPopupPlayer.buttonState('toggle', await run('state'), new Set()).disabled;
+    const disabled = async () => MusicDeckPopupPlayer.buttonState('toggle', await run({ type: 'state' }), new Set()).disabled;
     const outcomes = [];
-    for (let i = 0; i < 2; i++) outcomes.push([await disabled(), (await run('toggle')).ok, playing]);
+    for (let i = 0; i < 2; i++) outcomes.push([await disabled(), (await run({ type: 'toggle' })).ok, playing]);
     bar.querySelector('.play-pause-button').disabled = true;
     return [outcomes, await disabled()];
   });
@@ -180,7 +180,7 @@ test('removing the slider never exposes raw media gain as the player percentage'
   const missing = await state();
   assert.equal(missing.controlIssues.volume, 'missing');
   assert.equal(missing.volume, null);
-  assert.equal(await page.evaluate(() => run('volume_delta', 4)), false);
+  assert.equal(await page.evaluate(() => run({ type: 'volume_delta', amount: 4 })), false);
   await page.evaluate(() => {
     slider.setAttribute('aria-valuenow', '0');
     bar.append(slider);
@@ -202,7 +202,7 @@ test('two visible bars cannot substitute raw media gain for the slider percentag
   assert.equal(ambiguous.title, 'Song');
   assert.equal(ambiguous.controlIssues.volume, 'ambiguous');
   assert.equal(ambiguous.volume, null);
-  assert.equal(await page.evaluate(() => run('volume_set', 33)), false);
+  assert.equal(await page.evaluate(() => run({ type: 'volume_set', amount: 33 })), false);
   await page.evaluate(() => { duplicate.hidden = true; });
   assert.equal((await state()).volume, 27);
 });
@@ -225,9 +225,9 @@ test('compact mute reports the same availability to the popup and the command', 
     for (const mode of ['enabled', 'locked', 'missing gain', 'enabled']) {
       button.disabled = mode === 'locked';
       api.getVolume = () => mode === 'missing gain' ? undefined : 45;
-      const state = await run('state');
+      const state = await run({ type: 'state' });
       const popup = MusicDeckPopupPlayer.buttonState('mute', state, new Set());
-      results.push([mode, popup.disabled, await run('mute'), media.muted, log.splice(0)]);
+      results.push([mode, popup.disabled, await run({ type: 'mute' }), media.muted, log.splice(0)]);
     }
     return results;
   });
@@ -264,7 +264,7 @@ test('volume reads and writes use the same eligible slider across layout changes
       compact.setAttribute('aria-valuenow', compact.value = 27);
     }, blocked);
     assert.equal((await state()).volume, 27, blocked);
-    assert.equal(await page.evaluate(() => run('volume_delta', 4)), true);
+    assert.equal(await page.evaluate(() => run({ type: 'volume_delta', amount: 4 })), true);
     assert.equal((await state()).volume, 31);
     assert.deepEqual(await logs(), [['expand-volume-slider', 31]]);
   }
@@ -280,15 +280,15 @@ test('volume reads and writes use the same eligible slider across layout changes
   assert.equal((await state()).volume, null);
   const attempt = () => page.evaluate(() => execute({ type: 'volume_set', amount: 37 }));
   assert.equal((await attempt()).diagnostic?.button, 'hidden');
-  assert.equal(await page.evaluate(() => run('volume_set', 37)), false);
+  assert.equal(await page.evaluate(() => run({ type: 'volume_set', amount: 37 })), false);
   await page.evaluate(() => { openerButton.disabled = false; });
   assert.equal((await state()).volume, 82);
-  assert.equal(await page.evaluate(() => run('volume_set', 37)), true);
+  assert.equal(await page.evaluate(() => run({ type: 'volume_set', amount: 37 })), true);
   assert.deepEqual(await logs(), [['volume-slider', 37]]);
   await page.evaluate(() => { compact.hidden = false; compact.disabled = true; });
   assert.equal((await state()).controlIssues.volume, 'disabled');
   assert.equal((await attempt()).diagnostic?.button, 'disabled');
-  assert.equal(await page.evaluate(() => run('volume_set', 53)), false);
+  assert.equal(await page.evaluate(() => run({ type: 'volume_set', amount: 53 })), false);
   assert.deepEqual(await logs(), []);
 });
 
@@ -307,8 +307,8 @@ test('a queue request with no initial API track ID cannot follow another song', 
         if (change === 'title' || change === 'queued') bar.querySelector('.title').textContent = 'Other';
         if (change === 'same') song = 'aaaaaaaaaaa';
       }, { once: true });
-      const first = run('repeat');
-      return Promise.all(change === 'queued' ? [first, run('shuffle')] : [first]);
+      const first = run({ type: 'repeat' });
+      return Promise.all(change === 'queued' ? [first, run({ type: 'shuffle' })] : [first]);
     }, change);
     if (change === 'same') {
       assert.deepEqual(results, [{ ok: true }]);
@@ -341,7 +341,7 @@ test('compact controls tolerate clock changes without clicking after expiry', as
         if (afterInput) offset = jump;
         setTimeout(() => { bar.repeatMode = 'ALL'; }, 110);
       };
-      return await run('repeat', Date.now() + budget);
+      return await run({ type: 'repeat', expiresAt: Date.now() + budget });
     } finally { Date.now = now; }
   }, [jump, budget, afterInput]);
   for (const afterInput of [false, true]) {
@@ -371,7 +371,7 @@ test('compact commands wait for one delayed opening and abandon a closed or repl
           menu.setAttribute(marker, 'true');
         }
       };
-      return run('shuffle');
+      return run({ type: 'shuffle' });
     }, marker);
     assert.deepEqual(result, { ok: true });
     assert.deepEqual(await logs(), ['open', 'expand-shuffle', 'close']);
@@ -393,7 +393,7 @@ test('compact commands wait for one delayed opening and abandon a closed or repl
           window.menu = clone;
         }
       };
-      return run('repeat', Date.now() + 1300, false, true);
+      return run({ type: 'repeat', expiresAt: Date.now() + 1300, queueStartup: true });
     }, change);
     assert.ok(!result.ok && !result.retry, change);
     assert.deepEqual(await logs(), ['open'], change);
@@ -408,10 +408,10 @@ test('responsive controls stay on one bar and serialize compact menu interaction
   assert.equal((await state()).repeatMode, 'NONE');
   assert.equal((await state()).shuffleEnabled, false);
   assert.deepEqual(await logs(), []);
-  assert.deepEqual(await page.evaluate(() => Promise.all([run('repeat'), run('shuffle')])), [{ ok: true }, { ok: true }]);
+  assert.deepEqual(await page.evaluate(() => Promise.all([run({ type: 'repeat' }), run({ type: 'shuffle' })])), [{ ok: true }, { ok: true }]);
   assert.deepEqual(await logs(), ['open', 'expand-repeat', 'close', 'open', 'expand-shuffle', 'close']);
   await page.evaluate(() => { menu.hidden = false; });
-  assert.ok(await page.evaluate(async () => (await run('shuffle')).ok && !menu.hidden));
+  assert.ok(await page.evaluate(async () => (await run({ type: 'shuffle' })).ok && !menu.hidden));
   assert.deepEqual(await logs(), ['expand-shuffle']);
   await page.evaluate(() => { menu.hidden = true; openerButton.disabled = true; });
   assert.equal((await state()).repeatMode, null);
@@ -429,7 +429,7 @@ test('responsive controls stay on one bar and serialize compact menu interaction
     };
   });
   assert.equal((await state()).shuffleEnabled, false);
-  assert.equal((await page.evaluate(() => run('shuffle'))).ok, true);
+  assert.equal((await page.evaluate(() => run({ type: 'shuffle' }))).ok, true);
   assert.deepEqual(await logs(), ['open', 'expand-shuffle', 'close']);
   await page.evaluate(() => {
     menu.removeAttribute('aria-hidden');
@@ -444,7 +444,7 @@ test('responsive controls stay on one bar and serialize compact menu interaction
   await width(615);
   assert.equal((await state()).controlIssues.prev, 'hidden');
   assert.equal((await state()).controlIssues.repeat, 'hidden');
-  assert.equal((await page.evaluate(() => run('repeat'))).ok, false);
+  assert.equal((await page.evaluate(() => run({ type: 'repeat' }))).ok, false);
   assert.deepEqual(await logs(), []);
   await width(616);
   for (const action of ['song', 'close', 'resize', 'lock']) {
@@ -455,7 +455,7 @@ test('responsive controls stay on one bar and serialize compact menu interaction
         if (action === 'resize') window.dispatchEvent(new Event('resize'));
         if (action === 'lock') menu.setAttribute('disabled', '');
       }, { once: true });
-      return run('repeat', Date.now() + 700, false, true);
+      return run({ type: 'repeat', expiresAt: Date.now() + 700, queueStartup: true });
     }, action);
     assert.ok(!result.ok && !result.retry, action);
     assert.ok(!(await logs()).some(item => item.includes('repeat')), action);
@@ -464,14 +464,14 @@ test('responsive controls stay on one bar and serialize compact menu interaction
   // A missing acknowledgement never reopens the menu or retries the input.
   const unconfirmed = await page.evaluate(() => {
     document.getElementById('expand-repeat').onclick = () => log.push('ignored');
-    return run('repeat', Date.now() + 1800, false, true);
+    return run({ type: 'repeat', expiresAt: Date.now() + 1800, queueStartup: true });
   });
   assert.equal(unconfirmed.reason, 'playback-unconfirmed');
   assert.equal(unconfirmed.retry, undefined);
   assert.deepEqual(await logs(), ['open', 'ignored', 'close']);
   await page.evaluate(() => {
     menu.hidden = true;
-    window.pending = run('repeat', Date.now() + 2000, false, true, false, Date.now() + 30);
+    window.pending = run({ type: 'repeat', expiresAt: Date.now() + 2000, queueStartup: true, dispatchBy: Date.now() + 30 });
   });
   await page.waitForFunction(() => log.length > 0);
   assert.equal((await page.evaluate(() => pending)).reason, 'command-timeout');
@@ -480,13 +480,13 @@ test('responsive controls stay on one bar and serialize compact menu interaction
   await page.evaluate(() => { document.body.append(bar.cloneNode(true)); });
   assert.equal((await state()).title, '');
   assert.equal((await state()).controlIssues.toggle, 'ambiguous');
-  assert.equal((await page.evaluate(() => run('repeat'))).ok, false);
+  assert.equal((await page.evaluate(() => run({ type: 'repeat' }))).ok, false);
   assert.deepEqual(await logs(), []);
 });
 
 test('rating dispatch requires matching URL and player IDs, a current rating and an enabled button', async t => {
   const { page, width, logs } = await openPlayer(t);
-  const send = () => page.evaluate(() => run('like', { trackId: 'aaaaaaaaaaa', title: 'Song', rating: 'LIKE' }));
+  const send = () => page.evaluate(() => run({ type: 'like', identity: { trackId: 'aaaaaaaaaaa', title: 'Song', rating: 'LIKE' } }));
   await page.evaluate(() => {
     history.replaceState(null, '', '/watch?v=aaaaaaaaaaa');
     bar.querySelector('.like').onclick = () => log.push(song);
@@ -513,16 +513,16 @@ test('rating dispatch requires matching URL and player IDs, a current rating and
   await width(1150);
   assert.equal((await send()).reason, 'player-changed');
   await page.evaluate(() => { bar.playerApi.getVideoData = () => ({ video_id: song, title: 'Song' }); });
-  const orphaned = await page.evaluate(() => run('like', {
+  const orphaned = await page.evaluate(() => run({ type: 'like', identity: {
     trackId: 'aaaaaaaaaaa', title: 'Song', rating: 'LIKE', checkId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-  }));
+  } }));
   assert.equal(orphaned.reason, 'player-changed');
   assert.deepEqual(await logs(), []);
   assert.equal((await send()).ok, true);
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
   await page.evaluate(() => history.replaceState({}, '', '/'));
   assert.equal((await send()).reason, 'player-changed');
-  const apiOnly = () => page.evaluate(() => run('like', { trackId: 'aaaaaaaaaaa', title: 'Song', rating: 'LIKE', apiOnly: true }));
+  const apiOnly = () => page.evaluate(() => run({ type: 'like', identity: { trackId: 'aaaaaaaaaaa', title: 'Song', rating: 'LIKE', apiOnly: true } }));
   await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
   assert.equal((await apiOnly()).reason, 'player-changed');
   await page.evaluate(() => { song = ''; });
@@ -532,7 +532,7 @@ test('rating dispatch requires matching URL and player IDs, a current rating and
   assert.equal((await apiOnly()).ok, true);
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
 
-  const confirm = () => page.evaluate(() => run('rating-result', { trackId: 'aaaaaaaaaaa', apiOnly: true }));
+  const confirm = () => page.evaluate(() => run({ type: 'rating-result', identity: { trackId: 'aaaaaaaaaaa', apiOnly: true } }));
   assert.equal((await confirm()).ok, true);
   await page.evaluate(() => { song = ''; });
   assert.deepEqual(await confirm(), { ok: false, reason: 'playback-unconfirmed' });
@@ -545,7 +545,7 @@ test('a queue request retains its playlist through compact rendering and rejects
   const { page, width, logs } = await openPlayer(t);
   await width(800);
   const perform = () => page.evaluate(() =>
-    run('repeat', Date.now() + 2000, false, false, false, null, null, false, 'PLfirst'));
+    run({ type: 'repeat', expiresAt: Date.now() + 2000, playlistId: 'PLfirst' }));
   await page.evaluate(() => history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLsecond'));
   assert.equal((await perform()).reason, 'player-changed');
   assert.deepEqual(await logs(), []);
@@ -561,7 +561,7 @@ test('a queue request retains its playlist through compact rendering and rejects
 
 test('state and final rating use only fallback titles tied to this video ID', async t => {
   const { page, state, logs } = await openPlayer(t);
-  const press = () => page.evaluate(() => run('like', { trackId: song, title: 'Song', rating: 'LIKE' }));
+  const press = () => page.evaluate(() => run({ type: 'like', identity: { trackId: song, title: 'Song', rating: 'LIKE' } }));
   await page.evaluate(() => {
     history.replaceState(null, '', '/watch?v=' + song);
     bar.querySelector('.like').onclick = () => log.push(song);
@@ -596,7 +596,7 @@ test('state and final rating use only fallback titles tied to this video ID', as
 
 test('a delayed queue index still resolves a unique ID and ignores unrelated or conflicting entries', async t => {
   const { page, state, logs } = await openPlayer(t);
-  const press = () => page.evaluate(() => run('like', { trackId: song, title: 'Song', rating: 'LIKE' }));
+  const press = () => page.evaluate(() => run({ type: 'like', identity: { trackId: song, title: 'Song', rating: 'LIKE' } }));
   await page.evaluate(() => {
     history.replaceState(null, '', '/watch?v=' + song);
     bar.querySelector('.like').onclick = () => log.push(song);
@@ -624,7 +624,7 @@ test('a delayed queue index still resolves a unique ID and ignores unrelated or 
 
 test('all available titles for the current ID must agree before a rating', async t => {
   const { page, state, logs } = await openPlayer(t);
-  const press = () => page.evaluate(() => run('like', { trackId: song, title: 'Song', rating: 'LIKE' }));
+  const press = () => page.evaluate(() => run({ type: 'like', identity: { trackId: song, title: 'Song', rating: 'LIKE' } }));
   await page.evaluate(() => {
     history.replaceState(null, '', '/watch?v=' + song);
     bar.querySelector('.like').onclick = () => log.push(song);
@@ -658,7 +658,7 @@ test('a duplicate ID beyond row 2048 can veto a selected queue title', async t =
   assert.equal((await state()).observedTitle, 'Song');
   await page.evaluate(() => rows.push({ videoId: song, title: 'Other' }));
   assert.equal((await state()).observedTitle, null);
-  const result = await page.evaluate(() => run('like', { trackId: song, title: 'Song', rating: 'LIKE' }));
+  const result = await page.evaluate(() => run({ type: 'like', identity: { trackId: song, title: 'Song', rating: 'LIKE' } }));
   assert.equal(result.reason, 'player-changed');
   assert.deepEqual(await logs(), []);
   await page.evaluate(() => { rows.at(-1).title = 'Song'; });
@@ -688,9 +688,9 @@ test('a saved rating waits for its title and artist and rejects a conflict throu
       const execute = MusicDeckContentCommands.create({ metadata, isActive: () => true, scheduleSync() {},
         chrome: { runtime: { sendMessage: msg => {
           if (delivering && change === 'delivery') byline.textContent = 'Other';
-          return run(msg.type === 'player-rating' ? 'like' : 'rating-result', msg);
+          return run({ type: msg.type === 'player-rating' ? 'like' : 'rating-result', identity: msg });
         } } } });
-      const observe = async () => memory.observe(1, 'doc', read(), memory.begin(), await run('state'));
+      const observe = async () => memory.observe(1, 'doc', read(), memory.begin(), await run({ type: 'state' }));
       const request = { type: 'like', trackKey: song, restoringRating: true, savedArtist: 'Artist' };
       const missing = await execute(request);
       await observe();
@@ -733,7 +733,7 @@ test('compact song changes preserve both queued commands but a playlist departur
         history.replaceState({}, '', change === 'song' ? '/watch?v=bbbbbbbbbbb&list=PLfirst' : '/watch?v=aaaaaaaaaaa&list=PLsecond');
         history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst');
       }, { once: true });
-      return Promise.all([run(first), run(first === 'repeat' ? 'shuffle' : 'repeat')]);
+      return Promise.all([run({ type: first }), run({ type: first === 'repeat' ? 'shuffle' : 'repeat' })]);
     }, { first, change });
     if (change === 'song') {
       assert.deepEqual(replies, [{ ok: true }, { ok: true }]);
@@ -743,7 +743,7 @@ test('compact song changes preserve both queued commands but a playlist departur
     }
     assert.deepEqual(replies.map(r => r.reason), ['player-changed', 'player-changed']);
     assert.deepEqual(await logs(), ['open']);
-    assert.equal(await page.evaluate(async kind => (await run(kind)).ok, first), true);
+    assert.equal(await page.evaluate(async kind => (await run({ type: kind })).ok, first), true);
     assert.deepEqual(await logs(), ['expand-' + first]);
   }
 });
@@ -760,7 +760,7 @@ test('a playlist switch during confirmation cannot validate a click or close the
         history.replaceState({}, '', '?list=PLsecond');
         history.replaceState({}, '', '?list=PLfirst');
       }, { once: true });
-      const result = await run(type);
+      const result = await run({ type });
       return { before, after: read().playlistEpoch, result };
     }, command);
     assert.notEqual(after, before);
@@ -807,9 +807,9 @@ test('unavailable optional controls cannot take down a loaded player or its othe
     for (const [field, kind, other] of [['repeatMode', 'repeat', 'shuffle'], ['shuffleOn', 'shuffle', 'repeat']]) {
       const previous = bar[field];
       Object.defineProperty(bar, field, broken);
-      const state = await run('state');
-      const failed = await run(kind);
-      const good = await run(other);
+      const state = await run({ type: 'state' });
+      const failed = await run({ type: kind });
+      const good = await run({ type: other });
       samples.push([state.observedTrackId, state[field === 'repeatMode' ? field : 'shuffleEnabled'],
         state.controlIssues[kind], failed.reason, good.ok]);
       Object.defineProperty(bar, field, { configurable: true, value: previous, writable: true });

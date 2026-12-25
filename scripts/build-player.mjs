@@ -12,8 +12,8 @@ const options = {
 await build({
   ...options, entryPoints: ['player/entry.mjs'], outfile: 'background/page-controls.js',
   globalName: 'page',
-  banner: { js: "'use strict';\nglobalThis.MusicDeckPageControls = Object.freeze({ playerPlayback: async function playerPlayback(...args) {" },
-  footer: { js: 'return page.execute(...args);\n} });' },
+  banner: { js: "'use strict';\nglobalThis.MusicDeckPageControls = Object.freeze({ playerPlayback: async function playerPlayback(request) {" },
+  footer: { js: 'return page.execute(request);\n} });' },
 });
 await build({
   ...options, entryPoints: ['player/metadata.mjs'], outfile: 'content/player-reader.js',

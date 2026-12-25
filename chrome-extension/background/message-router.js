@@ -5,10 +5,13 @@
     const { playerPlayback } = pageControls;
     const managementMethods = Object.freeze({ __proto__: null, pair: 'pair', check: 'check',
       'get-port': 'getPort', 'set-port': 'setPort', unpair: 'unpair', control: 'control', artwork: 'artwork' });
-    function runPlayback(target, args, respond) {
-      const phase = ['result', 'rating-result'].includes(args[0]) ? 'result' : 'dispatch';
+    function inject(target, request) {
+      return chrome.scripting.executeScript({ target, world: 'MAIN', func: playerPlayback, args: [request] });
+    }
+    function runPlayback(target, request, respond) {
+      const phase = ['result', 'rating-result'].includes(request.type) ? 'result' : 'dispatch';
       const failed = source => ({ ok: false, reason: 'playback-unconfirmed', diagnostic: { phase, source } });
-      chrome.scripting.executeScript({ target, world: 'MAIN', func: playerPlayback, args })
+      inject(target, request)
         .then(results => respond(results[0]?.result || failed('missing-result')),
           () => respond(failed('script-execution')));
       return true;
@@ -40,8 +43,8 @@
           }
           identity.checkId = msg.checkId;
         }
-        return runPlayback(target, [checking ? 'rating-result' : msg.command, identity, false, false, false,
-          checking ? null : msg.dispatchBy ?? null, msg.originTime ?? null], respond);
+        return runPlayback(target, { type: checking ? 'rating-result' : msg.command, identity,
+          dispatchBy: checking ? null : msg.dispatchBy ?? null, originTime: msg.originTime ?? null }, respond);
       }
       const savedId = msg?.savedTrackId;
       let selection;
@@ -54,26 +57,30 @@
       }
       if (msg?.type === 'player-playback' && mainFrame) {
         if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
-        const args = [msg.command, msg.expiresAt, msg.dispatchOnly === true,
-          msg.queueStartup === true, msg.trace === true, msg.dispatchBy ?? null, msg.originTime ?? null];
-        let playlistId = null;
-        if (isQueueControl(msg.command) && msg.playlistId != null) {
-          playlistId = root.MusicDeckTrackIdentity.normalizePlaylistId(msg.playlistId);
-          if (!playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
-        }
-        if (isQueueControl(msg.command) && !selection && msg.checkId !== undefined) {
-          const id = root.MusicDeckTrackIdentity.normalizeTrackId(msg.queueTrackId);
-          if (!validCheckId(msg.checkId) || (msg.queueTrackId != null && !id)) {
-            respond({ ok: false, reason: 'player-changed' }); return false;
+        const request = { type: msg.command, expiresAt: msg.expiresAt ?? null,
+          dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null };
+        if (isQueueControl(msg.command)) {
+          request.queueStartup = msg.queueStartup === true;
+          if (msg.playlistId != null) {
+            request.playlistId = root.MusicDeckTrackIdentity.normalizePlaylistId(msg.playlistId);
+            if (!request.playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
           }
-          selection = { checkId: msg.checkId, queueTrackId: id };
+          if (!selection && msg.checkId !== undefined) {
+            const id = root.MusicDeckTrackIdentity.normalizeTrackId(msg.queueTrackId);
+            if (!validCheckId(msg.checkId) || (msg.queueTrackId != null && !id)) {
+              respond({ ok: false, reason: 'player-changed' }); return false;
+            }
+            selection = { checkId: msg.checkId, queueTrackId: id };
+          }
+        } else {
+          request.dispatchOnly = msg.dispatchOnly === true;
+          request.trace = msg.trace === true;
         }
-        if (playlistId || selection) args.push(false, playlistId);
-        if (selection) args.push(selection);
-        return runPlayback(target, args, respond);
+        if (selection) request.selection = selection;
+        return runPlayback(target, request, respond);
       }
       if (msg?.type === 'player-playback-result' && mainFrame && Number.isSafeInteger(msg.pending) && msg.pending > 0) {
-        return runPlayback(target, ['result', msg.pending, false, false, false, null, msg.originTime ?? null], respond);
+        return runPlayback(target, { type: 'result', receipt: msg.pending, originTime: msg.originTime ?? null }, respond);
       }
       if (msg?.type === 'player-volume' && mainFrame) {
         if (!isVolumeCommand(msg.command) ||
@@ -82,13 +89,10 @@
           respond({ ok: false, error: 'Invalid volume command' });
           return false;
         }
-        chrome.scripting.executeScript({
-          target,
-          world: 'MAIN',
-          func: playerPlayback,
-          args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, false, false, false, msg.dispatchBy ?? null,
-            msg.originTime ?? null, msg.moreVolume === true, ...(selection ? [null, selection] : [])],
-        }).then(results => {
+        const request = { type: msg.command, amount: msg.command === 'mute' ? 0 : msg.amount,
+          dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null, moreVolume: msg.moreVolume === true };
+        if (selection) request.selection = selection;
+        inject(target, request).then(results => {
           const result = results[0]?.result;
           respond(result?.reason === 'player-changed' ? { ok: false, reason: result.reason } : { ok: result === true });
         })

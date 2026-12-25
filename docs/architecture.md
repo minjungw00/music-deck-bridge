@@ -60,7 +60,7 @@ Each volume key owns a `volume-key-feedback.cjs` model. It joins the latest comm
 
 Each tab command executor has its own [diagnostics](../chrome-extension/background/command-diagnostics.js) instance. It keeps a bounded trace and filters page observations before logging a failure. The popup computes busy and unavailable states in [player-selection.js](../chrome-extension/popup/player-selection.js) before updating button labels and icons.
 
-`MAIN`-world functions remain self-contained because Chrome serializes them for execution in the page.
+The worker passes a single serializable request to the self-contained `MAIN` function. The [message router](../chrome-extension/background/message-router.js) validates each command and copies only its relevant fields. A rating uses `identity`, a saved song or live queue guard uses `selection`, and a result lookup uses `receipt`. The standalone and periodic state readers both send `{ type: 'state' }`.
 
 [The player entry point](../chrome-extension/player/entry.mjs) routes one injection to transport, queue, rating or volume operations. The [player build](../scripts/build-player.mjs) puts the entire implementation inside the function serialized by the browser. No second injection or page-global helper is needed. The isolated [metadata reader](../chrome-extension/player/metadata.mjs) and MAIN share [DOM selection rules](../chrome-extension/player/dom.mjs) for player controls, song labels and the compact menu. Each execution resolves its own nodes. The popup snapshot and final input share [transport routing](../chrome-extension/player/state.mjs) and the same mute eligibility checks.
 

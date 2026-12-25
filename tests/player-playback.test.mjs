@@ -1037,6 +1037,23 @@ test('a hidden duplicate cannot mask a usable button or receive input', async ()
   assert.equal(h.clicks(), 1);
 });
 
+test('only the issued receipt and originating document can collect a completed input', async () => {
+  const h = harness();
+  const originTime = performance.timeOrigin;
+  const { pending } = await h.player.send({ type: 'player-playback', command: 'toggle',
+    originTime, dispatchOnly: true, trace: true, expiresAt: Date.now() + 1200,
+    selection: { trackId: 'bbbbbbbbbbb' } });
+  assert.ok(Number.isSafeInteger(pending));
+  const collect = { type: 'player-playback-result', pending, originTime,
+    command: 'next', receipt: pending + 1, dispatchBy: Date.now() - 1 };
+  assert.equal((await h.player.send({ ...collect, originTime: originTime + 1 })).reason, 'player-changed');
+  const result = await h.player.send(collect);
+  assert.equal(result.ok, true);
+  assert.equal(result.trace.inputAction, 'play-button');
+  assert.equal((await h.player.send(collect)).diagnostic.source, 'missing-result');
+  assert.equal(h.clicks(), 1);
+});
+
 test('dispatch expiry prevents a delayed button click without shortening confirmation', async () => {
   const h = harness();
   h.disablePlayButton(true);
