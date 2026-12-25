@@ -43,8 +43,8 @@
 
   // A queue may never supply API titles. Keep a comparison value for each
   // accepted bar label independently of the bounded API title cache.
-  async function barKey(page, id, title) {
-    const data = new TextEncoder().encode(JSON.stringify([page, id, title]));
+  async function barKey(page, title) {
+    const data = new TextEncoder().encode(JSON.stringify([page, title]));
     const digest = await root.crypto.subtle.digest('SHA-256', data);
     return btoa(String.fromCharCode(...new Uint8Array(digest)));
   }
@@ -78,18 +78,14 @@
       titlesById = retainTitle(titlesById, pending, pair);
     }
     const sawApi = missed.sawApi || previous?.sawApi === true || previous?.candidate?.sawApi === true;
+    const steps = progress(previous?.progress, missed.progress);
     if (previous?.phase === 'unreadable') {
-      return { ...previous, ...missed, sawApi, titlesById, requiresTitle: [...pending] };
+      return { ...missed, sawApi, titlesById, requiresTitle: [...pending], progress: steps };
     }
     const candidate = { ...previous?.candidate, sawApi };
-    if (missed.crossing) {
-      const pair = titlesById.find(entry => entry.id === missed.crossing.api);
-      const pending = pendingLabel(previous, missed.crossing, pair);
-      if (pending) candidate.pendingLabel = pending;
-    }
     const barKeys = { ...previous?.barKeys };
     for (const id of missed.requiresTitle) delete barKeys[id];
-    return { phase: 'unreadable', confirmed: previous?.confirmed, candidate,
+    return { phase: 'unreadable', confirmed: previous?.confirmed, candidate, progress: steps,
       titlesById, requiresTitle: [...pending], barKeys };
   }
 
@@ -111,18 +107,43 @@
     return 'confirmed';
   }
 
-  // A title seen while the URL and player are catching up can rule out
-  // a second skip. It never confirms a song or enters the title history.
-  function pendingLabel(previous, { title, url, api }, known, barMismatch) {
-    const pending = previous?.candidate?.pendingLabel;
-    if (!title || pending?.title === title) return pending;
+  // The bar, URL and player can each advance several times before the
+  // others catch up. Retain their independent observations until agreement.
+  // Repetition and gaps cannot advance either side. The two ID sources
+  // describe the same songs, so count an ID only once across both.
+  function progress(previous, incoming) {
+    const combine = key => [...new Set([...(previous?.[key] ?? []), ...incoming[key]].filter(Boolean))];
+    return { ids: combine('ids'), labels: combine('labels') };
+  }
+
+  function transition(previous, { url, api }, labelKey) {
+    const started = url || api || previous?.confirmed || previous?.progress?.ids.length;
+    return progress(previous?.progress, { ids: [url, api], labels: started ? [labelKey] : [] });
+  }
+
+  function aligned(steps, previous, { title, api, url }, labelKey) {
     const last = previous?.confirmed;
-    if (title === last?.title) return pending;
-    const ids = new Set([url, api].filter(id => id && id !== last?.id));
-    if (ids.size !== 1) return;
-    const [id] = ids;
-    if (id === api && (barMismatch || (known && known.title !== title))) return;
-    return { id, title };
+    const ids = steps.ids.filter(id => id !== last?.id);
+    const labels = steps.labels.filter(label => label !== last?.labelKey);
+    // Existing evidence for another observed ID rules out a stale title
+    // even if an extra placeholder made the number of changes look right.
+    const others = ids.filter(id => id !== api).map(id => {
+      const known = previous?.titlesById?.find(pair => pair.id === id);
+      if (known) return known.title === title;
+      const key = previous?.barKeys?.[id];
+      return key ? key === labelKey : null;
+    });
+    if (others.includes(true)) return false;
+    if (previous?.barKeys?.[api] === labelKey || ids.length === labels.length) return true;
+
+    // Startup placeholders are not transitions. A single watch ID may
+    // acquire its title, or a stable watch label may wait for the API.
+    if (!last && url === api && steps.ids[0] === api && (ids.length === 1 || labels.length === 1)) return true;
+
+    if (labels.length > ids.length) return false;
+    // An earlier ID with independent title evidence can be ruled out
+    // instead of treating its missing title as another pending change.
+    return others.every(match => match === false);
   }
 
   function resolveTrack(previous, snapshot, observation, labelKey, nextEpoch) {
@@ -136,9 +157,9 @@
     let barKeys = previous?.barKeys ?? {};
     const priorKey = barKeys[api];
     const mismatch = !known && priorKey && priorKey !== labelKey;
-    const pending = pendingLabel(previous, candidate, known, mismatch);
-    const skipped = pending?.title === candidate.title && pending.id !== api;
-    const phase = classifyTrack(last, candidate, known, requiresTitle.includes(api) || skipped, mismatch);
+    const steps = transition(previous, candidate, labelKey);
+    const needsTitle = !known && (requiresTitle.includes(api) || !aligned(steps, previous, candidate, labelKey));
+    const phase = classifyTrack(last, candidate, known, needsTitle, mismatch);
     if (known && priorKey) {
       barKeys = { ...barKeys };
       delete barKeys[api];
@@ -147,12 +168,11 @@
     }
     const evidence = { ...rememberTitle(titlesById, requiresTitle, known, phase), barKeys };
     if (phase !== 'confirmed') {
-      if (pending) candidate.pendingLabel = pending;
       candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
-      return { phase, confirmed: last, candidate, ...evidence };
+      return { phase, confirmed: last, candidate, progress: steps, ...evidence };
     }
     const same = previous?.phase === 'confirmed' && last?.id === api && last.title === title && last.artist === artist;
-    const confirmed = { id: api, title, artist, epoch: same ? last.epoch : nextEpoch() };
+    const confirmed = { id: api, title, artist, labelKey, epoch: same ? last.epoch : nextEpoch() };
     return { phase, confirmed, ...evidence };
   }
 
@@ -201,8 +221,8 @@
       } else if (record) {
         // Recovery data constrains a new decision. It cannot reauthorize
         // an input issued before the interruption.
-        const { id, title, artist } = record.confirmed ?? {};
-        pages[page] = { ...record, phase: 'unresolved', confirmed: id ? { id, title, artist } : null };
+        const { id, title, artist, labelKey } = record.confirmed ?? {};
+        pages[page] = { ...record, phase: 'unresolved', confirmed: id ? { id, title, artist, labelKey } : null };
       } else delete pages[page];
       if (Object.keys(pages).length) await session.set({ [key(tab)]: pages });
       else await session.remove(key(tab));
@@ -211,7 +231,7 @@
   }
 
   function createTrackMemory(readSaved, scripting, tabs, session) {
-    const entries = new Map();
+    const entries = new Map(), latest = new Map();
     const recovery = session && recoveryStore(session);
     async function access(tabId, pageId, record) {
       const [result] = await scripting.executeScript({ target: { tabId, frameIds: [0] },
@@ -237,6 +257,10 @@
     }
     let revision = 0, cleared = 0;
     async function observe(tabId, documentId, snapshot, started, observation) {
+      // Register the observation before any read or digest can yield.
+      // Older work may contribute evidence, but cannot publish its target.
+      if (started <= cleared || started <= (latest.get(tabId) ?? 0)) return null;
+      latest.set(tabId, started);
       const pageId = snapshot?.pageId;
       const remember = scripting && pageId;
       let stored, interrupted;
@@ -256,18 +280,15 @@
         ? await readSaved() : null;
       const id = normalizeTrackId(observation?.observedTrackId);
       const label = normalizeText(snapshot?.title);
-      const cached = current(entries.get(tabId), documentId);
+      const cached = current(entries.get(tabId), documentId)?.confirmed;
+      const page = pageId ?? documentId;
       let labelKey;
-      if (id && label && !playerTitle(observation) && snapshot?.trackConfirmed !== false) {
-        // The last confirmed pair already has an exact title to compare.
-        if (cached?.confirmed?.id === id && cached.barKeys?.[id]) {
-          if (cached.confirmed.title === label) labelKey = cached.barKeys[id];
-        } else {
-          labelKey = await barKey(pageId ?? documentId, id, label);
-        }
+      if (label && snapshot?.trackConfirmed !== false) {
+        labelKey = cached?.title === label && cached.labelKey || await barKey(page, label);
       }
+      const savedKey = saved && saved.pageId === pageId && knownTrackId(saved) ? await barKey(page, saved.title) : null;
       const entry = entries.get(tabId);
-      if (started <= cleared || started <= (entry?.revision ?? 0)) return null;
+      if (started <= cleared || !latest.has(tabId) || started <= (entry?.revision ?? 0)) return null;
       const last = current(entry, documentId) ?? stored;
       let missed = interrupted?.phase === 'unreadable' ? interrupted : null;
       if (entry?.record.phase === 'unreadable' && entry.record.documentId === documentId) {
@@ -279,13 +300,9 @@
         const title = playerTitle(observation);
         const evidence = rememberTitle(missed?.titlesById ?? [], missed?.requiresTitle ?? [],
           id && title && { id, title }, 'unreadable');
-        // Resolve discrepant IDs against the last confirmation only once
-        // the page is readable again. Never infer a bar title from a gap.
-        const url = normalizeTrackId(snapshot?.trackId);
-        const crossing = label && snapshot?.trackConfirmed !== false && url && url !== id
-          ? { title: label, url, api: id } : missed?.crossing;
+        const steps = transition(missed, { api: id, url: normalizeTrackId(snapshot?.trackId) }, labelKey);
         const record = { documentId, phase: 'unreadable', sawApi: !!id || missed?.sawApi === true,
-          ...(crossing && { crossing }), ...evidence };
+          progress: steps, ...evidence };
         const next = { record, revision: started, unsaved: true };
         entries.set(tabId, next);
         if (recovery) {
@@ -299,12 +316,12 @@
           await next.write;
           delete next.write;
         }
-        return entries.get(tabId) === next ? projectTrack(record, snapshot, observation) : null;
+        return latest.get(tabId) === started ? projectTrack(record, snapshot, observation) : null;
       }
       let previous = last?.documentId === documentId ? last : null;
       // A stored identity is a constraint for the original document only.
       if (!previous && pageId && saved?.pageId === pageId && knownTrackId(saved)) {
-        previous = { confirmed: { id: knownTrackId(saved), title: saved.title, artist: saved.artist } };
+        previous = { confirmed: { id: knownTrackId(saved), title: saved.title, artist: saved.artist, labelKey: savedKey } };
       }
       if (missed) previous = recoverEvidence(previous, missed);
       const decision = resolveTrack(previous, snapshot, observation, labelKey,
@@ -340,19 +357,20 @@
         await next.write;
         delete next.write;
       }
-      if (entries.get(tabId) !== next) return null;
+      if (latest.get(tabId) !== started) return null;
       return projectTrack(next.unsaved ? { phase: 'unresolved' } : decision, snapshot, observation);
     }
     async function remove(id) {
       const entry = entries.get(id);
       entries.delete(id);
+      latest.delete(id);
       if (!recovery) return;
       if (entry?.write) await entry.write;
       try { await recovery.remove(id); }
       catch { /* The browser may already be shutting down. */ }
     }
     return { begin: () => ++revision, observe, remove,
-      clear() { cleared = revision; entries.clear(); },
+      clear() { cleared = revision; entries.clear(); latest.clear(); },
       loadingUrl(id, page) {
         const entry = entries.get(id);
         const record = entry?.record;

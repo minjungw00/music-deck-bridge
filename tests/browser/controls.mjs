@@ -987,6 +987,13 @@ test('a titleless return and a failed guard injection cannot revive a disputed r
   await observe(2, 'Second', '', 42);
   assert.equal((await live()).rating, null);
   await observe(3, 'Fourth', '', 43);
+  // Two titles advanced but only one ID did. Wait for independent
+  // evidence and verify recovery while getVideoData still lacks a title.
+  await expectBlockedRating(worker, waitFor, 'like');
+  await page.evaluate(() => {
+    api.getPlayerResponse = () => ({ videoDetails: { videoId: tracks[3], title: 'Fourth' } });
+  });
+  await observe(3, 'Fourth', '', 49);
   assert.equal((await live()).key, 'ddddddddddd');
   await observe(2, 'Second', '', 44);
   await expectBlockedRating(worker, waitFor, 'like');
@@ -1130,3 +1137,23 @@ test('a restart after an unreadable page cannot discard the only API title', { t
   assert.equal(await press('like'), 'ok');
   assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
 });
+
+test('the URL can lead two skips and the title can lead the next two without binding a stale rating',
+  { timeout: 30000 }, async t => {
+    const { worker, page, live, observe, waitFor, press } = await trackTransitionFixture(t);
+    await observe(1, 'Second', 'Second', 61, 2);
+    await observe(2, 'Second', '', 62);
+    await expectBlockedRating(worker, waitFor, 'like');
+    assert.equal((await worker.evaluate(() => lastPlayer.get())).trackId, '');
+    await observe(2, 'Third', '', 63);
+    assert.equal((await live()).key, 'ccccccccccc');
+    await observe(2, 'Fourth', '', 64, 3);
+    await observe(2, 'Fifth', '', 65, 3);
+    await observe(3, 'Fifth', '', 66);
+    await expectBlockedRating(worker, waitFor, 'dislike');
+    assert.deepEqual(await page.evaluate(() => [document.body.dataset.like, document.body.dataset.dislike]), [undefined, undefined]);
+    await observe(4, 'Fifth', '', 67);
+    assert.equal((await live()).key, 'eeeeeeeeeee');
+    assert.equal(await press('like'), 'ok');
+    assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+  });

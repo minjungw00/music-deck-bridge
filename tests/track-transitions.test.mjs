@@ -31,7 +31,7 @@ function confirmed(state, song) {
 }
 function orders(fields) {
   if (!fields) return [''];
-  return [...fields].flatMap(key => orders(fields.replace(key, '')).map(rest => key + rest));
+  return [...new Set(fields)].flatMap(key => orders(fields.replace(key, '')).map(rest => key + rest));
 }
 for (const withTitle of [true, false]) for (const fields of ['TUI', 'TI']) {
   test('all update orders with ' + (fields.includes('U') ? 'URL' : 'no URL') +
@@ -409,8 +409,13 @@ test('an accepted bar title constrains its own ID across detours without an API 
     }, memory.begin(), { observedTrackId: id(api), observedTitle });
     const original = await read('c', 'c');
     confirmed(original, 'c');
-    if (!detourFirst) blocked(await read('b', 'c'));
-    confirmed(await read('d', 'd'), 'd');
+    if (!detourFirst) {
+      blocked(await read('b', 'c'));
+      // Two bar advances but only one ID change can be a label ahead
+      // of the player. Require evidence before authorizing this detour.
+      blocked(await read('d', 'd'));
+      confirmed(await read('d', 'd', 'd'), 'd');
+    } else confirmed(await read('d', 'd'), 'd');
     memory.clear();
     blocked(await read('b', 'c'));
     blocked(await read('b', 'c', '  '));
@@ -742,4 +747,96 @@ test('a rapid skip during a failed read keeps the intermediate label after a res
   faults.read = false;
   blocked(await read('doc', 'b', 'c'));
   confirmed(await read('doc', 'c', 'c'), 'c');
+});
+
+test('overlapping skips never rate an intermediate label and always recover when the streams converge', async () => {
+  for (const fields of ['TTUUII', 'TTII']) {
+    const sequences = orders(fields);
+    assert.equal(sequences.length, fields.includes('U') ? 90 : 6);
+    for (const titles of ['', 'ab', 'abc', 'c', 'b']) for (const order of sequences) {
+      const read = documentReader();
+      const values = { T: 'a', U: fields.includes('U') ? 'a' : '', I: 'a' };
+      const sample = () => read(values.T, values.U, values.I, titles.includes(values.I) ? values.I : '');
+      confirmed(await sample(), 'a');
+      for (const field of order) {
+        values[field] = values[field] === 'a' ? 'b' : 'c';
+        const { T, U, I } = values;
+        const aligned = T === I && (!U || U === I);
+        for (let retry = 0; retry < 2; retry++) {
+          const state = await sample();
+          assert.equal(!!state.trackEpoch, aligned, JSON.stringify({ order, titles, values }));
+          if (aligned) confirmed(state, I);
+          else blocked(state);
+        }
+      }
+    }
+  }
+});
+
+test('matching URL and player IDs during a failed read still constrain later titleless skips', async () => {
+  for (const apiTitle of ['b', '']) {
+    const { read, faults, restart } = interruptedDocument();
+    confirmed(await read('doc', 'a', 'a'), 'a');
+    restart();
+    faults.read = true;
+    blocked(await read('doc', 'b', 'b', apiTitle));
+    restart();
+    faults.read = false;
+    blocked(await read('doc', 'b', 'c'));
+    confirmed(await read('doc', 'c', 'c'), 'c');
+  }
+});
+
+function* groupedUpdates(start = [0, 0, 0], path = []) {
+  if (start.every(n => n === 2)) { yield path; return; }
+  for (let mask = 1; mask < 8; mask++) {
+    const next = start.map((n, i) => n + ((mask >> i) & 1));
+    if (next.every(n => n <= 2)) yield* groupedUpdates(next, [...path, next]);
+  }
+}
+
+test('simultaneous updates cannot authorize a label that is a song ahead or behind', async () => {
+  const paths = [...groupedUpdates()];
+  assert.equal(paths.length, 409);
+  for (const path of paths) {
+    const read = documentReader();
+    confirmed(await read('a', 'a', 'a'), 'a');
+    for (const [t, u, i] of path) {
+      const state = await read('abc'[t], 'abc'[u], 'abc'[i]);
+      if (t === u && t === i) confirmed(state, 'abc'[i]);
+      else blocked(state);
+    }
+  }
+});
+
+test('player-bar placeholders before the first ID do not count as skipped tracks', async () => {
+  const read = documentReader();
+  blocked(await read('placeholder', '', ''));
+  blocked(await read('a', '', ''));
+  confirmed(await read('a', '', 'a'), 'a');
+});
+
+test('a matching number of changes cannot override a different song owning the visible title', async () => {
+  const read = documentReader();
+  confirmed(await read('a', 'a', 'a'), 'a');
+  blocked(await read('partial', 'b', 'a'));
+  blocked(await read('b', 'c', 'b', 'b'));
+  blocked(await read('b', 'c', 'c'));
+  confirmed(await read('c', 'c', 'c', 'c'), 'c');
+});
+
+test('a previous bar digest cannot settle a shared title during a skip between two owners', async () => {
+  const read = documentReader();
+  confirmed(await read('c', 'c', 'c'), 'c');
+  confirmed(await read('a', 'a', 'a'), 'a');
+  blocked(await read('c', 'c', 'b', 'c'));
+  blocked(await read('c', 'c', 'c'));
+  confirmed(await read('c', 'c', 'c', 'c'), 'c');
+});
+
+test('a watch URL can finish loading after the placeholder label changes before the first API ID', async () => {
+  const read = documentReader();
+  blocked(await read('placeholder', 'a', ''));
+  blocked(await read('a', 'a', ''));
+  confirmed(await read('a', 'a', 'a'), 'a');
 });

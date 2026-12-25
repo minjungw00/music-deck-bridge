@@ -125,12 +125,12 @@ for (const closeDuringRead of [true, false]) {
 test('a failed publication does not prevent a queued confirmed snapshot from being applied before closure', async () => {
   const h = harness();
   const older = h.sync('older', { trackConfirmed: true });
-  await flush();
+  await h.waitForPublication();
   const newer = h.sync('newer', { trackConfirmed: true });
   const rejected = assert.rejects(older, /fixture failure/);
   await flush();
   h.players.onRemoved(7);
-  h.requests[0].reject(new Error('fixture failure')); await rejected; await flush();
+  h.requests[0].reject(new Error('fixture failure')); await rejected; await h.waitForPublication();
   assert.deepEqual(h.applied, []);
   h.requests[1].resolve(); await newer; await flush();
   assert.deepEqual(h.applied, ['newer', 'closed']);
@@ -158,7 +158,7 @@ test('a restored, paused player title captured before closing is still forwarded
   h.players.onRemoved(7);
   assert.deepEqual(h.saved, [['Restored selection', true], ['removed', 7]], 'local selection is removed immediately');
   observation.reject(new Error('tab closed'));
-  await flush();
+  await h.waitForPublication();
   h.requests[0].resolve(); await sync; await flush();
   assert.deepEqual(h.applied, ['Restored selection', 'closed']);
   assert.deepEqual(h.saved, [['Restored selection', true], ['removed', 7]], 'closed tabs cannot repopulate the local registry');
@@ -171,7 +171,7 @@ test('an older confirmed title still being enriched cannot replace a newer selec
   const old = h.sync('Prior selection', { trackConfirmed: true });
   await flush();
   const recent = h.sync('Restored selection', { trackConfirmed: true });
-  await flush();
+  await h.waitForPublication();
   h.requests[0].resolve(); await recent;
   first.resolve([]); await old;
   assert.deepEqual(h.applied, ['Restored selection']);
@@ -180,12 +180,12 @@ test('an older confirmed title still being enriched cannot replace a newer selec
 test('the final confirmed selection is applied after an earlier publication in the same tab', async () => {
   const h = harness();
   const old = h.sync('Earlier song', { trackConfirmed: true });
-  await flush();
+  await h.waitForPublication();
   const recent = h.sync('Final song', { trackConfirmed: true });
   await flush();
   h.players.onRemoved(7);
   assert.equal(h.requests.length, 1, 'a later publication must wait for the request already in flight');
-  h.requests[0].resolve(); await old; await flush();
+  h.requests[0].resolve(); await old; await h.waitForPublication();
   assert.equal(h.requests.length, 2);
   h.requests[1].resolve(); await recent; await flush();
   assert.deepEqual(h.applied, ['Earlier song', 'Final song', 'closed']);
