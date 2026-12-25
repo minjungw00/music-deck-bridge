@@ -38,10 +38,19 @@ const router = MusicDeckMessageRouter.create({ chrome: extensionApi, client: bri
       bridge: report(tabCommands.lastFailure), standalone: report(localCommands.lastFailure) };
   } });
 extensionApi.runtime.onMessage.addListener(router.onMessage);
-extensionApi.tabs?.onRemoved?.addListener(router.onRemoved);
+function retireTab(tabId) {
+  tabCommands.invalidate(tabId);
+  localCommands.invalidate(tabId);
+  router.onRemoved(tabId);
+}
+extensionApi.tabs?.onRemoved?.addListener(retireTab);
+extensionApi.tabs?.onUpdated?.addListener((id, change) => {
+  tabCommands.onUpdated(id, change);
+  localCommands.onUpdated(id, change);
+});
 extensionApi.tabs?.onReplaced?.addListener((added, removed) => {
   tabCommands.onReplaced(added, removed);
-  router.onRemoved(removed);
+  retireTab(removed);
 });
 
 // Named operations are also used by the real MV3 integration fixture.

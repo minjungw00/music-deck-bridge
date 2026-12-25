@@ -348,3 +348,32 @@ for (const recover of [true, false]) {
     assert.equal(browser.pages().some(p => p.url().startsWith(musicURL)), false);
   });
 }
+
+test('closing a waiting rating releases the next saved song without replaying the old input', async t => {
+  const { browser, worker, settings, selectedTrack, postEvent } = await createRuntime(t);
+  async function save(index, id) {
+    settings.apiTitle = 'Fixture song';
+    settings.homeTrack = { index, watch: false };
+    const page = await browser.newPage();
+    await page.goto(musicURL);
+    await until(() => worker.evaluate(id => completedSync.id === id && !!completedSync.epoch, id), 'source');
+    await page.close();
+    await until(async () => !await selectedTrack(), 'retired');
+  }
+  await save(0, 'aaaaaaaaaaa');
+  settings.apiTitle = '';
+  await postEvent('like');
+  const restored = () => until(() => browser.pages().find(p => p.url().startsWith(musicURL)), 'restored tab');
+  const first = await restored();
+  await first.waitForFunction(() => ready && cued);
+  assert.deepEqual(await worker.evaluate(() => acknowledgments), []);
+  await first.close();
+  await until(async () => !await selectedTrack(), 'first restore closed');
+  await save(2, 'ccccccccccc');
+  await postEvent('dislike');
+  const second = await restored();
+  const results = await until(() => worker.evaluate(() => acknowledgments.length === 2 && acknowledgments), 'both results');
+  assert.deepEqual(results.map(result => result.reason || result.ok), ['player-changed', true]);
+  assert.deepEqual(await second.evaluate(() => [index, document.body.dataset.like, document.body.dataset.dislike]),
+    [2, undefined, '1']);
+});

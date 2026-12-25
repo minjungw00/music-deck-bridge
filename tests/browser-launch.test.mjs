@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 function harness({ tabs = [], response = true, injectionFailures = 0, pageId } = {}) {
   const calls = [], warnings = [];
-  let listener, replaced;
+  let listener, replaced, removed, updated;
   const storage = { bridgeToken: '' };
   let now = Date.now();
   const chrome = {
@@ -14,6 +14,8 @@ function harness({ tabs = [], response = true, injectionFailures = 0, pageId } =
     runtime: { onMessage: { addListener(fn) { listener = fn; } }, onInstalled: { addListener() {} }, onStartup: { addListener() {} } },
     alarms: { onAlarm: { addListener() {} } },
     tabs: {
+      onRemoved: { addListener(fn) { removed = fn; } },
+      onUpdated: { addListener(fn) { updated = fn; } },
       onReplaced: { addListener(fn) { replaced = fn; } },
       async query(filter) { calls.push(['query', filter]); return tabs; },
       async create(options) {
@@ -41,6 +43,7 @@ function harness({ tabs = [], response = true, injectionFailures = 0, pageId } =
   vm.runInContext('this.api = { performBrowserCommand, startBrowserListener, failure: () => browserChannel.lastFailure };', context);
   return { api: context.api, calls, storage, context, warnings,
     replace: (added, removed) => replaced?.(added, removed),
+    remove: id => removed?.(id), update: (id, change) => updated?.(id, change),
     send: (message, sender) => new Promise(resolve => listener(message, sender, resolve)) };
 }
 
@@ -756,4 +759,95 @@ test('waiting for saved rating evidence releases other controls but preserves ra
     await Promise.all([rating, next]);
   }
   assert.deepEqual(sent(), ['like', 'like', 'mute', 'dislike']);
+});
+
+for (const event of ['remove', 'replace', 'discard', 'leave']) {
+  test(`${event} cancels only the affected tab during command preparation`, async () => {
+    for (const type of ['toggle', 'next', 'prev', 'like', 'dislike', 'repeat', 'shuffle', 'mute', 'volume_delta', 'volume_set']) {
+      const h = harness({ tabs: [{ id: 7 }, { id: 9 }], pageId: 'old' });
+      let inject;
+      const held = new Promise(resolve => { inject = resolve; });
+      h.context.chrome.scripting.executeScript = async ({ target }) => {
+        if (target.tabId === 7) await held;
+        return [{ result: 'old' }];
+      };
+      const diagnostic = {};
+      const input = { type, id: type, preferredTabId: 7, pageId: 'old', amount: 10,
+        ...(['like', 'dislike'].includes(type) && { trackKey: 'aaaaaaaaaaa' }) };
+      let completed;
+      const request = h.api.performBrowserCommand(input, undefined, diagnostic).then(ok => { completed = ok; });
+      const queued = h.api.performBrowserCommand({ ...input, id: type + '2' });
+      await new Promise(resolve => setImmediate(resolve));
+      if (event === 'remove') h.remove(7);
+      if (event === 'replace') h.replace(10, 7);
+      if (event === 'discard') h.update(7, { discarded: true });
+      if (event === 'leave') h.update(7, { url: 'https://example.com/' });
+      await new Promise(resolve => setImmediate(resolve));
+      try {
+        assert.equal(completed, false, type);
+        assert.equal(diagnostic.reason, 'player-changed');
+        assert.equal(await h.api.performBrowserCommand({ ...input, preferredTabId: 9 }), true);
+      } finally { inject(); await request; }
+      assert.equal(await queued, false);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(h.calls.filter(c => c[0] === 'message').map(c => c[1]), [9]);
+    }
+  });
+}
+
+test('a tab lost during delivery cannot replay an ambiguous input or report late success', async () => {
+  let finish;
+  const response = new Promise(resolve => { finish = resolve; });
+  const h = harness({ tabs: [{ id: 7 }], pageId: 'old', response: () => response });
+  const diagnostic = {};
+  const request = h.api.performBrowserCommand({ type: 'toggle', preferredTabId: 7 }, undefined, diagnostic);
+  await new Promise(resolve => setImmediate(resolve));
+  h.remove(7);
+  finish({ ok: true });
+  assert.equal(await request, false);
+  assert.equal(diagnostic.reason, 'delivery-uncertain');
+  assert.equal(h.calls.filter(c => c[0] === 'message').length, 1);
+});
+
+test('saved ratings queued before tab creation cannot move to a replacement or a reload', async () => {
+  for (const change of ['remove', 'reload']) {
+    const tabs = [];
+    let finish;
+    const held = new Promise(resolve => { finish = resolve; });
+    const h = harness({ tabs, response: msg => msg.id === 'first' ? held : { ok: true } });
+    let page = 'old';
+    h.context.chrome.scripting.executeScript = async () => [{ result: page }];
+    h.storage.lastTrack = { title: 'Song', trackId: 'aaaaaaaaaaa' };
+    const input = { source: 'deck', startup: true, trackKey: 'aaaaaaaaaaa' };
+    const first = h.api.performBrowserCommand({ ...input, type: 'like', id: 'first' });
+    const second = h.api.performBrowserCommand({ ...input, type: 'dislike', id: 'second' });
+    await new Promise(resolve => setImmediate(resolve));
+    page = 'new';
+    if (change === 'remove') {
+      h.remove(100);
+      tabs.splice(0, 1, { id: 101 });
+    }
+    finish({ ok: true });
+    assert.equal(await first, change !== 'remove');
+    assert.equal(await second, false, change);
+    assert.deepEqual(h.calls.filter(c => c[0] === 'message').map(c => c[2].id), ['first']);
+  }
+});
+
+test('a missed tab event cannot leave injection retries running before or after document binding', async () => {
+  for (const pageId of [undefined, 'old']) {
+    const tabs = [{ id: 7, status: 'loading' }];
+    const h = harness({ tabs });
+    let attempts = 0;
+    h.context.chrome.scripting.executeScript = async () => {
+      attempts++;
+      tabs.length = 0;
+      throw Error('No accessible document');
+    };
+    const diagnostic = {};
+    const ok = await h.api.performBrowserCommand({ type: 'next', preferredTabId: 7, pageId }, undefined, diagnostic);
+    assert.equal(ok, false);
+    assert.equal(diagnostic.reason, 'player-changed');
+    assert.equal(attempts, 1);
+  }
 });

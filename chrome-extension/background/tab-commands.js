@@ -3,8 +3,21 @@
   const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizePlaylistId, normalizeTrackId, restorableTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
+  const commandOrigin = source => ['deck', 'popup', 'standalone'].includes(source) ? source : 'unknown';
   const savedDeckTarget = command => command.source === 'deck' && command.preferredTabId == null &&
     !command.pageId && !command.playerKey && !command.trackEpoch;
+
+  // A just-created tab may still be absent from the URL filter. After
+  // binding a document, disappearance from that filter is always terminal.
+  async function tabStatus(tabs, music, { tabId, pageId }) {
+    const tab = music.find(item => item.id === tabId);
+    if (tab) return tab.discarded ? 'lost' : 'present';
+    if (!pageId && tabs.get) {
+      const opening = await tabs.get(tabId).catch(() => null);
+      if (opening?.status === 'loading' && !opening.discarded) return 'loading';
+    }
+    return 'lost';
+  }
 
   function createTabCommandExecutor({ chrome, contentScripts, lastPlayer, blocked = () => false }) {
     const diagnostics = root.MusicDeckCommandDiagnostics.create();
@@ -12,7 +25,18 @@
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     // Playback ordering is owned by the MAIN player queue. Serialize only
     // related controls here, so a missing rating cannot hold up Pause.
-    const pending = new Map();
+    const pending = new Map(), active = new Set();
+    // Include queued commands and requests that have not yet received a
+    // document ID. A closed tab can never become ready on a later retry.
+    function invalidate(tabId) {
+      for (const slot of active) {
+        if (slot.target.tabId === tabId) slot.cancel();
+        else if (slot.target.tabId == null) slot.target.lost.add(tabId);
+      }
+    }
+    function onUpdated(id, change) {
+      if (change.discarded || (change.url && !change.url.startsWith(MUSIC_URL))) invalidate(id);
+    }
     // An outstanding poll can still target the ID that Chromium discarded.
     // A replacement event alone is insufficient (e.g. prerender activation).
     const replacements = new Map();
@@ -28,7 +52,7 @@
         isQueueControl(type) ? type : null;
       const restoring = pending.get('saved-rating');
       const followsRestore = group === 'rating' && (savedDeckTarget(command) ||
-        (restoring && restoring.tabId === command.preferredTabId));
+        (restoring && restoring.target.tabId === command.preferredTabId));
       const live = group && Number.isInteger(command.preferredTabId) && !command.nativeLaunched &&
         !command.startup && !command.queueStartup;
       const key = followsRestore ? 'saved-rating' : live ? [command.preferredTabId, command.pageId, group].join('/') : null;
@@ -38,24 +62,41 @@
         released = true;
         onAccepted();
       }
-      const slot = key ? {} : null;
-      const run = () => execute(command, stillPaired, diagnostic, release, budget, slot);
-      if (!key) return run();
-      const prior = pending.get(key);
+      const prior = key && pending.get(key);
+      // Requests can queue before create() returns. Share the binding so
+      // none of them can start a second restore after a close or reload.
+      const target = prior && savedDeckTarget(command) ? prior.target :
+        { tabId: command.preferredTabId, pageId: command.pageId, lost: new Set() };
+      const slot = { key, target };
+      const canceled = new Promise(resolve => {
+        slot.cancel = () => {
+          if (slot.canceled) return;
+          slot.canceled = true;
+          if (pending.get(key) === slot) pending.delete(key);
+          diagnostic.reason = slot.delivering ? 'delivery-uncertain' : 'player-changed';
+          diagnostics.saveFailure(type, { reason: diagnostic.reason, origin: commandOrigin(command.source),
+            diagnostic: { documentChanged: true }, elapsedMs: Math.min(60000, Math.max(0, budget.current() - budget.issued)) });
+          resolve(false);
+        };
+      });
+      active.add(slot);
+      const run = () => !slot.canceled && execute(command, stillPaired, diagnostic, release, budget, slot);
       if (prior) {
-        slot.tabId = prior.tabId;
         prior.moreVolume = isVolumeAdjustment(type);
         release();
       }
-      slot.result = prior ? prior.result.then(run, run) : run();
-      pending.set(key, slot);
+      slot.result = Promise.race([canceled, prior ? prior.result.then(run, run) : run()]);
+      if (key) pending.set(key, slot);
       try { return await slot.result; }
-      finally { if (pending.get(key) === slot) pending.delete(key); }
+      finally {
+        active.delete(slot);
+        if (pending.get(key) === slot) pending.delete(key);
+      }
     }
-    async function execute(command, stillPaired, diagnostic, onAccepted, budget, group) {
+    async function execute(command, stillPaired, diagnostic, onAccepted, budget, slot) {
       const { current, deadlines, issued, expiresAt } = budget;
       const start = current();
-      const origin = ['deck', 'popup', 'standalone'].includes(command.source) ? command.source : 'unknown';
+      const origin = commandOrigin(command.source);
       function recordFailure(type, result) {
         diagnostics.saveFailure(type, { ...result, origin, queueMs: Math.min(60000, Math.max(0, start - issued)),
           elapsedMs: Math.min(60000, Math.max(0, current() - issued)) });
@@ -76,14 +117,15 @@
       let checkInAt = start + 1500;
       async function allowed(confirm = false) {
         const now = current();
-        if (blocked() || now >= deadline) return false;
+        if (slot.canceled || blocked() || now >= deadline) return false;
         if (confirm || now >= checkInAt) {
           confirm = true;
           checkInAt = now + 1500;
         }
-        return await stillPaired(confirm) && !blocked() && current() < deadline;
+        return await stillPaired(confirm) && !slot.canceled && !blocked() && current() < deadline;
       }
       const denied = () => {
+        if (slot.canceled) return false;
         const reason = blocked() ? 'protocol-incompatible' : ['bridge-unavailable', 'player-changed'].includes(diagnostic.reason) ? diagnostic.reason :
           current() >= deadline ? 'command-timeout' : 'authorization-lost';
         // The last observation is authoritative when time runs out before
@@ -94,11 +136,12 @@
       };
       if (!await allowed()) return denied();
       const tabs = await chrome.tabs.query({ url: MUSIC_URL + '*' });
+      if (slot.canceled) return false;
       const replacement = replacements.get(command.preferredTabId);
       const decision = resolveTab(command, tabs, replacement && ticks() - replacement.at < 45000
         ? replacement.added : undefined);
       let tab = decision.tab;
-      let pageId = decision.waking || decision.create ? undefined : command.pageId;
+      let pageId = decision.waking || decision.create ? undefined : slot.target.pageId;
       function changedDocument() {
         recordFailure(command.type, { reason: 'player-changed', diagnostic: { documentChanged: true } });
         return failed('player-changed');
@@ -108,10 +151,13 @@
         recordFailure(command.type, { reason: decision.error });
         return failed(decision.error);
       }
+      if (savedDeck && slot.target.tabId != null && slot.target.tabId !== tab?.id) return changedDocument();
+      if (tab) slot.target.tabId = tab.id;
       // Check before opening or activating anything. The new tab can replace
       // the saved record, so it cannot prove what was selected at capture.
       if (restoringRating || (savedDeck && queueStartup && command.playlistId)) {
         const saved = await lastPlayer.get();
+        if (slot.canceled) return false;
         const id = normalizeTrackId(command.trackKey) || normalizeTrackId(command.playerTrackId);
         if (!saved || saved.displayOnly || (restoringRating
           ? !id || restorableTrackId(saved) !== id
@@ -129,16 +175,39 @@
         tab = await chrome.tabs.create({ url, active: true });
         opened = true;
       }
+      slot.target.tabId = tab.id;
+      slot.target.pageId = pageId;
+      if (slot.canceled) return false;
+      if (slot.target.lost.has(tab.id)) {
+        for (const other of active) if (other.target === slot.target) other.cancel();
+        return false;
+      }
       const resuming = tab.discarded || tab.frozen || tab.status === 'loading';
       if (command.type === 'open' || resuming) {
         if (!await allowed(true)) return denied();
         await chrome.tabs.update(tab.id, { active: true });
+        if (slot.canceled) return false;
         if (Number.isInteger(tab.windowId)) await chrome.windows.update(tab.windowId, { focused: true });
-        if (command.type === 'open') return true;
+        if (slot.canceled) return false;
+        if (command.type === 'open') {
+          diagnostic.openedTabId = tab.id;
+          return true;
+        }
       }
       if (!opened && !resuming && !queueStartup && !command.startup) {
         deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
-        if (group) onAccepted();
+        if (slot.key) onAccepted();
+      }
+      async function retryUndelivered(reason) {
+        // Navigation away can hide the new URL from onUpdated. Recheck
+        // the original tab even if the first injection never succeeded.
+        const music = await chrome.tabs.query({ url: MUSIC_URL + '*' });
+        const status = await tabStatus(chrome.tabs, music, slot.target);
+        if (slot.canceled) return false;
+        if (status === 'lost') return changedDocument();
+        diagnostic.reason = reason;
+        await retryLater();
+        return true;
       }
       function notReady() {
         recordFailure(command.type, { reason: 'player-not-ready', diagnostic: {
@@ -152,15 +221,24 @@
         try {
           const injected = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] },
             files: contentScripts, world: 'ISOLATED' });
+          if (slot.canceled) return false;
           const currentPage = injected?.[0]?.result;
           if ((command.restoredTab || decision.waking) && !currentPage) return changedDocument();
           if (pageId && currentPage !== pageId) return changedDocument();
-          if (typeof currentPage === 'string') pageId = currentPage;
-        } catch { diagnostic.reason = 'injection-unavailable'; await retryLater(); continue; }
+          if (typeof currentPage === 'string') {
+            pageId = currentPage;
+            slot.target.pageId = pageId;
+          }
+        } catch {
+          if (slot.canceled) return false;
+          if (!await retryUndelivered('injection-unavailable')) return false;
+          continue;
+        }
         if (command.refreshPlayer) {
           if (!command.pageId || !command.playerKey) return failed('player-not-ready');
           const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId,
             ...deadlines(deadline) }, { frameId: 0 }).catch(() => null);
+          if (slot.canceled) return false;
           if (!refreshed?.ok) return failed(refreshed?.reason || 'player-not-ready');
         }
         // Recheck the selected tab and track after any forced publication.
@@ -172,6 +250,7 @@
         let accepted = false;
         try {
           const { trackKey } = command;
+          slot.delivering = true;
           result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
             ...deadlines(deadline), dispatchOnly: true, command: {
               type,
@@ -180,11 +259,12 @@
               ...(command.source === 'standalone' && command.savedTrackId && {
                 savedTrackId: command.savedTrackId, trackEpoch: command.trackEpoch,
               }),
-              ...(group?.moreVolume && isVolumeAdjustment(type) && { moreVolume: true }),
+              ...(slot.moreVolume && isVolumeAdjustment(type) && { moreVolume: true }),
               ...(command.playerKey ? { playerKey: command.playerKey } : {}),
               ...(queueStartup ? { queueStartup: true } : {}),
               ...(traceId ? { trace: true } : {}),
             } }, { frameId: 0 });
+          if (slot.canceled) return false;
           if (result?.pending) {
             // Receipt starts an ordered MAIN-world dispatch operation. Keep its
             // final ACK separate so the listener can receive later controls.
@@ -195,18 +275,21 @@
               id: command.id, expiresAt: deadlines(deadline).expiresAt }, { frameId: 0 });
           }
         } catch (error) {
+          if (slot.canceled) return false;
           // A new tab can navigate between injection and messaging. Chrome's
           // missing-receiver error guarantees that this input was not delivered.
           // A closed/lost reply after delivery remains ambiguous and is not retried.
           if (!accepted && String(error?.message).includes('Receiving end does not exist')) {
-            diagnostic.reason = 'receiver-unavailable';
-            await retryLater();
+            slot.delivering = false;
+            if (!await retryUndelivered('receiver-unavailable')) return false;
             continue;
           }
           if (accepted) recordFailure(command.type, { reason: 'delivery-uncertain',
             diagnostic: { phase: 'result', source: 'result-transport' } });
           return failed('delivery-uncertain');
         }
+        if (slot.canceled) return false;
+        slot.delivering = false;
         diagnostics.recordResult(traceId, type, result);
         if (result?.ok) {
           if (type === 'shuffle' && result.queueReordered === true) diagnostic.queueReordered = true;
@@ -223,24 +306,22 @@
         // The tab and document are now pinned and no click was made.
         // Keep this rating in order while allowing transport and volume
         // through the browser poll during the metadata wait.
-        if (restoringRating && pageId) {
-          group.tabId = tab.id;
-          onAccepted();
-        }
+        if (restoringRating && pageId) onAccepted();
         retries++;
         diagnostic.reason = 'player-not-ready';
         await retryLater();
       }
+      if (slot.canceled) return false;
       if (diagnostic.reason === 'player-not-ready') return notReady();
       const reason = diagnostic.reason || 'command-timeout';
       recordFailure(command.type, { reason });
       return failed(reason);
     }
 
-    return { perform: performBrowserCommand, onReplaced,
+    return { perform: performBrowserCommand, onReplaced, invalidate, onUpdated,
       get lastFailure() { return diagnostics.lastFailure; },
       get playbackTrace() { return diagnostics.playbackTrace; } };
   }
 
-  root.MusicDeckTabCommands = Object.freeze({ create: createTabCommandExecutor, MUSIC_URL });
+  root.MusicDeckTabCommands = Object.freeze({ create: createTabCommandExecutor, MUSIC_URL, tabStatus });
 })(globalThis);
