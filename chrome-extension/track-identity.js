@@ -72,7 +72,7 @@
   function classifyTrack(confirmed, { title, url, api }, known) {
     if (!title && !url && !api) return 'empty';
     if (url && api && url !== api) return 'conflicted';
-    if (title && known && title !== known.title) return 'conflicted';
+    if (known?.title === null || (title && known && title !== known.title)) return 'conflicted';
     if (!title || !api) return confirmed ? 'unresolved' : 'observing';
     return known?.title ? 'confirmed' : 'unresolved';
   }
@@ -88,6 +88,13 @@
     const titlesById = known ? retainTitle(titles, { ...known, pending: phase !== 'confirmed' }) : titles;
     if (phase !== 'confirmed') {
       candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
+      // An unopposed watch URL can keep an accepted restore waiting for
+      // either its ID or its title. A conflict permanently ends that wait.
+      const prior = previous?.candidate?.startupId;
+      const id = url || api;
+      const revoked = last || phase === 'conflicted' || previous?.phase === 'unreadable' ||
+        prior === null || (prior && prior !== id);
+      candidate.startupId = revoked ? null : id;
       return { phase, confirmed: last, candidate, titlesById };
     }
     const same = previous?.phase === 'confirmed' && last?.id === api && last.title === title && last.artist === artist;
@@ -275,8 +282,8 @@
       loadingUrl(id, page) {
         const entry = entries.get(id);
         const record = entry?.record;
-        if (entry?.unsaved || record?.documentId !== page || record?.phase !== 'observing') return '';
-        return record.candidate.sawApi ? '' : record.candidate.url;
+        if (entry?.unsaved || record?.documentId !== page || !record?.candidate?.startupId) return '';
+        return record.candidate.url;
       },
       pending: (id, page) => {
         const entry = entries.get(id);

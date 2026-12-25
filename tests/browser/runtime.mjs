@@ -28,6 +28,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   let restoredStartup = false;
   let ignoredStartupRequests = 0;
   let delayedQueue = false;
+  let delayedTitle = false;
   let holdStartup = false;
   t.after(async () => {
     await browser?.close();
@@ -42,7 +43,8 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     (_req, res) => { setTimeout(() => { res.setHeader('Content-Type', 'text/html');
       // All queue entries intentionally share a title. Corroborate it in
       // the API independently of the player bar when the ID changes.
-      res.end(fixture(restoredStartup, ignoredStartupRequests, delayedQueue, holdStartup, false, 'Fixture song'));
+      res.end(fixture(restoredStartup, ignoredStartupRequests, delayedQueue, holdStartup, false,
+        delayedTitle ? '' : 'Fixture song'));
     }, 250); });
   await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
   const port = await freePort();
@@ -128,6 +130,19 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   const reopened = await until(() => browser.pages().find(page => page.url() === watch), 'reopened saved track');
   assert.equal(await reopened.evaluate(() => playing), true);
   await reopened.close();
+  delayedTitle = true;
+  const restoring = worker.evaluate(() => localPlayer.savedControl({ command: 'mute', trackKey: 'aaaaaaaaaaa' }));
+  const waiting = await until(() => browser.pages().find(page => page.url() === watch), 'delayed title tab');
+  await waiting.waitForFunction(() => ready && cued);
+  assert.deepEqual(await waiting.evaluate(() => [playerTitle, muted]), ['', false]);
+  await waiting.evaluate(() => {
+    playerTitle = 'Fixture song';
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  assert.deepEqual(await restoring, { ok: true });
+  assert.deepEqual(await waiting.evaluate(() => [playerTitle, muted, document.body.dataset.mute]), ['Fixture song', true, '1']);
+  delayedTitle = false;
+  await waiting.close();
   const mismatched = await browser.newPage();
   await mismatched.goto(`${musicURL}watch?v=bbbbbbbbbbb&fixtureObservedTrack=aaaaaaaaaaa`);
   await until(() => worker.evaluate(async () => {

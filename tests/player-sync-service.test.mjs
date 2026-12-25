@@ -296,22 +296,28 @@ test('a repeated loading URL stays provisional throughout MAIN reads and a confl
   const h = harness({ lastPlayer: cache, observe: () => observation.promise });
   const trackId = 'aaaaaaaaaaa';
   const input = { trackId, trackConfirmed: true, playlistId: 'PL1', pageId: 'a'.repeat(36) };
-  for (const [api, expectedDuring] of [
-    ['', trackId], ['', trackId], ['bbbbbbbbbbb', trackId], ['', ''], [trackId, ''],
+  for (const [api, expectedDuring, observedTitle = 'Song'] of [
+    ['', trackId], [trackId, trackId, ''], ['', trackId], ['bbbbbbbbbbb', trackId], ['', ''], [trackId, ''],
   ]) {
     observation = deferred();
     const sync = h.sync('Song', input);
     await flush();
     const during = await cache.get();
-    observation.resolve([{ result: { observedTrackId: api, observedTitle: 'Song' } }]);
+    observation.resolve([{ result: { observedTrackId: api, observedTitle } }]);
     await h.waitForPublication();
     h.requests.at(-1).resolve();
     await sync;
     const after = await cache.get();
     assert.equal(during.trackId, expectedDuring);
     assert.equal(trackIdentity.restorableTrackId(during), '');
-    assert.equal(trackIdentity.restorableTrackId(after), api === trackId ? trackId : '');
+    const confirmed = api === trackId && !!observedTitle;
+    assert.equal(trackIdentity.restorableTrackId(after), confirmed ? trackId : '');
+    if (!observedTitle) {
+      assert.equal(after.displayOnly, true);
+      assert.equal(after.trackId, trackId);
+      assert.equal(h.published.trackId, undefined);
+    }
     if (api === 'bbbbbbbbbbb') assert.equal(after.trackId, '');
-    if (api !== trackId) assert.equal(trackIdentity.knownTrackId(h.published), '');
+    if (!confirmed) assert.equal(trackIdentity.knownTrackId(h.published), '');
   }
 });

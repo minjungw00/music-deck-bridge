@@ -899,3 +899,26 @@ test('overflow during a page outage cannot resurrect an evicted correction', asy
   blocked(await read('doc', 'a', 'a'));
   confirmed(await read('doc', 'i', 'i'), 'i');
 });
+
+test('a delayed independent title keeps only the original startup URL waiting until evidence arrives', async () => {
+  for (const conflict of [false, true]) {
+    const memory = tracks.createTrackMemory();
+    const read = (api, observedTitle) => memory.observe(1, 'doc',
+      { title: 'a', trackId: id('a'), rating: 'LIKE', volume: 37, playing: true },
+      memory.begin(), { observedTrackId: id(api), observedTitle });
+    for (const api of ['a', '', 'a']) {
+      blocked(await read(api));
+      assert.equal(memory.loadingUrl(1, 'doc'), id('a'));
+    }
+    if (conflict) {
+      blocked(await read('a', null));
+      assert.equal(memory.loadingUrl(1, 'doc'), '');
+      blocked(await read('a'));
+      assert.equal(memory.loadingUrl(1, 'doc'), '');
+    }
+    confirmed(await read('a', 'a'), 'a');
+    assert.equal(memory.loadingUrl(1, 'doc'), '');
+    blocked(await read(''));
+    assert.equal(memory.loadingUrl(1, 'doc'), '');
+  }
+});
