@@ -207,6 +207,38 @@ test('two visible bars cannot substitute raw media gain for the slider percentag
   assert.equal((await state()).volume, 27);
 });
 
+test('compact mute reports the same availability to the popup and the command', async t => {
+  const { page, width } = await openPlayer(t);
+  await width(799);
+  const samples = await page.evaluate(async () => {
+    bar.insertAdjacentHTML('beforeend', '<button class="volume wide">Mute</button><div id="movie_player"></div><video></video>');
+    const button = bar.querySelector('.volume');
+    const media = bar.querySelector('video');
+    Object.defineProperty(media, 'readyState', { value: 4 });
+    const api = bar.querySelector('#movie_player');
+    Object.assign(api, bar.playerApi, {
+      getVolume: () => 45, isMuted: () => media.muted,
+      mute() { log.push('mute'); media.muted = true; },
+      unMute() { log.push('unmute'); media.muted = false; },
+    });
+    const results = [];
+    for (const mode of ['enabled', 'locked', 'missing gain', 'enabled']) {
+      button.disabled = mode === 'locked';
+      api.getVolume = () => mode === 'missing gain' ? undefined : 45;
+      const state = await run('state');
+      const popup = MusicDeckPopupPlayer.buttonState('mute', state, new Set());
+      results.push([mode, popup.disabled, await run('mute'), media.muted, log.splice(0)]);
+    }
+    return results;
+  });
+  assert.deepEqual(samples, [
+    ['enabled', false, true, true, ['mute']],
+    ['locked', true, false, true, []],
+    ['missing gain', true, false, true, []],
+    ['enabled', false, true, false, ['unmute']],
+  ]);
+});
+
 test('volume reads and writes use the same eligible slider across layout changes', async t => {
   const { page, width, logs, state } = await openPlayer(t);
   await width(799);

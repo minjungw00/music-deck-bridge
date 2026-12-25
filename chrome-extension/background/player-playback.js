@@ -228,12 +228,7 @@
         return toggle.barOnly && canUsePlaybackApi(state) ? 'enabled' : toggle.status;
       });
       inspect('volume', () => volumeControlTarget(scope.bar).status);
-      inspect('mute', () => {
-        const mute = findButton('.volume, #expand-volume', scope);
-        const compact = mute.status === 'hidden' && usable(scope.bar?.querySelector('.expand-button')) &&
-          supportsMute(apiFor(scope.bar));
-        return compact ? 'enabled' : mute.status;
-      });
+      inspect('mute', () => muteTarget(scope.bar).status);
       return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
         playing: state.playing, playbackConfirmed: state.playable && started(state), muted: state.muted,
         repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
@@ -1028,6 +1023,50 @@
         time: position || 0, position };
     }
 
+    function muteState(bar) {
+      const media = mediaFor(bar);
+      const api = apiFor(bar);
+      let apiMuted;
+      try { apiMuted = api?.isMuted?.(); } catch { /* optional */ }
+      return { media, api, muted: media?.muted, apiMuted };
+    }
+
+    // The slider and player use different scales. Capture the exact UI value,
+    // never infer a percentage from the media gain or the player's integer.
+    function muteObservation(bar) {
+      const state = muteState(bar);
+      if (typeof state.muted !== 'boolean') return null;
+      const { media, api } = state;
+      state.source = media.currentSrc;
+      state.volume = media.volume;
+      // A visible button can still be verified from the media element alone.
+      // Only a complete player observation permits writing a saved percentage.
+      if (typeof state.apiMuted === 'boolean' && state.apiMuted !== state.muted) return null;
+      try {
+        state.track = api?.getVideoData?.()?.video_id;
+        state.gain = api?.getVolume?.();
+      } catch { /* optional */ }
+      state.complete = state.apiMuted === state.muted && Boolean(state.track) &&
+        Number.isFinite(state.gain) && Number.isFinite(state.volume);
+      return state;
+    }
+    // Snapshot and input resolve the same route. Never bypass a disabled
+    // button via the API just because the compact layout hides it.
+    function muteTarget(bar) {
+      const route = findButton('.volume, #expand-volume', { bar });
+      if (!route.button && route.status !== 'hidden') return route;
+      const before = muteObservation(bar);
+      if (!before) return { status: 'missing' };
+      if (route.button) return { status: 'enabled', before, button: route.button };
+      const opener = bar.querySelector('.expand-button');
+      if (!usable(opener)) return route;
+      if (![...bar.querySelectorAll('.volume, #expand-volume')].some(item => !disabled(item))) {
+        return { status: 'disabled' };
+      }
+      if (!before.complete || !before.media.readyState || !supportsMute(before.api)) return route;
+      return { status: 'enabled', before };
+    }
+
     // Runs in the page's MAIN world: Polymer slider properties belong to the site,
     // and are not visible through the content script's isolated DOM wrappers.
     async function controlPlayerVolume(type, amount, dispatchBy, originTime) {
@@ -1043,8 +1082,8 @@
       const wait = (ms = 16) => new Promise(resolve => setTimeout(resolve, ms));
       if (type !== 'mute') return adjustVolume();
 
-      const target = muteTarget();
-      if (!target || !inTime()) return false;
+      const target = muteTarget(bar);
+      if (target.status !== 'enabled' || !inTime()) return false;
       const { before, button } = target;
       const muting = !before.muted;
       const restore = saved && !saved.restoring && matches(saved, before) && !muting;
@@ -1068,7 +1107,7 @@
         else if (muting) before.api.mute();
         else before.api.unMute();
         while ((!entry || bar[slot] === entry) && inTime(until)) {
-          const after = before.media.muted === muting && observation();
+          const after = before.media.muted === muting && muteObservation(bar);
           if (after) {
             if (!samePlayer(after)) return false;
             if (!entry || !matches(entry, after)) break;
@@ -1081,7 +1120,7 @@
           }
           await wait();
         }
-        const final = observation();
+        const final = muteObservation(bar);
         if (restore && bar[slot] === entry && matches(entry, final) &&
             !confirmed(volumeControl(), entry.value)) return false;
         return samePlayer(final) && final.muted === muting;
@@ -1089,7 +1128,7 @@
         // An ignored click leaves the original mute in effect. Only an explicit
         // subsequent command may retry it, while the same mute is still intact.
         if (restore && bar[slot] === entry && !entry.sawUnmute && before.media.muted) {
-          const current = observation();
+          const current = muteObservation(bar);
           if (samePlayer(current) && matches(entry, current)) {
             entry.restoring = false;
             keep = true;
@@ -1119,14 +1158,6 @@
         slider.dispatchEvent(new Event('change', { bubbles: true }));
       }
 
-      function muteState() {
-        const media = mediaFor(bar);
-        const api = apiFor(bar);
-        let apiMuted;
-        try { apiMuted = api?.isMuted?.(); } catch { /* optional */ }
-        return { media, api, muted: media?.muted, apiMuted };
-      }
-
       async function adjustVolume() {
         if (!['volume_delta', 'volume_set'].includes(type) || !Number.isFinite(amount) || !control) return false;
         if (saved?.restoring) saved.cancel();
@@ -1135,7 +1166,7 @@
         const base = control.displayed;
         if (!Number.isFinite(base) || base < 0 || base > 100) return false;
         const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : base + amount));
-        const initial = muteState();
+        const initial = muteState(bar);
         const expectUnmuted = next > 0 && !initial.muted && !initial.apiMuted;
         if (!inTime()) return false;
         // A muted zero can hide a nonzero gain. Rewriting that zero would
@@ -1150,7 +1181,7 @@
           // Keep the original percentage only for an ignored write during
           // the same mute. Never re-arm a snapshot cancelled by user input.
           if (saved && bar[slot] === saved) {
-            const current = observation();
+            const current = muteObservation(bar);
             if (accepted || activeBar() !== bar || !current?.muted || !matches(saved, current) ||
                 volumeControl()?.displayed !== base) saved.cancel();
           }
@@ -1163,7 +1194,7 @@
         await wait(moreVolume ? 16 : 100);
         do {
           if (activeBar() !== bar) return false;
-          const after = muteState();
+          const after = muteState(bar);
           if (after.media !== initial.media || after.api !== initial.api) return false;
           if (confirmed(volumeControl(), next) && !(expectUnmuted && (after.muted || after.apiMuted))) return true;
           if (!inTime(until)) break;
@@ -1172,49 +1203,6 @@
         return false;
       }
 
-      function muteTarget() {
-        const visible = item => !item.hidden && !item.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
-          item.checkVisibility?.({ visibilityProperty: true }) !== false;
-        const enabled = item => !item.disabled && item.getAttribute('aria-disabled') !== 'true' &&
-          !item.closest?.('[disabled], [hidden], [inert], [aria-hidden="true"]') &&
-          (!item.closest?.('[aria-disabled="true"]') ||
-            (item.getAttribute('aria-disabled') === 'false' && item.closest('[aria-disabled="true"]') === bar &&
-             !bar.parentElement?.closest('[aria-disabled="true"]')));
-        const buttons = [...bar.querySelectorAll('.volume, #expand-volume')];
-        const button = buttons.find(item => visible(item) && enabled(item));
-
-        const before = observation();
-        if (!before) return null;
-        if (!button) {
-          // Never click a hidden control or bypass a disabled one. Only a live
-          // compact player with its menu closed can use this fallback.
-          const opener = bar.querySelector('.expand-button');
-          if (!opener || !visible(opener) || !enabled(opener) || buttons.some(visible) ||
-              !buttons.some(enabled) || !before.complete || !before.media.readyState ||
-              !supportsMute(before.api)) return null;
-        }
-        return { before, button };
-      }
-
-      // The slider and player use different scales. Capture the exact UI value,
-      // never infer a percentage from the media gain or the player's integer.
-      function observation() {
-        const state = muteState();
-        if (typeof state.muted !== 'boolean') return null;
-        const { media, api } = state;
-        state.source = media.currentSrc;
-        state.volume = media.volume;
-        // A visible button can still be verified from the media element alone.
-        // Only a complete player observation permits writing a saved percentage.
-        if (typeof state.apiMuted === 'boolean' && state.apiMuted !== state.muted) return null;
-        try {
-          state.track = api?.getVideoData?.()?.video_id;
-          state.gain = api?.getVolume?.();
-        } catch { /* optional */ }
-        state.complete = state.apiMuted === state.muted && Boolean(state.track) &&
-          Number.isFinite(state.gain) && Number.isFinite(state.volume);
-        return state;
-      }
       function matches(a, b) {
         return b?.complete && a.media === b.media && a.api === b.api && a.track === b.track &&
           a.source === b.source && a.gain === b.gain && a.volume === b.volume;
