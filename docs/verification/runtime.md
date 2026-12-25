@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+At `4fa5b4e`, the worker passed one named request per page injection. A local router comparison against `7093ff8` matched the targets and effective arguments of 358 accepted messages and the replies to 1,262 rejected messages. A regression test confirmed that a different document cannot consume a pending result and the original document can retrieve it only once.
+
+The revision passed 702 Node, 98 Chromium, 24 Playwright Firefox and 11 Python tests. The staged packages passed 24 Windows Chrome page checks and six focused Windows Edge integration checks. Windows Firefox ran pairing, 14 controls and unpairing with a test driver added to a temporary extension copy. These runs used local players. All three archives passed integrity checks and local Firefox validation was clean.
+
 At `cd50601`, a seeded comparison with `90aa0a7` matched 35,000 successive observations across player snapshots, pending status, startup URLs and restore decisions. Inputs varied labels, IDs, missing or conflicting titles, worker restarts and page read/write failures. The regression test also checked that neither the provisional page record nor the recovery copy retained the old confirmation.
 
 Windows Chrome 159.0.8154.59 ran the packaged controller with replacement sliders scheduled at 420 and 590 ms. Both restored 27 after a second rounding to 25 and accepted the next step to 31. The earlier 590 ms comparison below had failed. The new local cap is one second, subject to the sender's deadline.
