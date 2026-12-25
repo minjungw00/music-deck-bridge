@@ -514,3 +514,38 @@ for (const change of ['none', 'song', 'artist']) {
     }
   });
 }
+
+test('saved popup queue controls reject changes observed before tab creation returns', async t => {
+  const { browser, worker, watch, readSavedTrack } = await createRuntime(t);
+  const url = watch + '&list=PLfirst';
+  const page = await browser.newPage();
+  await page.goto(url);
+  await until(async () => (await readSavedTrack())?.playlistId === 'PLfirst', 'saved playlist');
+  await closeAfterSync(worker, page);
+  await worker.evaluate(() => {
+    const create = chrome.tabs.create.bind(chrome.tabs);
+    chrome.tabs.create = async options => {
+      const tab = await create(options);
+      await new Promise(resolve => { globalThis.finishCreate = resolve; });
+      return tab;
+    };
+  });
+  for (const command of ['repeat', 'shuffle']) {
+    const input = { command, trackKey: 'aaaaaaaaaaa', playlistId: 'PLfirst' };
+    const pending = worker.evaluate(input => localPlayer.savedControl(input), input);
+    const opened = await until(() => browser.pages().find(p => p.url() === url), 'saved queue tab');
+    await opened.waitForFunction(() => ready && cued);
+    const read = () => worker.evaluate(async () => (await localPlayer.check()).player);
+    const initial = await until(async () => (await read())?.queueEpoch, 'initial queue');
+    await opened.evaluate(() => {
+      history.replaceState({}, '', '?v=aaaaaaaaaaa&list=PLsecond');
+      history.replaceState({}, '', '?v=aaaaaaaaaaa&list=PLfirst');
+    });
+    assert.notEqual((await read()).queueEpoch, initial);
+    await worker.evaluate(() => finishCreate());
+    assert.deepEqual(await pending, { ok: false, reason: 'player-changed' });
+    assert.equal(await opened.evaluate(() => !!(document.body.dataset.repeatModes || document.body.dataset.shuffle)), false);
+    assert.equal((await worker.evaluate(input => localPlayer.savedControl(input), input)).ok, true);
+    await closeAfterSync(worker, opened);
+  }
+});

@@ -8,18 +8,20 @@
     const identities = lastPlayer?.identities ?? createTrackMemory();
     let sequence = 0;
     let opening = null, resuming = null;
-    async function snapshot(tab, revision, retry = true) {
+    async function snapshot(tab, revision, createdForQueue, retry = true) {
       if (!Number.isInteger(tab.id) || tab.discarded || tab.frozen) return null;
       const target = { tabId: tab.id, frameIds: [0] };
-      const read = () => chrome.scripting.executeScript({ target, world: 'ISOLATED', func: () =>
-        globalThis.MusicDeckContentMetadata?.create({ document, window, location, navigator }).current() || null });
+      const read = () => chrome.scripting.executeScript({ target, world: 'ISOLATED', func: () => {
+        const reader = globalThis.MusicDeckContentMetadata?.create({ document, window, location, navigator });
+        return reader ? { ...reader.current(), firstEpoch: reader.queue.firstEpoch } : null;
+      } });
       let isolated = (await read())[0];
       if (!isolated?.result) {
         await chrome.scripting.executeScript({ target, world: 'ISOLATED', files: ['artwork-policy.js', 'content/metadata.js'] });
         isolated = (await read())[0];
       }
-      const data = isolated?.result;
-      if (!data) return null;
+      if (!isolated?.result) return null;
+      const { firstEpoch, ...data } = isolated.result;
       const observed = await chrome.scripting.executeScript({ target, world: 'MAIN',
         func: pageControls.playerPlayback, args: ['state'] });
       if (isolated.documentId && observed[0]?.documentId && isolated.documentId !== observed[0].documentId) return null;
@@ -27,13 +29,13 @@
       const state = await identities.observe(tab.id, documentId, data, revision, observed[0]?.result);
       // A concurrent periodic sync may have overtaken this read. Retry the
       // observation once, before selecting a tab or dispatching any input.
-      if (!state && retry) return snapshot(tab, identities.begin(), false);
-      if (!state || !data.title) return { pending: true, id: String(tab.id),
-        pageId: data.pageId, ...queueEpochs(state || data) };
+      if (!state && retry) return snapshot(tab, identities.begin(), createdForQueue, false);
+      const binding = { pageId: data.pageId, id: String(tab.id), ...queueEpochs(state || data) };
+      if (createdForQueue && firstEpoch !== binding.queueEpoch) return { lost: true };
+      if (!state || !data.title) return { pending: true, ...binding };
       const record = root.MusicDeckLastPlayer.normalize(state);
       if (!record) return null;
-      return { ...record, ...queueEpochs(state), ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
-        id: String(tab.id), playing: state.playing === true,
+      return { ...record, ...binding, ...normalizeControlIssues(state.controlIssues), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }
     async function check(target) {
@@ -45,8 +47,10 @@
         if (status === 'loading') return { identityPending: true };
         if (status === 'lost') return { lost: true };
       }
-      const results = await Promise.allSettled(tabs.map(tab => snapshot(tab, revision)));
+      const results = await Promise.allSettled(tabs.map(tab => snapshot(tab, revision,
+        target?.queue && target.createdTab && target.tabId === tab.id)));
       const snapshots = results.filter(result => result.status === 'fulfilled' && result.value).map(result => result.value);
+      if (snapshots.some(item => item.lost)) return { lost: true };
       const players = snapshots.filter(player => !player.pending);
       players.sort((a, b) => Number(b.standalone) - Number(a.standalone) || Number(b.playing) - Number(a.playing) ||
         Number(b.activeTab) - Number(a.activeTab));
@@ -160,6 +164,7 @@
         const result = await resuming;
         if (!result) return { ok: false, reason: 'player-unavailable' };
         target.tabId = result.openedTabId;
+        target.createdTab = result.createdTab;
         selection = await check(target);
       }
       const deadline = now() + 10000;

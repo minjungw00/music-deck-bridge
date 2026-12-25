@@ -900,3 +900,18 @@ test('queue startup retries bind missing fields once and keep each until deliver
       ['initial', 'list', 'song'], ['initial', 'list', 'song']]);
   }
 });
+
+test('a newly created tab remembers departures before injection while an existing tab starts at injection', async () => {
+  for (const type of ['repeat', 'shuffle']) for (const created of [true, false]) {
+    const h = harness({ tabs: created ? [] : [{ id: 7 }],
+      pageId: { pageId: 'doc', firstEpoch: 'initial', queueEpoch: 'current' } });
+    const diagnostic = {};
+    const ok = await h.api.performBrowserCommand({ type, queueStartup: true, source: 'deck' }, undefined, diagnostic);
+    assert.equal(ok, !created);
+    const inputs = h.calls.filter(c => c[0] === 'message');
+    if (created) {
+      assert.equal(diagnostic.reason, 'player-changed');
+      assert.equal(inputs.length, 0);
+    } else assert.equal(inputs[0][2].command.queueEpoch, 'current');
+  }
+});

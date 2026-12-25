@@ -1312,7 +1312,8 @@ test('queue inputs retain the song and playlist through MAIN delivery', { timeou
   const clicks = () => page.evaluate(() => [document.body.dataset.repeatModes, document.body.dataset.shuffle]);
   const failures = [];
   for (const source of ['saved', 'deck', 'local', 'paired']) for (const command of ['repeat', 'shuffle']) {
-    for (const mode of ['other', 'return', 'loss', 'song', 'song-return', 'same']) {
+    for (const mode of ['other', 'return', 'loss', 'song', 'song-return', 'same',
+      'label-empty', 'label-element', 'label-link', 'label-class', 'label-album']) {
       const start = await select('PLfirst');
       await waitFor(() => worker.evaluate(async start => {
         const player = (await management.check()).player;
@@ -1329,7 +1330,33 @@ test('queue inputs retain the song and playlist through MAIN delivery', { timeou
         return reply.ok ? 'ok' : reply.reason;
       }, { source, command, start });
       await waitFor(() => worker.evaluate(() => !!globalThis.releaseQueue));
-      if (mode.startsWith('song')) {
+      if (mode.startsWith('label-')) {
+        // One observer delivery, identical first and final labels. Album
+        // changes and equivalent markup must not retire the selection.
+        await page.evaluate(mode => {
+          const title = playerBar.querySelector('.title');
+          const byline = playerBar.querySelector('.byline');
+          if (mode === 'label-empty') {
+            title.textContent = '';
+            title.textContent = 'Fixture song';
+          } else if (mode === 'label-element') {
+            const other = title.cloneNode();
+            other.textContent = 'Other';
+            title.replaceWith(other);
+            other.replaceWith(title);
+          } else if (mode === 'label-class') {
+            title.classList.remove('title');
+            title.classList.add('title');
+          } else {
+            byline.innerHTML = '<a>Fixture artist</a> • <a>Album</a>';
+            const text = (mode === 'label-link' ? byline.firstChild : byline.lastChild).firstChild;
+            const original = text.data;
+            text.data = 'Other';
+            text.data = original;
+            byline.textContent = 'Fixture artist';
+          }
+        }, mode);
+      } else if (mode.startsWith('song')) {
         const next = await select('PLfirst', 1);
         assert.equal(next.playlistEpoch, start.playlistEpoch);
         if (mode === 'song-return') assert.notEqual((await select('PLfirst')).trackEpoch, start.trackEpoch);
@@ -1340,7 +1367,7 @@ test('queue inputs retain the song and playlist through MAIN delivery', { timeou
       await worker.evaluate(() => { releaseQueue(); globalThis.releaseQueue = null; });
       const result = await pending;
       const clicked = JSON.stringify(before) !== JSON.stringify(await clicks());
-      const same = mode === 'same';
+      const same = mode === 'same' || mode === 'label-album';
       if (clicked !== same || result !== (same ? 'ok' : 'player-changed')) {
         failures.push({ source, command, mode, result, clicked });
       }
@@ -1393,7 +1420,7 @@ test('an intervening list invalidates stale popup and Deck inputs even without a
   }
 });
 
-test('a landing page can acquire its first song and list but cannot lose either during readiness retries', async t => {
+test('a landing page binds the first song and list before delivery and through readiness retries', async t => {
   const { context, worker, music, waitFor } = await pairedControlFixture(t);
   const page = await context.newPage();
   await page.goto(music + 'watch?v=aaaaaaaaaaa&list=PLfirst');
@@ -1401,16 +1428,16 @@ test('a landing page can acquire its first song and list but cannot lose either 
   await worker.evaluate(() => {
     const send = chrome.tabs.sendMessage.bind(chrome.tabs);
     chrome.tabs.sendMessage = async (id, message, options) => {
-      const result = await send(id, message, options);
-      if (message.command?.queueStartup && result.retry && globalThis.holdRetry) {
-        globalThis.holdRetry = false;
-        await new Promise(resolve => { globalThis.resumeRetry = resolve; });
-      }
-      return result;
+      if (!message.command?.queueStartup || !globalThis.holdAt) return send(id, message, options);
+      const before = globalThis.holdAt === 'delivery';
+      globalThis.holdAt = null;
+      const result = before ? null : await send(id, message, options);
+      if (before || result.retry) await new Promise(resolve => { globalThis.resumeRetry = resolve; });
+      return before ? send(id, message, options) : result;
     };
   });
   const failures = [];
-  for (const type of ['repeat', 'shuffle']) for (const mode of
+  for (const holdAt of ['delivery', 'retry']) for (const type of ['repeat', 'shuffle']) for (const mode of
     ['existing', 'return', 'loss', 'other-first', 'song-return', 'song-loss', 'first']) {
     await page.evaluate(mode => {
       playerBar.querySelector('.title').textContent = '';
@@ -1418,13 +1445,13 @@ test('a landing page can acquire its first song and list but cannot lose either 
       delete document.body.dataset.repeatModes;
       delete document.body.dataset.shuffle;
     }, mode);
-    const pending = worker.evaluate(async ({ type, mode }) => {
-      globalThis.holdRetry = true;
+    const pending = worker.evaluate(async ({ type, mode, holdAt }) => {
+      globalThis.holdAt = holdAt;
       const diagnostic = {};
-      const ok = await performBrowserCommand({ id: type + mode, type, queueStartup: true, playlistId: 'PLfirst' },
+      const ok = await performBrowserCommand({ id: type + mode + holdAt, type, queueStartup: true, playlistId: 'PLfirst' },
         undefined, diagnostic);
       return ok || diagnostic.reason;
-    }, { type, mode });
+    }, { type, mode, holdAt });
     await waitFor(() => worker.evaluate(() => !!globalThis.resumeRetry));
     await page.evaluate(mode => {
       const first = '/watch?v=aaaaaaaaaaa&list=PLfirst';
@@ -1440,7 +1467,7 @@ test('a landing page can acquire its first song and list but cannot lose either 
     const result = await pending;
     const clicked = await page.evaluate(() => !!(document.body.dataset.repeatModes || document.body.dataset.shuffle));
     if (clicked !== (mode === 'first') || result !== (mode === 'first' ? true : 'player-changed')) {
-      failures.push({ type, mode, result, clicked });
+      failures.push({ type, mode, holdAt, result, clicked });
     }
   }
   assert.deepEqual(failures, []);

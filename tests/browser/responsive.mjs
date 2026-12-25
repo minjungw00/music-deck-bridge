@@ -730,3 +730,61 @@ test('a playlist switch during confirmation cannot validate a click or close the
     assert.deepEqual(await logs(), ['open', 'expand-' + command]);
   }
 });
+
+test('synchronous queue checks include undelivered label mutations and ignore equivalent redraws', async t => {
+  const { page } = await openPlayer(t);
+  const changed = await page.evaluate(() => {
+    const title = bar.querySelector('.title');
+    const credit = document.createElement('span');
+    credit.className = 'byline';
+    bar.append(credit);
+    const results = {};
+    function check(name, change) {
+      const before = read().queueEpoch;
+      change();
+      results[name] = before !== read().queueEpoch;
+    }
+    check('first credit', () => { credit.textContent = 'Artist'; });
+    check('same credit', () => {
+      credit.innerHTML = '<a>Artist</a> • <span>Album</span>';
+      credit.lastChild.textContent = 'New album';
+    });
+    check('nested artist', () => {
+      const link = credit.firstChild;
+      link.firstChild.data = '';
+      link.firstChild.data = 'Artist';
+    });
+    check('separate nodes', () => {
+      title.replaceChildren('So', document.createTextNode('ng'));
+      title.lastChild.data = 'me';
+      title.lastChild.data = 'ng';
+    });
+    check('equivalent replacement', () => {
+      const copy = title.cloneNode(true);
+      title.replaceWith(copy);
+      copy.replaceWith(title);
+    });
+    check('removed wrapper', () => {
+      const next = credit.nextSibling;
+      credit.remove();
+      bar.insertBefore(credit, next);
+    });
+    const other = document.createElement('span');
+    other.textContent = 'Other song';
+    bar.append(other);
+    check('temporary title', () => {
+      other.className = 'title ytmusic-player-bar';
+      other.className = '';
+    });
+    check('bar hidden', () => { bar.hidden = true; bar.hidden = false; });
+    check('bar replaced', () => {
+      const original = bar, copy = original.cloneNode(true);
+      bar.replaceWith(copy);
+      copy.replaceWith(original);
+    });
+    return results;
+  });
+  assert.deepEqual(changed, { 'first credit': false, 'same credit': false, 'nested artist': true,
+    'separate nodes': true, 'equivalent replacement': false, 'removed wrapper': true,
+    'temporary title': true, 'bar hidden': true, 'bar replaced': true });
+});
