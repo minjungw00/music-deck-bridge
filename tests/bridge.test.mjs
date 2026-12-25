@@ -133,3 +133,22 @@ test('track dial preserves tick counts and direction, caps bursts and ignores in
       ['next', 'next', 'next', 'prev', 'prev'].map(type => ({ type, amount: 0 })));
   } finally { await bridge.stop(); }
 });
+
+test('a sync can retire several closed clients atomically and replay a lost acknowledgement', async t => {
+  const bridge = await createBridgeFixture(t, { pin: '456789' });
+  const { token } = (await bridge.post('/pair', { pin: '456789' })).body;
+  const sync = (clientId, state, closedClientIds) => bridge.post('/sync', { token, clientId, state, closedClientIds });
+  await sync(1, { title: 'PWA', standalone: true });
+  await sync(2, { title: 'Playing', playing: true });
+  for (const invalid of [[1, 3], [1, -1], [1, '2'], {}, Array(1025).fill(1)]) {
+    assert.equal((await sync(3, { title: 'Next' }, invalid)).status, 400);
+    assert.equal((await bridge.post('/status', { token })).body.track, 'PWA');
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await sync(3, { title: 'Next' }, [1, 2]);
+    assert.equal(result.body.selected, true);
+    assert.equal(result.body.retired, true);
+  }
+  await bridge.post('/player-closed', { token, clientId: 3 });
+  assert.equal((await bridge.post('/status', { token })).body.active, false);
+});

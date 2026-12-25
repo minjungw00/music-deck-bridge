@@ -207,3 +207,42 @@ for (const before of [false, true]) for (const after of [false, true]) {
     });
   }
 }
+
+for (const failure of ['single failure', 'persistent failure', 'lost reply']) {
+  test(`a close notification with a ${failure} cannot keep a retired playing tab ahead of a paused successor`, async t => {
+    const runtime = await createRuntime(t);
+    const { worker, browser, settings, readSavedTrack } = runtime;
+    settings.homeTrack = { index: 0, watch: false };
+    const first = await browser.newPage();
+    await first.goto(musicURL);
+    await first.evaluate(() => { playing = true; document.dispatchEvent(new Event('yt-navigate-finish')); });
+    await until(() => worker.evaluate(async () => (await management.check()).player?.playing), 'playing A');
+    await worker.evaluate(failure => {
+      const original = fetch;
+      globalThis.failedId = null;
+      globalThis.fetch = async (url, options) => {
+        if (url.endsWith('/player-closed')) {
+          const { clientId } = JSON.parse(options.body);
+          if (failedId === null || (clientId === failedId && failure === 'persistent failure')) {
+            failedId = clientId;
+            if (failure === 'lost reply') await original(url, options);
+            throw Error('interrupted close');
+          }
+        }
+        return original(url, options);
+      };
+    }, failure);
+    await first.close();
+    await until(() => worker.evaluate(() => failedId !== null), 'interrupted close');
+    settings.homeTrack = { index: 2, watch: false };
+    const next = await browser.newPage();
+    await next.goto(musicURL);
+    await until(() => worker.evaluate(() => completedSync.id === 'ccccccccccc' && !!completedSync.epoch), 'successor sync');
+    assert.equal(await worker.evaluate(async () => (await management.check()).player?.playerTrackId), 'ccccccccccc');
+    await next.close();
+    await until(async () => !await runtime.selectedTrack(), 'successor retired');
+    assert.equal((await readSavedTrack()).playerTrackId, 'ccccccccccc');
+    assert.equal(await worker.evaluate(async () => (await lastPlayer.get()).playerTrackId), 'ccccccccccc');
+    await rateAfterClose(runtime, 'like', 0, false, false);
+  });
+}

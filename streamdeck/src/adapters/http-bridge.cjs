@@ -132,6 +132,11 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       ...(ok && body.command === 'shuffle' && commands.queueReorderedFor(action) && { queueReordered: true }) });
   }
 
+  function validClientIds(ids) {
+    return Array.isArray(ids) && ids.length <= 1024 &&
+      ids.every(id => Number.isSafeInteger(id) && id >= 0 && id < 1e12);
+  }
+
   function listenBrowser(body, { players, commands, session }, channel) {
     if (body.workerId !== undefined && (typeof body.workerId !== 'string' ||
         !/^[a-f0-9-]{36}$/i.test(body.workerId))) return channel.reply({ error: 'Invalid worker ID' }, 400);
@@ -139,10 +144,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     // lost when the whole browser exits, leaving a closed PWA preferred
     // until its old metadata lease expires.
     if (body.clientIds !== undefined) {
-      if (!Array.isArray(body.clientIds) || body.clientIds.length > 1024 ||
-          !body.clientIds.every(id => Number.isSafeInteger(id) && id >= 0 && id < 1e12)) {
-        return channel.reply({ error: 'Invalid clients' }, 400);
-      }
+      if (!validClientIds(body.clientIds)) return channel.reply({ error: 'Invalid clients' }, 400);
       players.reconcile(body.clientIds);
     }
     return commands.listenBrowser({ ...channel, onDelivery: session.contact }, {
@@ -153,18 +155,30 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
   function handlePlayer(path, body, { players, commands }, channel) {
     const clientId = String(body.clientId ?? '');
     if (!/^\d{1,12}$/.test(clientId)) return channel.reply({ error: 'Invalid client' }, 400);
+    function retire(id) {
+      players.remove(id);
+      commands.removePlayer(id);
+    }
     if (path === '/player-closed') {
-      players.remove(clientId);
-      commands.removePlayer(clientId);
+      retire(clientId);
       return channel.reply({ ok: true });
     }
     if (path === '/listen') {
       if (!players.touch(clientId)) return channel.reply({ commands: [], idle: true });
       return commands.listen(clientId, channel);
     }
+    // A close request or its reply may have been lost. Apply all removals
+    // before selecting and saving this snapshot, within the same session.
+    const { closedClientIds } = body;
+    if (closedClientIds !== undefined) {
+      if (!validClientIds(closedClientIds) || closedClientIds.includes(Number(clientId))) {
+        return channel.reply({ error: 'Invalid closed clients' }, 400);
+      }
+      for (const id of new Set(closedClientIds)) retire(String(id));
+    }
     if (body.browserCommands === true) commands.expectBrowserChannel();
     const selected = players.sync(clientId, body.state, body.foreground);
-    return channel.reply({ commands: commands.dispatch(clientId), selected });
+    return channel.reply({ commands: commands.dispatch(clientId), selected, ...(closedClientIds && { retired: true }) });
   }
 
   function makeServer() {

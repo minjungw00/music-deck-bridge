@@ -5,7 +5,7 @@
     const identities = lastPlayer?.identities ?? createTrackMemory(chrome.scripting, chrome.tabs, chrome.storage?.session);
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
-    const removedTabs = new Set(), tabs = new Map(), closing = new Set();
+    const removedTabs = new Set(), tabs = new Map(), closing = new Set(), unacknowledged = new Set();
     let lastForegroundTime = 0;
     const idle = { paired: false, commands: [] };
     const pairedIdle = { paired: true, commands: [], idle: true };
@@ -102,6 +102,7 @@
           if (tab.latest !== input || tab.retiring || client.blocked()) return inactive;
         }
         tab.inFlight = forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
+          ...(unacknowledged.size && { closedClientIds: [...unacknowledged] }),
           state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) });
         try { return await tab.inFlight; }
         finally { tab.inFlight = null; }
@@ -116,25 +117,43 @@
     }
     async function forward(route, body, timeout) {
       const result = await post(route, body, timeout);
+      if (body.closedClientIds && result.retired === true) {
+        for (const id of body.closedClientIds) unacknowledged.delete(id);
+      }
       void browserChannel.start();
       return { paired: true, commands: result.commands || [], idle: result.idle === true };
     }
     function retire(tab) {
       return tab.retiring ??= (async () => {
         if (tab.inFlight) await Promise.allSettled([tab.inFlight]);
-        const token = await pairedToken();
-        if (token) await post('/player-closed', { token, clientId: tab.id });
+        // Only retirement is idempotent. Never replay a /sync response
+        // carrying commands or wait indefinitely for a broken close route.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const token = await pairedToken();
+            if (!token) return;
+            await post('/player-closed', { token, clientId: tab.id }, 1000);
+            return;
+          } catch (error) {
+            if (error?.compatibility || error?.httpStatus === 401) break;
+          }
+        }
+        if (removedTabs.has(tab.id)) unacknowledged.add(tab.id);
       })().finally(() => closing.delete(tab));
     }
     function onRemoved(tabId) {
       if (removedTabs.has(tabId)) return;
       removedTabs.add(tabId);
-      if (removedTabs.size > 1024) removedTabs.delete(removedTabs.values().next().value);
+      if (removedTabs.size > 1024) {
+        const oldest = removedTabs.values().next().value;
+        removedTabs.delete(oldest);
+        unacknowledged.delete(oldest);
+      }
       const tab = tabs.get(tabId) ?? { pending: [] };
       tab.id = tabId;
       tab.closed = true;
       tab.finishClose = lastPlayer?.remove(tabId, tab.latest?.pendingDisplay);
-      if (tab.latest) closing.add(tab);
+      closing.add(tab);
       void (async () => {
         await Promise.allSettled(tab.pending);
         identities.remove(tabId);
