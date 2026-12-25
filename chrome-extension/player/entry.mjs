@@ -4,7 +4,8 @@ import { createPlayer } from './selection.mjs';
 import { checkRatingTarget, rateCurrentTrack } from './rating.mjs';
 import { muteTarget, controlPlayerVolume } from './volume.mjs';
 import { readQueueControl, scheduleQueueChange } from './queue.mjs';
-import { readCompletion, transport } from './transport.mjs';
+import { readCompletion } from './playback-order.mjs';
+import { transport } from './transport.mjs';
 
 // Only the worker boundary uses positional arguments. Route each action
 // with its own input and lifetime, keeping page state inside the injection.

@@ -1,3 +1,4 @@
+import { sameOwner } from './state.mjs';
 import { transportButton } from './dom.mjs';
 
 export function createDiagnostics(type, held) {
@@ -51,4 +52,50 @@ export function createDiagnostics(type, held) {
     },
   };
   return info;
+}
+
+export function createPlayerEvents(diagnostic, navigation) {
+  let blocked = false, failed = false, seeked = false, source, media;
+  const onBlocked = () => { blocked = true; };
+  const onError = event => {
+    failed = true;
+    diagnostic.recordFault('site-event', typeof event === 'number' ? event : event?.data);
+  };
+  const onSeeked = () => { seeked = true; };
+  return {
+    get subscribed() { return Boolean(source); },
+    get seeked() { return seeked; },
+    subscribe(state) {
+      source = state;
+      diagnostic.phase = 'subscribe';
+      source.api?.addEventListener?.('onAutoplayBlocked', onBlocked);
+      source.api?.addEventListener?.('onError', onError);
+    },
+    watchSeek(value) {
+      media = value;
+      media?.addEventListener?.('seeked', onSeeked);
+    },
+    reject(error, phase = 'play-api') {
+      diagnostic.recordFault(phase === 'pause-api' ? 'pause-rejection' : 'play-rejection', null, error?.name, phase);
+      if (phase === 'play-api' && error?.name === 'NotAllowedError') blocked = true;
+      else failed = true;
+    },
+    failure(state) {
+      // Navigation may change the song and index, never the player that
+      // received the preparatory Play or the navigation click.
+      if (navigation && source && !sameOwner(source, state)) return 'player-changed';
+      if (blocked) return 'autoplay-blocked';
+      if (failed) return 'player-error';
+      if (state.media?.error) {
+        diagnostic.recordFault('media', state.media.error.code);
+        return 'player-error';
+      }
+      return null;
+    },
+    cleanup() {
+      source?.api?.removeEventListener?.('onAutoplayBlocked', onBlocked);
+      source?.api?.removeEventListener?.('onError', onError);
+      media?.removeEventListener?.('seeked', onSeeked);
+    },
+  };
 }
