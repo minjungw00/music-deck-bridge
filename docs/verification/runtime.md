@@ -6,6 +6,7 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Signed Firefox 1.3.0.5 and Chrome](#signed-firefox-1305-and-chrome) | Both players stayed paused for over a minute. One unexpected Chrome volume result remains unexplained. | Installed `b7607b5`, signed-in Windows Music tabs, toolbar popups, Virtual Stream Deck and maintainer-operated Stream Deck +. |
 | [Signed Firefox 1.3.0.4](#signed-firefox-1304-and-site-access-recovery) | Granting access cleared the active warning before the next input and kept the failure in history. Physical Mute restored 26%. | Signed-in Windows Firefox and Chrome, Virtual Stream Deck and maintainer-operated Stream Deck +. |
 | [December 25 signed-in checks](#december-25-signed-in-checks) | Both players stayed paused for over a minute. Firefox recognized the open tab and accepted Repeat, Shuffle and Like after site access was granted. | Windows Chrome and Firefox, real toolbar popups and Virtual Stream Deck, maintainer-operated Stream Deck +. |
 | [Target and delivery checks](#december-25-target-and-delivery-checks) | Late volume rounding preserved the next step. Losing a confirmed song revoked its command epoch. Live Repeat and Shuffle followed the playlist. | Local players, simulated Deck input and browser checks detailed below. |
@@ -66,6 +67,20 @@ The first browser suite run rejected a fresh saved Like after a temporary song c
 At `cd659b9`, Windows Firefox 162.0.2 ran a temporary copy of the packaged extension with a test driver and a local player fixture. Fourteen paired commands succeeded before the driver removed the Music host permission. The plugin then reported the access restriction. Local status, Open and seven worker commands returned `site-access-required`. The tab count stayed at two. A separate HTTP test restored the poll with the original token and delivered a fresh command to the original tab.
 
 The 25 responsive tests passed in Windows Chrome 159.0.8154.59 and Playwright Firefox 159.0. In the minimum layout the fixture withheld Mute, volume, Repeat and Shuffle. Widening the window caused no deferred input and a new volume step moved 27 to 31. The tests used local pages and temporary profiles. The signed-in sessions and physical keys above were not retested on this revision.
+
+#### Signed Firefox 1.3.0.5 and Chrome
+
+On December 25, the installed Stream Deck plugin (118 files) and unpacked Chrome extension (59 files) matched the `b7607b5` staging directories after testing. All 61 Firefox payload files matched the signing candidate. Firefox reported the installed 1.3.0.5 XPI as active and signed, and it matched the maintainer-supplied archive byte for byte. Both popups reported 1.4.0-dev and protocol 1. Firefox initially showed the Music access warning. Granting persistent access to `music.youtube.com` cleared it without a new PIN.
+
+On new Virtual and Plus profiles, switching the target in the inspector redirected virtual keys to the selected browser. Volume stepped from 27 to 31 and back in Chrome, and from 26 to 30 and back in Firefox. Repeat cycled through all modes. Shuffle and Like toggled on and off in each browser. The final modes and ratings matched their initial values. Queue order was not measured. Each toolbar popup muted and restored its own player with Chrome selected on the Deck.
+
+During the first Chrome virtual Mute, Unmute and Volume Up sequence, the saved state still showed muted after the second press. The next press produced 4% instead of 31%, confirmed in the popup. The popup slider restored 27%. No corresponding command failure was logged. Three further sequences, including a shorter gap before Volume Up, restored 27%, increased to 31% and returned to 27%. The cause remains open.
+
+The maintainer turned the physical volume dial both ways and played and paused Chrome with the physical key. Two successful playback results were logged and the saved position stayed at 52 seconds for over a minute. The maintainer reported Firefox Play, Next, Previous and a direct site Pause. During the following 65 seconds, all 23 samples of the player bar showed Play and the saved position remained at 6 seconds. The exact navigation sequence was not independently verified. These checks did not establish whether the live queue was unavailable as in the earlier fixture.
+
+At minimum window widths (1120 pixels in Chrome and 1190 in Firefox), virtual Mute and Repeat had no effect, including after widening. Chrome showed a width hint before input. Both Mute failures logged `player-not-ready`. The inspector retained Firefox's `repeat-unavailable` across browser selection. New inputs worked in both wide windows and the failure history indicated recovery.
+
+The updated components, Firefox site grant and both test profiles remained installed. All 64 files across the 13 original profiles matched the backup. The final selections were Chrome, the default Plus profile and MDB 1.4.0 Clean Virtual. Both Music tabs were paused at their original window sizes.
 
 #### Signed Firefox 1.3.0.4 and site access recovery
 
