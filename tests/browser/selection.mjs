@@ -498,12 +498,20 @@ for (const change of ['none', 'song', 'artist']) {
     const middle = await worker.evaluate(async () => (await localPlayer.check()).player);
     assert.equal(middle.trackId, change === 'song' ? 'bbbbbbbbbbb' : 'aaaaaaaaaaa');
     assert.equal(middle.artist, change === 'artist' ? 'Other' : 'Fixture artist');
+    // A live read observes the change immediately. Only a content sync
+    // updates the saved control target. Exercise both writes deterministically.
+    const waitForSaved = (key, artist) => until(() => worker.evaluate(async ({ key, artist }) => {
+      const saved = await lastPlayer.get();
+      return saved?.key === key && saved.artist === artist && !saved.displayOnly;
+    }, { key, artist }), 'saved selection ' + key + ' / ' + artist);
+    if (change !== 'none') await waitForSaved(middle.trackId, middle.artist);
     await page.evaluate(() => {
       index = 0;
       history.replaceState(null, '', '/watch?v=aaaaaaaaaaa');
       document.querySelector('.byline').textContent = 'Fixture artist';
       document.querySelector('ytmusic-like-button-renderer').setAttribute('like-status', 'INDIFFERENT');
     });
+    if (change !== 'none') await waitForSaved('aaaaaaaaaaa', 'Fixture artist');
     const result = await worker.evaluate(async () => { await localPlayer.check(); resumeRating(); return pendingRating; });
     assert.equal(result.reason || result.ok, change === 'none' ? true : 'player-changed');
     assert.equal(await page.evaluate(() => document.body.dataset.like), change === 'none' ? '1' : undefined);
