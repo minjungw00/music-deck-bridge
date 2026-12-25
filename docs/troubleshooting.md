@@ -14,9 +14,9 @@ Never share real PINs, tokens or `auth.json`. Redact personal paths and listenin
 
 ## Connection and pairing / 연결과 PIN
 
-In 1.4.0-dev, closing the browser stops extension contact. **Waiting for the browser** means the plugin still has the pairing. Press the YouTube Music launch key to reopen it. If the browser is already open, check the paired profile, extension and port.
+In 1.4.0, closing the browser stops extension contact. **Waiting for the browser** means the plugin still has the pairing. Press the YouTube Music launch key to reopen it. If the browser is already open, check the paired profile, extension and port.
 
-1.4.0-dev에서 브라우저를 닫으면 확장 프로그램의 응답이 끊깁니다. **응답 대기 중**이면 플러그인에 연결 정보가 남아 있으므로 새 PIN이 필요 없습니다. **YouTube Music 실행** 버튼으로 다시 여세요. 이미 열려 있다면 연결한 프로필, 확장 프로그램 활성화 여부와 포트를 확인하세요.
+1.4.0에서 브라우저를 닫으면 확장 프로그램의 응답이 끊깁니다. **응답 대기 중**이면 플러그인에 연결 정보가 남아 있으므로 새 PIN이 필요 없습니다. **YouTube Music 실행** 버튼으로 다시 여세요. 이미 열려 있다면 연결한 프로필, 확장 프로그램 활성화 여부와 포트를 확인하세요.
 
 Use **Control browser** to switch between paired browsers without a PIN. **Setup guide** opens the store. If a browser is missing, pair it with its own PIN. Check the browser name in the extension before pairing, as reusing an existing name replaces that pairing and clears its saved track.
 
@@ -64,13 +64,13 @@ Update the plugin or extension named in an incompatibility message. Existing cre
 
 ## Command warnings / 버튼 경고
 
-In 1.4.0-dev, select any Music Deck Bridge key or dial and expand **Last Stream Deck error** under **Browser connection**. It shows the latest failure across paired browsers, including the browser, local time, action, error code and recovery steps. **Clear record** removes this entry. Restarting the plugin or removing or replacing the affected pairing also clears it.
+In 1.4.0, select any Music Deck Bridge key or dial and expand **Last Stream Deck error** under **Browser connection**. It shows the latest failure across paired browsers, including the browser, local time, action, error code and recovery steps. **Clear record** removes this entry. Restarting the plugin or removing or replacing the affected pairing also clears it.
 
 The record turns gray when a later Stream Deck command confirms recovery in the same browser. A connection error can be resolved by another command. A page receiver error requires a working player control. A feature error requires the same command, including the direction of a volume adjustment. After a successful Play/Pause, Previous or Next command, the plugin waits up to five seconds for confirmed playback on the same page to clear an autoplay warning. Buffering can continue during this check. Pausing, changing players or sending another playback command ends the check. Popup commands and cancelled inputs do not count.
 
 For a yellow triangle, select the exact key or dial that sent the command. Its own warning clears after a successful input on that control or when another key or dial confirms recovery in the same browser. Pairing and protocol warnings apply to all controls. On older builds, check the message below the PIN button in **Browser connection** or **Chrome connection**.
 
-1.4.0-dev에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 연결된 모든 브라우저를 통틀어 가장 최근에 실패한 명령 한 건의 브라우저, 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. **기록 삭제**를 누르면 이 항목이 지워집니다. 해당 브라우저의 연결을 해제하거나 다시 페어링할 때, 플러그인을 재시작할 때도 초기화됩니다.
+1.4.0에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 연결된 모든 브라우저를 통틀어 가장 최근에 실패한 명령 한 건의 브라우저, 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. **기록 삭제**를 누르면 이 항목이 지워집니다. 해당 브라우저의 연결을 해제하거나 다시 페어링할 때, 플러그인을 재시작할 때도 초기화됩니다.
 
 오류가 발생한 브라우저에서 복구를 확인하면 기록이 회색으로 바뀌고 **이후 정상 동작 확인**이 표시됩니다. 연결 오류는 다른 명령이 성공해도 복구로 판단합니다. 페이지 수신 오류는 플레이어 제어가 성공해야 하고, 기능 오류는 같은 명령이 성공해야 합니다. 볼륨 조절은 방향까지 일치해야 합니다. 자동 재생 차단의 경우 재생/일시정지·이전 곡·다음 곡 명령이 성공하면 최대 5초 동안 같은 페이지에서 실제 재생이 확인되기를 기다립니다. 버퍼링 중에는 계속 기다리며 일시정지, 플레이어 전환 또는 새 재생 명령이 감지되면 기존 확인을 종료합니다. 확장 팝업 명령과 취소된 입력은 제외합니다.
 
@@ -95,9 +95,9 @@ For Previous, compare track identity and playback position separately. The site'
 
 ### Playback diagnostics / 재생 진단
 
-On 1.4.0-dev, reproduce one failed action, then choose **Copy diagnostics** in the extension popup. If clipboard access fails, copy the selected text. Share it with the action name and browser version. `bridge` and `standalone` show the last retained failure on each path. Check `ageSeconds` and `command` before drawing conclusions. A null entry can mean that the error occurred before dispatch or that the background context restarted.
+On 1.4.0, reproduce one failed action, then choose **Copy diagnostics** in the extension popup. If clipboard access fails, copy the selected text. Share it with the action name and browser version. `bridge` and `standalone` show the last retained failure on each path. Check `ageSeconds` and `command` before drawing conclusions. A null entry can mean that the error occurred before dispatch or that the background context restarted.
 
-1.4.0-dev에서 실패하는 버튼을 한 번 누른 뒤 확장 프로그램 팝업의 **진단 정보 복사**를 선택하세요. 자동 복사가 차단되면 표시된 내용을 직접 복사하세요. 해당 버튼 이름과 브라우저 버전을 함께 알려 주세요. `bridge`는 플러그인 경유, `standalone`은 확장 단독 경로의 마지막 실패입니다. `ageSeconds`와 `command`로 방금 발생한 오류인지 확인하세요. 명령이 전달되기 전에 실패했거나 백그라운드가 재시작되면 기록이 없을 수 있습니다.
+1.4.0에서 실패하는 버튼을 한 번 누른 뒤 확장 프로그램 팝업의 **진단 정보 복사**를 선택하세요. 자동 복사가 차단되면 표시된 내용을 직접 복사하세요. 해당 버튼 이름과 브라우저 버전을 함께 알려 주세요. `bridge`는 플러그인 경유, `standalone`은 확장 단독 경로의 마지막 실패입니다. `ageSeconds`와 `command`로 방금 발생한 오류인지 확인하세요. 명령이 전달되기 전에 실패했거나 백그라운드가 재시작되면 기록이 없을 수 있습니다.
 
 
 `hostPermissions` shows the grants **when you copy the report**. `music` covers `music.youtube.com` and `bridge` covers `127.0.0.1`. Values are `true` (granted), `false` (withheld) or `null` (unknown). A working bridge can report `false`. If the connection also fails, check that Stream Deck is running, both ports match and the extension has access to the local address.
@@ -135,9 +135,9 @@ The `inputState`, `inputApiReady`, `inputMediaReady` and `inputHasTrack` fields 
 
 `startupAttempts`는 가장 최근 미시작 상태 재생 복구의 API 요청 횟수(0~4)입니다. 곡 이동 전 초기화나 이동이 확인된 곡의 재생 복구에 적용됩니다. `0`은 해당 복구가 시작되지 않았다는 뜻이며, 일반적인 1회 재생 요청은 보냈을 수 있습니다. 곡 이동 클릭이나 일반 재생 요청은 횟수에 포함하지 않습니다. 상태 진행, 곡·플레이어 변경, 오류, 후속 재생 제어가 확인되면 복구를 중단하며 토글·곡 이동 클릭은 반복하지 않습니다.
 
-In 1.4.0-dev, `button` reports `missing`, `hidden`, `disabled` or `enabled`. `buttonCount` counts candidates up to 100. `queue` distinguishes `ready`, `empty`, `error` and `unknown`. An absent queue API yields `unknown` and does not block startup by itself. `readinessRetries` counts waits for readiness in the player or retries of an undelivered input in the worker. These counts are separate from `startupAttempts`. A null field means no observation was available.
+In 1.4.0, `button` reports `missing`, `hidden`, `disabled` or `enabled`. `buttonCount` counts candidates up to 100. `queue` distinguishes `ready`, `empty`, `error` and `unknown`. An absent queue API yields `unknown` and does not block startup by itself. `readinessRetries` counts waits for readiness in the player or retries of an undelivered input in the worker. These counts are separate from `startupAttempts`. A null field means no observation was available.
 
-1.4.0-dev에서 `button`은 관측한 버튼 상태(없음·숨김·비활성·활성), `buttonCount`는 찾은 버튼 수(최대 100), `queue`는 재생목록 상태(준비·비어 있음·조회 오류·확인 불가), `readinessRetries`는 플레이어 준비를 다시 기다린 횟수 또는 워커에서 입력 전달을 재시도한 횟수입니다. 재생 요청 횟수인 `startupAttempts`와 구분하세요. 관측 정보가 없으면 `null`입니다.
+1.4.0에서 `button`은 관측한 버튼 상태(없음·숨김·비활성·활성), `buttonCount`는 찾은 버튼 수(최대 100), `queue`는 재생목록 상태(준비·비어 있음·조회 오류·확인 불가), `readinessRetries`는 플레이어 준비를 다시 기다린 횟수 또는 워커에서 입력 전달을 재시도한 횟수입니다. 재생 요청 횟수인 `startupAttempts`와 구분하세요. 관측 정보가 없으면 `null`입니다.
 
 The plugin leaves Chrome's autoplay and security settings unchanged. See Chrome's [autoplay policy](https://developer.chrome.com/blog/autoplay/).
 

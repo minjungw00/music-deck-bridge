@@ -76,7 +76,7 @@ With protocol 1, `browserCommands: true` on `/sync` tells the plugin to wait for
 
 `/browser-listen` accepts optional `concurrent: true` to allow up to eight delivered requests awaiting separate final acknowledgments. The default remains serial, and older plugins can ignore the flag. Request IDs, final `/browser-result` semantics and authentication are unchanged; a local extension/page receipt is not a successful final result. See [dispatch and confirmation](architecture.md#command-dispatch-and-confirmation) for ordering, cancellation and mixed-component behavior.
 
-### Target checks and elapsed time in 1.4.0-dev
+### Target checks and elapsed time in 1.4.0
 
 A live or closing tab can send `displayOnly: true` on `/sync` while song identity is unresolved. The bridge must not infer a rating target or a saved playlist. Live transport, volume and playlist-bound controls remain available. Optional `queueOnly: true` allows observed startup Repeat and Shuffle modes to be displayed after closing without restoring a song.
 
@@ -96,7 +96,7 @@ Live requests can follow a song change on the same player when the nonempty `pla
 
 ### Live control availability
 
-In 1.4.0-dev, `/sync` state, the `/status` player and standalone popup snapshots may include `controlIssues`. This map replaces the previous observation. Allowed keys are `prev`, `next`, `toggle`, `mute`, `volume`, `like`, `dislike`, `repeat` and `shuffle`. Values are `hidden`, `disabled`, `missing` or `ambiguous`. Ignore unknown entries. Omitted entries preserve the older behavior. Last-track storage excludes the map. The plugin can keep a single issue with a failed Deck input to explain it after a browser switch.
+In 1.4.0, `/sync` state, the `/status` player and standalone popup snapshots may include `controlIssues`. This map replaces the previous observation. Allowed keys are `prev`, `next`, `toggle`, `mute`, `volume`, `like`, `dislike`, `repeat` and `shuffle`. Values are `hidden`, `disabled`, `missing` or `ambiguous`. Ignore unknown entries. Omitted entries preserve the older behavior. Last-track storage excludes the map. The plugin can keep a single issue with a failed Deck input to explain it after a browser switch.
 
 A usable compact menu action reports the same Repeat or Shuffle value as its desktop counterpart. A rating may be known when just one of the two buttons is available. Check each button separately. The [layout rules](responsive-controls.md) preserve the existing command types, failure codes and protocol version.
 

@@ -1,6 +1,6 @@
 # Responsive player controls
 
-**1.4.0-dev.** This design builds on the [compact player measurements](verification/runtime.md#compact-player-follow-up) and the existing [command lifecycle](architecture.md#command-dispatch-and-confirmation).
+**1.4.0.** This design builds on the [compact player measurements](verification/runtime.md#compact-player-follow-up) and the existing [command lifecycle](architecture.md#command-dispatch-and-confirmation).
 
 ## Decision
 

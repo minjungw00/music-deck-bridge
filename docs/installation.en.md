@@ -2,9 +2,9 @@
 
 [한국어](installation.ko.md) · [Troubleshooting](troubleshooting.md)
 
-For Stream Deck control, install **both** the Stream Deck plugin and the Chrome extension. For normal use, choose [Method 1: Official stores](#method-1-official-stores), then complete [PIN pairing](#pairing). Store installation needs no separate Node.js, npm or Python.
+For Stream Deck control, install **both** the Stream Deck plugin and an extension for your browser. For normal use, choose [Method 1: Official stores](#method-1-official-stores), then complete [PIN pairing](#pairing). Store installation needs no separate Node.js, npm or Python.
 
-The plugin runs the local bridge. The extension controls YouTube Music in a normal Chrome tab or the app installed through Chrome (PWA). Releases, Actions and source builds are alternative installation methods.
+The plugin runs the local bridge. The extension controls YouTube Music in a supported browser tab or the app installed through Chrome (PWA). Releases, Actions and source builds are alternative installation methods.
 
 - [Requirements](#requirements)
 - [Method 1: Official stores](#method-1-official-stores)
@@ -23,6 +23,7 @@ The plugin runs the local bridge. The extension controls YouTube Music in a norm
 | --- | --- |
 | Windows | 10 / 11 |
 | Google Chrome | 116+ |
+| Other browsers | Edge, Brave, Vivaldi or Opera with the Chromium ZIP, or Firefox 142+ with a signed XPI |
 | Stream Deck software | 7.1+; includes the plugin's Node.js 24 runtime |
 | Device | Key actions target Stream Deck key models; Volume/Current Track dials require Stream Deck + |
 
@@ -37,7 +38,7 @@ Recommended for general users. Install both components from their official store
 | Stream Deck plugin | [Elgato Marketplace](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) | Open the listing and follow the installation flow in Stream Deck |
 | Chrome extension | [Chrome Web Store](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) | Open the listing, select **Add to Chrome** and confirm installation |
 
-In **1.4.0-dev**, select Chrome, Edge, Brave, Vivaldi or Opera in Stream Deck's **Setup guide** and click **Chrome Web Store** to open the same listing in that browser. For custom installation paths, open the link above in the browser yourself. Before entering the PIN, check the launch browser in the extension popup. This choice was added in the 1.4.0 development extension and may be missing from the store version. Firefox uses a signed XPI file.
+In **1.4.0**, select Chrome, Edge, Brave, Vivaldi or Opera in Stream Deck's **Setup guide** and click **Chrome Web Store** to open the same listing in that browser. For custom installation paths, open the link above in the browser yourself. Before entering the PIN, check the launch browser in the extension popup. This choice was added in the 1.4.0 extension and may be missing from the store version. Firefox uses a signed XPI file.
 
 Then complete [Pairing](#pairing). Keep one plugin and one active extension profile per browser. If replacing an unpacked extension, follow [Switching installation methods](#switching-installation-methods): unpair the connected old extension, remove it, install the store extension and pair with a new PIN.
 <a id="method-1-github-releases"></a>
@@ -45,6 +46,10 @@ Then complete [Pairing](#pairing). Keep one plugin and one active extension prof
 ## Method 2: GitHub Releases
 
 Use the [latest stable release](https://github.com/minjungw00/music-deck-bridge/releases/latest). No build tools are required:
+
+**Firefox 142+** uses the signed `music-deck-bridge-firefox-1.4.0.xpi`. In `about:addons`, choose **Install Add-on From File** from the gear menu and open the XPI. Allow ongoing access to YouTube Music and complete [pairing](#pairing). Install the plugin below for Stream Deck control.
+
+**Chrome, Edge, Brave, Vivaldi and Opera** use the same Chrome ZIP. For step 4, open the extensions page in your browser.
 
 1. Open the most recent stable release, avoiding entries marked **Pre-release**, and download both assets from that same release:
    - `io.github.minjungw00.musicdeckbridge.streamDeckPlugin`
@@ -113,7 +118,7 @@ The files are written to `dist/` with the same names as release packages. Stream
 
 ## Pairing
 
-**Multiple browsers in 1.4.0-dev**
+**Multiple browsers in 1.4.0**
 
 - If you see `site-access-required`, open a YouTube Music tab and check the extension’s site access. In Firefox, right-click the Music Deck Bridge icon and allow access to **music.youtube.com** at all times. Once the browser confirms access, the active warning clears and the recent error stays in the history. A valid pairing needs no new PIN.
 - Generate a separate PIN for each browser. Check **Browser to launch after pairing** in each Chromium extension before entering the PIN. Re-pairing the same browser replaces only that browser’s credentials and saved track.
@@ -130,7 +135,7 @@ The extension prefers an installed Chrome YouTube Music app if both it and a reg
 
 Starting with extension 1.2.0, the popup controls YouTube Music with or without the Stream Deck plugin. Open a Music tab or installed Chrome app and start a track. The popup shows artwork, title/artist, Play/Pause, Previous/Next, Like/Dislike, Mute/Unmute and a 0–100 volume slider. All media buttons use the same circular portion of the existing Stream Deck artwork, including selected states. State refreshes every second; the slider keeps the dragged value and coalesces pending changes into the final absolute target.
 
-**Open YouTube Music** appears below the volume row. In 1.4.0-dev it requires site access. It opens a Music tab or focuses the existing tab or app. Expand **Stream Deck connection settings** for optional plugin installation, PIN pairing and port changes. **Stream Deck connection status** reports only that connection. A healthy paired plugin uses the existing ordered bridge path; otherwise the popup controls the selected Music player through Chrome APIs, without an additional server or pairing token. Failed commands are not automatically retried through another route. After reconnection, normal page-state synchronization supplies the plugin with the current state.
+**Open YouTube Music** appears below the volume row. In 1.4.0 it requires site access. It opens a Music tab or focuses the existing tab or app. Expand **Stream Deck connection settings** for optional plugin installation, PIN pairing and port changes. **Stream Deck connection status** reports only that connection. A healthy paired plugin uses the existing ordered bridge path; otherwise the popup controls the selected Music player through Chrome APIs, without an additional server or pairing token. Failed commands are not automatically retried through another route. After reconnection, normal page-state synchronization supplies the plugin with the current state.
 
 Use **Install Stream Deck plugin** to visit its Marketplace page. With the app and plugin installed, **Open Stream Deck** uses Elgato's app link to bring its window forward. Chrome may ask you to confirm opening the app. [Elgato deep links](https://docs.elgato.com/streamdeck/sdk/guides/deep-linking/)
 
@@ -148,7 +153,7 @@ The default port is `17864`. Set an unused integer from `1024` to `65535` in any
 
 ## Controls and display
 
-This section describes 1.3.0. Check [release readiness](release-readiness.md) for the version offered by each installation method.
+This section describes 1.4.0. Check [release readiness](release-readiness.md) for the version offered by each installation method.
 
 ### Launch and song ratings
 
@@ -158,7 +163,7 @@ Add **Open YouTube Music**, **Like** and **Dislike** from the Music Deck Bridge 
 - **Now Playing**, **Play / Pause**, previous/next, mute, ratings and dial inputs open YouTube Music when no player exists, wait for its controls, and then perform the requested input. A playback input starts a newly opened paused player without pausing one that already resumed. **Open YouTube Music** only opens/focuses the page. Sign in and select a song if the site has no playable track to restore.
 - **Like** and **Dislike** use the current song's own rating buttons. Press the same key again to remove that rating. A filled thumb reflects the site's confirmed selection, including changes made in Chrome. Ratings require an available signed-in player with working rating controls. Play/Pause, Like, Dislike and Open keys use icons without default titles.
 
-**1.4.0-dev** enables Like and Dislike once Music identifies the song. If the buttons are unavailable during a track change, wait for the new song to appear and try again. After startup, the restored song must match the saved song. If the restored song differs or no song was saved, select the intended song and press the key again. If the target is ambiguous, keep only the intended Music tab open and retry. Update both components if the inspector asks for target support.
+**1.4.0** enables Like and Dislike once Music identifies the song. If the buttons are unavailable during a track change, wait for the new song to appear and try again. After startup, the restored song must match the saved song. If the restored song differs or no song was saved, select the intended song and press the key again. If the target is ambiguous, keep only the intended Music tab open and retry. Update both components if the inspector asks for target support.
 
 Install matching plugin and extension builds for these features. Keep the extension paired in the Chrome profile you use for YouTube Music. If Chrome is fully closed, the plugin starts Chrome from its standard Windows installation location; the paired extension selects an existing music tab or creates one. If the extension has no credentials, pair it again with a new PIN first. Other browsers and custom Chrome installation paths are not launch targets.
 
@@ -219,7 +224,7 @@ A title shown in the YouTube Music player bar can replace the record before play
 
 **Repeat** and **Shuffle** use the controls available in the selected YouTube Music player. Both are available as Stream Deck keys and in the Chrome popup, including standalone popup use. The popup groups track navigation and playback in the first row, ratings and queue controls in the second, and volume in the third. When Chrome is disconnected, the Stream Deck action settings place **Chrome connection** and **Local server port** first.
 
-In **1.4.0-dev**, pressing Repeat or Shuffle in a narrow YouTube Music window can briefly open the player menu. A menu you opened stays open. Hover over an unavailable popup control or check the recent error in Stream Deck settings. If the control is hidden, widen the YouTube Music window.
+In **1.4.0**, pressing Repeat or Shuffle in a narrow YouTube Music window can briefly open the player menu. A menu you opened stays open. Hover over an unavailable popup control or check the recent error in Stream Deck settings. If the control is hidden, widen the YouTube Music window.
 
 ## Updating
 

@@ -1,57 +1,27 @@
 # Changelog
 
-## 1.4.0-dev
+## v1.4.0 — 2026-12-26
 
-- Allow Play and Play/Pause to start an already loaded, identified track when Music reports it as unstarted and the queue is empty or unreadable. Previous and Next still wait for the queue.
-- Show hidden player controls before input and use the restriction observed at dispatch when the layout changes during a Deck command.
-- Prevent duplicate Music tabs when the browser withholds site access. The popup and Deck settings explain how to grant access without pairing again. Once the browser confirms access, the warning clears and the recent error stays marked as recovered.
-- Report Music and local server permissions separately in copied diagnostics. When a connection fails and the browser reports no local server grant, the popup suggests checking access to `127.0.0.1`.
-- Require an independent title for the current song ID before allowing Like, Dislike or saved-song restores. Playback and volume remain available even if Music never supplies a matching title.
-- Withhold ratings and saved controls if the player, response or queue disagree on the title for a song ID. Handle delayed queue selection, repeated titles and rapid skips without inferring song identity from the number of changes.
-- Recover interrupted reads and writes after a background restart using temporary browser session storage. Check the selection again immediately before a rating click, even when Music returns to the original song.
-- Allow a saved popup command to wait for a delayed player ID or title. Cancel if the confirmed song changes before dispatch, even if the address bar still shows the original song.
-- Keep the popup and Stream Deck in agreement when a tab closes during a song change. Withhold saved controls until the last check confirms the song, and discard late results after another tab takes over.
-- Retire a closed player before saving the next tab's song, even when the old tab's final read is delayed. Allow a saved Deck rating when the same verified song reopens with or without its ID in the URL.
-- Check the displayed song before reopening Music and again before applying saved commands. Leave the last track visible when its ID is uncertain and keep Open YouTube Music available.
+### Browser selection and setup
 
-- Wait for a fresh popup selection after Previous, Next or Dislike before enabling ratings.
-- Check the player ID before and after Like or Dislike, even if the address bar omits it. Keep the previous ID for comparison during a metadata gap. A Dislike shown before the next title still needs to match the song ID.
-- Reopen a saved track with its playlist even if only the player API supplied the song ID. Cancel Repeat and Shuffle if the playlist changes during restore or while the compact menu opens.
-- Refuse ambiguous Music tabs. Keep Repeat and Shuffle from moving to an unrelated tab when the original closes between polls.
-- Apply the last contact to all eligible inputs when multiple reconnect timers run late.
-- Separate reconnects and native launches from command completion. Report expired waiting inputs, keep disabled-control diagnostics and ignore late launch failures after delivery.
-- Measure local command time with a monotonic clock and check expiry before launching or delivering after sleep.
-- Wake a discarded Music tab on the first Deck playback, navigation or volume input when Chromium replaces its tab ID.
-- Keep Deck inputs working when the browser reuses a tab ID and the extension reconnects before the first player update. Keep the document binding when the new worker has already published the player.
-- Stop Previous and Next recovery when the site pauses during buffering, including when the same loaded track reports an unstarted state. A new track can still start if the previous track was buffering. Confirm Pause across temporary startup states.
-- Detect unexpected mute and delayed slider rollback after volume changes. Check the intermediate steps of a queued dial rotation without delaying every step for a second render.
-- Release local ports and pending commands when the Stream Deck host disconnects. Release pending command slots when the browser reconnects first, including when an earlier Open lost its reply.
-- Keep fresh Deck inputs in order when the last command result or player update arrives between presses during browser shutdown. Discard expired inputs and request at most one browser launch for the remaining inputs.
-- Recognize a single restored Music tab even if the browser reconnects before the launch timer fires. The first Play/Pause press resumes a newly restored page without pausing music that already started.
-- Restore the exact slider value after a bridge mute and unmute when the player and gain are unchanged, including across layout switches and delayed slider updates. A new manual adjustment cancels restoration.
-- Keep the original level when the site ignores unmute, rejects an adjustment or already displays zero during mute. Wait for late rounding before applying the next dial step.
-- Report rejected volume changes and use the displayed percentage for subsequent adjustments and mute cycles.
-- Verify that the media actually changed mute state even when track or volume information is unavailable.
-- Support mute and unmute while the compact player menu is closed.
-- Recheck the original tab, page and song before sending popup, Repeat or Shuffle commands when background updates are delayed.
-- Require the browser to acknowledge Stream Deck commands even when a new extension reports player state before its first command poll.
-- Use an explicit Pause when the player and media agree playback has started. Distinguish Pause and Play button clicks in diagnostics.
-- Clear redeemed PINs while another browser is offline. Clear related key and dial warnings on recovery, allow buffering before playback confirmation and distinguish volume directions.
+- Pair Chrome, Edge, Brave, Vivaldi, Opera and Firefox separately. Switch all Stream Deck keys and dials together without a new PIN. Each browser retains its own last track and its toolbar popup controls its own player.
+- Choose a Chromium browser to open its store listing. Use a signed XPI for Firefox. The Firefox popup now fits its contents.
+- Distinguish a closed browser from lost pairing, missing site access and blocked autoplay. Avoid opening duplicate Music tabs when the browser withholds access.
+- Show the latest Stream Deck error across browsers in every action's settings. A related success marks the record as recovered. Clear it manually or copy diagnostics from the extension.
 
-- Show the most recent Stream Deck failure across all paired browsers in every key and dial's settings, with the browser, time, action, error code and recovery steps.
-- Mark the record as recovered after a relevant successful command in the same browser. Autoplay errors require confirmed playback. The record can also be cleared manually.
-- Keep the setup selector the same width across browsers and show PIN instructions for every browser, including Firefox.
-- Keep one pairing and last track per browser. Switch the control target for all Stream Deck keys and dials without entering another PIN.
-- Start browsers in their own installation directories so they do not hold the Stream Deck plugin folder open during removal or updates.
-- Open the Chrome Web Store listing in the Chromium browser selected in Stream Deck's setup guide, independently of the paired browser.
-- Show the paired browser in Stream Deck, distinguish an idle connection from lost credentials, and explain installation, browser switching and Firefox autoplay permissions.
-- Add local Firefox submission checks and an explicit unlisted signing command. Regular development builds still produce an unsigned ZIP.
-- Remove the large empty space on the right side of the Firefox toolbar popup.
-- Allow Pause and Resume on loaded tracks when queue or optional player reads fail. Skip inactive duplicates and verify the resulting Like or Dislike state without a second click.
-- Add localized diagnostic copying with separate bridge and standalone failures.
-- Add Windows launch paths for Edge, Brave, Vivaldi, Opera and Firefox and an unsigned Firefox development package.
-- Respect a pause in YouTube Music while confirming an ambiguous Previous or Next. Wait for an available navigation button before starting playback and keep accepted retries in the original document.
-- Record button availability, queue readiness and retry counts for playback failures when available. Keep command errors on the Stream Deck action that sent them.
+### Player controls
+
+- Play or pause an identified, loaded song when queue information is unavailable. Previous and Next still require a queue. Respect site pauses during startup, buffering and navigation.
+- Use the active player and compact menus as the window changes size. Show which controls need a wider window.
+- Check the song ID and title before ratings and saved-track commands. Wait for confirmation during rapid skips and cancel stale commands when the tab, song or playlist changes.
+- Restore the exact pre-mute level when the player and gain remain unchanged. Protect against delayed rounding and prevent relative volume changes from overriding a failed unmute until the user retries or changes the level.
+
+### Reconnection and updates
+
+- Recover discarded tabs and interrupted background operations, keep fresh inputs in order and discard expired commands after sleep or reconnection.
+- Release bridge ports when Stream Deck disconnects and start browsers outside the plugin folder so they no longer prevent plugin removal or updates.
+
+Update both components for browser selection. The bridge protocol remains at version 1.
 
 ## v1.3.0 — 2026-11-29
 

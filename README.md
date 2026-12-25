@@ -2,13 +2,13 @@
 
 ![Music Deck Bridge — Control YouTube Music with your Stream Deck](store-assets/elgato/listing/thumbnail-1920x960.png)
 
-Control YouTube Music from Elgato Stream Deck using a Chrome extension.
+Control YouTube Music from Elgato Stream Deck using a browser extension.
 
 [한국어 설치 안내](docs/installation.ko.md) · [Installation](docs/installation.en.md) · [Troubleshooting](docs/troubleshooting.md)
 
 The Chrome extension controls YouTube Music in a regular Chrome tab or in the app installed through Chrome (PWA). Pair it with the Stream Deck plugin to control playback from Stream Deck. The extension also works on its own from the Chrome toolbar.
 
-**1.4.0-dev** adds browser selection for Edge, Brave, Vivaldi and Opera, plus an unsigned Firefox test package. See [development setup](docs/development.md#browser-development-builds), [Firefox signing](docs/development.md#firefox-signing) and [verification limits](docs/verification/runtime.md#december-23-browser-compatibility). The store instructions below apply to the released Chrome integration.
+**1.4.0** pairs Chrome, Edge, Brave, Vivaldi, Opera and Firefox independently. Choose **Control browser** in any Stream Deck action to switch all keys and dials together. Each toolbar popup controls its own browser. Use the Chromium ZIP for Chromium browsers and a signed XPI for Firefox. [Installation](docs/installation.en.md#method-2-github-releases) · [Verification scope](docs/verification/runtime.md#december-23-browser-compatibility)
 
 ## Installation
 

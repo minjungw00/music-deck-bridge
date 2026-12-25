@@ -1,6 +1,6 @@
 # Privacy
 
-This policy describes the current Music Deck Bridge development build. Published packages retain the policy included with their own revision.
+This policy describes Music Deck Bridge 1.4.0. Published packages retain the policy included with their own revision.
 
 Music Deck Bridge connects the YouTube Music web player in your browser to a Stream Deck plugin on the same computer. It has no project-operated server, analytics, advertising or telemetry. It does not read Google passwords, account tokens, payment information or browser history. Normal YouTube Music and browser network activity is governed by their providers' policies.
 
@@ -26,7 +26,7 @@ Music Deck Bridge connects the YouTube Music web player in your browser to a Str
 
 On Windows, pairing credentials (`auth.json`, containing the registered browsers, their tokens and extension origins, and the selected browser), bridge port configuration (`config.json`) and last-track data (`last-track.json` and browser-specific `last-track-<browser>.json` files) are stored under `%APPDATA%\MusicDeckBridge\`. The installed plugin program and resources are stored separately under `%APPDATA%\Elgato\StreamDeck\Plugins\io.github.minjungw00.musicdeckbridge.sdPlugin\`.
 
-Chromium uses restricted `chrome.storage.local`. The Firefox development build uses extension-origin IndexedDB for the same data. Neither uses sync storage. Stream Deck separately stores action settings in its profiles, including the key artwork and group name, dial step size and display mode, song/artist visibility, text background and scrolling mode.
+Chromium uses restricted `chrome.storage.local`. Firefox uses extension-origin IndexedDB for the same data. Neither uses sync storage. Stream Deck separately stores action settings in its profiles, including the key artwork and group name, dial step size and display mode, song/artist visibility, text background and scrolling mode.
 
 ## Network activity
 
