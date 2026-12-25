@@ -64,7 +64,7 @@ function harness({ page = {}, lastPlayer, observe = async () => [], paired = tru
     browserChannel: { start() {} }, pageControls: { playerPlayback() {} },
   });
   return { players, requests, waitForPublication, applied, lastPlayer, get published() { return published; }, get present() { return present; },
-    sync: (title, fields) => players.synchronize('sync', { title, ...fields }, { tab: { id: 7 }, frameId: 0 }) };
+    sync: (title, fields, id = 7) => players.synchronize('sync', { title, ...fields }, { tab: { id }, frameId: 0 }) };
 }
 
 test('a mismatched MAIN observation publishes transport but never a song binding', async () => {
@@ -221,6 +221,40 @@ test('a queued publication from a closed tab cannot displace a newer saved selec
   await flush();
   assert.deepEqual(h.applied, ['Song', 'closed']);
   assert.equal(trackIdentity.restorableTrackId(await restart().get()), 'ccccccccccc');
+});
+
+test('a successor waits for the outgoing post but not an unfinished read on the closed tab', async () => {
+  const reading = deferred(), started = deferred();
+  const h = harness({ observe: ({ target }) => {
+    if (target.tabId === 7 && h.requests.length) {
+      started.resolve();
+      return reading.promise;
+    }
+    return [{ result: target.tabId === 7
+      ? { observedTrackId: 'aaaaaaaaaaa', observedTitle: 'First', playing: true }
+      : { observedTrackId: 'bbbbbbbbbbb', observedTitle: 'Second', playing: false } }];
+  } });
+  const state = { trackConfirmed: true };
+  const outgoing = h.sync('First', state);
+  await h.waitForPublication();
+  const interrupted = h.sync('First', state);
+  await started.promise;
+  h.players.onRemoved(7);
+  const next = h.sync('Second', state, 8);
+  await flush();
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(h.applied, []);
+  h.requests[0].resolve();
+  await outgoing;
+  await h.waitForPublication();
+  assert.deepEqual(h.applied, ['First', 'closed']);
+  h.requests[1].resolve();
+  await next;
+  reading.reject(new Error('tab closed'));
+  await interrupted;
+  await flush();
+  assert.deepEqual(h.applied, ['First', 'closed', 'Second']);
+  assert.equal(trackIdentity.restorableTrackId(h.published), 'bbbbbbbbbbb');
 });
 
 test('a standalone popup cannot restore a closing tab or overwrite an unpair', async () => {

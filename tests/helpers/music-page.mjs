@@ -1,4 +1,4 @@
-export const fixture = (restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false, followPlayback = false, apiTitle = '') => `<!doctype html><html><body>
+export const fixture = (restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false, followPlayback = false, apiTitle = '', homeTrack = null) => `<!doctype html><html><body>
 <ytmusic-player-bar>
  <span class="title">Fixture song</span><span class="byline">Fixture artist</span>
  <audio></audio><div id="movie_player"></div>
@@ -55,6 +55,11 @@ const params=new URL(location.href).searchParams;
 const requestedTrack=tracks.indexOf(params.get('v'));
 const observedTrack=params.get('fixtureObservedTrack');
 if(requestedTrack>=0)index=requestedTrack;
+const homeTrack=${JSON.stringify(homeTrack)};
+if(homeTrack && requestedTrack<0){
+ initialized=true;index=homeTrack.index;
+ if(homeTrack.watch)history.replaceState(null,"","/watch?v="+tracks[index]);
+}
 function record(key){ document.body.dataset[key]=String(Number(document.body.dataset[key]||0)+1); }
 function rate(value){
  const renderer=document.querySelector('ytmusic-like-button-renderer');

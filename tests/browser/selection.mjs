@@ -57,6 +57,39 @@ test('a conflicting player ID and watch URL leave only display metadata after cl
   assert.equal(closedTrack.repeatMode, undefined);
 });
 
+// Hold just one state read for the active tab. Release it only after the
+// real tab removal notification, optionally after another tab also closes.
+async function holdPlayerRead(worker) {
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, url: 'https://music.youtube.com/*' });
+    const original = chrome.scripting.executeScript;
+    chrome.scripting.executeScript = async options => {
+      if (options.target.tabId === tab.id && options.world === 'MAIN' && options.args?.[0] === 'state') {
+        chrome.scripting.executeScript = original;
+        await new Promise(resolve => {
+          globalThis.readHeld = true;
+          function removed(id) {
+            if (id !== tab.id) return;
+            chrome.tabs.onRemoved.removeListener(removed);
+            globalThis.releaseRead = resolve;
+          }
+          chrome.tabs.onRemoved.addListener(removed);
+        });
+      }
+      return original.call(chrome.scripting, options);
+    };
+  });
+  await until(() => worker.evaluate(() => globalThis.readHeld), 'last player read started');
+  return async () => {
+    await until(() => worker.evaluate(() => !!globalThis.releaseRead), 'tab removal observed');
+    await worker.evaluate(() => {
+      releaseRead();
+      delete globalThis.releaseRead;
+      delete globalThis.readHeld;
+    });
+  };
+}
+
 test('closing during the final player read blocks stale and refreshed popup ratings', async t => {
   const { browser, worker, watch, readSavedTrack } = await createRuntime(t);
   // Hold one real MAIN read until Chromium has retired its tab. A matching
@@ -66,29 +99,10 @@ test('closing during the final player read blocks stale and refreshed popup rati
   await until(async () => (await readSavedTrack())?.trackId === 'aaaaaaaaaaa' &&
     await worker.evaluate(async () => MusicDeckTrackIdentity.restorableTrackId(await lastPlayer.get()) === 'aaaaaaaaaaa'),
   'both stores confirmed the original selection');
-  await worker.evaluate(async () => {
-    const [tab] = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
-    const original = chrome.scripting.executeScript;
-    chrome.scripting.executeScript = async options => {
-      if (options.target.tabId === tab.id && options.world === 'MAIN' && options.args?.[0] === 'state') {
-        chrome.scripting.executeScript = original;
-        await new Promise(resolve => {
-          function removed(id) {
-            if (id !== tab.id) return;
-            chrome.tabs.onRemoved.removeListener(removed);
-            delete globalThis.readHeld;
-            resolve();
-          }
-          chrome.tabs.onRemoved.addListener(removed);
-          globalThis.readHeld = true;
-        });
-      }
-      return original.call(chrome.scripting, options);
-    };
-  });
-  await until(() => worker.evaluate(() => globalThis.readHeld), 'last player read started');
+  const release = await holdPlayerRead(worker);
   assert.equal(await closingPage.evaluate(() => { index = 1; return api.getVideoData().video_id; }), 'bbbbbbbbbbb');
   await closingPage.close();
+  await release();
   await until(async () => (await readSavedTrack())?.displayOnly, 'bridge withdrew the interrupted track');
   const interruptedSaved = await worker.evaluate(async () => (await localPlayer.check()).savedPlayer);
   assert.equal(interruptedSaved.displayOnly, true);
@@ -124,3 +138,53 @@ test('foreground changes select one paused Music tab through repeated observatio
   await until(async () => await selectedTrack() === 'aaaaaaaaaaa', 'the remaining Music tab is selected after closure');
   await firstTab.close();
 });
+
+async function rateAfterClose({ worker, browser, postEvent, selectedTrack, settings }, command, index, watch, ok) {
+  await until(async () => !await selectedTrack(), 'all closed players retired');
+  settings.homeTrack = { index, watch };
+  const before = await worker.evaluate(() => acknowledgments.length);
+  await postEvent(command);
+  const result = await until(() => worker.evaluate(n => acknowledgments[n], before), 'rating acknowledgement');
+  const page = browser.pages().find(p => p.url().startsWith(musicURL));
+  assert.ok(page, 'rating reached the restored player');
+  const observed = await page.evaluate(command => ({
+    id: api.getVideoData().video_id, url: new URL(location.href).searchParams.get('v'),
+    clicks: Number(document.body.dataset[command] || 0), playing,
+  }), command);
+  const id = 'abcde'[index].repeat(11);
+  assert.deepEqual({ ok: result.ok, reason: result.reason, ...observed }, {
+    ok, reason: ok ? undefined : 'player-changed', id, url: watch ? id : null, clicks: ok ? 1 : 0, playing: false,
+  });
+}
+
+for (const restoredIndex of [0, 2]) {
+  test(`after overlapping closes a Deck rating targets only the last confirmed tab (restore ${restoredIndex})`, async t => {
+    const runtime = await createRuntime(t);
+    const { browser, worker, readSavedTrack } = runtime;
+    const first = await browser.newPage();
+    await first.goto(musicURL);
+    await first.waitForFunction(() => ready && cued);
+    await first.evaluate(() => { initialized = playing = true; index = 0; });
+    await until(() => worker.evaluate(async () => (await management.check()).player?.playing), 'first tab playing');
+    const second = await browser.newPage();
+    await second.goto(musicURL);
+    await second.evaluate(() => { initialized = true; index = 1; });
+    await until(() => worker.evaluate(() => completedSync.id === 'bbbbbbbbbbb'), 'second tab reported B');
+    await first.bringToFront();
+    assert.equal((await readSavedTrack()).playerTrackId, 'aaaaaaaaaaa');
+    const release = await holdPlayerRead(worker);
+    await first.close();
+    await second.bringToFront();
+    await second.evaluate(() => { index = 2; document.dispatchEvent(new Event('yt-navigate-finish')); });
+    await until(() => worker.evaluate(() => completedSync.id === 'ccccccccccc' && !!completedSync.epoch),
+      'remaining tab published C while the first read was outstanding');
+    await second.close();
+    await release();
+    await until(async () => !await runtime.selectedTrack(), 'both tabs retired');
+    const popup = await worker.evaluate(async () => (await localPlayer.check()).savedPlayer);
+    const plugin = await readSavedTrack();
+    assert.equal(popup.playerTrackId, 'ccccccccccc');
+    assert.equal(plugin.playerTrackId, popup.playerTrackId);
+    await rateAfterClose(runtime, 'like', restoredIndex, false, restoredIndex === 2);
+  });
+}

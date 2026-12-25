@@ -5,7 +5,7 @@
     const identities = lastPlayer?.identities ?? createTrackMemory(chrome.scripting, chrome.tabs, chrome.storage?.session);
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
-    const removedTabs = new Set(), tabs = new Map();
+    const removedTabs = new Set(), tabs = new Map(), closing = new Set();
     let lastForegroundTime = 0;
     const idle = { paired: false, commands: [] };
     const pairedIdle = { paired: true, commands: [], idle: true };
@@ -87,14 +87,24 @@
         }
       }
       const inactive = token ? pairedIdle : idle;
-      const send = () => {
-        if (tab.latest !== input || (tab.closed && !input.captured)) return inactive;
+      const send = async () => {
+        if (tab.latest !== input || tab.retiring || (tab.closed && !input.captured)) return inactive;
         // A different tab may have become the saved selection while the
         // final read or a preceding publication was still pending.
         if (tab.finishClose && !tab.finishClose(state)) return inactive;
         if (!bridge || client.blocked()) return inactive;
-        return forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
+        // A closed, playing tab still outranks a paused successor in the
+        // plugin until /player-closed arrives. Drain only requests already
+        // sent to the plugin. Superseded page reads must not hold this up.
+        if (input.captured && closing.size) {
+          const others = [...closing].filter(other => other !== tab);
+          if (others.length) await Promise.all(others.map(retire));
+          if (tab.latest !== input || tab.retiring || client.blocked()) return inactive;
+        }
+        tab.inFlight = forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
           state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) });
+        try { return await tab.inFlight; }
+        finally { tab.inFlight = null; }
       };
       // Documents in the same tab can overlap during navigation or pagehide.
       // Finish an in-flight publication before sending its replacement.
@@ -109,23 +119,27 @@
       void browserChannel.start();
       return { paired: true, commands: result.commands || [], idle: result.idle === true };
     }
+    function retire(tab) {
+      return tab.retiring ??= (async () => {
+        if (tab.inFlight) await Promise.allSettled([tab.inFlight]);
+        const token = await pairedToken();
+        if (token) await post('/player-closed', { token, clientId: tab.id });
+      })().finally(() => closing.delete(tab));
+    }
     function onRemoved(tabId) {
       if (removedTabs.has(tabId)) return;
       removedTabs.add(tabId);
       if (removedTabs.size > 1024) removedTabs.delete(removedTabs.values().next().value);
-      const tab = tabs.get(tabId);
-      const finishClose = lastPlayer?.remove(tabId, tab?.latest?.pendingDisplay);
-      if (tab) {
-        tab.closed = true;
-        tab.finishClose = finishClose;
-      }
+      const tab = tabs.get(tabId) ?? { pending: [] };
+      tab.id = tabId;
+      tab.closed = true;
+      tab.finishClose = lastPlayer?.remove(tabId, tab.latest?.pendingDisplay);
+      if (tab.latest) closing.add(tab);
       void (async () => {
-        if (tab) await Promise.allSettled(tab.pending);
+        await Promise.allSettled(tab.pending);
         identities.remove(tabId);
         tabs.delete(tabId);
-        const token = await pairedToken();
-        if (!token) return;
-        await post('/player-closed', { token, clientId: tabId });
+        await retire(tab);
       })().catch(() => {});
     }
     return { synchronize, onRemoved };

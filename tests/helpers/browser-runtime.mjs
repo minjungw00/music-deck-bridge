@@ -38,7 +38,7 @@ export async function createRuntime(t) {
       // All queue entries intentionally share a title. Corroborate it in
       // the API independently of the player bar when the ID changes.
       res.end(fixture(settings.restoredStartup, settings.ignoredStartupRequests, settings.delayedQueue,
-        settings.holdStartup, false, settings.delayedTitle ? '' : 'Fixture song'));
+        settings.holdStartup, false, settings.delayedTitle ? '' : 'Fixture song', settings.homeTrack));
     }, 250); });
   await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
   const extension = join(root, 'chrome-extension');
