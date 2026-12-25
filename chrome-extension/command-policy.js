@@ -19,7 +19,10 @@
       ...(player?.playerTrackId && { playerTrackId: player.playerTrackId }),
       ...(player?.trackEpoch && { trackEpoch: player.trackEpoch }),
     };
-    if (isQueueControl(type) && player?.playlistId) return { playlistId: player.playlistId };
+    if (isQueueControl(type)) return {
+      ...(player?.playlistId && { playlistId: player.playlistId }),
+      ...(player?.playlistEpoch && { playlistEpoch: player.playlistEpoch }),
+    };
     return {};
   }
   // A saved command can create a tab. Bind every such request to the

@@ -885,3 +885,15 @@ test('queued URL ratings keep the first browser credit even with an older sender
       artist === 'Other' ? ['Artist'] : ['Artist', 'Artist']);
   }
 });
+
+test('queue startup retries keep the first playlist epoch until delivery', async () => {
+  for (const type of ['repeat', 'shuffle']) {
+    const epochs = [];
+    const h = harness({ tabs: [{ id: 7 }], pageId: 'doc', response({ command }) {
+      epochs.push(command.playlistEpoch);
+      return epochs.length === 3 ? { ok: true } : { ok: false, retry: true, playlistEpoch: 'first' };
+    } });
+    assert.equal(await h.api.performBrowserCommand({ type, queueStartup: true, source: 'deck' }), true);
+    assert.deepEqual(epochs, [undefined, 'first', 'first']);
+  }
+});

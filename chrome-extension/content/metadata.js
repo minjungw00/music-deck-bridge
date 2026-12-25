@@ -1,6 +1,26 @@
 'use strict';
 (function (root) {
+  // Popup injections can read a tab before the regular runtime starts.
+  // Observe navigation from the first read, independently of sync throttling.
+  function observePlaylist(window, document, location) {
+    let selection, notify;
+    function current() {
+      const playlistId = new URL(location.href).searchParams.get('list') || '';
+      if (selection?.playlistId !== playlistId) {
+        const previous = selection;
+        selection = { playlistId, playlistEpoch: root.crypto?.randomUUID?.() };
+        if (previous) notify?.();
+      }
+      return selection;
+    }
+    window.navigation?.addEventListener('currententrychange', current);
+    window.addEventListener?.('popstate', current);
+    document.addEventListener?.('yt-navigate-finish', current);
+    return { current, onChange(callback) { notify = callback; } };
+  }
+
   function createMetadataReader({ document, window, location, navigator }) {
+    const queue = window.__MUSIC_DECK_BRIDGE_PLAYLIST__ ||= observePlaylist(window, document, location);
     const eligibleArt = source => root.MusicDeckArtworkPolicy.parse(source, location.href) !== null;
     function resolveBar() {
       const bars = [...document.querySelectorAll('ytmusic-player-bar')].filter(bar =>
@@ -191,7 +211,7 @@
         ...(Object.keys(issues).length && { controlIssues: issues }),
         trackConfirmed: Boolean(playerTitle),
         trackId: new URL(location.href).searchParams.get('v') || '',
-        playlistId: new URL(location.href).searchParams.get('list') || '',
+        ...queue.current(),
         playing: el ? !el.paused && !el.ended : false,
         playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
         muted: el ? !!el.muted : false,
@@ -204,7 +224,7 @@
           window.matchMedia('(display-mode: window-controls-overlay)').matches,
       };
     }
-    return { current, activeBar, media, siteVolume, ratingControl, muteControl };
+    return { current, playlist: queue.current, onPlaylistChange: queue.onChange, activeBar, media, siteVolume, ratingControl, muteControl };
   }
   root.MusicDeckContentMetadata = Object.freeze({ create: createMetadataReader });
 })(globalThis);

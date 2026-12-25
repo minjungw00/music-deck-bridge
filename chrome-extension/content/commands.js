@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, artistStatus, restoreStatus } = root.MusicDeckTrackIdentity;
-  const { ticks, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
+  const { ticks, matchesTarget, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   // Mutation order can rule out a Dislike shown after the new title.
   // It cannot establish which song the player API was reporting.
@@ -20,19 +20,19 @@
     let volumeTail = { result: Promise.resolve() };
     // MAIN rechecks the isolated selection synchronously before applying
     // an input. A lost confirmation also invalidates a return to the same ID.
-    async function sendForSelection(request, guard) {
-      if (!guard) return chrome.runtime.sendMessage(request);
+    async function sendForSelection(request, guard, playlistEpoch) {
+      if (!guard && !playlistEpoch) return chrome.runtime.sendMessage(request);
       const checkId = root.crypto.randomUUID();
       const verify = event => {
         const latest = root.window.__MUSIC_DECK_BRIDGE_GUARD__;
-        if (isActive() && latest?.phase === 'confirmed' && latest.confirmed.epoch === guard.confirmed.epoch &&
-            normalizeTrackIdentity(current()).artist === guard.confirmed.artist) {
-          event.preventDefault();
-        }
+        if (!isActive() || (playlistEpoch && metadata.playlist().playlistEpoch !== playlistEpoch)) return;
+        if (guard && (latest?.phase !== 'confirmed' || latest.confirmed.epoch !== guard.confirmed.epoch ||
+            normalizeTrackIdentity(current()).artist !== guard.confirmed.artist)) return;
+        event.preventDefault();
       };
       root.window.addEventListener(checkId, verify);
       try {
-        return await chrome.runtime.sendMessage({ ...request, checkId, title: guard.confirmed.title });
+        return await chrome.runtime.sendMessage({ ...request, checkId, ...(guard && { title: guard.confirmed.title }) });
       } finally {
         root.window.removeEventListener(checkId, verify);
       }
@@ -40,9 +40,19 @@
 
     async function command(message) {
       if (!message || typeof message.type !== 'string' || !isActive()) return { ok: false };
-      const queueStartup = message.queueStartup === true && isQueueControl(message.type);
-      const scopedTrack = message.playerKey || isQueueControl(message.type) ? current() : null;
-      if (queueStartup && !scopedTrack.trackConfirmed) return { ok: false, retry: true };
+      const queue = isQueueControl(message.type);
+      const queueStartup = message.queueStartup === true && queue;
+      const scopedTrack = message.playerKey || queue ? current() : null;
+      const playlistEpoch = queue && scopedTrack.playlistEpoch;
+      // An empty landing page can still acquire its first playlist.
+      if (queueStartup && !scopedTrack.trackConfirmed && !scopedTrack.playlistId && !message.playlistEpoch) {
+        return { ok: false, retry: true };
+      }
+      if (queue && !matchesTarget(message.type, message, scopedTrack)) {
+        scheduleSync(60);
+        return { ok: false, reason: 'player-changed' };
+      }
+      if (queueStartup && !scopedTrack.trackConfirmed) return { ok: false, retry: true, playlistEpoch };
       const guard = root.window?.__MUSIC_DECK_BRIDGE_GUARD__;
       const saved = message.savedTrackId && guard;
       if (message.savedTrackId && (saved?.phase !== 'confirmed' || !message.trackEpoch ||
@@ -51,8 +61,7 @@
       }
       const liveLabels = guard && guard.phase !== 'confirmed' && !message.savedTrackId &&
         !isRatingCommand(message.type) && scopedTrack && keyFor({ ...scopedTrack, trackId: '' });
-      if ((message.playerKey && keyFor(scopedTrack) !== message.playerKey && liveLabels !== message.playerKey) ||
-          (message.playlistId && scopedTrack?.playlistId !== message.playlistId)) {
+      if (message.playerKey && keyFor(scopedTrack) !== message.playerKey && liveLabels !== message.playerKey) {
         scheduleSync(60);
         return { ok: false, reason: 'player-changed' };
       }
@@ -63,19 +72,19 @@
         result = await changeVolume(message, saved);
       } else if (isPlaybackCommand(message.type) || message.type === 'playback-result') {
         const originTime = globalThis.performance?.timeOrigin;
-        const playlistId = isQueueControl(message.type) && normalizePlaylistId(scopedTrack.playlistId);
+        const playlistId = queue && normalizePlaylistId(scopedTrack.playlistId);
         const request = message.type === 'playback-result'
           ? { type: 'player-playback-result', originTime, pending: message.pending }
           : { type: 'player-playback', originTime, command: message.type, dispatchBy: message.dispatchBy,
               expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
               ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
               ...(playlistId && { playlistId }), ...(queueStartup && { queueStartup }), ...(message.trace === true && { trace: true }) };
-        result = await sendForSelection(request, saved) || { ok: false, reason: 'playback-unconfirmed' };
+        result = await sendForSelection(request, saved, playlistEpoch) || { ok: false, reason: 'playback-unconfirmed' };
       } else {
         result = { ok: false };
       }
       scheduleSync(60);
-      return result;
+      return result.retry && playlistEpoch ? { ...result, playlistEpoch } : result;
     }
 
     function unavailableButton(diagnostic, ready) {

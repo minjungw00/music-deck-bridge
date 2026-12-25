@@ -281,11 +281,6 @@
         () => root.crypto?.randomUUID?.() || String(started));
       const record = { documentId, ...decision };
       const next = { record, revision: started, recovering: Boolean(interrupted) };
-      // Keep a playlist change independent of song confirmation. Only
-      // pending queue inputs care if the same song changes lists and back.
-      const list = normalizePlaylistId(snapshot?.playlistId);
-      if (list) next.playlist = entry?.playlist?.id === list && entry.record.documentId === documentId
-        ? entry.playlist : { id: list, since: started };
       entries.set(tabId, next);
       if (remember && (interrupted || entry?.unsaved || JSON.stringify(record) !== JSON.stringify(last))) {
         // Injections from a popup and a sync can finish out of order. Keep
@@ -329,10 +324,6 @@
     }
     return { begin: () => ++revision, observe, remove,
       clear() { cleared = revision; entries.clear(); latest.clear(); },
-      playlistSince(tabId, playlistId) {
-        const playlist = entries.get(tabId)?.playlist;
-        return playlist && playlist.id === playlistId ? playlist.since : undefined;
-      },
       restoreStatus(tabId, trackId, artist, initialEpoch) {
         const entry = entries.get(tabId);
         return entry?.unsaved ? 'changed' : restoreStatus(entry?.record, trackId, artist, initialEpoch);

@@ -28,10 +28,12 @@
       // A concurrent periodic sync may have overtaken this read. Retry the
       // observation once, before selecting a tab or dispatching any input.
       if (!state && retry) return snapshot(tab, identities.begin(), false);
-      if (!state || !data.title) return { pending: true, id: String(tab.id), pageId: data.pageId };
+      if (!state || !data.title) return { pending: true, id: String(tab.id),
+        pageId: data.pageId, playlistEpoch: data.playlistEpoch };
       const record = root.MusicDeckLastPlayer.normalize(state);
       if (!record) return null;
-      return { ...record, ...(state.trackEpoch && { trackEpoch: state.trackEpoch }), ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
+      return { ...record, ...(state.playlistEpoch && { playlistEpoch: state.playlistEpoch }),
+        ...(state.trackEpoch && { trackEpoch: state.trackEpoch }), ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
         id: String(tab.id), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }
@@ -56,10 +58,9 @@
           target.tabId ??= Number(selected.id);
           target.pageId ??= selected.pageId;
           if (target.tabId !== Number(selected.id) || target.pageId !== selected.pageId) return { lost: true };
-          if (target.playlistId) {
-            const since = identities.playlistSince(target.tabId, target.playlistId);
-            target.playlistSince ??= since;
-            if (target.playlistSince !== since) return { lost: true };
+          if (target.queue) {
+            target.playlistEpoch ??= selected.playlistEpoch;
+            if (target.playlistEpoch !== selected.playlistEpoch) return { lost: true };
           }
         }
       }
@@ -145,7 +146,7 @@
         if (!saved.trackId && !candidate.trackId && candidate.title !== saved.title) return 'changed';
         return artistStatus(artist, candidate.artist);
       }
-      const target = { videoId, playlistId: isQueueControl(command) ? saved.playlistId : undefined };
+      const target = { videoId, queue: isQueueControl(command) };
       let selection = await check(target);
       if (selection.lost || selection.identityPending) return changed;
       const initialEpoch = selection.player?.trackEpoch;

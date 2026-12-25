@@ -225,6 +225,7 @@
           phase: 'prepare', source: 'observation', ...lastRetry, readinessRetries: retries } });
         return failed('player-not-ready');
       }
+      const fields = targetFields(command.type, command);
       while (await allowed()) {
         // Injection can fail harmlessly while a tab is loading. Do not retry an
         // ambiguously delivered input. Missing receivers and explicit not-ready
@@ -265,7 +266,7 @@
           result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
             ...deadlines(deadline), dispatchOnly: true, command: {
               type,
-              amount: command.amount, trackKey, ...targetFields(type, command),
+              amount: command.amount, trackKey, ...fields,
               ...(restoringRating && { restoringRating: true, savedArtist }),
               ...(command.source === 'standalone' && command.savedTrackId && {
                 savedTrackId: command.savedTrackId, trackEpoch: command.trackEpoch,
@@ -311,6 +312,9 @@
           return failed(result?.reason || 'player-rejected');
         }
         lastRetry = result.diagnostic;
+        // A cold queue request has no document epoch until the receiver
+        // answers. A readiness retry must keep that first selection.
+        if (isQueueControl(type) && result.playlistEpoch) fields.playlistEpoch ??= result.playlistEpoch;
         // Older content may ask us to retry even after accepting navigation.
         // Its preparatory Play may have run. Never send it to a new document.
         if (accepted) return notReady();

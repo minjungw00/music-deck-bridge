@@ -212,7 +212,7 @@ test('a track-bound popup Repeat does not launch Chrome or fall through to an ol
 });
 
 test('Stream Deck Repeat and Shuffle await Chrome startup even when the last tab left a fresh snapshot', async () => {
-  const track = { title: 'Last song', playlistId: 'PLoriginal', trackId: 'aaaaaaaaaaa', repeatMode: 'ONE', shuffleEnabled: false, lastMediaSyncAt: 1000 };
+  const track = { title: 'Last song', playlistId: 'PLoriginal', playlistEpoch: 'retired', trackId: 'aaaaaaaaaaa', repeatMode: 'ONE', shuffleEnabled: false, lastMediaSyncAt: 1000 };
   const h = harness({ selected: ['12', track] });
   h.channel(true, true, true).close();
   const repeat = h.commands.request('repeat');
@@ -229,6 +229,7 @@ test('Stream Deck Repeat and Shuffle await Chrome startup even when the last tab
     assert.equal(command.type, type);
     assert.equal(command.queueStartup, true);
     assert.equal(command.playlistId, 'PLoriginal');
+    assert.equal(command.playlistEpoch, undefined);
     assert.equal(command.nativeLaunched, index === 0);
     assert.equal(command.preferredTabId, null);
     assert.equal(command.playerKey, undefined);
@@ -251,15 +252,17 @@ test('a deferred queue input does not reach an extension without startup support
 });
 
 test('a brief gap between polls keeps a live queue input bound to the same tab', async () => {
-  const track = { title: 'Song', trackId: 'aaaaaaaaaaa', shuffleEnabled: false, lastMediaSyncAt: 1000 };
+  const track = { title: 'Song', playlistEpoch: 'original', trackId: 'aaaaaaaaaaa', shuffleEnabled: false, lastMediaSyncAt: 1000 };
   const h = harness({ selected: ['12', track] });
   h.channel(true, true).close();
   const request = h.commands.request('shuffle');
+  track.playlistEpoch = 'changed';
   // The selected player can change between polls. Never silently switch a
   // live request to that player while the original tab still exists.
   h.select(['15', { ...track, trackId: 'bbbbbbbbbbb' }]);
   const poll = h.channel(true, true, false, [12, 15]);
   const [command] = poll.replies[0].data.commands;
+  assert.equal(command.playlistEpoch, 'original');
   assert.equal(command.queueStartup, undefined);
   assert.equal(command.playerKey, track.trackId);
   assert.equal(command.preferredTabId, 12);
@@ -1127,7 +1130,7 @@ test('a polling gap cannot move a bound queue input to the only remaining tab', 
 test('a different restored tab requires a captured playlist before a queued control can follow it', async () => {
   for (const playlistId of [undefined, 'PLsaved']) {
     const h = harness({ selected: ['1', { title: 'A', pageId: 'original', workerId: 'first',
-      repeatMode: 'NONE', lastMediaSyncAt: 1000, playlistId }] });
+      repeatMode: 'NONE', lastMediaSyncAt: 1000, playlistId, playlistEpoch: 'retired' }] });
     h.channel(true, true, true, [1], true, 'first').close();
     const input = h.commands.request('repeat');
     await h.advance(2000);
@@ -1141,6 +1144,7 @@ test('a different restored tab requires a captured playlist before a queued cont
     } else {
       const [delivery] = poll.replies[0].data.commands;
       assert.equal(delivery.playlistId, playlistId);
+      assert.equal(delivery.playlistEpoch, undefined);
       assert.equal(delivery.queueStartup, true);
       assert.equal(delivery.preferredTabId, 2);
       h.commands.acknowledge(delivery.id, true);

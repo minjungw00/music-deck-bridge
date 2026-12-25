@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  function startContentRuntime({ chrome, document, events, current, activeBar, createCommands, pageId }) {
+  function startContentRuntime({ chrome, document, events, current, activeBar, onPlaylistChange, createCommands, pageId }) {
     let active = true;
     const command = createCommands({ isActive: () => active, scheduleSync });
     const browserRequests = new Map();
@@ -144,6 +144,7 @@
       void synchronize();
       void listen();
     }
+    onPlaylistChange?.(() => scheduleSync(20));
     document.addEventListener('volumechange', () => scheduleSync(60), true);
     document.addEventListener('change', event => {
       if (event.target?.matches?.('#volume-slider, #expand-volume-slider')) scheduleSync(60);

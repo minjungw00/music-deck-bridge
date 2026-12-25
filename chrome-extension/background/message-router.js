@@ -44,13 +44,13 @@
           checking ? null : msg.dispatchBy ?? null, msg.originTime ?? null], respond);
       }
       const savedId = msg?.savedTrackId;
-      let savedTarget;
+      let selection;
       if (savedId != null) {
         if (!mainFrame || !root.MusicDeckTrackIdentity.normalizeTrackId(savedId) ||
             !validCheckId(msg.checkId) || typeof msg.title !== 'string' || !msg.title) {
           respond({ ok: false, reason: 'player-changed' }); return false;
         }
-        savedTarget = { trackId: savedId, title: msg.title.slice(0, 180), checkId: msg.checkId };
+        selection = { trackId: savedId, title: msg.title.slice(0, 180), checkId: msg.checkId };
       }
       if (msg?.type === 'player-playback' && mainFrame) {
         if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
@@ -61,8 +61,12 @@
           playlistId = root.MusicDeckTrackIdentity.normalizePlaylistId(msg.playlistId);
           if (!playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
         }
-        if (playlistId || savedId) args.push(false, playlistId);
-        if (savedTarget) args.push(savedTarget);
+        if (isQueueControl(msg.command) && !selection && msg.checkId !== undefined) {
+          if (!validCheckId(msg.checkId)) { respond({ ok: false, reason: 'player-changed' }); return false; }
+          selection = { checkId: msg.checkId };
+        }
+        if (playlistId || selection) args.push(false, playlistId);
+        if (selection) args.push(selection);
         return runPlayback(target, args, respond);
       }
       if (msg?.type === 'player-playback-result' && mainFrame && Number.isSafeInteger(msg.pending) && msg.pending > 0) {
@@ -80,7 +84,7 @@
           world: 'MAIN',
           func: playerPlayback,
           args: [msg.command, msg.command === 'mute' ? 0 : msg.amount, false, false, false, msg.dispatchBy ?? null,
-            msg.originTime ?? null, msg.moreVolume === true, ...(savedTarget ? [null, savedTarget] : [])],
+            msg.originTime ?? null, msg.moreVolume === true, ...(selection ? [null, selection] : [])],
         }).then(results => {
           const result = results[0]?.result;
           respond(result?.reason === 'player-changed' ? { ok: false, reason: result.reason } : { ok: result === true });

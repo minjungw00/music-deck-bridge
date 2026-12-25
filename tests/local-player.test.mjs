@@ -15,6 +15,7 @@ function harness(saved = null, onWait = () => {}) {
     [2, { title: 'Installed app song', artist: 'Artist', trackId: 'bbbbbbbbbbb', standalone: true, playing: false, volume: 45, rating: 'INDIFFERENT' }],
   ]);
   const inputs = [], reads = [];
+  const documents = new Map();
   let beforeDispatch = () => {}, service;
   const chrome = { tabs: { query: async () => tabs }, scripting: { async executeScript(options) {
     reads.push(options);
@@ -22,7 +23,12 @@ function harness(saved = null, onWait = () => {}) {
     if (options.world === 'MAIN') return [{ result: { playing: state.playing, muted: state.muted === true,
       observedTrackId: state.observedTrackId ?? state.trackId,
       observedTitle: state.apiTitle ?? (options.target.tabId === 1 ? 'Browser song' : 'Installed app song') } }];
-    return [{ documentId: state.documentId, result: state }];
+    const id = options.target.tabId;
+    const key = [id, state.documentId, state.pageId].join('/');
+    if (!documents.has(key)) documents.set(key, {});
+    const location = { get href() { return 'https://music.youtube.com/?list=' + (states.get(id).playlistId || ''); } };
+    const { playlist } = context.MusicDeckContentMetadata.create({ window: documents.get(key), document: {}, location });
+    return [{ documentId: state.documentId, result: { ...state, ...playlist() } }];
   } } };
   const tabCommands = { async perform(command, allowed, diagnostic) {
     assert.equal(service.controlling(command.preferredTabId), command.type !== 'open');
@@ -30,9 +36,9 @@ function harness(saved = null, onWait = () => {}) {
     if (command.type === 'open' && diagnostic) diagnostic.openedTabId = tabs[0]?.id;
     return command.type === 'open' ? true : allowed(true);
   } };
-  const context = vm.createContext({ chrome, URL, Date, MusicDeckArtworkPolicy: artwork,
+  const context = vm.createContext({ chrome, URL, Date, crypto: globalThis.crypto, MusicDeckArtworkPolicy: artwork,
     MusicDeckCommandPolicy: commandPolicy, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerPriority: playerPriority, MusicDeckPlayerFields: playerFields });
-  for (const file of ['last-player.js', 'tab-commands.js', 'local-player.js']) {
+  for (const file of ['../content/metadata.js', 'last-player.js', 'tab-commands.js', 'local-player.js']) {
     vm.runInContext(readFileSync(new URL(`../chrome-extension/background/${file}`, import.meta.url), 'utf8'), context);
   }
   const lastPlayer = { get: async () => context.MusicDeckLastPlayer.normalize(saved) };
@@ -250,11 +256,13 @@ test('a new browser document clears the remembered rating ID even before content
   const h = harness();
   const state = h.states.get(2);
   Object.assign(state, { documentId: 'one', trackId: '', observedTrackId: 'aaaaaaaaaaa' });
-  await h.service.check();
+  const { player } = await h.service.check();
   state.observedTrackId = '';
   assert.equal((await h.service.check()).player.displayOnly, true);
   state.documentId = 'two';
-  assert.equal((await h.service.check()).player.playerTrackId, undefined);
+  const next = await h.service.check();
+  assert.equal(next.player.playerTrackId, undefined);
+  assert.notEqual(next.player.playlistEpoch, player.playlistEpoch);
 });
 
 test('saved controls require the displayed API song even if labels and playlist match', async () => {

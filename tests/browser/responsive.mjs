@@ -689,3 +689,44 @@ test('a saved rating waits for its title and artist and rejects a conflict throu
       change === 'none' ? true : 'player-changed', change === 'none' ? 1 : 0, 1], change);
   }
 });
+
+test('a compact playlist change and return cancels both queued commands without a stale click', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(800);
+  for (const first of ['repeat', 'shuffle']) {
+    const replies = await page.evaluate(first => {
+      history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst');
+      menu.hidden = true;
+      openerButton.addEventListener('click', () => {
+        history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLsecond');
+        history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst');
+      }, { once: true });
+      return Promise.all([run(first), run(first === 'repeat' ? 'shuffle' : 'repeat')]);
+    }, first);
+    assert.deepEqual(replies.map(r => r.reason), ['player-changed', 'player-changed']);
+    assert.deepEqual(await logs(), ['open']);
+    assert.equal(await page.evaluate(async kind => (await run(kind)).ok, first), true);
+    assert.deepEqual(await logs(), ['expand-' + first]);
+  }
+});
+
+test('a playlist switch during confirmation cannot validate a click or close the replacement menu', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(800);
+  for (const command of ['repeat', 'shuffle']) {
+    const { before, after, result } = await page.evaluate(async type => {
+      history.replaceState({}, '', '?list=PLfirst');
+      const before = read().playlistEpoch;
+      menu.hidden = true;
+      menu.querySelector('#expand-' + type).addEventListener('click', () => {
+        history.replaceState({}, '', '?list=PLsecond');
+        history.replaceState({}, '', '?list=PLfirst');
+      }, { once: true });
+      const result = await run(type);
+      return { before, after: read().playlistEpoch, result };
+    }, command);
+    assert.notEqual(after, before);
+    assert.equal(result.reason, 'player-changed');
+    assert.deepEqual(await logs(), ['open', 'expand-' + command]);
+  }
+});

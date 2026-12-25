@@ -10,7 +10,7 @@ function captureTarget(type, entry, { popup, playerKey, savedTrack, stale, liste
   const queue = isQueueControl(type);
   const saved = !state?.displayOnly && !track && (rating || (queue && !popup)) ? savedTrack() : null;
   const song = track || (rating && restorableTrackId(saved) ? saved : null);
-  const queueSource = state?.playlistId ? state : saved;
+  const queueSource = (track || state?.playlistId) ? state : saved;
   const fields = rating && !track ? savedTargetFields : targetFields;
   return Object.freeze({
     popup, tabId: entry ? Number(entry[0]) : null,
@@ -90,7 +90,9 @@ function deliveryPlan(request, poll, selectedEntry) {
       ...(pageId && !queueStartup && !startup && { pageId }),
       ...(trackKey && { trackKey }), ...(playerKey && { playerKey }),
       ...(refreshPlayer && { refreshPlayer: true }), ...(queueStartup && { queueStartup: true }),
-      ...targetFields(type, target),
+      // A restored document must confirm the captured list, then bind its
+      // own epoch. An ordinary polling gap keeps the original epoch.
+      ...targetFields(type, queueStartup && startup ? { playlistId: target.playlistId } : target),
       ...(target.savedArtist && { savedArtist: target.savedArtist }),
     },
   };
