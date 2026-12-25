@@ -1,4 +1,7 @@
-export const fixture = (restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false, followPlayback = false, apiTitle = '', homeTrack = null) => `<!doctype html><html><body>
+export const fixture = ({
+  restored = false, ignoredStartupRequests = 0, delayedQueue = false, holdStartup = false,
+  followPlayback = false, apiTitle = '', homeTrack = null,
+} = {}) => `<!doctype html><html><body>
 <ytmusic-player-bar>
  <span class="title">Fixture song</span><span class="byline">Fixture artist</span>
  <audio></audio><div id="movie_player"></div>

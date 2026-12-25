@@ -22,7 +22,8 @@ export async function until(check, label) {
 
 export async function createRuntime(t) {
   let browser, site;
-  const settings = {};
+  // Give same-title queue entries independent player evidence by default.
+  const settings = { apiTitle: 'Fixture song' };
   // Register before the bridge cleanup so Chromium releases the profile first.
   t.after(async () => {
     await browser?.close();
@@ -34,12 +35,10 @@ export async function createRuntime(t) {
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-keyout', join(temp, 'key'), '-out', join(temp, 'cert'), '-subj', '/CN=music.youtube.com'], { stdio: 'ignore' });
   site = httpsServer({ key: await readFile(join(temp, 'key')), cert: await readFile(join(temp, 'cert')) },
-    (_req, res) => { setTimeout(() => { res.setHeader('Content-Type', 'text/html');
-      // All queue entries intentionally share a title. Corroborate it in
-      // the API independently of the player bar when the ID changes.
-      res.end(fixture(settings.restoredStartup, settings.ignoredStartupRequests, settings.delayedQueue,
-        settings.holdStartup, false, settings.delayedTitle ? '' : 'Fixture song', settings.homeTrack));
-    }, 250); });
+    (_req, res) => setTimeout(() => {
+      res.setHeader('Content-Type', 'text/html');
+      res.end(fixture(settings));
+    }, 250));
   await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
   const extension = join(root, 'chrome-extension');
   async function launchBrowser(restoreSession = false) {

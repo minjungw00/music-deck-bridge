@@ -17,7 +17,7 @@ test('the popup reopens a paused watch track and waits for a delayed title', asy
   const reopened = await until(() => browser.pages().find(page => page.url() === watch), 'reopened saved track');
   assert.equal(await reopened.evaluate(() => playing), true);
   await reopened.close();
-  settings.delayedTitle = true;
+  settings.apiTitle = '';
   const restoring = worker.evaluate(() => localPlayer.savedControl({ command: 'mute', trackKey: 'aaaaaaaaaaa' }));
   const waiting = await until(() => browser.pages().find(page => page.url() === watch), 'delayed title tab');
   await waiting.waitForFunction(() => ready && cued);

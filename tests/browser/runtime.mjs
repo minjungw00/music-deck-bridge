@@ -151,7 +151,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   // The reported startup shape: restored ID, UNSTARTED and no media. The
   // first API request and synthetic Play control have no effect. A later Play
   // request starts it without a second physical input or replayed navigation.
-  settings.restoredStartup = true;
+  settings.restored = true;
   settings.ignoredStartupRequests = 1;
   for (const type of ['toggle', 'nowplaying', 'prev', 'next']) {
     for (const page of browser.pages()) if (page.url().startsWith(musicURL)) await page.close();
@@ -176,7 +176,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     assert.equal(await page.evaluate(() => document.body.dataset.toggle), '1', 'Pause still uses the site control');
     assert.equal(await page.evaluate(() => document.body.dataset.playRequest), plays, 'Pause did not issue Play');
   }
-  settings.restoredStartup = false;
+  settings.restored = false;
   settings.ignoredStartupRequests = 0;
   const bufferingPage = browser.pages().find(page => page.url().startsWith(musicURL));
   await bufferingPage.evaluate(() => { playing=true;buffering=true; });
@@ -522,7 +522,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   for (const [pressBeforeConnect, count] of [[true, 3], [false, 4]]) {
     await browser.close();
     browser = null;
-    settings.restoredStartup = true;
+    settings.restored = true;
     settings.delayedQueue = false;
     settings.holdStartup = true;
     await postEvent('toggle');

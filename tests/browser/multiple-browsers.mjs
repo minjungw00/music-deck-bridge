@@ -24,7 +24,7 @@ test('two concurrent MV3 workers with the same origin obey the Deck browser sele
     assert.ok(token);
     const music = await context.newPage();
     await music.route('**/*', route => route.request().url() === 'https://music.youtube.com/' ?
-      route.fulfill({ status: 200, contentType: 'text/html', body: fixture(false, 0, false, false, true) }) : route.abort());
+      route.fulfill({ status: 200, contentType: 'text/html', body: fixture({ followPlayback: true }) }) : route.abort());
     await music.goto('https://music.youtube.com/');
     await music.waitForFunction(() => ready && cued);
     await music.evaluate(() => { initialized = true; });

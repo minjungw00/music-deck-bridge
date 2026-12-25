@@ -25,7 +25,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
     }, { port: bridge.port, browser }));
     const music = await context.newPage();
     await music.route('**/*', route => route.request().url() === 'https://music.youtube.com/' ?
-      route.fulfill({ status: 200, contentType: 'text/html', body: fixture(false, 0, false, false, true, 'Fixture song') }) : route.abort());
+      route.fulfill({ status: 200, contentType: 'text/html', body: fixture({ followPlayback: true, apiTitle: 'Fixture song' }) }) : route.abort());
     await music.goto('https://music.youtube.com/');
     await music.waitForFunction(() => ready && cued);
     await music.evaluate(() => { initialized = true; });
@@ -460,7 +460,7 @@ async function pairedControlFixture(t) {
     };
   }, { port: bridge.port, browser });
   const music = 'https://music.youtube.com/';
-  await context.route(music + '**', route => route.fulfill({ contentType: 'text/html', body: fixture(false, 0, false, false, false, 'Fixture song') }));
+  await context.route(music + '**', route => route.fulfill({ contentType: 'text/html', body: fixture({ apiTitle: 'Fixture song' }) }));
   const waitFor = async check => {
     const end = performance.now() + 5000;
     while (!await check()) {
