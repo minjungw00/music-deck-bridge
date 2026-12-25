@@ -575,12 +575,32 @@ function interruptedDocument() {
   const tabs = { async sendMessage() { throw new Error('no receiver'); } };
   const start = () => trackMemory.create(scripting, tabs, session);
   let worker = start();
-  return { faults, pending, restart() { worker = start(); }, close: tab => worker.remove(tab),
+  return { faults, pending, pages, restart() { worker = start(); }, close: tab => worker.remove(tab),
     read: (page, title, song, observedTitle, tab = 1, url = song) => worker.observe(tab, page, {
       pageId: page, title, trackId: id(url), rating: 'LIKE', volume: 37, playing: true,
     }, worker.begin(), { observedTrackId: id(song), observedTitle }),
   };
 }
+
+test('losing a confirmed selection drops its authority from both page and recovery records', async () => {
+  const { read, faults, pending, pages, restart } = interruptedDocument();
+  const initial = await read('one', 'a', 'a', 'a');
+  confirmed(initial, 'a');
+  blocked(await read('one', 'b', 'a'));
+  assert.equal(pages.get('one').confirmed, undefined);
+  restart();
+  faults.write = true;
+  blocked(await read('one', 'a', 'a'));
+  const backup = pending.get('pendingTrackGuards.1').one;
+  assert.equal(backup.confirmed, undefined);
+  assert.equal(backup.startupId, null);
+  restart();
+  faults.write = false;
+  const resumed = await read('one', 'a', 'a');
+  confirmed(resumed, 'a');
+  assert.notEqual(resumed.trackEpoch, initial.trackEpoch);
+  assert.equal(tracks.restoreStatus(pages.get('one'), id('a'), '', initial.trackEpoch), 'changed');
+});
 
 test('a worker restart after both page writes fail cannot revive an older saved song', async () => {
   const { read, faults, pending, restart } = interruptedDocument();

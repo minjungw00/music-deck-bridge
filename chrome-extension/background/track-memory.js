@@ -26,6 +26,12 @@
     return next;
   }
 
+  // Once a selection is lost, only the fact that startup has ended
+  // matters. Never copy a previous command's epoch into a pending state.
+  function hadConfirmation(record) {
+    return Boolean(record?.confirmed || record?.hadConfirmation);
+  }
+
   // A failed page read may coincide with the only observation of a new
   // title. If corrections overflowed, none of the older copy is trustworthy.
   function recoverEvidence(previous, missed) {
@@ -36,16 +42,26 @@
       titlesById = retainTitle(titlesById, pair);
     }
     const sawApi = missed.candidate.sawApi || previous?.candidate?.sawApi === true;
-    return { documentId: missed.documentId, phase: 'unreadable', confirmed: previous?.confirmed,
+    return { documentId: missed.documentId, phase: 'unreadable', hadConfirmation: hadConfirmation(previous),
       candidate: { sawApi }, titlesById, overflow };
   }
 
-  function classifyTrack(confirmed, { title, url, api }, known) {
+  function classifyTrack(established, { title, url, api }, known) {
     if (!title && !url && !api) return 'empty';
     if (url && api && url !== api) return 'conflicted';
     if (known?.title === null || (title && known && title !== known.title)) return 'conflicted';
-    if (!title || !api) return confirmed ? 'unresolved' : 'observing';
+    if (!title || !api) return established ? 'unresolved' : 'observing';
     return known?.title ? 'confirmed' : 'unresolved';
+  }
+
+  // A restore started without a confirmed song may follow only the
+  // first, uninterrupted selection. Null permanently closes that window.
+  function startupSelection(previous, phase, continuous, id, artist) {
+    const prior = previous?.startupId;
+    if (prior === null || (prior && prior !== id) || phase === 'conflicted' ||
+        previous?.phase === 'unreadable' || (hadConfirmation(previous) && !continuous)) return null;
+    const credit = previous?.confirmed?.artist || previous?.candidate?.artist;
+    return credit && credit !== artist ? null : id;
   }
 
   function resolveTrack(previous, snapshot, observation, nextEpoch) {
@@ -54,31 +70,21 @@
     const titles = previous?.titlesById ?? [];
     const known = titleEvidence(api, observation) ?? titles.find(entry => entry.id === api);
     const visible = snapshot?.trackConfirmed === false ? '' : title;
-    const last = previous?.confirmed;
-    const phase = classifyTrack(last, { title: visible, url, api }, known);
+    const established = hadConfirmation(previous);
+    const phase = classifyTrack(established, { title: visible, url, api }, known);
     const titlesById = known ? retainTitle(titles, { ...known, pending: phase !== 'confirmed' }) : titles;
-    const continuous = phase === 'confirmed' && previous?.phase === 'confirmed' &&
-      last?.id === api && last.title === title;
-    const same = continuous && last.artist === artist;
-    // The first byline may arrive after confirmation. It can complete the
-    // startup selection, but must still invalidate live inputs for the old key.
-    const priorArtist = last?.artist || previous?.candidate?.artist;
-    const prior = previous?.startupId;
-    const id = url || api;
-    const revoked = (last && !continuous) || (priorArtist && priorArtist !== artist) ||
-      phase === 'conflicted' || previous?.phase === 'unreadable' ||
-      prior === null || (prior && prior !== id);
-    const startupId = revoked ? null : id;
+    const last = previous?.phase === 'confirmed' ? previous.confirmed : null;
+    const continuous = phase === 'confirmed' && last?.id === api && last.title === title;
+    const startupId = startupSelection(previous, phase, continuous, url || api, artist);
     if (phase !== 'confirmed') {
       const candidate = { url, api, sawApi: !!api || previous?.candidate?.sawApi === true };
-      if (artist && !revoked) candidate.artist = artist;
-      return { phase, startupId, confirmed: last, candidate, titlesById };
+      if (artist && startupId !== null) candidate.artist = artist;
+      return { phase, startupId, hadConfirmation: established, candidate, titlesById };
     }
-    const confirmed = { id: api, title, artist, epoch: same ? last.epoch : nextEpoch() };
-    // Preserve only the direct transition from an empty credit to its
-    // first value. Live commands still require the exact current epoch.
-    if (same && last.beforeArtist) confirmed.beforeArtist = last.beforeArtist;
-    else if (continuous && !last.artist && artist) confirmed.beforeArtist = last.epoch;
+    if (continuous && last.artist === artist) return { phase, startupId, confirmed: last, titlesById };
+    const confirmed = { id: api, title, artist, epoch: nextEpoch() };
+    // Only a first byline may complete a restore that was already waiting.
+    if (continuous && !last.artist && artist) confirmed.beforeArtist = last.epoch;
     return { phase, startupId, confirmed, titlesById };
   }
 
@@ -127,8 +133,9 @@
       } else if (record) {
         // Recovery data constrains a new decision. It cannot reauthorize
         // an input issued before the interruption.
-        const { id, title, artist } = record.confirmed ?? {};
-        pages[page] = { ...record, phase: 'unresolved', confirmed: id ? { id, title, artist } : null };
+        const { confirmed, ...evidence } = record;
+        pages[page] = { ...evidence, phase: 'unresolved', hadConfirmation: hadConfirmation(record),
+          startupId: confirmed ? null : record.startupId };
       } else delete pages[page];
       if (Object.keys(pages).length) await session.set({ [key(tab)]: pages });
       else await session.remove(key(tab));
@@ -182,31 +189,43 @@
         titlesById: pair ? [{ ...pair, pending: true }] : [] });
     }
 
+    // Only a saved record can authorize a command. Pending writes need
+    // a page acknowledgement. Recovery also needs the session copy cleared.
+    function saved(entry) {
+      return entry?.status === 'saved' ? entry.record : undefined;
+    }
+
     async function persist(tabId, pageId, entry, next) {
       const { record } = next;
       if (entry?.write) await entry.write;
+      if (entry?.record.documentId === record.documentId && entry?.status === 'recovering') {
+        next.status = 'recovering';
+      }
       try {
         if (record.phase === 'unreadable') {
           await recovery.update(tabId, pageId, record);
-          next.recovering = true;
+          next.status = 'recovering';
           return;
         }
-        // A superseding write inherits responsibility for clearing the
-        // session copy once the page has acknowledged the new record.
-        if (entry?.record.documentId === record.documentId && entry?.recovering) next.recovering = true;
         if (entries.get(tabId) !== next) return;
-        if (next.recovering) await recovery.update(tabId, pageId, record);
-        if (!await save(tabId, pageId, next)) {
-          if (recovery && !next.recovering) {
-            await recovery.update(tabId, pageId, record);
-            next.recovering = true;
-          }
-          return;
+        const recovering = next.status === 'recovering';
+        if (recovering) await recovery.update(tabId, pageId, record);
+        if (await save(tabId, pageId, next)) {
+          if (recovering) await recovery.update(tabId, pageId, null);
+          next.status = 'saved';
+        } else if (recovery && !recovering) {
+          await recovery.update(tabId, pageId, record);
+          next.status = 'recovering';
         }
-        if (next.recovering) await recovery.update(tabId, pageId, null);
-        next.recovering = false;
-        next.unsaved = false;
       } catch { /* Keep the in-memory record and retry on the next observation. */ }
+    }
+
+    function decide(documentId, last, missed, snapshot, observation, started) {
+      if (last === undefined) return missedReading(documentId, missed, observation);
+      const previous = last?.documentId === documentId ? last : null;
+      const evidence = missed ? recoverEvidence(previous, missed) : previous;
+      const nextEpoch = () => root.crypto?.randomUUID?.() || String(started);
+      return { documentId, ...resolveTrack(evidence, snapshot, observation, nextEpoch) };
     }
 
     let revision = 0, cleared = 0;
@@ -221,35 +240,25 @@
         ? await load(tabId, pageId, initial) : {};
       const entry = entries.get(tabId);
       if (started <= cleared || !latest.has(tabId) || started <= (entry?.revision ?? 0)) return null;
-      const last = current(entry, documentId) ?? stored;
+      const last = current(entry, documentId) ?? (remember ? stored : null);
       let missed = interrupted?.phase === 'unreadable' ? interrupted : null;
       if (entry?.record.phase === 'unreadable' && entry.record.documentId === documentId) {
         missed = missed ? recoverEvidence(missed, entry.record) : entry.record;
       }
 
-      const unreadable = remember && last === undefined;
-      let record;
-      if (unreadable) {
-        record = missedReading(documentId, missed, observation);
-      } else {
-        const previous = last?.documentId === documentId ? last : null;
-        const evidence = missed ? recoverEvidence(previous, missed) : previous;
-        const nextEpoch = () => root.crypto?.randomUUID?.() || String(started);
-        record = { documentId, ...resolveTrack(evidence, snapshot, observation, nextEpoch) };
-      }
-
-      const next = { record, revision: started, recovering: Boolean(interrupted), unsaved: Boolean(unreadable) };
+      const record = decide(documentId, last, missed, snapshot, observation, started);
+      const unreadable = record.phase === 'unreadable';
+      const dirty = remember && (interrupted || (entry && !saved(entry)) || JSON.stringify(record) !== JSON.stringify(last));
+      const status = interrupted ? 'recovering' : dirty ? 'pending' : 'saved';
+      const next = { record, revision: started, status };
       entries.set(tabId, next);
-      const needsWrite = unreadable ? recovery : remember &&
-        (interrupted || entry?.unsaved || JSON.stringify(record) !== JSON.stringify(last));
-      if (needsWrite) {
-        next.unsaved = true;
+      if (dirty && (!unreadable || recovery)) {
         next.write = persist(tabId, pageId, entry, next);
         await next.write;
         delete next.write;
       }
       if (latest.get(tabId) !== started) return null;
-      return projectTrack(next.unsaved ? { phase: 'unresolved' } : record, snapshot, observation);
+      return projectTrack(saved(next) ?? { phase: 'unresolved' }, snapshot, observation);
     }
     async function remove(id) {
       const entry = entries.get(id);
@@ -263,18 +272,15 @@
     return { begin: () => ++revision, observe, remove,
       clear() { cleared = revision; entries.clear(); latest.clear(); },
       restoreStatus(tabId, trackId, artist, initialEpoch) {
-        const entry = entries.get(tabId);
-        return entry?.unsaved ? 'changed' : restoreStatus(entry?.record, trackId, artist, initialEpoch);
+        return restoreStatus(saved(entries.get(tabId)), trackId, artist, initialEpoch);
       },
       loadingUrl(id, page) {
-        const entry = entries.get(id);
-        const record = entry?.record;
-        if (entry?.unsaved || record?.documentId !== page || !record?.candidate || !record.startupId) return '';
-        return record.candidate.url;
+        const record = saved(entries.get(id));
+        return record?.documentId === page && record?.startupId ? record.candidate?.url ?? '' : '';
       },
       pending: (id, page) => {
         const entry = entries.get(id);
-        return entry && entry.record.documentId === page && (entry.unsaved || entry.record.phase !== 'confirmed');
+        return entry && entry.record.documentId === page && saved(entry)?.phase !== 'confirmed';
       } };
   }
 
