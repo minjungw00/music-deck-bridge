@@ -6,7 +6,7 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Target and delivery checks](#december-25-target-and-delivery-checks) | Tab closure retries and the next publication recovered lost notifications. A disagreement between stores blocked stale Deck ratings. Saved controls waited for independent title evidence. | Chromium with a local player and simulated Deck input. Separate Edge, Firefox and session checks are detailed below. |
+| [Target and delivery checks](#december-25-target-and-delivery-checks) | Tab closure retries and the next publication recovered lost notifications. A disagreement between stores blocked stale Deck ratings. Saved controls waited for the title and any known artist. Closing the target released waiting commands. | Chromium with a local player and simulated Deck input. Separate Edge, Firefox and session checks are detailed below. |
 | [Pause, volume and disconnects](#december-25-pause-volume-and-disconnects) | Site Pause stopped navigation recovery. Rejected adjustments preserved the muted level. Lost replies no longer blocked fresh launches after disconnect. Losing the SDK host released the HTTP port. | Local player models and a temporary plugin on the Windows Stream Deck runtime. |
 | [Responsive controls](#responsive-controls-in-140-dev) | The fallback track key stayed stable across two collapses. The popup and dial distinguish unknown volume from zero. | Signed-in Windows Chrome for identity. Local player fixtures for the new volume displays. |
 | [Fresh profiles](#fresh-profiles-and-signed-firefox-1302) | Signed Firefox restored 26% after mute. Both browsers lost Repeat and Shuffle in narrow windows and recovered when widened. | New Windows browser and Virtual Stream Deck profiles, signed-in Music tabs, signed Firefox 1.3.0.2 and unpacked Chrome. |
@@ -26,6 +26,14 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 25 Target and delivery checks
+
+At `794b136`, closing a tab while a saved Like waited for the title prevented the next saved rating from opening its tab within ten seconds. Missing artist credits allowed a premature click with a watch URL and caused early rejection with an API-only key. All five initial Chromium regressions failed.
+
+With `46644f3` and `b3f09c2`, closing the first tab canceled Like. The next restore applied Dislike once to the intended song. Across all four URL combinations a matching late artist allowed one click and a different artist allowed none. Saved popup Mute also waited for a match and canceled on conflict or closure. Node checks cover tab loss across ten commands, all nine standalone controls and 144 arrival orders for the title, player ID, independent title, artist and optional URL.
+
+One Chromium run failed the receiver replacement check. Earlier cancellation let the test send a fresh Next while the original tab could still be on `about:blank`. At `9a1df35` the test waits for the replacement document in that tab, checks for zero previous clicks and requires one Music tab and one fresh click. All 84 Chromium checks then passed. A separate run repeated 15 restore checks successfully.
+
+All 690 Node, 42 Windows Edge control and layout, 19 Playwright Firefox page and 11 Python checks passed. Project and local Firefox package validation passed. Only Chromium exercised the full closure and delayed artist scenarios with the local bridge. No signed-in player, hardware input or new signature was used.
 
 Through `f04c890`, a local Chromium player moved from a playing tab A to paused C. Before recovery, losing a single close notification left A selected and allowed a simulated Like on A. The updated bridge saved C after a single loss, persistent failure of the close route or a lost response. A missed final sync also recovered C on close. When the test stripped the optional recovery fields, the plugin retained A and the extension rejected the stale input without opening Music.
 
