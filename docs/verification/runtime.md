@@ -27,6 +27,12 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+At `6c5afd2`, pausing delivery just before MAIN let both Repeat and Shuffle click after the original list returned. Switching lists or removing the list and returning caused 16 stale clicks across saved, standalone and paired popup commands and simulated Deck inputs.
+
+At `cfc2506`, Chromium and Windows Edge passed all 32 combinations. Only the eight unchanged cases clicked. A stale snapshot without a list ID and a title delayed through a readiness retry also rejected old inputs. Both compact menu orders canceled pending actions on a list change. A switch after the click left the replacement menu alone and produced no second click.
+
+The local runs passed 696 Node and 11 Python tests, 91 Chromium integration tests, 46 Edge control and layout tests and 21 Playwright Firefox page tests. The additional post-click check passed separately on Chromium and Edge. The two Node suites with added document and restore assertions passed again. Project and local Firefox package checks passed. These tests used simulated players. Firefox coverage was limited to page code and package validation.
+
 At `1725826`, four Chromium regressions failed. When the saved key was a watch ID, later queued ratings accepted a replacement artist with or without a URL on the destination. On an already open tab, a pending popup Like survived a change of song or artist and a return between observations.
 
 Through `9d47500`, all four URL combinations applied three queued ratings when the artist matched and none when it differed. The open-tab test canceled the interrupted Like and allowed a fresh one. The original two-input probes recorded zero clicks in all eight conflicting cases. During the normal 150 ms popup retry interval, observed changes and returns within 15 ms (song) and 43 ms (artist) both prevented the click. The unchanged control clicked once. Node tests covered all nine saved popup commands, a playlist that changed and returned during Repeat or Shuffle, and a queued slider edit after an artist change.
