@@ -44,7 +44,7 @@
     "esbuild": "0.28.2",
     "playwright": "1.65.1",
     "web-ext": "10.10.0",
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "overrides": {
     "@elgato/utils": {
