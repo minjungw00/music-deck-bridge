@@ -187,11 +187,13 @@ Each document caches up to eight API titles by song ID, giving priority to the c
 
 When only the player bar supplies a title, confirmation stores a SHA-256 digest of the page ID, song ID and normalized title. It can reject a different label even after a long detour. A matching digest alone cannot confirm an ambiguous transition. A partial observation never adds a digest, and an API title supersedes it. The digests and ID set can grow with the document's distinct songs. The comparison history stays out of persistent storage and bridge messages.
 
-Only the matching document can report an empty record. A missing or failed read suspends ratings and restores without overwriting the page copy. The worker retries on the next observation, merges API titles received during the interruption and issues a new rating epoch on confirmation.
+When a new title first appears with one new ID while the URL and player disagree, the worker retains that association during the transition. If a second ID replaces it under the same label, ratings and restores wait for the correct label or corroborating API title. Repeated reads and gaps cannot confirm the disputed label.
+
+Only the matching document can report an empty record. A missing or failed read suspends ratings and restores without overwriting the page copy. The worker retains new API titles and unresolved URL and player observations in `storage.session` for this tab and page. Even after a restart it must read the original guard and merge those observations before confirming a song with a new rating epoch.
 
 If the isolated script fails to acknowledge a write, the worker sends the same record to the top-frame content script. Only an active receiver in the original document accepts this extension message. The worker withholds ratings and restores until a write succeeds and retries on the next observation. Both paths use the same in-memory page copy.
 
-If both writes fail, the background keeps the latest constraints in `storage.session` by tab and page ID, without a rating epoch. A restarted worker checks that record before reading the page. During recovery it updates the session copy first, writes the page, then deletes the session copy. Ratings and restores wait for all three steps. Closing the tab also removes pending records. The session ends with the browser.
+If both writes fail, the session holds the complete latest constraints without a rating epoch. This record supersedes the older page copy. During recovery it updates the session copy first, writes the page, then deletes the session copy. Ratings and restores wait for all three steps. Closing the tab also removes pending records. The session ends with the browser.
 
 | Observation | Decision |
 | --- | --- |

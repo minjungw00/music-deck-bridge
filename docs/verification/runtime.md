@@ -27,6 +27,12 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+Through `5f377b3`, a local Chromium player showed B while the URL advanced from B to C and the API reported C without a title. Before the fix, all three Likes sent after 150 ms reached C and the extension saved C under B. After the fix, none reached C or saved a restore ID. Showing C restored ratings without an API title. Ordinary single skips and two skips with the correct final title still applied one Like each.
+
+A failed isolated guard read followed by clearing worker memory also previously allowed a Like on C under B. Chromium and Windows Edge now withhold the rating and restore ID, remove the temporary recovery record and apply one fresh Like when the labels agree. A temporary instrumented Firefox 159 extension verified both transitions, recovery and cleanup. Node tests also covered repeated read failures, a session storage outage and a rapid skip during an unreadable page.
+
+Final local checks passed for 651 Node, 37 Chromium, 33 Windows Edge, 14 Firefox page and 11 Python tests, the project checks and the Firefox package. These checks used local player models and simulated input. They did not exercise a signed-in Music account or physical Deck.
+
 Through `7e7c01a`, local models looped 8, 9 and 14 songs three times in each update order. Previously a title-first return after eight other songs could stay blocked, and a stale label after a long detour could expose the wrong rating and restore ID. Both cases now recover when the correct label appears. The 192- and 270-case models passed with the current write acknowledgement format.
 
 Chromium and Windows Edge completed a nine-song loop without API titles. After both page writes failed and worker memory was cleared, the extension rejected a stale Like, withheld the restore ID, removed the session record on recovery and applied a fresh Like once. Two earlier Chromium tests timed out and passed with unchanged deadlines. Node tests also reproduced and verified fixes for restart during failed cleanup and overlapping updates.
