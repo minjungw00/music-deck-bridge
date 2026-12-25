@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey } = root.MusicDeckTrackIdentity;
+  const { normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, restoreStatus } = root.MusicDeckTrackIdentity;
   const { ticks, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   // Mutation order can rule out a Dislike shown after the new title.
@@ -84,19 +84,26 @@
 
     async function rateTrack(message, state, guard) {
       if (!message.trackKey) return { ok: false, reason: 'player-not-ready' };
-      if (!state.title || !state.trackConfirmed) return { ok: false, retry: true };
       const key = keyFor(state);
       const urlId = normalizeTrackId(key);
       const capturedUrl = normalizeTrackId(message.trackKey);
       const trackId = capturedUrl || normalizeTrackId(message.playerTrackId);
       const changed = { ok: false, reason: 'player-changed' };
       if (message.playerTrackId && trackId !== message.playerTrackId) return changed;
+      if (message.restoringRating) {
+        if (!trackId || (urlId && urlId !== trackId)) return changed;
+        // Wait before consulting controls, even when both keys already
+        // match. A visible label alone cannot settle a missing API title.
+        const status = guard ? restoreStatus(guard, trackId) : 'waiting';
+        if (status === 'changed') return changed;
+        if (status === 'waiting') return { ok: false, retry: true };
+      }
+      if (!state.title || !state.trackConfirmed) return { ok: false, retry: true };
       if (message.trackKey !== key) {
         // A change in key format alone is harmless for a saved rating.
         // Never derive its target from the player opened by the command.
         const switchedFormat = Boolean(capturedUrl) !== Boolean(urlId);
-        if (!message.restoringRating || !switchedFormat || !trackId || (urlId && urlId !== trackId)) return changed;
-        if (!guard) return { ok: false, retry: true };
+        if (!message.restoringRating || !switchedFormat) return changed;
       }
       const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
       if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);

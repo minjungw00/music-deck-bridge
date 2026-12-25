@@ -246,3 +246,69 @@ for (const failure of ['single failure', 'persistent failure', 'lost reply']) {
     await rateAfterClose(runtime, 'like', 0, false, false);
   });
 }
+
+for (const before of [true, false]) for (const after of [true, false]) {
+  test(`delayed independent title from ${form(before)} to ${form(after)} waits for the original song`, async t => {
+    const { worker, browser, settings, selectedTrack, postEvent } = await createRuntime(t);
+    settings.homeTrack = { index: 2, watch: before };
+    const page = await browser.newPage();
+    await page.goto(musicURL);
+    await until(() => worker.evaluate(() => completedSync.id === 'ccccccccccc' && !!completedSync.epoch), 'source');
+    await page.close();
+    await until(async () => !await selectedTrack(), 'source retired');
+    settings.homeTrack = { index: 2, watch: after };
+    settings.apiTitle = '';
+    const command = before ? 'like' : 'dislike';
+    await postEvent(command);
+    const waiting = await until(() => browser.pages().find(p => p.url().startsWith(musicURL)), 'restored tab');
+    await waiting.waitForFunction(() => ready && cued);
+    assert.equal(await waiting.evaluate(key => document.body.dataset[key], command), undefined);
+    assert.deepEqual(await worker.evaluate(() => acknowledgments), []);
+    if (before && after) {
+      await postEvent('mute');
+      await waiting.waitForFunction(() => muted, undefined, { timeout: 3000 });
+      const volume = await until(() => worker.evaluate(() => acknowledgments[0]), 'mute while rating waits');
+      assert.equal(volume.ok, true);
+      assert.equal(await waiting.evaluate(() => document.body.dataset.like), undefined);
+    }
+    await waiting.evaluate(() => {
+      playerTitle = 'Fixture song';
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    const ack = await until(() => worker.evaluate(n => acknowledgments[n], Number(before && after)), 'rating accepted');
+    assert.equal(ack.ok, true, ack.reason);
+    assert.deepEqual(await waiting.evaluate(key => [document.body.dataset[key], playing], command), ['1', false]);
+  });
+}
+
+for (const playlist of ['PLsame', 'PLother', '']) {
+  test(`a saved popup queue command verifies the playlist across URL loss (list=${playlist})`, async t => {
+    const { worker, browser, settings, selectedTrack, watch } = await createRuntime(t);
+    const page = await browser.newPage();
+    await page.goto(watch + '&list=PLsame');
+    await until(() => worker.evaluate(() => completedSync.id === 'aaaaaaaaaaa' && !!completedSync.epoch), 'source');
+    await page.close();
+    await until(async () => !await selectedTrack(), 'source retired');
+    settings.apiTitle = '';
+    await browser.addInitScript(playlist => {
+      document.addEventListener('DOMContentLoaded', () => {
+        initialized = true;
+        history.replaceState(null, '', '/?list=' + playlist);
+      });
+    }, playlist);
+    const restoring = worker.evaluate(() => localPlayer.savedControl({
+      command: 'shuffle', trackKey: 'aaaaaaaaaaa', playlistId: 'PLsame',
+    }));
+    const waiting = await until(() => browser.pages().find(p => p.url().startsWith(musicURL)), 'restored tab');
+    await waiting.waitForFunction(() => ready && cued);
+    assert.equal(await waiting.evaluate(() => document.body.dataset.shuffle), undefined);
+    await waiting.evaluate(() => {
+      playerTitle = 'Fixture song';
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    const result = await restoring;
+    const same = playlist === 'PLsame';
+    assert.equal(result.ok, same, result.reason);
+    assert.deepEqual(await waiting.evaluate(() => [Number(document.body.dataset.shuffle || 0), playing]), [Number(same), false]);
+  });
+}

@@ -3,6 +3,8 @@
   const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
   const { normalizePlaylistId, normalizeTrackId, restorableTrackId } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
+  const savedDeckTarget = command => command.source === 'deck' && command.preferredTabId == null &&
+    !command.pageId && !command.playerKey && !command.trackEpoch;
 
   function createTabCommandExecutor({ chrome, contentScripts, lastPlayer, blocked = () => false }) {
     const diagnostics = root.MusicDeckCommandDiagnostics.create();
@@ -24,8 +26,12 @@
       const type = command.type;
       const group = isRatingCommand(type) ? 'rating' : isVolumeCommand(type) ? 'volume' :
         isQueueControl(type) ? type : null;
-      const key = group && Number.isInteger(command.preferredTabId) && !command.nativeLaunched &&
-        !command.startup && !command.queueStartup ? [command.preferredTabId, command.pageId, group].join('/') : null;
+      const restoring = pending.get('saved-rating');
+      const followsRestore = group === 'rating' && (savedDeckTarget(command) ||
+        (restoring && restoring.tabId === command.preferredTabId));
+      const live = group && Number.isInteger(command.preferredTabId) && !command.nativeLaunched &&
+        !command.startup && !command.queueStartup;
+      const key = followsRestore ? 'saved-rating' : live ? [command.preferredTabId, command.pageId, group].join('/') : null;
       let released = false;
       function release() {
         if (released) return;
@@ -37,6 +43,7 @@
       if (!key) return run();
       const prior = pending.get(key);
       if (prior) {
+        slot.tabId = prior.tabId;
         prior.moreVolume = isVolumeAdjustment(type);
         release();
       }
@@ -59,8 +66,7 @@
       const queueStartup = isQueueControl(command.type) && command.queueStartup === true;
       // Only a Deck rating captured without a live player may cross from
       // a watch URL to an API-only player or back during restoration.
-      const savedDeck = command.source === 'deck' && command.preferredTabId == null &&
-        !command.pageId && !command.playerKey && !command.trackEpoch;
+      const savedDeck = savedDeckTarget(command);
       const restoringRating = savedDeck && isRatingCommand(command.type);
       let deadline = expiresAt;
       let retries = 0, lastRetry;
@@ -214,6 +220,13 @@
         // Older content may ask us to retry even after accepting navigation.
         // Its preparatory Play may have run. Never send it to a new document.
         if (accepted) return notReady();
+        // The tab and document are now pinned and no click was made.
+        // Keep this rating in order while allowing transport and volume
+        // through the browser poll during the metadata wait.
+        if (restoringRating && pageId) {
+          group.tabId = tab.id;
+          onAccepted();
+        }
         retries++;
         diagnostic.reason = 'player-not-ready';
         await retryLater();

@@ -116,26 +116,37 @@
       if (displayedId !== videoId) return { ok: false, reason: 'player-changed' };
       function sameSong(candidate) {
         if (restorableTrackId(candidate) !== videoId) return false;
-        // Opening a saved API song as watch?v= changes its wire key. Rebind
-        // only after the saved ID matches, keeping any queue constraint.
-        const promoted = saved.playerTrackId && candidate.trackId === videoId;
-        if (!promoted && candidate.key !== trackKey) return false;
+        // The restored player can gain or lose its watch URL.
+        if (Boolean(saved.trackId) === Boolean(candidate.trackId) && candidate.key !== trackKey) return false;
         return !isQueueControl(command) || matchesTarget(command, saved, candidate);
       }
       let { player, identityPending } = await check();
       if (identityPending || (player && !sameSong(player))) return { ok: false, reason: 'player-changed' };
-      if (!player) {
+      const restoring = !player;
+      if (restoring) {
         resuming ??= tabCommands.perform({ type: 'open', videoId, playlistId: saved.playlistId }).finally(() => { resuming = null; });
         if (!await resuming) return { ok: false, reason: 'player-unavailable' };
+        ({ player } = await check());
       }
       const deadline = now() + 10000;
       let reason = 'player-changed';
+      let restoringPlayer;
       while (now() < deadline) {
         const current = await lastPlayer.get();
-        // A just-opened tab publishes its URL before MAIN confirms it. Only
-        // the original saved target can wait here. A conflict drops its ID.
-        if (current?.displayOnly && current.trackId === videoId &&
-            (!isQueueControl(command) || matchesTarget(command, saved, current))) {
+        if (restoring && player) {
+          restoringPlayer ??= player;
+          if (player.id !== restoringPlayer.id || player.pageId !== restoringPlayer.pageId ||
+              identities.restoreStatus(Number(player.id), videoId) === 'changed') {
+            return { ok: false, reason: 'player-changed' };
+          }
+        }
+        // A URL-less loading record can only belong to this request if it
+        // came from the same document. Never persist a provisional API ID.
+        const pendingPage = restoring && !current?.trackId && current?.pageId && current.pageId === player?.pageId;
+        // Display-only records omit queue metadata without a URL. Use the
+        // live document for this comparison and recheck both on confirmation.
+        if (current?.displayOnly && (current.trackId === videoId || pendingPage) &&
+            (!isQueueControl(command) || matchesTarget(command, saved, pendingPage ? player : current))) {
           reason = 'player-not-ready';
         } else if (!sameSong(current)) {
           return { ok: false, reason: 'player-changed' };

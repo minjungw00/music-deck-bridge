@@ -77,6 +77,15 @@
     return known?.title ? 'confirmed' : 'unresolved';
   }
 
+  // A restore belongs to the first continuous selection in a new document.
+  // Empty means no ID yet. Null permanently cancels that restore, even if
+  // the same ID is confirmed again between two command retries.
+  function restoreStatus(record, id) {
+    if (!id || !record || record.startupId == null || (record.startupId && record.startupId !== id)) return 'changed';
+    if (record.phase === 'confirmed') return record.confirmed.id === id ? 'ready' : 'changed';
+    return 'waiting';
+  }
+
   function resolveTrack(previous, snapshot, observation, nextEpoch) {
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
@@ -86,20 +95,19 @@
     const last = previous?.confirmed;
     const phase = classifyTrack(last, candidate, known);
     const titlesById = known ? retainTitle(titles, { ...known, pending: phase !== 'confirmed' }) : titles;
+    const same = phase === 'confirmed' && previous?.phase === 'confirmed' &&
+      last?.id === api && last.title === title && last.artist === artist;
+    const prior = previous?.startupId;
+    const id = url || api;
+    const revoked = (last && !same) || phase === 'conflicted' || previous?.phase === 'unreadable' ||
+      prior === null || (prior && prior !== id);
+    const startupId = revoked ? null : id;
     if (phase !== 'confirmed') {
       candidate.sawApi = !!api || previous?.candidate?.sawApi === true;
-      // An unopposed watch URL can keep an accepted restore waiting for
-      // either its ID or its title. A conflict permanently ends that wait.
-      const prior = previous?.candidate?.startupId;
-      const id = url || api;
-      const revoked = last || phase === 'conflicted' || previous?.phase === 'unreadable' ||
-        prior === null || (prior && prior !== id);
-      candidate.startupId = revoked ? null : id;
-      return { phase, confirmed: last, candidate, titlesById };
+      return { phase, startupId, confirmed: last, candidate, titlesById };
     }
-    const same = previous?.phase === 'confirmed' && last?.id === api && last.title === title && last.artist === artist;
     const confirmed = { id: api, title, artist, epoch: same ? last.epoch : nextEpoch() };
-    return { phase, confirmed, titlesById };
+    return { phase, startupId, confirmed, titlesById };
   }
 
   function projectTrack(decision, snapshot, observation) {
@@ -279,10 +287,14 @@
     }
     return { begin: () => ++revision, observe, remove,
       clear() { cleared = revision; entries.clear(); latest.clear(); },
+      restoreStatus(tabId, trackId) {
+        const entry = entries.get(tabId);
+        return entry?.unsaved ? 'changed' : restoreStatus(entry?.record, trackId);
+      },
       loadingUrl(id, page) {
         const entry = entries.get(id);
         const record = entry?.record;
-        if (entry?.unsaved || record?.documentId !== page || !record?.candidate?.startupId) return '';
+        if (entry?.unsaved || record?.documentId !== page || !record?.candidate || !record.startupId) return '';
         return record.candidate.url;
       },
       pending: (id, page) => {
@@ -325,7 +337,7 @@
     return merged;
   }
   const api = Object.freeze({ normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, restorableTrackId, retainPlayerId, createTrackMemory, normalizeControlIssues,
-    unreadableVolume, observedVolume, mergePlaybackObservation });
+    restoreStatus, unreadableVolume, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;
 })(globalThis);

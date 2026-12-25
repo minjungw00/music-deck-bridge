@@ -911,3 +911,37 @@ test('a delayed independent title keeps only the original startup URL waiting un
     assert.equal(memory.loadingUrl(1, 'doc'), '');
   }
 });
+
+test('startup is authorized only through the first uninterrupted confirmation for every arrival order', async () => {
+  for (const order of [...orders('TUIE'), ...orders('TIE')]) {
+    const memory = tracks.createTrackMemory();
+    const fields = {};
+    const read = () => memory.observe(1, 'doc', { title: fields.T, trackId: fields.U, rating: 'LIKE' },
+      memory.begin(), { observedTrackId: fields.I, observedTitle: fields.E });
+    for (const field of order) {
+      fields[field] = 'UI'.includes(field) ? id('a') : 'a';
+      const result = await read();
+      const ready = Boolean(fields.T && fields.I && fields.E);
+      assert.equal(memory.restoreStatus(1, id('a')), ready ? 'ready' : 'waiting', order);
+      if (fields.U || fields.I) assert.equal(memory.restoreStatus(1, id('b')), 'changed');
+      assert.equal(!!result.trackEpoch, ready);
+    }
+    fields.I = '';
+    await read();
+    fields.I = id('a');
+    confirmed(await read(), 'a');
+    assert.equal(memory.restoreStatus(1, id('a')), 'changed', 'fresh confirmation cannot revive the old restore');
+  }
+});
+
+test('a disputed startup stays canceled even when the conflict resolves between retries', async () => {
+  for (const [url, api, title] of [['a', 'b', 'a'], ['', 'b', 'a'], ['a', 'a', 'other'], ['', 'a', null]]) {
+    const memory = tracks.createTrackMemory();
+    const read = (u, i, t) => memory.observe(1, 'doc', { title: 'a', trackId: id(u), rating: 'LIKE' },
+      memory.begin(), { observedTrackId: id(i), observedTitle: t });
+    await read('', 'a', '');
+    await read(url, api, title);
+    confirmed(await read('a', 'a', 'a'), 'a');
+    assert.equal(memory.restoreStatus(1, id('a')), 'changed');
+  }
+});

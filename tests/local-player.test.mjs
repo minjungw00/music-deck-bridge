@@ -328,3 +328,33 @@ test('standalone selection cannot target a new URL before both the API and title
   song.apiTitle = 'Next song';
   assert.equal((await h.service.check()).player.trackId, song.trackId);
 });
+
+test('every saved popup control waits for API-only title evidence and cancels on intervening changes', async () => {
+  for (const command of ['toggle', 'next', 'prev', 'mute', 'volume_set', 'like', 'dislike', 'repeat', 'shuffle']) {
+    for (const conflict of [false, true]) {
+      const saved = { title: 'Saved', artist: 'Artist', trackId: 'bbbbbbbbbbb', playlistId: 'PLsame',
+        pageId: 'a'.repeat(36) };
+      const h = harness(saved, elapsed => {
+        if (elapsed < 450) return;
+        live.apiTitle = 'Saved';
+        live.observedTrackId = 'bbbbbbbbbbb';
+        delete saved.displayOnly;
+        saved.playerTrackId = live.observedTrackId;
+      });
+      const live = h.states.get(2);
+      Object.assign(live, { title: saved.title, apiTitle: '', observedTrackId: conflict ? 'ccccccccccc' : saved.trackId,
+        trackId: '', playlistId: saved.playlistId, repeatMode: 'NONE', shuffleEnabled: false });
+      h.tabs.length = 0;
+      h.beforeDispatch(() => {
+        if (h.tabs.length) return;
+        h.tabs.push({ id: 2 });
+        saved.displayOnly = true;
+        saved.trackId = '';
+        live.pageId = saved.pageId;
+      });
+      const reply = await h.service.savedControl({ command, amount: 40, trackKey: 'bbbbbbbbbbb', playlistId: 'PLsame' });
+      assert.equal(reply.ok, !conflict, command);
+      assert.deepEqual(h.inputs.map(input => input.type), conflict ? ['open'] : ['open', command]);
+    }
+  }
+});

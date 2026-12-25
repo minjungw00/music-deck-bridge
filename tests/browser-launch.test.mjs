@@ -730,3 +730,30 @@ test('a stale saved Deck target cannot open or operate a tab after a missed publ
     }
   }
 });
+
+test('waiting for saved rating evidence releases other controls but preserves rating order', async () => {
+  let finish;
+  const waiting = new Promise(resolve => { finish = resolve; });
+  let count = 0;
+  const h = harness({ pageId: 'restoring', response: msg => {
+    if (msg.id === 'like') return ++count === 1 ? { retry: true } : waiting;
+    return { ok: true };
+  } });
+  h.storage.lastTrack = { title: 'Song', trackId: 'aaaaaaaaaaa' };
+  const sent = () => h.calls.filter(c => c[0] === 'message').map(c => c[2].id);
+  let released = false;
+  const rating = h.api.performBrowserCommand({ source: 'deck', type: 'like', id: 'like',
+    startup: true, trackKey: 'aaaaaaaaaaa' }, undefined, {}, () => { released = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  const live = { source: 'deck', preferredTabId: 100, pageId: 'restoring' };
+  const next = h.api.performBrowserCommand({ ...live, type: 'dislike', id: 'dislike', trackKey: 'aaaaaaaaaaa' });
+  try {
+    assert.equal(await h.api.performBrowserCommand({ ...live, type: 'mute', id: 'mute' }), true);
+    assert.equal(released, true);
+    assert.deepEqual(sent(), ['like', 'like', 'mute']);
+  } finally {
+    finish({ ok: true });
+    await Promise.all([rating, next]);
+  }
+  assert.deepEqual(sent(), ['like', 'like', 'mute', 'dislike']);
+});

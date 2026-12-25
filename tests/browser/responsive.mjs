@@ -632,3 +632,42 @@ test('a duplicate ID beyond row 2048 can veto a selected queue title', async t =
   await page.evaluate(() => { rows.at(-1).title = 'Song'; });
   assert.equal((await state()).observedTitle, 'Song');
 });
+
+test('a saved rating waits for its first title and cannot outlive a conflict between retries', async t => {
+  const { page } = await openPlayer(t);
+  for (const conflict of [false, true]) {
+    const result = await page.evaluate(async conflict => {
+      window.__MUSIC_DECK_BRIDGE_PAGE__ = 'test';
+      delete window.__MUSIC_DECK_BRIDGE_GUARD__;
+      const memory = MusicDeckTrackIdentity.createTrackMemory({
+        async executeScript({ func, args }) { return [{ result: func(...args) }]; },
+      });
+      let title = '';
+      bar.playerApi.getVideoData = () => ({ video_id: song, title });
+      const renderer = bar.querySelector('ytmusic-like-button-renderer');
+      renderer.setAttribute('like-status', 'INDIFFERENT');
+      let clicks = 0;
+      bar.querySelector('.like').onclick = () => { clicks++; renderer.setAttribute('like-status', 'LIKE'); };
+      const metadata = MusicDeckContentMetadata.create({ window, document, navigator, location });
+      const execute = MusicDeckContentCommands.create({ metadata, isActive: () => true, scheduleSync() {},
+        chrome: { runtime: { sendMessage: msg => run(msg.type === 'player-rating' ? 'like' : 'rating-result', msg) } } });
+      const observe = async () => memory.observe(1, 'doc', read(), memory.begin(), await run('state'));
+      const request = { type: 'like', trackKey: song, restoringRating: true };
+      const missing = await execute(request);
+      await observe();
+      const waiting = await execute(request);
+      if (conflict) {
+        title = 'Other';
+        await observe();
+      }
+      title = 'Song';
+      const confirmed = await observe();
+      const outcome = await execute(request);
+      const beforeFresh = clicks;
+      if (conflict) await execute({ type: 'like', trackKey: JSON.stringify(['Song', '']),
+        playerTrackId: song, trackEpoch: confirmed.trackEpoch });
+      return [missing.retry, waiting.retry, outcome.ok || outcome.reason, beforeFresh, clicks];
+    }, conflict);
+    assert.deepEqual(result, [true, true, conflict ? 'player-changed' : true, conflict ? 0 : 1, 1]);
+  }
+});
