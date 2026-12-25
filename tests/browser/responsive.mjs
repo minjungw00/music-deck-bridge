@@ -119,18 +119,18 @@ test('the popup offers the same loaded-track Pause and Play as the Deck with no 
     bar.setAttribute('aria-disabled', 'true');
     bar.insertAdjacentHTML('beforeend', '<button class="play-pause-button">Toggle</button><audio></audio>');
     const media = bar.querySelector('audio');
-    let playing = true;
-    Object.defineProperties(media, { readyState: { value: 4 }, paused: { get: () => !playing } });
+    let state = -1;
+    Object.defineProperties(media, { readyState: { value: 4 }, paused: { get: () => state !== 1 } });
     bar.queue = { getItems: () => [] };
-    Object.assign(bar.playerApi, { getPlayerState: () => playing ? 1 : 2,
-      pauseVideo: () => { playing = false; }, playVideo: () => { playing = true; } });
+    Object.assign(bar.playerApi, { getPlayerState: () => state,
+      pauseVideo: () => { state = 2; }, playVideo: () => { state = 1; } });
     const disabled = async () => MusicDeckPopupPlayer.buttonState('toggle', await run({ type: 'state' }), new Set()).disabled;
     const outcomes = [];
-    for (let i = 0; i < 2; i++) outcomes.push([await disabled(), (await run({ type: 'toggle' })).ok, playing]);
+    for (let i = 0; i < 3; i++) outcomes.push([await disabled(), (await run({ type: 'toggle' })).ok, state]);
     bar.querySelector('.play-pause-button').disabled = true;
     return [outcomes, await disabled()];
   });
-  assert.deepEqual(result, [[[false, true, false], [false, true, true]], true]);
+  assert.deepEqual(result, [[[false, true, 1], [false, true, 2], [false, true, 1]], true]);
 });
 
 test('a linked album does not change the artist or fallback key when the bar collapses', async t => {

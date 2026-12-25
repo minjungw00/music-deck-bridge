@@ -437,7 +437,7 @@ async function expectBlockedRating(worker, waitFor, command) {
   }
 }
 
-async function pairedControlFixture(t) {
+async function pairedControlFixture(t, playerOptions = {}) {
   let context;
   t.after(() => context?.close());
   const bridge = await createBridgeFixture(t);
@@ -460,7 +460,7 @@ async function pairedControlFixture(t) {
     };
   }, { port: bridge.port, browser });
   const music = 'https://music.youtube.com/';
-  await context.route(music + '**', route => route.fulfill({ contentType: 'text/html', body: fixture({ apiTitle: 'Fixture song' }) }));
+  await context.route(music + '**', route => route.fulfill({ contentType: 'text/html', body: fixture({ apiTitle: 'Fixture song', ...playerOptions }) }));
   const waitFor = async check => {
     const end = performance.now() + 5000;
     while (!await check()) {
@@ -480,6 +480,39 @@ async function pairedControlFixture(t) {
   };
   return { context, worker, music, waitFor, press };
 }
+
+test('Deck and popup can start a loaded song without the queue and respect a site pause', async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t, { followPlayback: true });
+  const page = await context.newPage();
+  await page.goto(music);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => {
+    initialized = true;
+    api.getPlayerState = () => playing ? 1 : -1;
+    playerBar.queue.getItems = () => [];
+  });
+  await waitFor(() => worker.evaluate(async () => !!(await management.check()).player?.key));
+  const toggle = local => worker.evaluate(async local => {
+    const route = local ? localPlayer : management;
+    const player = (await route.check()).player;
+    return route.control({ command: 'toggle', playerId: player.id, trackKey: player.key });
+  }, local);
+  assert.equal(await press('toggle'), 'ok');
+  assert.equal(await page.evaluate(() => playing), true);
+  await page.locator('.play-pause-button').click();
+  // Wait past the first startup recovery interval. No follow-up input
+  // should be armed for a song that was already loaded.
+  await page.waitForTimeout(1200);
+  assert.deepEqual(await page.evaluate(() => [playing, document.body.dataset.toggle, playbackInputs]), [false, '2', []]);
+  await page.evaluate(() => { playerBar.queue.getItems = () => { throw Error('queue unavailable'); }; });
+  for (const local of [false, true]) {
+    assert.equal((await toggle(local)).ok, true);
+    assert.equal(await page.evaluate(() => playing), true);
+    assert.equal(await press('toggle'), 'ok');
+    assert.equal(await page.evaluate(() => playing), false);
+  }
+  assert.deepEqual(await page.evaluate(() => [index, document.body.dataset.toggle, playbackInputs]), [2, '4', ['pause', 'pause']]);
+});
 
 test('two discarded Music tabs never accept a rating based on tab order', { timeout: 30000 }, async t => {
   const { context, worker, music, waitFor } = await pairedControlFixture(t);

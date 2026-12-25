@@ -215,6 +215,63 @@ test('an unstarted player with a loaded track still accepts Play', async () => {
   assert.equal(h.clicks(), 1);
 });
 
+for (const [queue, getItems] of [['empty', () => []], ['error', () => { throw Error('unavailable'); }]]) {
+  test(`loaded media can start once without authorizing navigation (queue: ${queue})`, async () => {
+    for (const type of ['play', 'toggle']) {
+      for (const inherited of [false, true]) {
+        const h = harness({ initialState: -1 });
+        h.player.audio.paused = true;
+        h.player.setQueue({ getItems });
+        if (inherited) markBarDisabled(h);
+        for (const command of ['prev', 'next']) assert.equal((await h.send(command)).retry, true);
+        assert.deepEqual([h.clicks(), h.plays()], [0, 0]);
+        const receipt = await h.send(type, Date.now() + 350, true);
+        const result = await h.result(receipt.pending);
+        assert.equal(result.ok, true, JSON.stringify(result));
+        assert.equal(h.state(), 1);
+        assert.deepEqual([h.clicks(), h.plays()], inherited ? [0, 1] : [1, 0]);
+      }
+    }
+  });
+}
+
+test('an ignored or blocked start of loaded media never arms startup recovery', async () => {
+  for (const playBlocked of [false, true]) {
+    const h = harness({ initialState: -1, playNoEffect: true, playBlocked });
+    h.player.audio.paused = true;
+    h.player.setQueue({ getItems: () => [] });
+    markBarDisabled(h);
+    const result = await h.send('toggle', Date.now() + 1250);
+    assert.equal(result.reason, playBlocked ? 'autoplay-blocked' : 'playback-unconfirmed');
+    assert.equal(result.diagnostic.inputState, -1);
+    assert.equal(result.diagnostic.inputAction, 'play-api');
+    assert.equal(result.diagnostic.startupAttempts, 0);
+    assert.deepEqual([h.clicks(), h.plays()], [0, 1]);
+  }
+});
+
+test('an empty queue cannot start ambiguous, unavailable or stale unstarted media', async () => {
+  for (const block of [
+    h => h.setTrack(''),
+    h => h.setTrack('incomplete'),
+    h => { h.api.getPlayerResponse = () => ({ videoDetails: { videoId: 'bbbbbbbbbbb' } }); },
+    h => { h.api.getPlayerResponse = () => ({ playabilityStatus: { status: 'ERROR' } }); },
+    h => { h.api.getAdState = () => 1; },
+    h => { h.player.audio.readyState = 1; },
+    h => { h.player.audio.ended = true; },
+    h => { h.player.audio.paused = false; },
+    h => h.ready(false),
+    h => h.disablePlayButton(true),
+  ]) {
+    const h = harness({ initialState: -1 });
+    h.player.setQueue({ getItems: () => [] });
+    h.player.audio.paused = true;
+    block(h);
+    assert.equal((await h.send('toggle')).retry, true, String(block));
+    assert.deepEqual([h.clicks(), h.plays()], [0, 0]);
+  }
+});
+
 for (const type of ['play', 'toggle']) {
   test(`${type} starts a restored track without media through the Play API`, async () => {
     const h = harness({ initialState: -1, noEffect: true });

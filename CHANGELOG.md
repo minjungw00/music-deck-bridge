@@ -2,6 +2,7 @@
 
 ## 1.4.0-dev
 
+- Allow Play and Play/Pause to start an already loaded, identified track when Music reports it as unstarted and the queue is empty or unreadable. Previous and Next still wait for the queue.
 - Show hidden player controls before input and use the restriction observed at dispatch when the layout changes during a Deck command.
 - Prevent duplicate Music tabs when the browser withholds site access. The popup and Deck settings explain how to grant access without pairing again. Once the browser confirms access, the warning clears and the recent error stays marked as recovered.
 - Report Music and local server permissions separately in copied diagnostics. When a connection fails and the browser reports no local server grant, the popup suggests checking access to `127.0.0.1`.

@@ -53,7 +53,15 @@ The Chromium toolbar popup showed both warnings while the server was down and bo
 
 Windows Firefox 162.0.2 ran a temporary extension copy with a test driver. Diagnostics tracked both grants, then only loopback, then neither. Status and Unpair still succeeded with neither grant. The Music restriction stopped page commands.
 
-A separate page-level comparison bypassed browser permissions entirely. With a loaded track, media ready state 4 and a working button, an empty or throwing queue reproduced the reported `prepare` / `player-not-ready` diagnostics on v1.3.0 for states −1 and 1. Both toggles succeeded with a populated queue. On 1.4.0-dev the same invalid queue allowed Pause in state 1 and still blocked startup in state −1. The original logs omitted queue state. This comparison cannot identify the reporter’s queue condition or explain automatic resumption.
+A separate page-level comparison bypassed browser permissions entirely. With a loaded track, media ready state 4 and a working button, an empty or throwing queue reproduced the reported `prepare` / `player-not-ready` diagnostics on v1.3.0 for states −1 and 1. Both toggles succeeded with a populated queue. At `4116076` the same invalid queue allowed Pause in state 1 and still blocked startup in state −1. The original logs omitted queue state. This comparison cannot identify the reporter’s queue condition or explain automatic resumption.
+
+#### Loaded track with an unavailable queue
+
+After the readiness change, the same comparison produced exactly one input and the expected result in all six combinations of states −1 and 1 with a populated, empty or throwing queue. The Chromium extension fixture covered a simulated Deck key, paired and standalone popup commands and a site Pause. Blocked or ignored starts did not arm startup recovery in the unit tests.
+
+Windows Chrome 159.0.8154.59 ran the bundled page code on a local player with a throwing queue. After one Toggle and a site Pause, the count stayed at two clicks and zero API inputs for 62 seconds. Windows Firefox 162.0.2 ran a temporary extension copy with a test driver and an inherited disabled flag. Paired Play and standalone Pause issued exactly one API call each. The player stayed paused at the 62-second check. These runs used simulated media and temporary profiles. They do not verify a signed update or the reporter’s live session.
+
+The first browser suite run rejected a fresh saved Like after a temporary song change. Both the `4116076` package and the revised worker rejected the old target while the saved record still identified the intervening song. After synchronization both accepted a fresh input exactly once. The test now observes both saved selections before releasing the pending request and still requires rejection of that request.
 
 At `cd659b9`, Windows Firefox 162.0.2 ran a temporary copy of the packaged extension with a test driver and a local player fixture. Fourteen paired commands succeeded before the driver removed the Music host permission. The plugin then reported the access restriction. Local status, Open and seven worker commands returned `site-access-required`. The tab count stayed at two. A separate HTTP test restored the poll with the original token and delivered a fresh command to the original tab.
 

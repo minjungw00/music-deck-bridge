@@ -22,16 +22,26 @@ export function started(state) {
   return Number.isFinite(state.state) ? state.state === 1 : state.playing && state.media?.readyState >= 2;
 }
 
+function hasMatchingMedia(api, videoId, media, playing) {
+  if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId) ||
+      !(media?.readyState >= 2) || media.ended || media.error ||
+      media.paused !== !playing) return false;
+  return observe(() => !adShowing() && !(api.getAdState?.() > 0), false);
+}
+
 // Never bootstrap navigation or guess a toggle from stale media.
 function canUsePlaybackApi(state) {
-  if (!state.ready || !state.apiReady ||
-      !/^[\w-]{11}$/.test(state.videoId) || !(state.media?.readyState >= 2) ||
-      state.media.ended || state.media.error || state.media.paused !== !state.playing ||
-      ![-1, 1, 2].includes(state.state)) return false;
-  try {
-    if (adShowing() || state.api.getAdState?.() > 0) return false;
-    return typeof state.api[state.playing ? 'pauseVideo' : 'playVideo'] === 'function';
-  } catch { return false; }
+  if (!state.ready || !state.apiReady || ![-1, 1, 2].includes(state.state) ||
+      !hasMatchingMedia(state.api, state.videoId, state.media, state.playing)) return false;
+  return observe(() => typeof state.api[state.playing ? 'pauseVideo' : 'playVideo'] === 'function', false);
+}
+
+// Music can report UNSTARTED for an already loaded song. This is enough
+// for a user-requested start, never for cueing or navigating the queue.
+function canStartLoadedTrack(api, videoId, media, response) {
+  if (!hasMatchingMedia(api, videoId, media, false)) return false;
+  const id = observe(() => response?.videoDetails?.videoId, null);
+  return id === undefined || id === videoId;
 }
 
 export function playbackTime({ ready, playable, api, media, position }) {
@@ -103,8 +113,9 @@ export function readPlayer(type, selection, { bar } = resolveBar()) {
   const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
   // The popup's state probe checks the same loaded-track toggle route.
   // Navigation and initial cueing still require a usable queue.
-  const currentTrack = (type === 'toggle' || type === 'play' || type === 'state') &&
-    (playing || (media?.readyState >= 2 && (!api || state === 2)));
+  const currentTrack = !queueReady && (type === 'toggle' || type === 'play' || type === 'state') &&
+    (playing || (media?.readyState >= 2 && (!api || state === 2)) ||
+      (state === -1 && canStartLoadedTrack(api, videoId, media, response)));
   const ready = Boolean(playable && loaded && (queueReady || currentTrack));
   const position = Number.isFinite(time) ? time : media?.currentTime;
   const mediaSource = media?.currentSrc || media?.src || '';
