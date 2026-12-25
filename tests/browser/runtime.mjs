@@ -195,7 +195,16 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   }
   async function restoreRatingTarget(kind, before, item) {
     // A new player can be cued before reporting the previously observed ID.
-    const restoring = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'rating tab');
+    const restoring = await until(() => browser.pages().find(page => page.url().startsWith(musicURL)), 'rating tab')
+      .catch(async error => {
+        const saved = await readSavedTrack();
+        const details = await worker.evaluate(before => ({
+          ack: acknowledgments[before], failure: browserChannel.lastFailure,
+        }), before);
+        t.diagnostic(JSON.stringify({ kind, item, savedId: saved?.playerTrackId,
+          displayOnly: saved?.displayOnly, ...details }));
+        throw error;
+      });
     await restoring.waitForFunction(() => ready && cued);
     assert.equal(await restoring.evaluate(() => api.getVideoData().video_id), '');
     assert.equal(await restoring.evaluate(kind => document.body.dataset[kind], kind), undefined);
