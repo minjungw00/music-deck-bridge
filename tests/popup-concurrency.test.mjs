@@ -689,3 +689,24 @@ test('queued saved volume cannot follow another API song with identical labels',
   assert.equal(slider.value, '20');
   h.close();
 });
+
+test('a saved slider edit cannot outlive an artist change and return on the same watch URL', async () => {
+  const local = artist => ({ ok: true, active: false, mode: 'local', popupControls: true, popupVolume: true,
+    savedPlayer: { key: 'aaaaaaaaaaa', trackId: 'aaaaaaaaaaa', title: 'Song', artist, volume: 20 } });
+  const h = harness({ local: local('Artist') });
+  await h.ready();
+  const slider = h.element('volumeSlider');
+  slider.value = '31'; slider.input(); slider.change();
+  const first = h.take('saved-control');
+  assert.equal(first.savedArtist, 'Artist');
+  slider.value = '32'; slider.input(); slider.change();
+  for (const artist of ['Other', 'Artist']) {
+    h.setLocal(local(artist));
+    await h.tick();
+  }
+  first.resolve({ ok: false, reason: 'player-changed' });
+  await flush();
+  assert.equal(h.requests.some(request => request.type === 'saved-control'), false);
+  assert.equal(slider.value, '20');
+  h.close();
+});
