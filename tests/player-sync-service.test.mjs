@@ -122,6 +122,35 @@ for (const closeDuringRead of [true, false]) {
   });
 }
 
+test('losing the last MAIN read at close revokes an earlier ID even with identical labels', async () => {
+  const reading = deferred(), started = deferred();
+  const h = harness({ observe: () => {
+    if (h.published) {
+      started.resolve();
+      return reading.promise;
+    }
+    return [{ result: { observedTrackId: 'aaaaaaaaaaa', observedTitle: 'Song' } }];
+  } });
+  const state = { pageId: 'page', trackConfirmed: true };
+  const confirmed = h.sync('Song', state);
+  await h.waitForPublication();
+  h.requests[0].resolve();
+  await confirmed;
+  assert.equal(trackIdentity.restorableTrackId(h.published), 'aaaaaaaaaaa');
+
+  const final = h.sync('Song', state);
+  await started.promise;
+  h.players.onRemoved(7);
+  reading.reject(new Error('tab closed'));
+  await h.waitForPublication();
+  h.requests[1].resolve();
+  await final;
+  await flush();
+  assert.deepEqual(h.applied, ['Song', 'Song', 'closed']);
+  assert.equal(h.published.displayOnly, true);
+  assert.equal(trackIdentity.restorableTrackId(h.published), '');
+});
+
 test('a failed publication does not prevent a queued confirmed snapshot from being applied before closure', async () => {
   const h = harness();
   const older = h.sync('older', { trackConfirmed: true });

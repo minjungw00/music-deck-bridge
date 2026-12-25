@@ -76,6 +76,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     globalThis.acknowledgments = [];
     globalThis.legacyPollsStarted = 0;
     globalThis.playerSnapshots = [];
+    globalThis.completedSync = { revision: 0 };
     globalThis.tabSelections = [];
     const original = fetch;
     globalThis.fetch = async (url, options) => {
@@ -92,6 +93,8 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       const response = await original(url, options);
       if (url.endsWith('/sync') && response.ok) {
         const { state } = JSON.parse(options.body);
+        globalThis.completedSync = { revision: completedSync.revision + 1,
+          id: state.playerTrackId, epoch: state.trackEpoch };
         if (state.trackId) {
           const { selected } = await response.clone().json();
           tabSelections.push({ trackId: state.trackId, selected });
@@ -187,10 +190,21 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   await secondTab.close();
   await until(async () => await selectedTrack() === 'aaaaaaaaaaa', 'the remaining Music tab is selected after closure');
   await firstTab.close();
-  async function closeForInput(type) {
+  async function closeForInput(type, expectedId) {
+    const rating = type === 'like' || type === 'dislike';
+    if (rating) {
+      // A matching disk record can predate the last input. Close the tab
+      // after a fresh confirmed sync, not in the middle of its MAIN read.
+      const revision = await worker.evaluate(() => completedSync.revision);
+      await until(() => worker.evaluate(({ revision, expectedId }) =>
+        completedSync.revision > revision && completedSync.id === expectedId && !!completedSync.epoch,
+      { revision, expectedId }), 'fresh confirmation before closing the rating target');
+      await until(async () => (await readSavedTrack()).playerTrackId === expectedId, 'saved API rating target');
+    }
     for (const page of browser.pages()) if (page.url().startsWith(musicURL)) await page.close();
-    if (type === 'like' || type === 'dislike') {
+    if (rating) {
       await until(async () => !await selectedTrack(), 'closed rating target retired');
+      assert.equal((await readSavedTrack()).playerTrackId, expectedId, 'confirmed target survives a clean close');
     }
   }
   async function restoreRatingTarget(kind, before, item) {
@@ -217,7 +231,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   // Every input starts with zero music tabs. Real tab navigation, script injection,
   // runtime messaging, token validation and result ACKs are used without API mocks.
   for (const type of ['toggle', 'nowplaying', 'prev', 'next', 'mute', 'like', 'dislike', 'volume_delta', 'open']) {
-    await closeForInput(type);
+    await closeForInput(type, 'ddddddddddd');
     const before = await worker.evaluate(() => acknowledgments.length);
     await postEvent(type);
     if (type === 'like' || type === 'dislike') await restoreRatingTarget(type, before, 3);
@@ -246,9 +260,6 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
         return saved.muted && !saved.playerTrackId;
       }, 'a new tab cannot inherit an API ID from matching labels');
       await page.evaluate(() => { index = 3; initialized = true; });
-    }
-    if (type === 'mute' || type === 'like') {
-      await until(async () => (await readSavedTrack()).playerTrackId === 'ddddddddddd', 'confirmed cold rating target');
     }
     assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
   }
@@ -289,7 +300,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   // The page model ignores navigation before first playback and cues (pauses)
   // each destination, exposing failures hidden by the old track-ID-only ACK.
   for (const launch of ['toggle', 'nowplaying', 'prev', 'next', 'mute', 'like', 'dislike', 'volume_delta', 'open']) {
-    await closeForInput(launch);
+    await closeForInput(launch, 'bbbbbbbbbbb');
     let before = await worker.evaluate(() => acknowledgments.length);
     await postEvent(launch);
     if (launch === 'like' || launch === 'dislike') await restoreRatingTarget(launch, before, 1);
@@ -316,9 +327,6 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       assert.equal(await page.evaluate(type => Number(document.body.dataset[type]), type), clicks+1, 'navigate once');
       assert.equal(await page.evaluate(() => document.querySelector('#movie_player').getPlayerState()), 1, 'destination is playing before ACK');
       assert.equal(await page.evaluate(() => document.body.dataset.ignoredNavigation), undefined);
-    }
-    if (launch === 'mute' || launch === 'like') {
-      await until(async () => (await readSavedTrack()).playerTrackId === 'bbbbbbbbbbb', 'saved API rating target');
     }
     assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
   }
