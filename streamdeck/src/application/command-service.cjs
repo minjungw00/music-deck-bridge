@@ -108,15 +108,15 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const deck = ACTION_NAMES.includes(source);
     const result = { error: '' };
     let issue;
-    function recordFailure(error) {
+    function recordFailure(error, observedIssue = issue) {
       // A session reset also settles pending requests. Those cancellations
       // must not replace a real failure from another browser.
       const current = getSession();
       if (deck && current.paired && session.generation === current.generation) {
         const unavailable = ['player-rejected', 'player-not-ready', 'repeat-unavailable', 'shuffle-unavailable'].includes(error);
-        if (issue && unavailable) result.controlIssue = issue;
+        if (observedIssue && unavailable) result.controlIssue = observedIssue;
         result.recovery = history?.fail({ at: wallNow(), action: source, command: type, error,
-          ...(issue && unavailable && { controlIssue: issue }),
+          ...(result.controlIssue && { controlIssue: result.controlIssue }),
           updateRequired: current.updateRequired }, amount);
       }
       return error;
@@ -195,7 +195,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
           Object.assign(result, request.duplicateOf.result);
           if (request.order === latestRequest && ok !== null) lastCommandError = result.error;
         } else if (reason !== 'command-superseded') {
-          result.error = ok ? '' : recordFailure(failure);
+          result.error = ok ? '' : recordFailure(failure, request.issue);
           if (ok) confirmRecovery?.();
           if (request.order === latestRequest) lastCommandError = result.error;
           if (!ok) log(`Browser command ${type} failed: ${failure}`);

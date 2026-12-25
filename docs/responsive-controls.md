@@ -71,6 +71,8 @@ Keep [protocol 1](protocol.md#optional-repeat-and-shuffle-controls), the current
 - Apply the same decision to fresh Deck inputs, paired popups and standalone popups. Preserve stale refresh and cold-start preparation. A missing control may wait within the preparation budget. A confirmed layout restriction on a ready player fails promptly. Only an attempt with no input and no menu interaction may report a retryable preparation failure.
 - Keep existing command failure codes for older peers. Use the bound live issue to explain the affected control in the popup and inspector. Capture the issue with its browser, action and failure record so changing targets cannot rewrite the explanation. If a command discovers a new restriction, schedule a fresh observation. Never attach a later unrelated snapshot to an old failure. Omitted fields retain the existing behavior.
 
+The popup lists hidden buttons and the Deck inspector gives a width hint for the selected key before input. When an action fails during a resize, the optional `controlIssue` in `/browser-result` carries the restriction observed by that command. Only the four live issue values are accepted. The plugin uses the snapshot captured at input if the worker omitted the issue.
+
 For example, a closed compact menu with a verified Repeat route and a hidden Like button can report `repeatMode: "NONE"`, `rating: null` and `controlIssues: {like: "hidden"}`. Repeat is enabled. Like can explain that the window needs more space. A real initialization failure continues to use the existing readiness guidance. Keep all eight locales aligned. Diagnostics use bounded enums and counts only, without page content, URLs, track identifiers or tokens.
 
 ## Verification matrix

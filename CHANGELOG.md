@@ -2,6 +2,7 @@
 
 ## 1.4.0-dev
 
+- Show hidden player controls before input and use the restriction observed at dispatch when the layout changes during a Deck command.
 - Prevent duplicate Music tabs when the browser withholds site access. The popup and Deck settings explain how to grant access without pairing again.
 - Require an independent title for the current song ID before allowing Like, Dislike or saved-song restores. Playback and volume remain available even if Music never supplies a matching title.
 - Withhold ratings and saved controls if the player, response or queue disagree on the title for a song ID. Handle delayed queue selection, repeated titles and rapid skips without inferring song identity from the number of changes.

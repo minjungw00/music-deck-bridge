@@ -1,5 +1,6 @@
 'use strict';
 const { EXTENSION_ONLINE_MS } = require('./session-service.cjs');
+const { controlIssue } = require('../../../chrome-extension/track-identity.js');
 const { dispatchBudget } = require('../../../chrome-extension/command-policy.js');
 
 // Waiting inputs may cross one contact gap. A delivered input can only
@@ -121,10 +122,11 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
     });
     if (watch) watchDeliveryGap(request, cold);
   }
-  function acknowledge(id, ok, reason, queueReordered) {
+  function acknowledge(id, ok, reason, queueReordered, issue) {
     const request = pending.get(id) ?? detached.get(id);
     if (!request || !['delivered', 'detached'].includes(request.state)) return;
     if (request.type === 'shuffle' && ok === true && queueReordered === true) request.result.queueReordered = true;
+    if (ok !== true) request.issue = controlIssue(issue);
     request.finish(ok === true, reason);
   }
   return { enqueue, unsent, deliver, disconnect, cancel, acknowledge };

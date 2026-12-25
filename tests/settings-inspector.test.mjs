@@ -503,3 +503,18 @@ test('all buttons and dials share the global port and can request a live port ch
     assert.match(pi.elems.portStatus.textContent,/1024/);
   }
 });
+
+test('hidden controls explain how to recover before input only on the corresponding live action', async () => {
+  for (const name of ['volume', 'volumeup', 'volumedown', 'mute', 'like', 'toggle']) {
+    const pi = makeInspector('io.github.minjungw00.musicdeckbridge.' + name);
+    await pi.ready();
+    const payload = { type:'connection', paired:true, browser:'firefox', extensionOnline:true, playerActive:true,
+      controlIssues: { volume:'hidden', mute:'hidden', like:'hidden' } };
+    pi.subscribers.connection({payload});
+    assert.equal(pi.elems.commandStatus.textContent.includes('넓혀'), name !== 'toggle', name);
+    for (const fields of [{playerStale:true}, {controlIssues:{}}, {extensionOnline:false}]) {
+      pi.subscribers.connection({payload:{...payload, ...fields}});
+      assert.equal(pi.elems.commandStatus.textContent, '');
+    }
+  }
+});

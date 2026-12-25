@@ -75,12 +75,15 @@
 
   // Only live snapshots carry control availability. Ignore arbitrary page data
   // and keep a deterministic order for the registry's change signature.
+  function controlIssue(value) {
+    return ['hidden', 'disabled', 'missing', 'ambiguous'].includes(value) ? value : undefined;
+  }
   function normalizeControlIssues(issues, ratings = issues) {
     const result = {};
     for (const key of ['prev', 'next', 'toggle', 'mute', 'volume', 'repeat', 'shuffle', 'like', 'dislike']) {
       const source = key === 'like' || key === 'dislike' ? ratings : issues;
-      const value = source?.[key];
-      if (['hidden', 'disabled', 'missing', 'ambiguous'].includes(value)) result[key] = value;
+      const value = controlIssue(source?.[key]);
+      if (value) result[key] = value;
     }
     return Object.keys(result).length ? { controlIssues: result } : {};
   }
@@ -107,7 +110,7 @@
     if (merged.volume != null) merged.volume = observedVolume(merged);
     return merged;
   }
-  const api = Object.freeze({ observedId, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, restorableTrackId, retainPlayerId, normalizeText, normalizeControlIssues,
+  const api = Object.freeze({ observedId, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, restorableTrackId, retainPlayerId, normalizeText, controlIssue, normalizeControlIssues,
     restoreArtist, artistStatus, restoreStatus, unreadableVolume, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;

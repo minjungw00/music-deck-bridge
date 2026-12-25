@@ -78,7 +78,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     }
     if (req.url === '/browser-listen') return listenBrowser(body, target, httpChannel(res, origin));
     if (req.url === '/browser-result') {
-      commands.acknowledge(body.id, body.ok, body.reason, body.queueReordered);
+      commands.acknowledge(body.id, body.ok, body.reason, body.queueReordered, body.controlIssue);
       return sendHttp(res, 200, { ok: true }, origin);
     }
     if (['/player-closed', '/listen', '/sync'].includes(req.url)) {

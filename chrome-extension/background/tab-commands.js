@@ -109,6 +109,8 @@
       const start = current();
       const origin = commandOrigin(command.source);
       function recordFailure(type, result) {
+        const issue = root.MusicDeckTrackIdentity.controlIssue(result?.diagnostic?.button);
+        if (issue) diagnostic.controlIssue = issue;
         diagnostics.saveFailure(type, { ...result, origin, queueMs: Math.min(60000, Math.max(0, start - issued)),
           elapsedMs: Math.min(60000, Math.max(0, current() - issued)) });
       }

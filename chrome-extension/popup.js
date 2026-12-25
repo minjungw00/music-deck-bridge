@@ -84,15 +84,22 @@ function renderButtonLabelsAndIcons(currentPlayer) {
   const shuffle = playerFor('shuffle')?.shuffleEnabled;
   const repeatLabel = ({ NONE: t('repeatOff'), ALL: t('repeatAll'), ONE: t('repeatOne') })[repeat] || t('repeatLabel');
   const shuffleLabel = shuffle == null ? t('shuffleLabel') : shuffle ? t('shuffleOn') : t('shuffleOff');
+  const hiddenControls = [];
   for (const [id, label] of [['previous', t('previous')], ['next', t('next')], ['playPause', playing ? t('pause') : t('play')],
     ['mute', currentPlayer?.muted ? t('unmute') : t('mute')], ['like', t('likeLabel')], ['dislike', t('dislikeLabel')],
     ['repeat', repeatLabel], ['shuffle', shuffleLabel]]) {
     const command = controlButtons[id];
-    const hint = t(issueKey(command, playerFor(command)));
+    const issue = issueKey(command, playerFor(command));
+    if (issue === 'controlHidden') hiddenControls.push(label);
+    const hint = t(issue);
     const description = hint ? label + ' · ' + hint : label;
     $(id).setAttribute('aria-label', description);
     $(id).setAttribute('title', description);
   }
+  const notice = $('layoutNotice');
+  const message = hiddenControls.length ? hiddenControls.join(', ') + ' · ' + t('controlHidden') : '';
+  if (notice.textContent !== message) notice.textContent = message;
+  notice.hidden = !message;
   $('playIcon').hidden = playing;
   $('pauseIcon').hidden = !playing;
   for (const id of ['like', 'dislike']) {

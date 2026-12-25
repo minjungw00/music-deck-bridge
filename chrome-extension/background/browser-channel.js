@@ -40,7 +40,7 @@
         if (await pairedToken() !== token) return;
         await post('/browser-result', { token, id: command.id, ok,
           ...(ok && diagnostic.queueReordered && { queueReordered: true }),
-          ...(!ok && { reason: diagnostic.reason }) });
+          ...(!ok && { reason: diagnostic.reason, controlIssue: diagnostic.controlIssue }) });
       } finally {
         // An early failure may never produce a dispatch receipt.
         release();

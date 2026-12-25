@@ -1230,3 +1230,22 @@ test('denied access blocks queued and fresh actions before target validation, th
   assert.equal(history.latest.recovered, true);
   assert.equal(h.commands.errorFor(action), '');
 });
+
+test('only a bounded restriction on the matching failed command overrides its input snapshot', async () => {
+  const history = createDeckHistory();
+  const track = { title: 'Song', controlIssues: { volume: 'disabled' }, lastMediaSyncAt: 1000 };
+  const h = harness({ selected: ['4', track], history: history.forBrowser('firefox') });
+  const action = { action: 'io.github.minjungw00.musicdeckbridge.volume' };
+  for (const [reason, reported, expected] of [
+    ['player-not-ready', 'hidden', 'hidden'],
+    ['player-not-ready', 'untrusted text', 'disabled'],
+    ['player-changed', 'hidden', undefined],
+  ]) {
+    const poll = h.channel();
+    const result = h.commands.request('volume_delta', 4, { action });
+    h.commands.acknowledge(poll.replies[0].data.commands[0].id, false, reason, false, reported);
+    assert.equal(await result, false);
+    assert.equal(h.commands.controlIssueFor(action), expected);
+    assert.equal(history.latest.controlIssue, expected);
+  }
+});

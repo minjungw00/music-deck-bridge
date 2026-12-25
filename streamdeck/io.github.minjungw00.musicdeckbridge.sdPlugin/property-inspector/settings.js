@@ -13,6 +13,7 @@ let portIsDirty = false;
 let volumeKey = false;
 let currentTrackKey = false;
 let queueKey = '';
+let controlKey = '';
 const connectionSection = $('connectionSection');
 const connectionEnd = connectionSection.nextElementSibling;
 const guideBrowser = $('guideBrowser');
@@ -318,7 +319,10 @@ function commandLabel(payload, browser, queueError, error) {
     const issue = queueError === queueKey + '-unavailable' ? payload.controlIssues?.[queueKey] : null;
     return commandHint(queueError, browser, compatibility, issue);
   }
-  if (!error) return '';
+  if (!error) {
+    const issue = payload.extensionOnline && payload.playerActive && !payload.playerStale && payload.controlIssues?.[controlKey];
+    return issue === 'hidden' ? t('controlHidden') : '';
+  }
   const hint = commandHint(error, browser, compatibility, payload.lastControlIssue);
   return `${t('commandFailed')} ${hint} (${error})`;
 }
@@ -423,6 +427,7 @@ void (async () => {
     const action = actionInfo?.action || '';
     volumeKey = action.endsWith('.volumeup') || action.endsWith('.volumedown');
     currentTrackKey = action.endsWith('.nowplaying');
+    controlKey = volumeKey ? 'volume' : currentTrackKey ? 'toggle' : action.split('.').pop();
     if (currentTrackKey) {
       $('optKeyIcon').value = 'icon';
       $('keyDisplay').setAttribute('default', 'artwork');

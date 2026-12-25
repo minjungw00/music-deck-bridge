@@ -584,6 +584,8 @@ test('paired and standalone popups explain layout restrictions per command and c
     await flush();
     assert.equal(h.element('like').disabled, true);
     assert.match(h.element('like').attrs.title, /controlHidden/);
+    assert.equal(h.element('layoutNotice').hidden, false);
+    assert.match(h.element('layoutNotice').textContent, /likeLabel.*controlHidden/);
     assert.equal(h.element('dislike').disabled, false);
     assert.equal(h.element('next').disabled, false);
     assert.equal(h.element('volumeSlider').disabled, true);
@@ -608,6 +610,7 @@ test('paired and standalone popups explain layout restrictions per command and c
     await h.tick();
     h.take('check').resolve(mode === 'bridge' ? status : { ok: false });
     await flush();
+    assert.equal(h.element('layoutNotice').hidden, true);
     assert.equal(h.element('like').disabled, false);
     assert.equal(h.element('volumeSlider').disabled, false);
     assert.equal(h.element('volumeValue').textContent, '0%');

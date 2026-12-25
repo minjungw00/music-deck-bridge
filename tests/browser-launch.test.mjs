@@ -983,3 +983,16 @@ test('a paired worker reports withheld access without retiring tabs and rejects 
   assert.equal(acknowledgment.reason, 'site-access-required');
   assert.deepEqual(h.calls, []);
 });
+
+test('Deck failures carry only the layout restriction observed by that input', async () => {
+  for (const button of ['hidden', 'disabled', 'missing', 'ambiguous', 'enabled', 'untrusted text']) {
+    const h = harness({ tabs: [{ id: 7 }], response: () => ({
+      ok: false, reason: 'player-not-ready', diagnostic: { button, private: 'never forward' },
+    }) });
+    const diagnostic = {};
+    assert.equal(await h.api.performBrowserCommand({ type: 'mute', source: 'deck', preferredTabId: 7 },
+      undefined, diagnostic), false);
+    const expected = ['enabled', 'untrusted text'].includes(button) ? {} : { controlIssue: button };
+    assert.deepEqual(diagnostic, { reason: 'player-not-ready', ...expected });
+  }
+});

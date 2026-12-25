@@ -821,3 +821,39 @@ test('unavailable optional controls cannot take down a loaded player or its othe
     ['aaaaaaaaaaa', null, 'missing', 'shuffle-unavailable', true],
   ]);
 });
+
+test('a minimized player with no visible opener neither writes hidden controls nor replays them on resize', async t => {
+  const { page, state, width, logs } = await openPlayer(t);
+  await page.evaluate(() => {
+    bar.insertAdjacentHTML('beforeend', '<button class="play-pause-button">Play</button>' +
+      '<button class="volume wide">Mute</button><div class="wide" id="volume-slider" aria-valuenow="27">27</div>' +
+      '<div id="movie_player"></div><video></video>');
+    const slider = bar.querySelector('#volume-slider');
+    slider.value = 27;
+    slider.onchange = () => { log.push('change'); slider.setAttribute('aria-valuenow', slider.value); };
+    bar.querySelector('.volume').onclick = () => log.push('click');
+    const media = bar.querySelector('video');
+    Object.defineProperty(media, 'readyState', { value: 4 });
+    Object.assign(bar.querySelector('#movie_player'), bar.playerApi, {
+      getVolume: () => 45, isMuted: () => media.muted,
+      mute() { log.push('mute'); media.muted = true; },
+      unMute() { log.push('unmute'); media.muted = false; },
+    });
+  });
+  await width(600);
+  const mini = await state();
+  assert.equal(mini.controlIssues.toggle, undefined);
+  for (const type of ['mute', 'volume', 'repeat', 'shuffle']) {
+    assert.equal(mini.controlIssues[type], 'hidden', type);
+    const result = await page.evaluate(type => run({ type, amount: 4 }), type === 'volume' ? 'volume_delta' : type);
+    assert.equal(result?.ok ?? result, false, type);
+  }
+  await width(800);
+  const compact = await state();
+  assert.equal(compact.volume, 27);
+  for (const type of ['mute', 'volume', 'repeat', 'shuffle']) assert.equal(compact.controlIssues?.[type], undefined, type);
+  assert.deepEqual(await logs(), []);
+  assert.equal(await page.evaluate(() => run({ type: 'volume_delta', amount: 4 })), true);
+  assert.equal((await state()).volume, 31);
+  assert.deepEqual(await logs(), ['change']);
+});
