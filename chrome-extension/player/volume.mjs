@@ -71,7 +71,10 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
 
   // Keep the content script's volume queue ordered through a delayed
   // transition. Never repeat a click or write after a newer user input.
-  const until = ticks() + (restore ? 800 : 350);
+  // A replacement slider and the site's second rounding can arrive in
+  // separate renders. Use the remaining dispatch budget for both. The
+  // local cap also bounds startup commands with a longer sender lifetime.
+  const until = ticks() + (restore ? 1000 : 350);
   const waitForSlider = restore && sliderConfirmation(entry.value, button, until);
   function samePlayer(state) {
     return state?.media === before.media && state.api === before.api &&

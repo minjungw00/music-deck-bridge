@@ -342,6 +342,27 @@ for (const delay of [80, 250, 420]) {
   });
 }
 
+test('a late slider and a second rounding settle before the next dial step', async () => {
+  const p = roundedPlayer();
+  await p.send();
+  p.button.click = () => {
+    p.state.muteClicks++;
+    p.media.muted = false;
+    setTimeout(() => p.display(25), 590);
+  };
+  const change = p.slider.dispatchEvent;
+  p.slider.dispatchEvent = event => {
+    change(event);
+    if (p.state.changes.length === 1) setTimeout(() => p.display(25), 250);
+  };
+  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 1000 });
+  assert.equal(result.ok, true);
+  await p.send('volume_delta', 4);
+  assert.deepEqual(p.state.changes, [27, 27, 31]);
+  assert.equal(p.slider.value, 31);
+  assert.equal(p.state.muteClicks, 2);
+});
+
 test('late changes from a user or another song cannot trigger a second correction', async () => {
   for (const cause of ['input', 'track', 'gain', 'unrelated value', 'bridge']) {
     const p = roundedPlayer();
