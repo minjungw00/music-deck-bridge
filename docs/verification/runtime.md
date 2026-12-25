@@ -6,7 +6,7 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Target and delivery checks](#december-25-target-and-delivery-checks) | Live Repeat and Shuffle followed the selected playlist across songs. A change of playlist cancelled the input. Ratings and saved commands retained song checks. | Local players, simulated Deck input and browser checks detailed below. |
+| [Target and delivery checks](#december-25-target-and-delivery-checks) | Late volume rounding preserved the next step. Losing a confirmed song revoked its command epoch. Live Repeat and Shuffle followed the playlist. | Local players, simulated Deck input and browser checks detailed below. |
 | [Pause, volume and disconnects](#december-25-pause-volume-and-disconnects) | Site Pause stopped navigation recovery. Rejected adjustments preserved the muted level. Lost replies no longer blocked fresh launches after disconnect. Losing the SDK host released the HTTP port. | Local player models and a temporary plugin on the Windows Stream Deck runtime. |
 | [Responsive controls](#responsive-controls-in-140-dev) | The fallback track key stayed stable across two collapses. The popup and dial distinguish unknown volume from zero. | Signed-in Windows Chrome for identity. Local player fixtures for the new volume displays. |
 | [Fresh profiles](#fresh-profiles-and-signed-firefox-1302) | Signed Firefox restored 26% after mute. Both browsers lost Repeat and Shuffle in narrow windows and recovered when widened. | New Windows browser and Virtual Stream Deck profiles, signed-in Music tabs, signed Firefox 1.3.0.2 and unpacked Chrome. |
@@ -26,6 +26,14 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 25 Target and delivery checks
+
+At `cd50601`, a seeded comparison with `90aa0a7` matched 35,000 successive observations across player snapshots, pending status, startup URLs and restore decisions. Inputs varied labels, IDs, missing or conflicting titles, worker restarts and page read/write failures. The regression test also checked that neither the provisional page record nor the recovery copy retained the old confirmation.
+
+Windows Chrome 159.0.8154.59 ran the packaged controller with replacement sliders scheduled at 420 and 590 ms. Both restored 27 after a second rounding to 25 and accepted the next step to 31. The earlier 590 ms comparison below had failed. The new local cap is one second, subject to the sender's deadline.
+
+Windows Firefox 162.0.2 ran a temporary extension copy with an added test driver against the local bridge. The fixture reported UNSTARTED while paused and marked the player bar disabled. The inherited slider lock rejected a request for 60 and left 50 unchanged. After changing only the slider to explicitly enabled, pairing, all 14 inputs and unpairing succeeded. The player ended paused on its original selection, unrated and unmuted at 60, with Repeat All and Shuffle enabled.
+
+The final source passed 701 Node, 98 Chromium, 24 Windows Chrome page, 52 Windows Edge control and layout, 24 Playwright Firefox page and 11 Python tests. Local Firefox validation reported zero errors, warnings and notices. All three development packages passed checksum and archive checks. All 59 Chrome and 61 Firefox archive entries matched the staged files. The browsers used local player fixtures. These checks did not exercise signed-in Music, a newly signed Firefox build or physical or Virtual Stream Deck input.
 
 At `0c38a83`, compact mute was unavailable in both the popup and the player when all hidden buttons were disabled or the gain reading was absent. The enabled cases muted and unmuted once each. The old popup allowed both unavailable inputs. The two page worlds now use the same DOM selection code. Only the worker loads track history and recovery.
 
