@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
-  const { normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, artistStatus, restoreStatus } = root.MusicDeckTrackIdentity;
-  const { ticks, matchesTarget, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
+  const { observedId, queueEpoch, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, artistStatus, restoreStatus } = root.MusicDeckTrackIdentity;
+  const { ticks, matchesTarget, targetFields, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   // Mutation order can rule out a Dislike shown after the new title.
   // It cannot establish which song the player API was reporting.
@@ -20,12 +20,13 @@
     let volumeTail = { result: Promise.resolve() };
     // MAIN rechecks the isolated selection synchronously before applying
     // an input. A lost confirmation also invalidates a return to the same ID.
-    async function sendForSelection(request, guard, playlistEpoch) {
-      if (!guard && !playlistEpoch) return chrome.runtime.sendMessage(request);
+    async function sendForSelection(request, guard, queue) {
+      if (!guard && !queue) return chrome.runtime.sendMessage(request);
       const checkId = root.crypto.randomUUID();
       const verify = event => {
         const latest = root.window.__MUSIC_DECK_BRIDGE_GUARD__;
-        if (!isActive() || (playlistEpoch && metadata.playlist().playlistEpoch !== playlistEpoch)) return;
+        if (!isActive()) return;
+        if (queue && !matchesTarget(request.command, queue, queueState(metadata.queueSelection(), latest))) return;
         if (guard && (latest?.phase !== 'confirmed' || latest.confirmed.epoch !== guard.confirmed.epoch ||
             normalizeTrackIdentity(current()).artist !== guard.confirmed.artist)) return;
         event.preventDefault();
@@ -38,22 +39,32 @@
       }
     }
 
+    function queueState(state, guard) {
+      const trackEpoch = guard?.phase === 'confirmed' ? guard.confirmed.epoch : undefined;
+      return { playlistId: state.playlistId, playlistEpoch: state.playlistEpoch, queueEpoch: queueEpoch(state, guard), trackEpoch };
+    }
+
     async function command(message) {
       if (!message || typeof message.type !== 'string' || !isActive()) return { ok: false };
       const queue = isQueueControl(message.type);
       const queueStartup = message.queueStartup === true && queue;
       const scopedTrack = message.playerKey || queue ? current() : null;
-      const playlistEpoch = queue && scopedTrack.playlistEpoch;
-      // An empty landing page can still acquire its first playlist.
-      if (queueStartup && !scopedTrack.trackConfirmed && !scopedTrack.playlistId && !message.playlistEpoch) {
-        return { ok: false, retry: true };
-      }
-      if (queue && !matchesTarget(message.type, message, scopedTrack)) {
-        scheduleSync(60);
-        return { ok: false, reason: 'player-changed' };
-      }
-      if (queueStartup && !scopedTrack.trackConfirmed) return { ok: false, retry: true, playlistEpoch };
       const guard = root.window?.__MUSIC_DECK_BRIDGE_GUARD__;
+      const selection = queue && queueState(scopedTrack, guard);
+      if (queue) {
+        // A landing page may acquire a missing list once. Keep the document
+        // history even on the very first retry, before any labels exist.
+        const waitingList = queueStartup && message.playlistId && !selection.playlistId && !message.playlistEpoch;
+        const expected = waitingList ? { ...message, playlistId: undefined } : message;
+        if (!matchesTarget(message.type, expected, selection)) {
+          scheduleSync(60);
+          return { ok: false, reason: 'player-changed' };
+        }
+        if (queueStartup && (!scopedTrack.trackConfirmed || waitingList)) {
+          return { ok: false, retry: true, queueEpoch: selection.queueEpoch,
+            ...(selection.playlistId && { playlistEpoch: selection.playlistEpoch }) };
+        }
+      }
       const saved = message.savedTrackId && guard;
       if (message.savedTrackId && (saved?.phase !== 'confirmed' || !message.trackEpoch ||
           saved.confirmed.epoch !== message.trackEpoch || saved.confirmed.id !== message.savedTrackId)) {
@@ -73,18 +84,20 @@
       } else if (isPlaybackCommand(message.type) || message.type === 'playback-result') {
         const originTime = globalThis.performance?.timeOrigin;
         const playlistId = queue && normalizePlaylistId(scopedTrack.playlistId);
+        const queueTrackId = queue && observedId(guard);
         const request = message.type === 'playback-result'
           ? { type: 'player-playback-result', originTime, pending: message.pending }
           : { type: 'player-playback', originTime, command: message.type, dispatchBy: message.dispatchBy,
               expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
               ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
-              ...(playlistId && { playlistId }), ...(queueStartup && { queueStartup }), ...(message.trace === true && { trace: true }) };
-        result = await sendForSelection(request, saved, playlistEpoch) || { ok: false, reason: 'playback-unconfirmed' };
+              ...(queueTrackId && { queueTrackId }), ...(playlistId && { playlistId }),
+              ...(queueStartup && { queueStartup }), ...(message.trace === true && { trace: true }) };
+        result = await sendForSelection(request, saved, selection) || { ok: false, reason: 'playback-unconfirmed' };
       } else {
         result = { ok: false };
       }
       scheduleSync(60);
-      return result.retry && playlistEpoch ? { ...result, playlistEpoch } : result;
+      return result?.retry && selection ? { ...result, ...targetFields(message.type, selection) } : result;
     }
 
     function unavailableButton(diagnostic, ready) {

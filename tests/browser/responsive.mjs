@@ -690,19 +690,19 @@ test('a saved rating waits for its title and artist and rejects a conflict throu
   }
 });
 
-test('a compact playlist change and return cancels both queued commands without a stale click', async t => {
+test('a compact song or playlist change and return cancels both queued commands without a stale click', async t => {
   const { page, width, logs } = await openPlayer(t);
   await width(800);
-  for (const first of ['repeat', 'shuffle']) {
-    const replies = await page.evaluate(first => {
+  for (const first of ['repeat', 'shuffle']) for (const change of ['song', 'list']) {
+    const replies = await page.evaluate(({ first, change }) => {
       history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst');
       menu.hidden = true;
       openerButton.addEventListener('click', () => {
-        history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLsecond');
+        history.replaceState({}, '', change === 'song' ? '/watch?v=bbbbbbbbbbb&list=PLfirst' : '/watch?v=aaaaaaaaaaa&list=PLsecond');
         history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst');
       }, { once: true });
       return Promise.all([run(first), run(first === 'repeat' ? 'shuffle' : 'repeat')]);
-    }, first);
+    }, { first, change });
     assert.deepEqual(replies.map(r => r.reason), ['player-changed', 'player-changed']);
     assert.deepEqual(await logs(), ['open']);
     assert.equal(await page.evaluate(async kind => (await run(kind)).ok, first), true);

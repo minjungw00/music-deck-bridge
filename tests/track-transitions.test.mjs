@@ -960,3 +960,32 @@ test('only the first artist arrival may complete a restore and it always rotates
     assert.equal(memory.restoreStatus(1, id('a'), 'Artist'), first ? 'changed' : 'ready');
   }
 });
+
+test('unconfirmed API-only queue changes survive a worker restart without authorizing a rating', async () => {
+  let guard;
+  const scripting = { async executeScript({ args: [, record] }) {
+    if (record) guard = structuredClone(record);
+    return guardResult(guard, record);
+  } };
+  const visible = { pageId: 'page', title: 'Same', queueEpoch: 'original', playlistEpoch: 'list' };
+  async function read(api) {
+    const memory = tracks.createTrackMemory(scripting);
+    const state = await memory.observe(1, 'doc', visible, memory.begin(), { observedTrackId: id(api) });
+    assert.equal(state.queueEpoch, tracks.queueEpoch(visible, guard));
+    assert.equal(state.playlistEpoch, 'list');
+    assert.equal(state.trackEpoch, undefined);
+    assert.equal(state.displayOnly, true);
+    return state.queueEpoch;
+  }
+  assert.equal(await read(''), 'original');
+  assert.equal(await read('a'), 'original');
+  const away = await read('b');
+  const back = await read('a');
+  assert.equal(new Set(['original', away, back]).size, 3);
+  assert.equal(await read('a'), back);
+  const lost = await read('');
+  assert.notEqual(lost, back);
+  assert.equal(await read('a'), lost);
+  visible.queueEpoch = 'new';
+  assert.equal(await read('a'), 'new');
+});

@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { matchesTarget, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
+  const { matchesTarget, queueEpochs, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
   const { normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, restoreArtist, artistStatus, createTrackMemory } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
@@ -29,11 +29,10 @@
       // observation once, before selecting a tab or dispatching any input.
       if (!state && retry) return snapshot(tab, identities.begin(), false);
       if (!state || !data.title) return { pending: true, id: String(tab.id),
-        pageId: data.pageId, playlistEpoch: data.playlistEpoch };
+        pageId: data.pageId, ...queueEpochs(state || data) };
       const record = root.MusicDeckLastPlayer.normalize(state);
       if (!record) return null;
-      return { ...record, ...(state.playlistEpoch && { playlistEpoch: state.playlistEpoch }),
-        ...(state.trackEpoch && { trackEpoch: state.trackEpoch }), ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
+      return { ...record, ...queueEpochs(state), ...normalizeControlIssues(state.controlIssues), pageId: data.pageId,
         id: String(tab.id), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }
@@ -59,6 +58,8 @@
           target.pageId ??= selected.pageId;
           if (target.tabId !== Number(selected.id) || target.pageId !== selected.pageId) return { lost: true };
           if (target.queue) {
+            target.queueEpoch ??= selected.queueEpoch;
+            if (target.queueEpoch !== selected.queueEpoch) return { lost: true };
             target.playlistEpoch ??= selected.playlistEpoch;
             if (target.playlistEpoch !== selected.playlistEpoch) return { lost: true };
           }

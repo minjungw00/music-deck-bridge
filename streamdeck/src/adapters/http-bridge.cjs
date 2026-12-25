@@ -196,6 +196,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       ...(state.playerTrackId && { playerTrackId: state.playerTrackId }),
       ...(state.playlistId && { playlistId: state.playlistId }),
       ...(state.playlistEpoch && { playlistEpoch: state.playlistEpoch }),
+      ...(state.queueEpoch && { queueEpoch: state.queueEpoch }),
       title: state.title, artist: state.artist, playing: state.playing, rating: state.rating, volume: state.volume, muted: state.muted,
       ...(state.controlIssues && { controlIssues: state.controlIssues }),
       repeatMode: state.repeatMode, shuffleEnabled: state.shuffleEnabled, coverKey: state.cover };

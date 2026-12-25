@@ -886,14 +886,17 @@ test('queued URL ratings keep the first browser credit even with an older sender
   }
 });
 
-test('queue startup retries keep the first playlist epoch until delivery', async () => {
+test('queue startup retries bind missing fields once and keep each until delivery', async () => {
   for (const type of ['repeat', 'shuffle']) {
     const epochs = [];
     const h = harness({ tabs: [{ id: 7 }], pageId: 'doc', response({ command }) {
-      epochs.push(command.playlistEpoch);
-      return epochs.length === 3 ? { ok: true } : { ok: false, retry: true, playlistEpoch: 'first' };
+      epochs.push([command.queueEpoch, command.playlistEpoch, command.trackEpoch]);
+      if (epochs.length === 1) return { ok: false, retry: true, queueEpoch: 'initial' };
+      return epochs.length === 4 ? { ok: true } : { ok: false, retry: true, queueEpoch: 'later',
+        playlistEpoch: 'list', trackEpoch: 'song' };
     } });
     assert.equal(await h.api.performBrowserCommand({ type, queueStartup: true, source: 'deck' }), true);
-    assert.deepEqual(epochs, [undefined, 'first', 'first']);
+    assert.deepEqual(epochs, [[undefined, undefined, undefined], ['initial', undefined, undefined],
+      ['initial', 'list', 'song'], ['initial', 'list', 'song']]);
   }
 });

@@ -312,9 +312,10 @@
           return failed(result?.reason || 'player-rejected');
         }
         lastRetry = result.diagnostic;
-        // A cold queue request has no document epoch until the receiver
-        // answers. A readiness retry must keep that first selection.
-        if (isQueueControl(type) && result.playlistEpoch) fields.playlistEpoch ??= result.playlistEpoch;
+        // Bind each newly observed field once, even on an empty landing page.
+        if (isQueueControl(type)) {
+          for (const [key, value] of Object.entries(targetFields(type, result))) fields[key] ??= value;
+        }
         // Older content may ask us to retry even after accepting navigation.
         // Its preparatory Play may have run. Never send it to a new document.
         if (accepted) return notReady();

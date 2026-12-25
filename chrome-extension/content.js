@@ -8,7 +8,8 @@
   const chrome = globalThis.browser ?? globalThis.chrome;
   const metadata = MusicDeckContentMetadata.create({ document, window, location, navigator });
   MusicDeckContentRuntime.start({ chrome, document, events: globalThis, pageId,
-    current: metadata.current, activeBar: metadata.activeBar, onPlaylistChange: metadata.onPlaylistChange,
+    current: metadata.current, activeBar: metadata.activeBar,
+    labelsChanged: metadata.labelsChanged, onQueueChange: metadata.onQueueChange,
     createCommands: options => MusicDeckContentCommands.create({ ...options, chrome, metadata }) });
   return pageId;
 })();

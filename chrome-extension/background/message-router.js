@@ -62,8 +62,11 @@
           if (!playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
         }
         if (isQueueControl(msg.command) && !selection && msg.checkId !== undefined) {
-          if (!validCheckId(msg.checkId)) { respond({ ok: false, reason: 'player-changed' }); return false; }
-          selection = { checkId: msg.checkId };
+          const id = root.MusicDeckTrackIdentity.normalizeTrackId(msg.queueTrackId);
+          if (!validCheckId(msg.checkId) || (msg.queueTrackId != null && !id)) {
+            respond({ ok: false, reason: 'player-changed' }); return false;
+          }
+          selection = { checkId: msg.checkId, queueTrackId: id };
         }
         if (playlistId || selection) args.push(false, playlistId);
         if (selection) args.push(selection);

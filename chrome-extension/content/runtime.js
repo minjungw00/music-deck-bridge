@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  function startContentRuntime({ chrome, document, events, current, activeBar, onPlaylistChange, createCommands, pageId }) {
+  function startContentRuntime({ chrome, document, events, current, activeBar, labelsChanged, onQueueChange, createCommands, pageId }) {
     let active = true;
     const command = createCommands({ isActive: () => active, scheduleSync });
     const browserRequests = new Map();
@@ -124,13 +124,15 @@
     }
     let clock = null;
     let observedBar;
-    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
+      // Observe labels before coalescing status updates.
+      labelsChanged?.(records, observedBar);
       if (observedBar || activeBar()) scheduleSync(40);
     });
     function observePlayerBar() {
       observedBar = activeBar();
       observer?.disconnect();
-      if (observedBar) observer?.observe(observedBar, { childList: true, subtree: true, characterData: true, attributes: true,
+      if (observedBar) observer?.observe(observedBar, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true,
         attributeFilter: ['class', 'aria-hidden', 'inert', 'src', 'title', 'aria-label', 'style', 'aria-valuenow', 'aria-pressed', 'like-status',
           'aria-disabled', 'disabled', 'hidden', 'icon', 'shuffle-on'] });
       // Observe direct replacement without watching mutations across the whole site.
@@ -144,7 +146,7 @@
       void synchronize();
       void listen();
     }
-    onPlaylistChange?.(() => scheduleSync(20));
+    onQueueChange?.(() => scheduleSync(20));
     document.addEventListener('volumechange', () => scheduleSync(60), true);
     document.addEventListener('change', event => {
       if (event.target?.matches?.('#volume-slider, #expand-volume-slider')) scheduleSync(60);

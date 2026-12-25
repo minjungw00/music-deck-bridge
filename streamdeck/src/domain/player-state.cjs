@@ -22,6 +22,7 @@ function normalizeState(data, timestamp = monotonicNow()) {
     ...identity,
     ...(identity.displayOnly && s.queueOnly === true && { queueOnly: true }),
     ...(typeof s.playlistEpoch === 'string' && /^[a-f0-9-]{36}$/.test(s.playlistEpoch) && { playlistEpoch: s.playlistEpoch }),
+    ...(typeof s.queueEpoch === 'string' && /^[a-f0-9-]{36}$/.test(s.queueEpoch) && { queueEpoch: s.queueEpoch }),
     ...(typeof s.trackEpoch === 'string' && /^[a-f0-9-]{1,36}$/.test(s.trackEpoch) && { trackEpoch: s.trackEpoch }),
     ...(typeof s.pageId === 'string' && /^[a-f0-9-]{36}$/.test(s.pageId) ? { pageId: s.pageId } : {}),
     ...(typeof s.workerId === 'string' && /^[a-f0-9-]{36}$/.test(s.workerId) ? { workerId: s.workerId } : {}),

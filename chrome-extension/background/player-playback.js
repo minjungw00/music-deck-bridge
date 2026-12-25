@@ -8,7 +8,8 @@
     // with the original confirmation can authorize its input.
     function matchesSelection(state) {
       if (!selection) return true;
-      if (!selection.trackId) return (type === 'repeat' || type === 'shuffle') && selectionActive(selection.checkId);
+      if (!selection.trackId) return (type === 'repeat' || type === 'shuffle') &&
+        (!selection.queueTrackId || state.videoId === selection.queueTrackId) && selectionActive(selection.checkId);
       const urlId = new URL(location.href).searchParams.get('v');
       return state.videoId === selection.trackId && (!urlId || urlId === state.videoId) &&
         matchesTitle(selection, state) && selectionActive(selection.checkId);
@@ -314,7 +315,7 @@
       const text = selector => bar?.querySelector(selector)?.textContent?.trim() || '';
       const id = new URLSearchParams(globalThis.location?.search).get('v');
       return { id: /^[\w-]{11}$/.test(id || '') ? id : '',
-        title: text('.title.ytmusic-player-bar') || text('.title'), byline: text('.byline') };
+        title: text('.title.ytmusic-player-bar') || text('.title'), byline: text('.byline').split(' • ', 1)[0] };
     }
     function samePendingTrack(target, current) {
       const before = target.pendingTrack;
@@ -355,11 +356,11 @@
       const beforeDeadline = deadlineGuard();
       const target = readPlayer();
       target.playlistId = playlistId ?? currentPlaylist();
-      if (!target.videoId) target.pendingTrack = pendingTrack(target.bar);
+      if (!target.videoId || !selection) target.pendingTrack = pendingTrack(target.bar);
       // Latch departures even while waiting behind another menu operation.
       // MAIN may also run without an isolated selection on older receivers.
       const observe = () => {
-        if (currentPlaylist() !== target.playlistId) target.playlistChanged = true;
+        if (currentPlaylist() !== target.playlistId || !samePendingTrack(target, readPlayer())) target.changed = true;
       };
       const events = selection ? [] : [
         [globalThis.navigation, 'currententrychange'], [globalThis, 'popstate'], [document, 'yt-navigate-finish'],
@@ -378,7 +379,7 @@
       const dispatchLimit = Math.min(expires, dispatchBy || Infinity);
       const diagnostic = {};
       const changed = { ok: false, reason: 'player-changed' };
-      const samePlaylist = () => !target.playlistChanged && target.playlistId === currentPlaylist();
+      const samePlaylist = () => !target.changed && target.playlistId === currentPlaylist();
       if (!samePlaylist()) return changed;
       const before = readQueueControl(type, diagnostic);
       const unavailable = { ok: false, reason: `${type}-unavailable`, diagnostic };

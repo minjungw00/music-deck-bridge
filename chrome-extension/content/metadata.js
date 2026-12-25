@@ -2,25 +2,54 @@
 (function (root) {
   // Popup injections can read a tab before the regular runtime starts.
   // Observe navigation from the first read, independently of sync throttling.
-  function observePlaylist(window, document, location) {
-    let selection, notify;
-    function current() {
-      const playlistId = new URL(location.href).searchParams.get('list') || '';
-      if (selection?.playlistId !== playlistId) {
-        const previous = selection;
-        selection = { playlistId, playlistEpoch: root.crypto?.randomUUID?.() };
-        if (previous) notify?.();
-      }
-      return selection;
+  function observeQueue(window, document, location, readLabels) {
+    let previous, notify;
+    const epoch = () => root.crypto?.randomUUID?.();
+    function current(labels, interrupted = false) {
+      const params = new URL(location.href).searchParams;
+      const playlistId = params.get('list') || '';
+      const trackId = params.get('v') || '';
+      const { title, artist } = labels || readLabels();
+      const next = { playlistId, trackId, title, artist };
+      // Live lists are exact, including an empty list. A loading document
+      // can fill unseen fields once, but losing any value retires the input.
+      const listChanged = previous?.playlistId !== playlistId;
+      const departed = interrupted || !previous || Object.keys(next).some(key => previous[key] && previous[key] !== next[key]);
+      const playlistEpoch = listChanged ? epoch() : previous.playlistEpoch;
+      const queueEpoch = departed ? epoch() : previous.queueEpoch;
+      const publish = previous && (listChanged || departed);
+      previous = { ...next, playlistEpoch, queueEpoch };
+      if (publish) notify?.();
+      return { playlistId, playlistEpoch, queueEpoch };
     }
-    window.navigation?.addEventListener('currententrychange', current);
-    window.addEventListener?.('popstate', current);
-    document.addEventListener?.('yt-navigate-finish', current);
-    return { current, onChange(callback) { notify = callback; } };
+    function labelsChanged(records, bar) {
+      if (!bar || !records.some(record => record.type !== 'attributes')) return;
+      const labels = readLabels(bar);
+      // Multiple complete label replacements can arrive in one batch.
+      // A removed intermediate label is evidence even if the first and last agree.
+      const title = bar.querySelector('.title.ytmusic-player-bar') || bar.querySelector('.title');
+      const byline = bar.querySelector('.byline');
+      const interrupted = records.some(record => {
+        const text = record.type === 'characterData';
+        const node = text ? record.target.parentElement : record.target;
+        if (!node || (node !== title && node !== byline)) return false;
+        if (text ? node.childNodes.length !== 1 :
+            record.type !== 'childList' || record.previousSibling || record.nextSibling) return false;
+        const old = text ? record.oldValue : [...record.removedNodes].map(item => item.textContent).join('');
+        const value = old?.replace(/\s+/g, ' ').trim();
+        return value && (node === title ? value !== labels.title : value.split(' • ', 1)[0] !== labels.artist);
+      });
+      current(labels, interrupted);
+    }
+    const navigated = () => current();
+    window.navigation?.addEventListener('currententrychange', navigated);
+    window.addEventListener?.('popstate', navigated);
+    document.addEventListener?.('yt-navigate-finish', navigated);
+    return { current, labelsChanged, onChange(callback) { notify = callback; } };
   }
 
   function createMetadataReader({ document, window, location, navigator }) {
-    const queue = window.__MUSIC_DECK_BRIDGE_PLAYLIST__ ||= observePlaylist(window, document, location);
+    const queue = window.__MUSIC_DECK_BRIDGE_QUEUE__ ||= observeQueue(window, document, location, readLabels);
     const eligibleArt = source => root.MusicDeckArtworkPolicy.parse(source, location.href) !== null;
     function resolveBar() {
       const bars = [...document.querySelectorAll('ytmusic-player-bar')].filter(bar =>
@@ -192,6 +221,10 @@
       if (disliked === 'true') return 'DISLIKE';
       return liked === 'false' && disliked === 'false' ? 'INDIFFERENT' : null;
     }
+    function readLabels(bar = activeBar()) {
+      return { title: text(bar, '.title.ytmusic-player-bar') || text(bar, '.title'),
+        artist: text(bar, '.byline').split(' • ', 1)[0] };
+    }
     function current() {
       const { bar, ambiguous } = resolveBar();
       const el = media(bar);
@@ -200,18 +233,19 @@
       if (like.disabled) issues.like = ambiguous ? 'ambiguous' : like.diagnostic.button;
       if (dislike.disabled) issues.dislike = ambiguous ? 'ambiguous' : dislike.diagnostic.button;
       const meta = mediaMetadata();
-      const playerTitle = text(bar, '.title.ytmusic-player-bar') || text(bar, '.title');
+      const labels = readLabels(bar);
+      const playerTitle = labels.title;
       const title = playerTitle || meta?.title || '';
       // The wide bar also links the album. Keep the artist credit, including
       // separators between collaborators, identical to the compact byline.
-      const artist = text(bar, '.byline').split(' • ', 1)[0] || meta?.artist || '';
+      const artist = labels.artist || meta?.artist || '';
       return {
         pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,
         title, artist, ...getCoverWithFallback(bar), rating: ratingState(like, dislike),
         ...(Object.keys(issues).length && { controlIssues: issues }),
         trackConfirmed: Boolean(playerTitle),
         trackId: new URL(location.href).searchParams.get('v') || '',
-        ...queue.current(),
+        ...queue.current(labels),
         playing: el ? !el.paused && !el.ended : false,
         playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
         muted: el ? !!el.muted : false,
@@ -224,7 +258,8 @@
           window.matchMedia('(display-mode: window-controls-overlay)').matches,
       };
     }
-    return { current, playlist: queue.current, onPlaylistChange: queue.onChange, activeBar, media, siteVolume, ratingControl, muteControl };
+    return { current, queueSelection: queue.current, labelsChanged: queue.labelsChanged, onQueueChange: queue.onChange,
+      activeBar, media, siteVolume, ratingControl, muteControl };
   }
   root.MusicDeckContentMetadata = Object.freeze({ create: createMetadataReader });
 })(globalThis);

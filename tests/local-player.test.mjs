@@ -27,8 +27,8 @@ function harness(saved = null, onWait = () => {}) {
     const key = [id, state.documentId, state.pageId].join('/');
     if (!documents.has(key)) documents.set(key, {});
     const location = { get href() { return 'https://music.youtube.com/?list=' + (states.get(id).playlistId || ''); } };
-    const { playlist } = context.MusicDeckContentMetadata.create({ window: documents.get(key), document: {}, location });
-    return [{ documentId: state.documentId, result: { ...state, ...playlist() } }];
+    const { queueSelection } = context.MusicDeckContentMetadata.create({ window: documents.get(key), document: {}, location });
+    return [{ documentId: state.documentId, result: { ...state, ...queueSelection(state) } }];
   } } };
   const tabCommands = { async perform(command, allowed, diagnostic) {
     assert.equal(service.controlling(command.preferredTabId), command.type !== 'open');

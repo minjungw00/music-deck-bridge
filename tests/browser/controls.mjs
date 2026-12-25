@@ -578,7 +578,7 @@ test('a compact queue click cannot follow a playlist change while opening the me
   await page.evaluate(() => { initialized = true; });
   await waitFor(() => worker.evaluate(async () => (await management.check()).player?.key === 'aaaaaaaaaaa'));
   for (const type of ['repeat', 'shuffle']) {
-    for (const change of ['other', 'return', null]) {
+    for (const change of ['other', 'return', 'song-return', 'title-return', 'title-batch', null]) {
       await page.evaluate(() => history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst'));
       await page.evaluate(installCompactMenu);
       await page.evaluate(change => {
@@ -591,7 +591,15 @@ test('a compact queue click cannot follow a playlist change while opening the me
         opener.onclick = () => {
           const opening = playerBar.querySelector('#expanding-menu').hasAttribute('aria-hidden');
           open();
-          if (opening && change) {
+          if (opening && change === 'song-return') {
+            history.replaceState({}, '', '/watch?v=bbbbbbbbbbb&list=PLfirst');
+            history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst');
+          } else if (opening && (change === 'title-return' || change === 'title-batch')) {
+            playerBar.querySelector('.title').textContent = 'Other';
+            const restore = () => { playerBar.querySelector('.title').textContent = 'Fixture song'; };
+            if (change === 'title-batch') restore();
+            else queueMicrotask(restore);
+          } else if (opening && change) {
             history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLsecond');
             if (change === 'return') history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLfirst');
             else playerBar.queue.getItems = () => ['a', 'other'];
@@ -601,7 +609,9 @@ test('a compact queue click cannot follow a playlist change while opening the me
       await page.evaluate(() => document.dispatchEvent(new Event('yt-navigate-finish')));
       await waitFor(() => worker.evaluate(async () => {
         const { player } = await management.check();
-        return player?.playlistId === 'PLfirst' && player.playlistEpoch === (await localPlayer.check()).player?.playlistEpoch;
+        const current = (await localPlayer.check()).player;
+        return player?.playlistId === 'PLfirst' && player.playlistEpoch === current?.playlistEpoch &&
+          player.queueEpoch === current.queueEpoch && player.trackEpoch === current.trackEpoch;
       }));
       const stalePopup = await worker.evaluate(async command => {
         const { player } = await management.check();
@@ -1274,7 +1284,7 @@ test('a confirmed saved selection permits controls and the requested navigation 
     }), ['1', ' ALL', '1', 35, '1', 1, true]);
   });
 
-test('playlist continuity survives delivery to MAIN for saved and live queue controls', { timeout: 60000 }, async t => {
+test('queue inputs retain the song and playlist through MAIN delivery', { timeout: 90000 }, async t => {
   const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
   const page = await context.newPage();
   await page.goto(music + 'watch?v=aaaaaaaaaaa&list=PLfirst');
@@ -1288,8 +1298,12 @@ test('playlist continuity survives delivery to MAIN for saved and live queue con
       return inject(options);
     };
   });
-  const select = async list => {
-    await page.evaluate(id => history.replaceState(null, '', '/watch?v=aaaaaaaaaaa' + (id ? '&list=' + id : '')), list);
+  const select = async (list, song = 0) => {
+    await page.evaluate(({ list, song }) => {
+      index = song;
+      playerBar.querySelector('.title').textContent = playerTitle = song ? 'Another song' : 'Fixture song';
+      history.replaceState(null, '', '/watch?v=' + tracks[index] + (list ? '&list=' + list : ''));
+    }, { list, song });
     const player = await worker.evaluate(async () => (await localPlayer.check()).player);
     assert.equal(player.playlistId || '', list);
     assert.ok(player.playlistEpoch);
@@ -1298,24 +1312,31 @@ test('playlist continuity survives delivery to MAIN for saved and live queue con
   const clicks = () => page.evaluate(() => [document.body.dataset.repeatModes, document.body.dataset.shuffle]);
   const failures = [];
   for (const source of ['saved', 'deck', 'local', 'paired']) for (const command of ['repeat', 'shuffle']) {
-    for (const mode of ['other', 'return', 'loss', 'same']) {
+    for (const mode of ['other', 'return', 'loss', 'song', 'song-return', 'same']) {
       const start = await select('PLfirst');
-      await waitFor(() => worker.evaluate(async epoch => {
+      await waitFor(() => worker.evaluate(async start => {
         const player = (await management.check()).player;
-        return player?.playlistId === 'PLfirst' && player.playlistEpoch === epoch &&
+        return player?.playlistId === 'PLfirst' && player.playlistEpoch === start.playlistEpoch &&
+          player.trackEpoch === start.trackEpoch && player.queueEpoch === start.queueEpoch &&
           (await lastPlayer.get())?.playlistId === 'PLfirst';
-      }, start.playlistEpoch));
+      }, start));
       const before = await clicks();
       const pending = source === 'deck' ? press(command) : worker.evaluate(async ({ source, command, start }) => {
         const input = { command, playerId: start.id, trackKey: start.key, playlistId: start.playlistId,
-          ...(source !== 'saved' && { playlistEpoch: start.playlistEpoch }) };
+          ...(source !== 'saved' && MusicDeckCommandPolicy.targetFields(command, start)) };
         const reply = await (source === 'saved' ? localPlayer.savedControl(input) :
           source === 'local' ? localPlayer.control(input) : management.control(input));
         return reply.ok ? 'ok' : reply.reason;
       }, { source, command, start });
       await waitFor(() => worker.evaluate(() => !!globalThis.releaseQueue));
-      await select(mode === 'same' ? 'PLfirst' : mode === 'loss' ? '' : 'PLsecond');
-      if (mode !== 'other') assert.equal((await select('PLfirst')).trackEpoch, start.trackEpoch);
+      if (mode.startsWith('song')) {
+        const next = await select('PLfirst', 1);
+        assert.equal(next.playlistEpoch, start.playlistEpoch);
+        if (mode === 'song-return') assert.notEqual((await select('PLfirst')).trackEpoch, start.trackEpoch);
+      } else {
+        await select(mode === 'same' ? 'PLfirst' : mode === 'loss' ? '' : 'PLsecond');
+        if (mode !== 'other') assert.equal((await select('PLfirst')).trackEpoch, start.trackEpoch);
+      }
       await worker.evaluate(() => { releaseQueue(); globalThis.releaseQueue = null; });
       const result = await pending;
       const clicked = JSON.stringify(before) !== JSON.stringify(await clicks());
@@ -1372,7 +1393,7 @@ test('an intervening list invalidates stale popup and Deck inputs even without a
   }
 });
 
-test('queue readiness retries cannot adopt a returned playlist before the title arrives', async t => {
+test('a landing page can acquire its first song and list but cannot lose either during readiness retries', async t => {
   const { context, worker, music, waitFor } = await pairedControlFixture(t);
   const page = await context.newPage();
   await page.goto(music + 'watch?v=aaaaaaaaaaa&list=PLfirst');
@@ -1381,28 +1402,91 @@ test('queue readiness retries cannot adopt a returned playlist before the title 
     const send = chrome.tabs.sendMessage.bind(chrome.tabs);
     chrome.tabs.sendMessage = async (id, message, options) => {
       const result = await send(id, message, options);
-      if (message.command?.queueStartup && result.retry) {
+      if (message.command?.queueStartup && result.retry && globalThis.holdRetry) {
+        globalThis.holdRetry = false;
         await new Promise(resolve => { globalThis.resumeRetry = resolve; });
       }
       return result;
     };
   });
-  for (const type of ['repeat', 'shuffle']) {
-    await page.evaluate(() => { playerBar.querySelector('.title').textContent = ''; });
-    const pending = worker.evaluate(async type => {
+  const failures = [];
+  for (const type of ['repeat', 'shuffle']) for (const mode of
+    ['existing', 'return', 'loss', 'other-first', 'song-return', 'song-loss', 'first']) {
+    await page.evaluate(mode => {
+      playerBar.querySelector('.title').textContent = '';
+      history.replaceState(null, '', mode === 'existing' ? '/watch?v=aaaaaaaaaaa&list=PLfirst' : '/');
+      delete document.body.dataset.repeatModes;
+      delete document.body.dataset.shuffle;
+    }, mode);
+    const pending = worker.evaluate(async ({ type, mode }) => {
+      globalThis.holdRetry = true;
       const diagnostic = {};
-      const ok = await performBrowserCommand({ id: type, type, queueStartup: true }, undefined, diagnostic);
+      const ok = await performBrowserCommand({ id: type + mode, type, queueStartup: true, playlistId: 'PLfirst' },
+        undefined, diagnostic);
       return ok || diagnostic.reason;
-    }, type);
+    }, { type, mode });
     await waitFor(() => worker.evaluate(() => !!globalThis.resumeRetry));
-    await page.evaluate(() => {
-      history.replaceState({}, '', '?v=aaaaaaaaaaa&list=PLsecond');
-      history.replaceState({}, '', '?v=aaaaaaaaaaa&list=PLfirst');
+    await page.evaluate(mode => {
+      const first = '/watch?v=aaaaaaaaaaa&list=PLfirst';
+      if (mode !== 'other-first') history.replaceState({}, '', first);
+      if (mode === 'loss') history.replaceState({}, '', '/watch?v=aaaaaaaaaaa');
+      if (mode === 'song-loss') history.replaceState({}, '', '/?list=PLfirst');
+      if (mode === 'song-return') history.replaceState({}, '', '/watch?v=bbbbbbbbbbb&list=PLfirst');
+      if (['existing', 'return', 'other-first'].includes(mode)) history.replaceState({}, '', '/watch?v=aaaaaaaaaaa&list=PLsecond');
+      history.replaceState({}, '', first);
       playerBar.querySelector('.title').textContent = 'Fixture song';
-    });
+    }, mode);
     await worker.evaluate(() => { resumeRetry(); globalThis.resumeRetry = null; });
-    assert.equal(await pending, 'player-changed');
-    assert.deepEqual(await page.evaluate(() => [document.body.dataset.repeatModes, document.body.dataset.shuffle]),
-      [undefined, undefined]);
+    const result = await pending;
+    const clicked = await page.evaluate(() => !!(document.body.dataset.repeatModes || document.body.dataset.shuffle));
+    if (clicked !== (mode === 'first') || result !== (mode === 'first' ? true : 'player-changed')) {
+      failures.push({ type, mode, result, clicked });
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('queue inputs guard API-only songs with identical labels even while song confirmation is unavailable', async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + '?list=PLsame');
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; playerTitle = ''; });
+  await worker.evaluate(() => {
+    const inject = chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.scripting.executeScript = async options => {
+      if (globalThis.hold && options.world === 'MAIN' && ['repeat', 'shuffle'].includes(options.args?.[0])) {
+        await new Promise(resolve => { globalThis.resumeQueue = resolve; });
+      }
+      return inject(options);
+    };
+  });
+  const read = () => worker.evaluate(async () => (await localPlayer.check()).player);
+  const readyPlayer = async () => {
+    const player = await read();
+    assert.ok(player.queueEpoch);
+    assert.equal(player.trackEpoch, undefined);
+    await waitFor(() => worker.evaluate(async epoch => (await management.check()).player?.queueEpoch === epoch, player.queueEpoch));
+    return player;
+  };
+  for (const command of ['repeat', 'shuffle']) {
+    for (const mode of ['changed', 'returned', 'lost']) {
+      const start = await readyPlayer();
+      await worker.evaluate(() => { globalThis.hold = true; });
+      const pending = press(command);
+      await waitFor(() => worker.evaluate(() => !!globalThis.resumeQueue));
+      await page.evaluate(mode => { index = mode === 'lost' ? -1 : 1; }, mode);
+      if (mode !== 'changed') {
+        await read();
+        await page.evaluate(() => { index = 2; });
+        assert.notEqual((await read()).queueEpoch, start.queueEpoch);
+      }
+      await worker.evaluate(() => { globalThis.hold = false; resumeQueue(); globalThis.resumeQueue = null; });
+      assert.equal(await pending, 'player-changed', mode);
+      await page.evaluate(() => { index = 2; });
+    }
+    assert.equal(await page.evaluate(key => document.body.dataset[key], command === 'repeat' ? 'repeatModes' : command), undefined);
+    await readyPlayer();
+    assert.equal(await press(command), 'ok');
   }
 });

@@ -20,10 +20,17 @@
       ...(player?.trackEpoch && { trackEpoch: player.trackEpoch }),
     };
     if (isQueueControl(type)) return {
+      ...queueEpochs(player),
       ...(player?.playlistId && { playlistId: player.playlistId }),
-      ...(player?.playlistEpoch && { playlistEpoch: player.playlistEpoch }),
     };
     return {};
+  }
+  function queueEpochs(player) {
+    return {
+      ...(player?.trackEpoch && { trackEpoch: player.trackEpoch }),
+      ...(player?.queueEpoch && { queueEpoch: player.queueEpoch }),
+      ...(player?.playlistEpoch && { playlistEpoch: player.playlistEpoch }),
+    };
   }
   // A saved command can create a tab. Bind every such request to the
   // displayed song, including queue, transport and volume controls.
@@ -96,7 +103,7 @@
     }
     return { current, deadlines, issued, expiresAt };
   }
-  const api = Object.freeze({ targetFields, savedTargetFields, matchesTarget, ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
+  const api = Object.freeze({ queueEpochs, targetFields, savedTargetFields, matchesTarget, ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
     isVolumeCommand, isPlaybackCommand, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;

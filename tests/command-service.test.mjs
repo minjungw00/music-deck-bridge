@@ -212,7 +212,7 @@ test('a track-bound popup Repeat does not launch Chrome or fall through to an ol
 });
 
 test('Stream Deck Repeat and Shuffle await Chrome startup even when the last tab left a fresh snapshot', async () => {
-  const track = { title: 'Last song', playlistId: 'PLoriginal', playlistEpoch: 'retired', trackId: 'aaaaaaaaaaa', repeatMode: 'ONE', shuffleEnabled: false, lastMediaSyncAt: 1000 };
+  const track = { title: 'Last song', playlistId: 'PLoriginal', playlistEpoch: 'retired', queueEpoch: 'old', trackEpoch: 'old', trackId: 'aaaaaaaaaaa', repeatMode: 'ONE', shuffleEnabled: false, lastMediaSyncAt: 1000 };
   const h = harness({ selected: ['12', track] });
   h.channel(true, true, true).close();
   const repeat = h.commands.request('repeat');
@@ -230,6 +230,8 @@ test('Stream Deck Repeat and Shuffle await Chrome startup even when the last tab
     assert.equal(command.queueStartup, true);
     assert.equal(command.playlistId, 'PLoriginal');
     assert.equal(command.playlistEpoch, undefined);
+    assert.equal(command.queueEpoch, undefined);
+    assert.equal(command.trackEpoch, undefined);
     assert.equal(command.nativeLaunched, index === 0);
     assert.equal(command.preferredTabId, null);
     assert.equal(command.playerKey, undefined);
@@ -252,17 +254,19 @@ test('a deferred queue input does not reach an extension without startup support
 });
 
 test('a brief gap between polls keeps a live queue input bound to the same tab', async () => {
-  const track = { title: 'Song', playlistEpoch: 'original', trackId: 'aaaaaaaaaaa', shuffleEnabled: false, lastMediaSyncAt: 1000 };
+  const track = { title: 'Song', playlistEpoch: 'original', queueEpoch: 'before', trackEpoch: 'before', trackId: 'aaaaaaaaaaa', shuffleEnabled: false, lastMediaSyncAt: 1000 };
   const h = harness({ selected: ['12', track] });
   h.channel(true, true).close();
   const request = h.commands.request('shuffle');
-  track.playlistEpoch = 'changed';
+  track.playlistEpoch = track.queueEpoch = track.trackEpoch = 'changed';
   // The selected player can change between polls. Never silently switch a
   // live request to that player while the original tab still exists.
   h.select(['15', { ...track, trackId: 'bbbbbbbbbbb' }]);
   const poll = h.channel(true, true, false, [12, 15]);
   const [command] = poll.replies[0].data.commands;
   assert.equal(command.playlistEpoch, 'original');
+  assert.equal(command.queueEpoch, 'before');
+  assert.equal(command.trackEpoch, 'before');
   assert.equal(command.queueStartup, undefined);
   assert.equal(command.playerKey, track.trackId);
   assert.equal(command.preferredTabId, 12);
