@@ -39,7 +39,7 @@
     "image-size": "2.1.0"
   },
   "devDependencies": {
-    "@elgato/cli": "1.10.5",
+    "@elgato/cli": "1.10.7",
     "domutils": "file:scripts/web-ext-domutils",
     "esbuild": "0.28.2",
     "playwright": "1.65.1",
