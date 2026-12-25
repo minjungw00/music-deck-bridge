@@ -58,7 +58,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
       },
     },
     chrome:{runtime:{id:'this-extension',onMessage:{addListener(fn){eventHandlers.runtimeMessage=fn;}},async sendMessage(data){
-      if (data.type === 'player-rating') player.setRatingTarget('aaaaaaaaaaa', sandbox.location);
+      if (data.type === 'player-rating') player.setRatingTarget('aaaaaaaaaaa', sandbox.location, 'Sample song');
       if(['player-volume', 'player-playback', 'player-playback-result', 'player-rating', 'player-rating-result'].includes(data.type)) return player.send(data);
       if(data.type==='listen') return {paired:false,commands:[]};
       if(data.type==='sync') {

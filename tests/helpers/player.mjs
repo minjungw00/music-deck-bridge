@@ -74,10 +74,10 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
   loadExtension({ chrome, Date: date });
   return {
     audio, sliders, button, state, scriptCalls, setSiteVolume,
-    setRatingTarget(videoId, location) {
+    setRatingTarget(videoId, location, title) {
       page.location = location;
       page.URL = URL;
-      bar.playerApi = { getPlayerState: () => 2, getVideoData: () => ({ video_id: videoId }) };
+      bar.playerApi = { getPlayerState: () => 2, getVideoData: () => ({ video_id: videoId, title }) };
     },
     setQueue(queue) { bar.queue = queue; },
     setNavigator(properties) { page.navigator = properties; },

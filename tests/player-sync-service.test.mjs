@@ -17,7 +17,7 @@ function harness({ page = {}, lastPlayer, observe = async () => [] } = {}) {
   const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], saved = [];
-  // Wait for publication itself, including asynchronous title comparisons.
+  // Wait for publication itself, including asynchronous page guard writes.
   let nextPublication = deferred();
   async function waitForPublication() {
     await nextPublication.promise;
@@ -59,7 +59,7 @@ function harness({ page = {}, lastPlayer, observe = async () => [] } = {}) {
 test('a mismatched MAIN observation publishes transport but never a song binding', async () => {
   let trackId = 'bbbbbbbbbbb';
   const h = harness({ observe: async () => [{ result: {
-    observedTrackId: trackId, playing: true, positionSeconds: 18, durationSeconds: 220,
+    observedTrackId: trackId, observedTitle: 'Visible title', playing: true, positionSeconds: 18, durationSeconds: 220,
   } }] });
   const state = { trackId: 'aaaaaaaaaaa', trackConfirmed: true };
   const mismatch = h.sync('Visible title', state);
@@ -204,7 +204,7 @@ test('a MAIN result from a replacement document cannot overwrite control availab
 
 test('a URL-less player publishes its validated API ID separately from the title key', async () => {
   for (const observedTrackId of ['aaaaaaaaaaa', 'not-an-id', undefined]) {
-    const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
+    const h = harness({ observe: async () => [{ result: { observedTrackId, observedTitle: 'Visible title' } }] });
     const pending = h.sync('Visible title', { artist: 'Artist', trackId: '', trackConfirmed: true });
     await h.waitForPublication();
     h.requests[0].resolve();
@@ -216,7 +216,7 @@ test('a URL-less player publishes its validated API ID separately from the title
 
 test('an API gap withdraws the rating target until both ID and title agree', async () => {
   let observedTrackId;
-  const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
+  const h = harness({ observe: async () => [{ result: { observedTrackId, observedTitle: observedTrackId === 'aaaaaaaaaaa' ? 'Song' : 'Other' } }] });
   for (const [pageId, title, id, expected] of [
     ['one', 'Song', 'aaaaaaaaaaa', 'aaaaaaaaaaa'],
     ['one', 'Song', '', undefined],
@@ -236,7 +236,7 @@ test('an API gap withdraws the rating target until both ID and title agree', asy
 
 test('losing URL information cannot turn a known song into a labels-only rating target', async () => {
   let observedTrackId = 'aaaaaaaaaaa';
-  const h = harness({ observe: async () => [{ result: { observedTrackId } }] });
+  const h = harness({ observe: async () => [{ result: { observedTrackId, observedTitle: observedTrackId === 'aaaaaaaaaaa' ? 'Song' : '' } }] });
   for (const [trackId, playlistId, id, expected] of [
     ['aaaaaaaaaaa', 'PLfirst', 'aaaaaaaaaaa', undefined],
     ['', 'PLfirst', '', undefined],
@@ -258,7 +258,7 @@ test('a URL change stays unconfirmed through an API gap, a stale title and a wor
   const page = {};
   const first = 'aaaaaaaaaaa', next = 'bbbbbbbbbbb';
   let apiId = first;
-  const worker = () => harness({ page, observe: async () => [{ result: { observedTrackId: apiId } }] });
+  const worker = () => harness({ page, observe: async () => [{ result: { observedTrackId: apiId, observedTitle: apiId === first ? 'Original' : 'Next' } }] });
   let h = worker();
   async function check(title, trackId, id, accepted) {
     apiId = id;
@@ -303,7 +303,7 @@ test('a repeated loading URL stays provisional throughout MAIN reads and a confl
     const sync = h.sync('Song', input);
     await flush();
     const during = await cache.get();
-    observation.resolve([{ result: { observedTrackId: api } }]);
+    observation.resolve([{ result: { observedTrackId: api, observedTitle: 'Song' } }]);
     await h.waitForPublication();
     h.requests.at(-1).resolve();
     await sync;

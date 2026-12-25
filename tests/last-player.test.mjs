@@ -345,14 +345,16 @@ test('an unchanged title requires API corroboration on a new URL and cannot leak
   const memory = trackIdentity.createTrackMemory();
   const read = (doc, song, title) => memory.observe(1, doc, track(song, 'Shared title'), memory.begin(),
     { observedTrackId: song.repeat(11), observedTitle: title });
-  assert.ok(await read('one', 'a'));
+  assert.equal((await read('one', 'a', 'Shared title')).trackId, 'aaaaaaaaaaa');
   assert.equal((await read('one', 'b')).displayOnly, true);
   assert.equal((await read('one', 'b', 'Unrelated title')).displayOnly, true);
   const sameTitle = await read('one', 'b', 'Shared title');
   assert.equal(sameTitle.trackId, 'bbbbbbbbbbb');
   assert.equal(Object.hasOwn(sameTitle, 'observedTitle'), false);
   assert.equal((await read('one', 'c')).displayOnly, true);
-  assert.equal((await read('two', 'c')).trackId, 'ccccccccccc');
+  assert.equal((await read('two', 'b')).displayOnly, true);
+  assert.equal((await read('two', 'c')).displayOnly, true);
+  assert.equal((await read('two', 'c', 'Shared title')).trackId, 'ccccccccccc');
 });
 
 test('the popup cache stores startup queue observations separately from a conflicting song', async () => {

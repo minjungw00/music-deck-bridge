@@ -454,7 +454,7 @@ test('responsive controls stay on one bar and serialize compact menu interaction
 
 test('rating dispatch requires matching URL and player IDs, a current rating and an enabled button', async t => {
   const { page, width, logs } = await openPlayer(t);
-  const send = () => page.evaluate(() => run('like', { trackId: 'aaaaaaaaaaa', rating: 'LIKE' }));
+  const send = () => page.evaluate(() => run('like', { trackId: 'aaaaaaaaaaa', title: 'Song', rating: 'LIKE' }));
   await page.evaluate(() => {
     history.replaceState(null, '', '/watch?v=aaaaaaaaaaa');
     bar.querySelector('.like').onclick = () => log.push(song);
@@ -479,8 +479,10 @@ test('rating dispatch requires matching URL and player IDs, a current rating and
   await width(900);
   assert.equal((await send()).retry, true);
   await width(1150);
+  assert.equal((await send()).reason, 'player-changed');
+  await page.evaluate(() => { bar.playerApi.getVideoData = () => ({ video_id: song, title: 'Song' }); });
   const orphaned = await page.evaluate(() => run('like', {
-    trackId: 'aaaaaaaaaaa', rating: 'LIKE', checkId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    trackId: 'aaaaaaaaaaa', title: 'Song', rating: 'LIKE', checkId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   }));
   assert.equal(orphaned.reason, 'player-changed');
   assert.deepEqual(await logs(), []);
@@ -488,7 +490,7 @@ test('rating dispatch requires matching URL and player IDs, a current rating and
   assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
   await page.evaluate(() => history.replaceState({}, '', '/'));
   assert.equal((await send()).reason, 'player-changed');
-  const apiOnly = () => page.evaluate(() => run('like', { trackId: 'aaaaaaaaaaa', rating: 'LIKE', apiOnly: true }));
+  const apiOnly = () => page.evaluate(() => run('like', { trackId: 'aaaaaaaaaaa', title: 'Song', rating: 'LIKE', apiOnly: true }));
   await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
   assert.equal((await apiOnly()).reason, 'player-changed');
   await page.evaluate(() => { song = ''; });
@@ -575,8 +577,11 @@ test('a delayed queue index still resolves a unique ID and ignores unrelated or 
   assert.equal((await state()).observedTitle, 'Different');
   assert.equal((await press()).reason, 'player-changed');
   assert.deepEqual(await logs(), []);
-  await page.evaluate(() => { rows.push({ videoId: song, title: 'Conflicting' }); });
-  assert.equal((await state()).observedTitle, undefined);
+  await page.evaluate(() => { rows.push({ videoId: song, title: 'Song' }); });
+  assert.equal((await state()).observedTitle, null);
+  assert.equal((await press()).reason, 'player-changed');
+  await page.evaluate(() => { bar.queue.getCurrentItemIndex = () => rows.length - 1; });
+  assert.equal((await state()).observedTitle, null);
   assert.equal((await press()).reason, 'player-changed');
   assert.deepEqual(await logs(), []);
 });

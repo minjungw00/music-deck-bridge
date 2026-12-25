@@ -145,21 +145,21 @@
     function supportsMute(api) {
       return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
     }
-    function checkRatingTarget({ trackId, apiOnly, title }, bar, beforeClick) {
+    function checkRatingTarget({ trackId, apiOnly, title, checkId }, bar, beforeClick) {
       const urlId = new URL(location.href).searchParams.get('v');
       const changed = { ok: false, reason: 'player-changed' };
       if (urlId !== trackId && (!apiOnly || urlId)) return changed;
       const player = bar && readPlayer({ bar });
       const videoId = player?.videoId;
-      if (beforeClick && player?.videoTitle === null) return changed;
-      if (beforeClick && title) {
+      // Only an input that has not yet clicked may request a retry.
+      if (!videoId) return beforeClick ? { ok: false, retry: true } : { ok: false, reason: 'playback-unconfirmed' };
+      if (beforeClick && (!title || player?.videoTitle === null)) return changed;
+      if (beforeClick) {
         const label = bar.querySelector('.title.ytmusic-player-bar') || bar.querySelector('.title');
         const visible = label?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 180);
         const apiTitle = player.videoTitle.replace(/\s+/g, ' ').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
-        if (title !== visible || (apiTitle && title !== apiTitle)) return changed;
+        if (title !== visible || (apiTitle ? title !== apiTitle : !checkId)) return changed;
       }
-      // Only an input that has not yet clicked may request a retry.
-      if (!videoId) return beforeClick ? { ok: false, retry: true } : { ok: false, reason: 'playback-unconfirmed' };
       return videoId === trackId ? { ok: true } : changed;
     }
     function rateCurrentTrack(kind, target) {
@@ -198,7 +198,7 @@
       const repeatMode = readQueueControl('repeat', repeat, scope)?.mode ?? null;
       const shuffleEnabled = readQueueControl('shuffle', shuffle, scope)?.mode ?? null;
       const issues = controlIssues(state, repeat.button, shuffle.button, scope);
-      return { observedTrackId: state.videoTitle === null ? '' : state.videoId, ...(state.videoTitle && { observedTitle: state.videoTitle }),
+      return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
         playing: state.playing, playbackConfirmed, muted: state.muted,
         repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
         ...playbackTime(state) };
@@ -940,9 +940,9 @@
         if (Array.isArray(title?.runs)) return text(title.runs.map(run => run.text).join(''));
         return text(title?.simpleText ?? title);
       }
-      const selected = Number.isSafeInteger(index) && index >= 0 && rowTitle(items?.[index]);
-      if (selected) return selected;
-      if (!Array.isArray(items) || items.length > 2048) return '';
+      if (!Array.isArray(items) || items.length > 2048) {
+        return Number.isSafeInteger(index) && index >= 0 ? rowTitle(items?.[index]) : '';
+      }
       let match = '';
       for (const item of items) {
         const title = rowTitle(item);

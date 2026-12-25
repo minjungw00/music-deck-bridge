@@ -19,6 +19,7 @@ function blocked(state) {
   assert.equal(tracks.knownTrackId(state), '');
   assert.equal(tracks.restorableTrackId(state), '');
   assert.equal(state.rating, null);
+  assert.equal(state.trackEpoch, undefined);
   assert.equal(state.volume, 37);
   assert.equal(state.playing, true);
 }
@@ -40,10 +41,11 @@ for (const withTitle of [true, false]) for (const fields of ['TUI', 'TI']) {
       const read = documentReader();
       const values = { T: 'a', U: fields.includes('U') ? 'a' : '', I: 'a' };
       const sample = () => read(values.T, values.U, values.I, withTitle ? values.I : undefined);
-      confirmed(await sample(), 'a');
+      if (withTitle) confirmed(await sample(), 'a');
+      else blocked(await sample());
       for (const field of order) {
         values[field] = 'b';
-        if (field === order.at(-1)) confirmed(await sample(), 'b');
+        if (withTitle && field === order.at(-1)) confirmed(await sample(), 'b');
         else for (let i = 0; i < 5; i++) blocked(await sample());
       }
     }
@@ -71,7 +73,8 @@ test('a document without confirmed evidence cannot promote an ID on repeated rea
   blocked(await read('b', 'a', 'a', 'a'));
   confirmed(await read('a', 'a', 'a', 'a'), 'a');
   for (let i = 0; i < 100; i++) blocked(await read('a', '', 'b'));
-  confirmed(await read('b', '', 'b'), 'b');
+  blocked(await read('b', '', 'b'));
+  confirmed(await read('b', '', 'b', 'b'), 'b');
 });
 
 test('a late read cannot return an older binding to the caller or overwrite the new one', async () => {
@@ -83,7 +86,7 @@ test('a late read cannot return an older binding to the caller or overwrite the 
 
 test('a missing API title cannot erase a contradiction in a rapid transition', async () => {
   const read = documentReader();
-  confirmed(await read('a', 'a', 'a'), 'a');
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
   blocked(await read('b', 'c', 'c', 'c'));
   blocked(await read('b', 'c', ''));
   blocked(await read('b', 'c', 'c'));
@@ -115,16 +118,16 @@ test('a delayed page guard cannot overwrite a newer worker decision during suspe
     }
     return guardResult(guard, record);
   } };
-  const memory = tracks.createTrackMemory(null, scripting);
+  const memory = tracks.createTrackMemory(scripting);
   const read = (title, song) => memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(song) },
-    memory.begin(), { observedTrackId: id(song) });
+    memory.begin(), { observedTrackId: id(song), observedTitle: song });
   const first = read('a', 'a');
   await started.promise;
   const second = read('b', 'a');
   release();
   assert.equal(await first, null);
   assert.equal((await second).displayOnly, true);
-  assert.equal(guard.phase, 'transitioning');
+  assert.equal(guard.phase, 'conflicted');
   memory.clear();
   assert.equal((await read('b', 'a')).displayOnly, true);
   assert.equal((await read('b', 'b')).trackId, id('b'));
@@ -148,7 +151,7 @@ test('only an unopposed startup URL may keep an existing restore waiting', async
 test('a title conflict follows the API ID through URL loss, worker suspension and repeated gaps', async () => {
   for (const url of ['', 'b', 'c']) {
     let page;
-    const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+    const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
       if (record) page = structuredClone(record);
       return guardResult(page, record);
     } });
@@ -167,10 +170,11 @@ test('a title conflict follows the API ID through URL loss, worker suspension an
 
 test('a conflict never transfers its API title to a different song', async () => {
   const read = documentReader();
-  confirmed(await read('a', 'a', 'a'), 'a');
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
   blocked(await read('b', 'c', 'c', 'c'));
   blocked(await read('b', '', ''));
-  confirmed(await read('b', 'b', 'b'), 'b');
+  blocked(await read('b', 'b', 'b'));
+  confirmed(await read('b', 'b', 'b', 'b'), 'b');
 });
 
 test('a different API ID cannot erase a title conflict or poison the recovered song', async () => {
@@ -206,7 +210,7 @@ test('independent API titles survive a confirmed detour, and new direct evidence
 
 test('title evidence survives a worker restart but stays in its own document', async () => {
   const pages = new Map();
-  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [page, record] }) {
+  const memory = tracks.createTrackMemory({ async executeScript({ args: [page, record] }) {
     if (record) pages.set(page, structuredClone(record));
     return guardResult(pages.get(page), record);
   } });
@@ -217,14 +221,15 @@ test('title evidence survives a worker restart but stays in its own document', a
   blocked(await read('one', 'b', 'd', 'd'));
   memory.clear();
   blocked(await read('one', 'b', 'c'));
-  assert.equal(tracks.knownTrackId(await read('two', 'b', 'c')), id('c'));
+  blocked(await read('two', 'b', 'c'));
+  assert.equal(tracks.knownTrackId(await read('two', 'b', 'c', 'b')), id('c'));
   blocked(await read('one', 'b', 'c'));
   confirmed(await read('one', 'c', 'c'), 'c');
 });
 
 test('overflow during a conflict cannot authorize an evicted song, and evidence stays off the wire', async () => {
   let guard;
-  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+  const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
     if (record) guard = structuredClone(record);
     return guardResult(guard, record);
   } });
@@ -232,10 +237,10 @@ test('overflow during a conflict cannot authorize an evicted song, and evidence 
     const state = await memory.observe(1, 'doc', { pageId: 'page', title, trackId: id(api),
       rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id(api), observedTitle });
     assert.equal(Object.hasOwn(state, 'titlesById'), false);
-    assert.equal(Object.hasOwn(state, 'requiresTitle'), false);
+    assert.equal(Object.hasOwn(state, 'observedTitle'), false);
     return state;
   };
-  confirmed(await read('a', 'a', 'a'), 'a');
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
   for (const song of 'cdefghijkl') blocked(await read('b', song, song));
   assert.equal(guard.titlesById.length, 8);
   assert.equal(guard.titlesById.some(entry => entry.id === id('c')), false);
@@ -243,7 +248,7 @@ test('overflow during a conflict cannot authorize an evicted song, and evidence 
   confirmed(await read('l', 'l'), 'l');
   blocked(await read('b', 'c'));
   confirmed(await read('c', 'c', 'c'), 'c');
-  confirmed(await read('m', 'm'), 'm');
+  confirmed(await read('m', 'm', 'm'), 'm');
 });
 
 test('late and blank API titles cannot rewrite a newer ID-specific correction', async () => {
@@ -274,7 +279,7 @@ test('an overflowed conflict requires its own evidence after another song recove
   const read = documentReader();
   for (const song of 'cdefghijkl') blocked(await read('b', song, song, song));
   confirmed(await read('l', 'l', 'l'), 'l');
-  confirmed(await read('m', 'm', 'm'), 'm');
+  confirmed(await read('m', 'm', 'm', 'm'), 'm');
   blocked(await read('b', 'c', 'c'));
   confirmed(await read('c', 'c', 'c', 'c'), 'c');
   blocked(await read('b', 'd', 'd'));
@@ -285,7 +290,7 @@ test('failed page reads cannot overwrite disputed titles after a restart or a do
   for (const restart of [true, false]) for (const failure of ['throw', 'empty', 'error', 'missing', 'mismatch']) {
     const pages = new Map();
     let fail = false, writes = 0;
-    const memory = tracks.createTrackMemory(null, { async executeScript({ args: [page, record] }) {
+    const memory = tracks.createTrackMemory({ async executeScript({ args: [page, record] }) {
       if (record) {
         writes++;
         pages.set(page, structuredClone(record));
@@ -319,13 +324,13 @@ test('a failed newer guard read still supersedes an older observation', async ()
   let release;
   const held = new Promise(resolve => { release = resolve; });
   let calls = 0;
-  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+  const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
     if (++calls === 1) await held;
     else if (calls === 2) throw new Error('injection failed');
     return guardResult(record, record);
   } });
   const read = () => memory.observe(1, 'doc', { pageId: 'page', title: 'a', trackId: id('a'),
-    rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id('a') });
+    rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id('a'), observedTitle: 'a' });
   const older = read();
   blocked(await read());
   release();
@@ -335,7 +340,7 @@ test('a failed newer guard read still supersedes an older observation', async ()
 
 test('new title evidence during a guard outage survives recovery alongside the stored conflict', async () => {
   let saved = null, outage = false;
-  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+  const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
     if (outage) return [];
     if (record) saved = record;
     return guardResult(saved, record);
@@ -359,13 +364,13 @@ test('new title evidence during a guard outage survives recovery alongside the s
 test('an unreadable page revokes the earlier rating epoch and cannot restart a loading URL', async () => {
   for (const initial of [false, true]) {
     let saved = null, fail = false;
-    const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+    const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
       if (fail) return [];
       if (record) saved = record;
       return guardResult(saved, record);
     } });
     const read = api => memory.observe(1, 'doc', { pageId: 'page', title: 'a', trackId: id('a'),
-      rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id(api) });
+      rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id(api), observedTitle: api });
     const original = initial && await read('a');
     memory.clear();
     fail = true;
@@ -388,7 +393,7 @@ test('an ID whose title was evicted before the first conflict requires fresh evi
     confirmed(await show('c'), 'c');
     for (const song of 'defghijklmno'.slice(0, count)) confirmed(await show(song), song);
     blocked(await show('c', 'b', ''));
-    confirmed(await show('x', 'x', ''), 'x');
+    confirmed(await show('x'), 'x');
     blocked(await show('c', 'b', ''));
     if (count < 8) confirmed(await show('c', 'c', ''), 'c');
     else blocked(await show('c', 'c', ''));
@@ -397,25 +402,21 @@ test('an ID whose title was evicted before the first conflict requires fresh evi
   }
 });
 
-test('an accepted bar title constrains its own ID across detours without an API title', async () => {
+test('a verified title constrains its own ID across detours when API data disappears', async () => {
   for (const url of [true, false]) for (const detourFirst of [true, false]) {
     let guard;
-    const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+    const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
       if (record) guard = structuredClone(record);
       return guardResult(guard, record);
     } });
     const read = (title, api, observedTitle) => memory.observe(1, 'doc', {
       pageId: 'p', title, trackId: url ? id(api) : '', rating: 'LIKE', volume: 37, playing: true,
     }, memory.begin(), { observedTrackId: id(api), observedTitle });
-    const original = await read('c', 'c');
+    const original = await read('c', 'c', 'c');
     confirmed(original, 'c');
-    if (!detourFirst) {
-      blocked(await read('b', 'c'));
-      // Two bar advances but only one ID change can be a label ahead
-      // of the player. Require evidence before authorizing this detour.
-      blocked(await read('d', 'd'));
-      confirmed(await read('d', 'd', 'd'), 'd');
-    } else confirmed(await read('d', 'd'), 'd');
+    if (!detourFirst) blocked(await read('b', 'c'));
+    blocked(await read('d', 'd'));
+    confirmed(await read('d', 'd', 'd'), 'd');
     memory.clear();
     blocked(await read('b', 'c'));
     blocked(await read('b', 'c', '  '));
@@ -428,13 +429,14 @@ test('an accepted bar title constrains its own ID across detours without an API 
   }
 });
 
-test('a bar title cannot corroborate an ID-only switch or break a long titleless queue', async () => {
+test('a shared title needs evidence for each ID and cannot unlock a long titleless queue', async () => {
   const read = documentReader();
-  confirmed(await read('a', 'a', 'a'), 'a');
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
+  blocked(await read('a', 'b', 'b'));
   assert.equal(tracks.knownTrackId(await read('a', 'b', 'b', 'a')), id('b'));
-  blocked(await read('a', 'a', 'a'));
+  confirmed(await read('a', 'a', 'a'), 'a');
   for (let cycle = 0; cycle < 2; cycle++) {
-    for (const song of 'cdefghijklmnop') confirmed(await read(song, song, song), song);
+    for (const song of 'cdefghijklmnop') blocked(await read(song, song, song));
   }
 });
 
@@ -459,15 +461,15 @@ test('a failed guard write reaches the same page before a fresh worker reads it'
       alternateWrites++;
       return { ok: true };
     } };
-    let memory = tracks.createTrackMemory(null, scripting, tabs);
+    let memory = tracks.createTrackMemory(scripting, tabs);
     const read = (title, api, observedTitle) => memory.observe(1, 'doc', {
       pageId: 'page', title, trackId: id(api), rating: 'LIKE', volume: 37, playing: true,
     }, memory.begin(), { observedTrackId: id(api), observedTitle });
-    confirmed(await read('a', 'a', 'a'), 'a');
+    confirmed(await read('a', 'a', 'a', 'a'), 'a');
     outage = true;
     blocked(await read('b', 'c', 'c'));
     outage = false;
-    memory = tracks.createTrackMemory(null, scripting, tabs);
+    memory = tracks.createTrackMemory(scripting, tabs);
     blocked(await read('b', 'c'));
     confirmed(await read('c', 'c'), 'c');
     assert.equal(alternateWrites, 1);
@@ -476,14 +478,14 @@ test('a failed guard write reaches the same page before a fresh worker reads it'
 
 test('a missing backup acknowledgement keeps the song unavailable and retries the write', async () => {
   let attempts = 0;
-  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+  const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
     return record ? [] : guardResult(null);
   } }, { async sendMessage() {
     if (++attempts === 1) throw new Error('no receiver');
     return { ok: attempts > 2 };
   } });
   const read = () => memory.observe(1, 'doc', { pageId: 'p', title: 'a', trackId: id('a'),
-    rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id('a') });
+    rating: 'LIKE', volume: 37, playing: true }, memory.begin(), { observedTrackId: id('a'), observedTitle: 'a' });
   blocked(await read());
   assert.equal(memory.pending(1, 'doc'), true);
   blocked(await read());
@@ -495,7 +497,7 @@ test('a missing backup acknowledgement keeps the song unavailable and retries th
 test('long queues without API titles can loop in every update order without accepting a stale label', async () => {
   for (const count of [8, 9, 14]) for (const order of ['title', 'id', 'together']) for (const url of [true, false]) {
     let guard;
-    const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+    const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
       if (record) guard = structuredClone(record);
       return guardResult(guard, record);
     } });
@@ -512,8 +514,8 @@ test('long queues without API titles can loop in every update order without acce
           blocked(await read(song, 'unrelated'));
         }
         const state = await read(song, song);
-        confirmed(state, song);
-        assert.equal(Object.hasOwn(state, 'barKeys'), false);
+        blocked(state);
+        assert.deepEqual(guard.titlesById, []);
         last = song;
       }
     }
@@ -527,7 +529,8 @@ test('a regular title-first loop cannot permanently disable a song after eight o
   let last;
   for (let lap = 0; lap < 3; lap++) for (const song of 'abcdefghi') {
     if (last) blocked(await read(song, last, last));
-    confirmed(await read(song, song, song), song);
+    blocked(await read(song, song, song));
+    confirmed(await read(song, song, song, song), song);
     last = song;
   }
 });
@@ -555,7 +558,7 @@ function interruptedDocument() {
     return guardResult(pages.get(page), record);
   } };
   const tabs = { async sendMessage() { throw new Error('no receiver'); } };
-  const start = () => tracks.createTrackMemory(null, scripting, tabs, session);
+  const start = () => tracks.createTrackMemory(scripting, tabs, session);
   let worker = start();
   return { faults, pending, restart() { worker = start(); }, close: tab => worker.remove(tab),
     read: (page, title, song, observedTitle, tab = 1, url = song) => worker.observe(tab, page, {
@@ -587,7 +590,7 @@ test('recovery isolates documents, preserves the latest failed update and clears
   blocked(await read('second-tab', 'b', 'c', 'c', 2));
   restart();
   faults.write = false;
-  confirmed(await read('new', 'b', 'b'), 'b');
+  confirmed(await read('new', 'b', 'b', 'b'), 'b');
   blocked(await read('doc', 'b', 'c'));
   confirmed(await read('doc', 'c', 'c'), 'c');
   restart();
@@ -648,26 +651,27 @@ test('a pending label cannot follow a second ID before the first transition sett
   for (const [url, api] of [['b', 'a'], ['a', 'b'], ['b', '']]) {
     for (const destination of ['b', 'c']) for (const withUrl of [false, true]) {
       const read = documentReader();
-      confirmed(await read('a', 'a', 'a'), 'a');
+      confirmed(await read('a', 'a', 'a', 'a'), 'a');
       blocked(await read('b', url, api));
       blocked(await read('', '', ''));
       const next = title => read(title, withUrl ? destination : '', destination);
       if (destination !== 'b') for (let i = 0; i < 3; i++) blocked(await next('b'));
-      confirmed(await next(destination), destination);
+      blocked(await next(destination));
+      confirmed(await read(destination, withUrl ? destination : '', destination, destination), destination);
     }
   }
 });
 
 test('a pending label survives a restart and a matching API title can settle a shared name', async () => {
   let guard;
-  const memory = tracks.createTrackMemory(null, { async executeScript({ args: [, record] }) {
+  const memory = tracks.createTrackMemory({ async executeScript({ args: [, record] }) {
     if (record) guard = structuredClone(record);
     return guardResult(guard, record);
   } });
   const read = (title, url, api, observedTitle) => memory.observe(1, 'doc', {
     pageId: 'page', title, trackId: id(url), rating: 'LIKE', volume: 37, playing: true,
   }, memory.begin(), { observedTrackId: id(api), observedTitle });
-  confirmed(await read('a', 'a', 'a'), 'a');
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
   blocked(await read('b', 'b', 'a', 'a'));
   memory.clear();
   blocked(await read('b', 'c', 'c'));
@@ -678,7 +682,7 @@ test('a pending label survives a restart and a matching API title can settle a s
 
 test('a failed page read followed by a restart preserves both new and stored contradictions', async () => {
   const { read, faults, restart, pending } = interruptedDocument();
-  confirmed(await read('doc', 'a', 'a'), 'a');
+  confirmed(await read('doc', 'a', 'a', 'a'), 'a');
   blocked(await read('doc', 'wrong', 'b', 'b'));
   restart();
   faults.read = true;
@@ -706,7 +710,8 @@ test('an unreadable guard stays pending until the original page is read and the 
   blocked(await read('doc', 'a', 'a', 'a'));
   assert.equal(pending.size, 1);
   faults.read = false;
-  assert.equal(tracks.knownTrackId(await read('other', 'b', 'c')), id('c'));
+  blocked(await read('other', 'b', 'c'));
+  assert.equal(tracks.knownTrackId(await read('other', 'b', 'c', 'b')), id('c'));
   restart();
   faults.write = true;
   blocked(await read('doc', 'a', 'a'));
@@ -721,7 +726,7 @@ test('an unreadable guard stays pending until the original page is read and the 
 
 test('a transient session outage cannot displace earlier unreadable page evidence', async () => {
   const { read, faults, restart, pending } = interruptedDocument();
-  confirmed(await read('doc', 'a', 'a'), 'a');
+  confirmed(await read('doc', 'a', 'a', 'a'), 'a');
   restart();
   faults.read = true;
   blocked(await read('doc', 'bad', 'c', 'c'));
@@ -737,19 +742,20 @@ test('a transient session outage cannot displace earlier unreadable page evidenc
   for (const song of 'cde') confirmed(await read('doc', song, song), song);
 });
 
-test('a rapid skip during a failed read keeps the intermediate label after a restart', async () => {
+test('a rapid skip during a failed read cannot authorize the intermediate label after restart', async () => {
   const { read, faults, restart } = interruptedDocument();
-  confirmed(await read('doc', 'a', 'a'), 'a');
+  confirmed(await read('doc', 'a', 'a', 'a'), 'a');
   restart();
   faults.read = true;
   blocked(await read('doc', 'b', 'a', '', 1, 'b'));
   restart();
   faults.read = false;
   blocked(await read('doc', 'b', 'c'));
-  confirmed(await read('doc', 'c', 'c'), 'c');
+  blocked(await read('doc', 'c', 'c'));
+  confirmed(await read('doc', 'c', 'c', 'c'), 'c');
 });
 
-test('overlapping skips never rate an intermediate label and always recover when the streams converge', async () => {
+test('overlapping skips need both aligned streams and ID-specific evidence', async () => {
   for (const fields of ['TTUUII', 'TTII']) {
     const sequences = orders(fields);
     assert.equal(sequences.length, fields.includes('U') ? 90 : 6);
@@ -757,11 +763,12 @@ test('overlapping skips never rate an intermediate label and always recover when
       const read = documentReader();
       const values = { T: 'a', U: fields.includes('U') ? 'a' : '', I: 'a' };
       const sample = () => read(values.T, values.U, values.I, titles.includes(values.I) ? values.I : '');
-      confirmed(await sample(), 'a');
+      if (titles.includes('a')) confirmed(await sample(), 'a');
+      else blocked(await sample());
       for (const field of order) {
         values[field] = values[field] === 'a' ? 'b' : 'c';
         const { T, U, I } = values;
-        const aligned = T === I && (!U || U === I);
+        const aligned = titles.includes(I) && T === I && (!U || U === I);
         for (let retry = 0; retry < 2; retry++) {
           const state = await sample();
           assert.equal(!!state.trackEpoch, aligned, JSON.stringify({ order, titles, values }));
@@ -776,14 +783,15 @@ test('overlapping skips never rate an intermediate label and always recover when
 test('matching URL and player IDs during a failed read still constrain later titleless skips', async () => {
   for (const apiTitle of ['b', '']) {
     const { read, faults, restart } = interruptedDocument();
-    confirmed(await read('doc', 'a', 'a'), 'a');
+    confirmed(await read('doc', 'a', 'a', 'a'), 'a');
     restart();
     faults.read = true;
     blocked(await read('doc', 'b', 'b', apiTitle));
     restart();
     faults.read = false;
     blocked(await read('doc', 'b', 'c'));
-    confirmed(await read('doc', 'c', 'c'), 'c');
+    blocked(await read('doc', 'c', 'c'));
+    confirmed(await read('doc', 'c', 'c', 'c'), 'c');
   }
 });
 
@@ -798,37 +806,43 @@ function* groupedUpdates(start = [0, 0, 0], path = []) {
 test('simultaneous updates cannot authorize a label that is a song ahead or behind', async () => {
   const paths = [...groupedUpdates()];
   assert.equal(paths.length, 409);
-  for (const path of paths) {
-    const read = documentReader();
-    confirmed(await read('a', 'a', 'a'), 'a');
-    for (const [t, u, i] of path) {
-      const state = await read('abc'[t], 'abc'[u], 'abc'[i]);
-      if (t === u && t === i) confirmed(state, 'abc'[i]);
-      else blocked(state);
+  for (const ids of ['abc', 'aba']) for (const labels of ['abc', 'aab', 'abb', 'aba', 'aaa']) {
+    if (ids === 'aba' && labels[2] !== labels[0]) continue;
+    for (const path of paths) {
+      const read = documentReader();
+      confirmed(await read('a', 'a', 'a', 'a'), 'a');
+      for (const [t, u, i] of path) {
+        const state = await read(labels[t], ids[u], ids[i], labels[i]);
+        if (ids[u] === ids[i] && labels[t] === labels[i]) {
+          assert.equal(tracks.restorableTrackId(state), id(ids[i]));
+          assert.ok(state.trackEpoch);
+        } else blocked(state);
+      }
     }
   }
 });
 
-test('player-bar placeholders before the first ID do not count as skipped tracks', async () => {
+test('a player-bar placeholder before the first ID cannot supply title evidence', async () => {
   const read = documentReader();
   blocked(await read('placeholder', '', ''));
   blocked(await read('a', '', ''));
-  confirmed(await read('a', '', 'a'), 'a');
+  blocked(await read('a', '', 'a'));
+  confirmed(await read('a', '', 'a', 'a'), 'a');
 });
 
 test('a matching number of changes cannot override a different song owning the visible title', async () => {
   const read = documentReader();
-  confirmed(await read('a', 'a', 'a'), 'a');
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
   blocked(await read('partial', 'b', 'a'));
   blocked(await read('b', 'c', 'b', 'b'));
   blocked(await read('b', 'c', 'c'));
   confirmed(await read('c', 'c', 'c', 'c'), 'c');
 });
 
-test('a previous bar digest cannot settle a shared title during a skip between two owners', async () => {
+test('an earlier bar observation cannot settle a shared title between two owners', async () => {
   const read = documentReader();
-  confirmed(await read('c', 'c', 'c'), 'c');
-  confirmed(await read('a', 'a', 'a'), 'a');
+  blocked(await read('c', 'c', 'c'));
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
   blocked(await read('c', 'c', 'b', 'c'));
   blocked(await read('c', 'c', 'c'));
   confirmed(await read('c', 'c', 'c', 'c'), 'c');
@@ -838,5 +852,50 @@ test('a watch URL can finish loading after the placeholder label changes before 
   const read = documentReader();
   blocked(await read('placeholder', 'a', ''));
   blocked(await read('a', 'a', ''));
-  confirmed(await read('a', 'a', 'a'), 'a');
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
+});
+
+test('a shared title cannot bind a following label to the intermediate ID', async () => {
+  for (const url of [true, false]) {
+    const read = documentReader();
+    const show = (title, song, direct) => read(title, url ? song : '', song, direct);
+    confirmed(await show('a', 'a', 'a'), 'a');
+    blocked(await show('a', 'b'));
+    for (let retry = 0; retry < 100; retry++) blocked(await show('c', 'b'));
+    blocked(await show('c', 'c'));
+    confirmed(await show('c', 'c', 'c'), 'c');
+    confirmed(await show('c', 'c'), 'c');
+    confirmed(await show('d', 'd', 'd'), 'd');
+  }
+});
+
+test('consistent bar and URL observations never establish a first title binding', async () => {
+  const read = documentReader();
+  for (let retry = 0; retry < 100; retry++) blocked(await read('a', 'a', 'a'));
+  confirmed(await read('a', 'a', 'a', 'a'), 'a');
+});
+
+test('contradictory queue titles invalidate earlier evidence even through a restart', async () => {
+  const { read, faults, restart } = interruptedDocument();
+  confirmed(await read('doc', 'a', 'a', 'a'), 'a');
+  restart();
+  faults.read = true;
+  blocked(await read('doc', 'a', 'a', null));
+  restart();
+  faults.read = false;
+  blocked(await read('doc', 'a', 'a'));
+  confirmed(await read('doc', 'a', 'a', 'a'), 'a');
+});
+
+test('overflow during a page outage cannot resurrect an evicted correction', async () => {
+  const { read, faults, restart } = interruptedDocument();
+  confirmed(await read('doc', 'a', 'a', 'a'), 'a');
+  restart();
+  faults.read = true;
+  blocked(await read('doc', 'a', 'a', 'renamed'));
+  for (const song of 'bcdefghi') blocked(await read('doc', 'bad', song, song));
+  restart();
+  faults.read = false;
+  blocked(await read('doc', 'a', 'a'));
+  confirmed(await read('doc', 'i', 'i'), 'i');
 });

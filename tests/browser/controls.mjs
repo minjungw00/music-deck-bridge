@@ -25,7 +25,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
     }, { port: bridge.port, browser }));
     const music = await context.newPage();
     await music.route('**/*', route => route.request().url() === 'https://music.youtube.com/' ?
-      route.fulfill({ status: 200, contentType: 'text/html', body: fixture(false, 0, false, false, true) }) : route.abort());
+      route.fulfill({ status: 200, contentType: 'text/html', body: fixture(false, 0, false, false, true, 'Fixture song') }) : route.abort());
     await music.goto('https://music.youtube.com/');
     await music.waitForFunction(() => ready && cued);
     await music.evaluate(() => { initialized = true; });
@@ -404,7 +404,7 @@ test('paired controls survive partial player state and ignore inactive duplicate
         rate('DISLIKE');
       };
     });
-    await music.evaluate(() => { index = (index + 1) % tracks.length; });
+    await music.evaluate(() => { index = (index + 1) % tracks.length; playerTitle = 'Next song'; });
     await waitForPlayer(player => player?.title === 'Next song' && player.playerTrackId);
     const mistaken = await worker.evaluate(async () => {
       const { player } = await management.check();
@@ -460,7 +460,7 @@ async function pairedControlFixture(t) {
     };
   }, { port: bridge.port, browser });
   const music = 'https://music.youtube.com/';
-  await context.route(music + '**', route => route.fulfill({ contentType: 'text/html', body: fixture() }));
+  await context.route(music + '**', route => route.fulfill({ contentType: 'text/html', body: fixture(false, 0, false, false, false, 'Fixture song') }));
   const waitFor = async check => {
     const end = performance.now() + 5000;
     while (!await check()) {
@@ -557,7 +557,7 @@ test('ratings wait for a new URL, player ID and visible title to agree', { timeo
   });
   for (const command of ['like', 'dislike']) {
     if (command === 'dislike') {
-      await page.evaluate(() => { index = 1; api.getVideoData = originalVideoData; });
+      await page.evaluate(() => { index = 1; playerTitle = 'Next song'; api.getVideoData = originalVideoData; });
     }
     await expectBlockedRating(worker, waitFor, command);
     assert.equal(await page.evaluate(type => document.body.dataset[type], command), undefined);
@@ -616,7 +616,7 @@ test('ratings without a URL video ID bind to the API song before delivery', { ti
   const page = await context.newPage();
   await page.goto(music);
   await page.waitForFunction(() => ready && cued);
-  await page.evaluate(() => { playerBar.querySelector('.title').textContent = 'Shared title'; });
+  await page.evaluate(() => { playerTitle = 'Shared title'; playerBar.querySelector('.title').textContent = 'Shared title'; });
   await waitFor(() => worker.evaluate(async () => {
     const { player } = await management.check();
     return player?.title === 'Shared title' && !player.playerTrackId;
@@ -693,7 +693,7 @@ test('a missing API reading cannot downgrade a known rating target to labels', {
     await page.evaluate(() => { muted = true; api.getVideoData = () => ({ video_id: '' }); });
     await waitFor(async () => (await live())?.muted);
     await expectBlockedRating(worker, waitFor, type);
-    await page.evaluate(() => { index = 1; api.getVideoData = getId; });
+    await page.evaluate(() => { index = 1; playerTitle = ''; api.getVideoData = getId; });
     await worker.evaluate(() => { release(); globalThis.release = null; });
     assert.equal(await pending, 'player-changed');
     assert.equal(await page.evaluate(type => document.body.dataset[type], type), undefined);
@@ -768,7 +768,7 @@ test('the first standalone popup read shares the document ID learned by sync', {
   const first = await worker.evaluate(async () => (await localPlayer.check()).player);
   assert.equal(first.playerTrackId, undefined);
   assert.equal(first.rating, null);
-  await page.evaluate(() => { index = 1; api.getVideoData = getId; });
+  await page.evaluate(() => { index = 1; playerTitle = ''; api.getVideoData = getId; });
   const result = await worker.evaluate(player => localPlayer.control({ command: 'like',
     playerId: player.id, trackKey: player.key, playerTrackId: player.playerTrackId }), first);
   assert.equal(result.reason, 'player-not-ready');
@@ -875,7 +875,8 @@ test('the last MAIN dispatch rejects a rating after leaving and returning to the
     await page.evaluate(indexToShow => {
       index = indexToShow;
       history.replaceState(null, '', '/watch?v=' + tracks[index]);
-      playerBar.querySelector('.title').textContent = index ? 'Second' : 'Fixture song';
+      playerTitle = index ? 'Second' : 'Fixture song';
+      playerBar.querySelector('.title').textContent = playerTitle;
       document.dispatchEvent(new Event('yt-navigate-finish'));
     }, index);
     await waitFor(async () => (await live())?.key === (index ? 'bbbbbbbbbbb' : 'aaaaaaaaaaa'));
@@ -983,7 +984,7 @@ test('a titleless return and a failed guard injection cannot revive a disputed r
       return send(id, message, options);
     };
   });
-  await observe(2, 'Third', '', 41);
+  await observe(2, 'Third', 'Third', 41);
   await observe(2, 'Second', '', 42);
   assert.equal((await live()).rating, null);
   await observe(3, 'Fourth', '', 43);
@@ -1043,6 +1044,8 @@ test('a nine-song title-first loop rejects stale ratings and recovers through tw
       await observe(i - 1, title, '', volume++);
       assert.equal((await live()).rating, null);
       await observe(i % 9, title, '', volume++);
+      assert.equal((await live()).rating, null);
+      await observe(i % 9, title, title, volume++);
       assert.ok((await live()).trackEpoch);
     }
     await worker.evaluate(() => {
@@ -1096,6 +1099,8 @@ test('a pending label cannot follow two rapid skips to a new rating target', { t
   assert.equal((await worker.evaluate(() => lastPlayer.get())).trackId, '');
   assert.deepEqual(await page.evaluate(() => [document.body.dataset.like, document.body.dataset.dislike]), [undefined, undefined]);
   await observe(2, 'Third', '', 53);
+  assert.equal((await live()).rating, null);
+  await observe(2, 'Third', 'Third', 54);
   assert.equal((await live()).key, 'ccccccccccc');
   assert.equal(await press('like'), 'ok');
   assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
@@ -1145,15 +1150,41 @@ test('the URL can lead two skips and the title can lead the next two without bin
     await observe(2, 'Second', '', 62);
     await expectBlockedRating(worker, waitFor, 'like');
     assert.equal((await worker.evaluate(() => lastPlayer.get())).trackId, '');
-    await observe(2, 'Third', '', 63);
+    await observe(2, 'Third', 'Third', 63);
     assert.equal((await live()).key, 'ccccccccccc');
     await observe(2, 'Fourth', '', 64, 3);
     await observe(2, 'Fifth', '', 65, 3);
     await observe(3, 'Fifth', '', 66);
     await expectBlockedRating(worker, waitFor, 'dislike');
     assert.deepEqual(await page.evaluate(() => [document.body.dataset.like, document.body.dataset.dislike]), [undefined, undefined]);
-    await observe(4, 'Fifth', '', 67);
+    await observe(4, 'Fifth', 'Fifth', 67);
     assert.equal((await live()).key, 'eeeeeeeeeee');
     assert.equal(await press('like'), 'ok');
     assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
   });
+
+test('a repeated title followed by a leading label cannot authorize a rating or restore', { timeout: 30000 }, async t => {
+  const { worker, page, live, observe, waitFor, press } = await trackTransitionFixture(t);
+  await observe(1, 'Fixture song', '', 71);
+  await observe(1, 'Third', '', 72);
+  for (const type of ['like', 'dislike']) await expectBlockedRating(worker, waitFor, type);
+  const [popup, saved] = await worker.evaluate(async () => [(await localPlayer.check()).player, await lastPlayer.get()]);
+  for (const record of [popup, saved]) {
+    assert.equal(record.displayOnly, true);
+    assert.equal(record.trackId, '');
+    assert.equal(record.rating, null);
+  }
+  await observe(2, 'Third', '', 73);
+  assert.equal((await live()).rating, null);
+  await page.evaluate(() => {
+    playerBar.queue.getItems = () => [{ videoId: tracks[1], title: 'Fixture song' }, { videoId: tracks[2], title: 'Third' }];
+    playerBar.queue.getCurrentItemIndex = () => 0;
+  });
+  await observe(2, 'Third', '', 74);
+  assert.equal((await live()).key, 'ccccccccccc');
+  assert.deepEqual(await page.evaluate(() => [document.body.dataset.like, document.body.dataset.dislike]), [undefined, undefined]);
+  assert.equal(await press('like'), 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+  await observe(3, 'Fourth', 'Fourth', 75);
+  assert.equal((await live()).key, 'ddddddddddd');
+});

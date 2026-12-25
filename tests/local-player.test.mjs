@@ -20,7 +20,8 @@ function harness(saved = null, onWait = () => {}) {
     reads.push(options);
     const state = states.get(options.target.tabId);
     if (options.world === 'MAIN') return [{ result: { playing: state.playing, muted: state.muted === true,
-      observedTrackId: state.observedTrackId ?? state.trackId } }];
+      observedTrackId: state.observedTrackId ?? state.trackId,
+      observedTitle: state.apiTitle ?? (options.target.tabId === 1 ? 'Browser song' : 'Installed app song') } }];
     return [{ documentId: state.documentId, result: state }];
   } } };
   const tabCommands = { async perform(command, allowed) {
@@ -223,7 +224,7 @@ test('a saved API ID can reopen as a URL ID while preserving song and playlist c
       const saved = { title: 'Saved', artist: 'Artist', playerTrackId: 'bbbbbbbbbbb', playlistId: 'PLfirst' };
       const h = harness(saved);
       const live = h.states.get(2);
-      Object.assign(live, { title: saved.title, playlistId: change === 'playlist' ? 'PLsecond' : 'PLfirst',
+      Object.assign(live, { title: saved.title, apiTitle: 'Saved', playlistId: change === 'playlist' ? 'PLsecond' : 'PLfirst',
         trackId: change === 'song' ? 'ccccccccccc' : saved.playerTrackId, repeatMode: 'NONE', shuffleEnabled: false });
       h.tabs.length = 0;
       h.beforeDispatch(() => { if (!h.tabs.length) h.tabs.push({ id: 2 }); });
@@ -312,6 +313,7 @@ test('standalone selection cannot target a new URL before both the API and title
   song.pageId = 'page';
   assert.equal((await h.service.check()).player.trackId, 'bbbbbbbbbbb');
   song.trackId = 'ccccccccccc';
+  song.apiTitle = '';
   for (const id of ['', song.trackId, '']) {
     song.observedTrackId = id;
     const { player } = await h.service.check();
@@ -322,5 +324,7 @@ test('standalone selection cannot target a new URL before both the API and title
   song.title = 'Next song';
   assert.equal((await h.service.check()).player.displayOnly, true);
   song.observedTrackId = song.trackId;
+  assert.equal((await h.service.check()).player.displayOnly, true);
+  song.apiTitle = 'Next song';
   assert.equal((await h.service.check()).player.trackId, song.trackId);
 });
