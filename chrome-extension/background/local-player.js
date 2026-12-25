@@ -17,7 +17,7 @@
       } });
       let isolated = (await read())[0];
       if (!isolated?.result) {
-        await chrome.scripting.executeScript({ target, world: 'ISOLATED', files: ['artwork-policy.js', 'content/metadata.js'] });
+        await chrome.scripting.executeScript({ target, world: 'ISOLATED', files: ['artwork-policy.js', 'content/player-reader.js'] });
         isolated = (await read())[0];
       }
       if (!isolated?.result) return null;

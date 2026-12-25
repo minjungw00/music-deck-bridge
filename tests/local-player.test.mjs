@@ -38,7 +38,7 @@ function harness(saved = null, onWait = () => {}) {
   } };
   const context = vm.createContext({ chrome, URL, Date, crypto: globalThis.crypto, MusicDeckArtworkPolicy: artwork,
     MusicDeckCommandPolicy: commandPolicy, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerPriority: playerPriority, MusicDeckPlayerFields: playerFields });
-  for (const file of ['../content/metadata.js', 'last-player.js', 'tab-commands.js', 'local-player.js']) {
+  for (const file of ['../content/player-reader.js', 'last-player.js', 'tab-commands.js', 'local-player.js']) {
     vm.runInContext(readFileSync(new URL(`../chrome-extension/background/${file}`, import.meta.url), 'utf8'), context);
   }
   const lastPlayer = { get: async () => context.MusicDeckLastPlayer.normalize(saved) };

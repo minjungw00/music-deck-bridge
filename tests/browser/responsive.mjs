@@ -27,8 +27,8 @@ async function openPlayer(t) {
       </ytmusic-player-expanding-menu>
     </ytmusic-player-bar>` }));
   await page.goto('https://music.youtube.com/');
-  for (const file of ['artwork-policy.js', 'command-policy.js', 'track-identity.js', 'content/metadata.js', 'content/commands.js',
-    'background/player-playback.js', 'popup/player-selection.js']) {
+  for (const file of ['artwork-policy.js', 'command-policy.js', 'track-identity.js', 'content/player-reader.js', 'content/commands.js',
+    'background/page-controls.js', 'popup/player-selection.js']) {
     await page.addScriptTag({ path: resolve(extension, file) });
   }
   await page.evaluate(() => {

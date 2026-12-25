@@ -1,0 +1,118 @@
+import { resolveBar, mediaFor, apiFor } from './dom.mjs';
+
+// The site mounts independent controls at different times. A property
+// can exist before its owner is ready. Only read-only probes may fall
+// back here. Never retry a write or click after a thrown exception.
+export function observe(read, fallback) {
+  try { return read(); } catch { return fallback; }
+}
+
+export function sameOwner(target, state) {
+  return target.bar === state.bar && target.api === state.api &&
+    (target.api != null || target.media === state.media);
+}
+export function samePlayer(target, state) {
+  if (!sameOwner(target, state) || (Number.isInteger(target.index) && target.index !== state.index)) return false;
+  if (!target.key || target.key === state.key) return true;
+  // A cued player can expose its video ID only after playback starts.
+  return !target.videoId && Boolean(state.videoId) && target.media === state.media &&
+    target.key === target.mediaSource && target.mediaSource === state.mediaSource;
+}
+export function started(state) {
+  return Number.isFinite(state.state) ? state.state === 1 : state.playing && state.media?.readyState >= 2;
+}
+
+// Never bootstrap navigation or guess a toggle from stale media.
+export function canUsePlaybackApi(state, type) {
+  if (type === 'next' || type === 'prev' || !state.ready || !state.apiReady ||
+      !/^[\w-]{11}$/.test(state.videoId) || !(state.media?.readyState >= 2) ||
+      state.media.ended || state.media.error || state.media.paused !== !state.playing ||
+      ![-1, 1, 2].includes(state.state)) return false;
+  try {
+    if (document.querySelector('#movie_player.ad-showing, #movie_player.ad-interrupting') ||
+        state.api.getAdState?.() > 0) return false;
+    return typeof state.api[state.playing ? 'pauseVideo' : 'playVideo'] === 'function';
+  } catch { return false; }
+}
+
+export function playbackTime({ ready, playable, api, media, position }) {
+  if (!ready || !playable || !Number.isFinite(position) || position < 0) return null;
+  let duration;
+  try { duration = api?.getDuration?.(); } catch { /* Use the media element instead. */ }
+  if (!Number.isFinite(duration) || duration <= 0) duration = media?.duration;
+  return Number.isFinite(duration) && duration > 0 ? { positionSeconds: position, durationSeconds: duration } : null;
+}
+
+function readQueue(bar) {
+  try {
+    if (typeof bar?.queue?.getItems !== 'function') return { status: 'unknown' };
+    const items = bar.queue.getItems();
+    return { status: items?.length ? 'ready' : 'empty', items };
+  } catch { return { status: 'error' }; }
+}
+
+// The queue index can lag, and even the selected ID may occur twice.
+// Missing evidence ('') allows a cached title. Conflicts (null) revoke it.
+function currentTitle(video, response, items, id) {
+  if (!id) return '';
+  let match = '';
+  function agrees(value) {
+    if (typeof value !== 'string') return true;
+    const title = value.replace(/\s+/g, ' ').trim();
+    if (!title) return true;
+    if (!match) match = title;
+    return match === title;
+  }
+  const details = response?.videoDetails;
+  if (!agrees(video?.title) || (details?.videoId === id && !agrees(details.title))) return null;
+  const rows = Array.isArray(items) ? items : Object.values(items ?? {});
+  for (const item of rows) {
+    const row = item?.playlistPanelVideoRenderer ??
+      item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer ?? item;
+    if (row?.videoId !== id) continue;
+    const title = row.title;
+    const value = Array.isArray(title?.runs) ? title.runs.map(run => run?.text).join('') : title?.simpleText ?? title;
+    if (!agrees(value)) return null;
+  }
+  return match.slice(0, 256);
+}
+
+export function readPlayer(type, selection, { bar } = resolveBar()) {
+  const barApi = observe(() => bar?.playerApi);
+  const api = [barApi, apiFor(bar)]
+    .find(item => observe(() => typeof item?.getPlayerState === 'function', false));
+  const apiSource = !api ? 'none' : api === barApi ? 'player-bar' : 'movie-player';
+  const media = mediaFor(bar);
+  // A failed readiness or playability check still blocks input.
+  const state = observe(() => api?.getPlayerState());
+  const video = observe(() => api?.getVideoData?.());
+  const videoId = observe(() => video?.video_id) || '';
+  const muted = observe(() => api?.isMuted?.());
+  const time = observe(() => api?.getCurrentTime?.());
+  const apiReady = Boolean(api && Number.isFinite(state) &&
+    observe(() => typeof api.isReady !== 'function' || api.isReady(), false));
+  const response = observe(() => api?.getPlayerResponse?.(), { playabilityStatus: { status: 'ERROR' } });
+  const status = observe(() => response?.playabilityStatus?.status, 'ERROR');
+  const playable = !status || status === 'OK';
+  const playing = Number.isFinite(state) ? state === 1 || state === 3 :
+    Boolean(media && !media.paused && !media.ended);
+  const { status: queue, items } = readQueue(bar);
+  const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
+  const videoTitle = selection?.trackId || type === 'state' || type === 'like' || type === 'dislike'
+    ? observe(() => currentTitle(video, response, items, videoId), null) : '';
+  const queueReady = queue === 'ready' || queue === 'unknown';
+  const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
+  // The popup's state probe checks the same loaded-track toggle route.
+  // Navigation and initial cueing still require a usable queue.
+  const currentTrack = (type === 'toggle' || type === 'play' || type === 'state') &&
+    (playing || (media?.readyState >= 2 && (!api || state === 2)));
+  const ready = Boolean(playable && loaded && (queueReady || currentTrack));
+  const position = Number.isFinite(time) ? time : media?.currentTime;
+  const mediaSource = media?.currentSrc || media?.src || '';
+  return { bar, api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
+    videoTitle,
+    videoId: typeof videoId === 'string' && /^[\w-]{11}$/.test(videoId) ? videoId : '',
+    muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted), mediaPaused: media?.paused,
+    key: videoId || mediaSource,
+    time: position || 0, position };
+}

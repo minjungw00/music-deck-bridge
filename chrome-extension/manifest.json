@@ -23,7 +23,7 @@
         "artwork-policy.js",
         "command-policy.js",
         "track-identity.js",
-        "content/metadata.js",
+        "content/player-reader.js",
         "content/commands.js",
         "content/runtime.js",
         "content.js"

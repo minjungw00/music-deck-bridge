@@ -35,7 +35,7 @@ python -m unittest discover -s tests -p "test_*.py"
 npm run build:chrome
 ```
 
-`check` and `test` rebuild the plugin automatically. `npm ci` installs the pinned official SDK, esbuild and Elgato CLI.
+`check`, `test` and `test:browser` rebuild the player and plugin automatically. `npm ci` installs the pinned official SDK, esbuild and Elgato CLI.
 
 | Check | Coverage |
 | --- | --- |
@@ -59,12 +59,14 @@ CI checks and packages both components on Windows and Ubuntu, including pull req
 | --- | --- |
 | `streamdeck/src/` | Plugin modules; `plugin.cjs` composes domain, application, adapter and presentation layers |
 | `streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/` | Plugin resources and generated `bin/plugin.js`; deployable after `npm run build:plugin` |
-| `chrome-extension/` | Chrome source, loaded unpacked directly; popup/manifest strings are in `_locales/<locale>/messages.json` for each supported UI language |
+| `chrome-extension/` | Load unpacked after `npm run build:player`. Popup and manifest strings are in `_locales/<locale>/messages.json` for each supported UI language |
 | `scripts/package.py` | Explicit package allowlists; add every new runtime resource here |
 | `streamdeck/generate_assets.py` | Geometric brand/action icon source; committed PNGs need no Python packages to build or package |
 | `store-assets/` | Listing copy, source captures, sample popup renderings and sized upload images |
 
-`npm run build:plugin` bundles the official SDK and runtime dependencies into the ignored `bin/plugin.js`. Chrome JavaScript is deployed directly. Its `background.js` loads classic worker modules under `background/`; `content.js` composes modules under `content/`. The manifest's ordered content list is reused for reinjection.
+`npm run build:plugin` bundles the official SDK and runtime dependencies into the ignored `bin/plugin.js`. Run `npm run build:player` before loading the unpacked extension and after editing `chrome-extension/player/`. Reload the extension and refresh existing Music tabs. Chrome and Firefox npm packaging commands build the player automatically.
+
+The player build produces two ignored files. The worker loads `background/page-controls.js` and injects its self-contained function into MAIN. The manifest loads `content/player-reader.js` in the isolated world. Both use the DOM rules in `player/dom.mjs`. Edit the source modules and keep their generated bundles out of Git.
 
 See [code boundaries](architecture.md#code-boundaries) for module ownership, [plugin identity](architecture.md#plugin-identity) for UUIDs/storage and the [versioning policy](versioning.md) for fixed development targets and build metadata. Identifier changes must keep manifests, paths, routing, locales, packaging and tests synchronized.
 
@@ -105,11 +107,11 @@ npx playwright install --with-deps chromium
 npm run test:browser
 ```
 
-For a focused check, run `npm run build:plugin` first. Run `node --test tests/browser/selection.mjs` for saved songs, overlapping tab closures and Deck ratings across URL changes. Run `node --test tests/browser/runtime.mjs` for startup, playback recovery, popup operation and receiver replacement. Each file uses the same temporary Chromium and loopback bridge setup.
+For a focused check, run `npm run build:player` and `npm run build:plugin` first. Run `node --test tests/browser/selection.mjs` for saved songs, overlapping tab closures and Deck ratings across URL changes. Run `node --test tests/browser/runtime.mjs` for startup, playback recovery, popup operation and receiver replacement. Each file uses the same temporary Chromium and loopback bridge setup.
 
 Run `node --test tests/browser/responsive.mjs` for compact layout and menu cases. Use `MDB_TEST_BROWSER=firefox` with a Playwright Firefox installation to exercise the page code in Firefox. This fixture loads the scripts directly.
 
-To run the focused control fixture, build the plugin and run `node tests/browser/controls.mjs`. Set `MDB_TEST_BROWSER=edge` for installed Edge. For other Chromium builds set `MDB_TEST_BROWSER` to `brave`, `opera` or `vivaldi` and `MDB_TEST_EXECUTABLE` to the browser binary. `MDB_TEST_EXTENSION` selects an unpacked directory. Some vendor builds may require a different automation driver.
+To run the focused control fixture, build the player and plugin and run `node tests/browser/controls.mjs`. Set `MDB_TEST_BROWSER=edge` for installed Edge. For other Chromium builds set `MDB_TEST_BROWSER` to `brave`, `opera` or `vivaldi` and `MDB_TEST_EXECUTABLE` to the browser binary. `MDB_TEST_EXTENSION` selects an unpacked directory. Some vendor builds may require a different automation driver.
 
 OpenSSL generates an ephemeral test certificate. Ubuntu CI runs this check automatically.
 

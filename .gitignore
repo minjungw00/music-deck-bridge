@@ -1,6 +1,8 @@
 # Dependencies and build outputs
 node_modules/
 dist/
+chrome-extension/background/page-controls.js
+chrome-extension/content/player-reader.js
 streamdeck/*.sdPlugin/bin/plugin.js
 coverage/
 *.streamDeckPlugin

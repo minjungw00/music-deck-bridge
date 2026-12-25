@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 const candidates = process.platform === 'win32'
   ? [['py', ['-3']], ['python', []]]
   : [['python3', []], ['python', []]];
+if (['chrome', 'firefox', 'firefox-signing'].includes(process.argv[2])) await import('./build-player.mjs');
 const firefoxSigning = process.argv[2] === 'firefox-signing';
 const tool = fileURLToPath(new URL(firefoxSigning ? './firefox_sign.py' : './package.py', import.meta.url));
 const args = process.argv.slice(firefoxSigning ? 3 : 2);
