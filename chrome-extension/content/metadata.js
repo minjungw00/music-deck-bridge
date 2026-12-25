@@ -1,137 +1,33 @@
 'use strict';
 (function (root) {
   const clean = text => text.replace(/\s+/g, ' ').trim();
-  const artistCredit = text => clean(text).split(' • ', 1)[0];
+  const artistCredit = text => clean(text).split(/ •(?: |$)/, 1)[0];
 
-  // The browser delivers one batch even when the player changed several
-  // times. Walk it backwards in a private view of the affected nodes. This
-  // preserves intermediate text, including empty labels, without mutating
-  // the site or cloning custom elements.
-  function interruptedLabels(records, bar, after) {
-    // Keep all class changes in the batch. A node may acquire and lose
-    // a label class without having it at either endpoint.
-    const selector = '.title, .byline';
-    let relevant = false;
-    const changes = [];
-    for (const record of records) {
-      const { target, attributeName, oldValue } = record;
-      if (record.type === 'attributes') {
-        if (target === bar && (attributeName === 'aria-hidden' && oldValue === 'true' ||
-            (attributeName === 'hidden' || attributeName === 'inert') && oldValue !== null)) return true;
-        if (attributeName !== 'class') continue;
-        relevant ||= target.matches(selector) || /(?:^|\s)(?:title|byline)(?:\s|$)/.test(oldValue);
-      } else if (record.type === 'childList') {
-        if ([...record.removedNodes].includes(bar)) return true;
-        relevant ||= target.closest(selector) || [...record.removedNodes, ...record.addedNodes].some(node =>
-          node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector)));
-      } else relevant ||= target.parentElement?.closest(selector);
-      changes.push(record);
-    }
-    if (!relevant || changes.length < 2) return false; // current() compares the endpoints.
-    const children = new Map(), classes = new Map(), data = new Map();
-    const nodes = node => children.get(node) || node.childNodes;
-    function text(node) {
-      if (!node) return '';
-      if (node.nodeType === 3) return data.get(node) ?? node.data;
-      let value = '';
-      for (const child of nodes(node)) value += text(child);
-      return value;
-    }
-    function labels() {
-      let title, fallback, byline;
-      function visit(parent) {
-        for (const node of nodes(parent)) {
-          if (node.nodeType !== 1) continue;
-          const has = name => classes.has(node) ? classes.get(node).includes(name) : node.classList.contains(name);
-          if (has('title')) {
-            fallback ||= node;
-            if (has('ytmusic-player-bar')) title ||= node;
-          }
-          if (has('byline')) byline ||= node;
-          if (!(title && byline)) visit(node);
-          if (title && byline) return;
-        }
-      }
-      visit(bar);
-      return { title: clean(text(title)) || clean(text(fallback)), artist: artistCredit(text(byline)) };
-    }
-    for (let i = changes.length - 1; i >= 0; --i) {
-      const record = changes[i], node = record.target;
-      if (record.type === 'characterData') data.set(node, record.oldValue);
-      else if (record.type === 'attributes') {
-        classes.set(node, (record.oldValue || '').split(/\s+/));
-      } else {
-        const list = children.get(node) || [...node.childNodes];
-        const index = record.previousSibling ? list.indexOf(record.previousSibling) + 1 : 0;
-        list.splice(index, record.addedNodes.length, ...record.removedNodes);
-        children.set(node, list);
-      }
-      const before = labels();
-      if ((before.title && before.title !== after.title) || (before.artist && before.artist !== after.artist)) return true;
-      after = before;
-    }
-    return false;
-  }
-
-  // The first reader (including a popup injection) owns observation for
-  // this document. All readers drain pending changes before using a token.
-  function observeQueue(window, document, location, readLabels, activeBar) {
-    let previous, notify, observedBar, observing = false, firstEpoch;
+  // A document owns one playlist selection. The first list may arrive
+  // after startup. Once a known list is lost or replaced, even returning
+  // to it cannot revive an earlier input. Live inputs also compare IDs.
+  function observePlaylist(window, document, location) {
     const epoch = () => root.crypto?.randomUUID?.();
-    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
-      // Slider ticks and button state changes only need a coalesced sync.
-      if (records.some(r => r.type !== 'attributes' ||
-          ['class', 'hidden', 'inert', 'aria-hidden', 'style'].includes(r.attributeName))) current(undefined, records);
-      else if (observedBar) notify?.(40);
-    });
-    function suspend() {
-      observer?.disconnect();
-      observedBar = undefined;
-      observing = false;
+    const firstEpoch = epoch();
+    let selection, notify;
+    function current() {
+      const playlistId = new URL(location.href).searchParams.get('list') || '';
+      if (selection?.playlistId !== playlistId) {
+        const previous = selection;
+        const playlistEpoch = previous?.playlistId ? epoch() : previous?.playlistEpoch ?? firstEpoch;
+        selection = { playlistId, playlistEpoch };
+        if (previous) notify?.();
+      }
+      return selection;
     }
-    function watch(bar) {
-      if (!observer || (observing && observedBar === bar)) return;
-      suspend();
-      observedBar = bar;
-      observing = true;
-      if (bar) {
-        observer.observe(bar, { childList: true, subtree: true, characterData: true, characterDataOldValue: true,
-          attributeOldValue: true, attributeFilter: ['class', 'aria-hidden', 'inert', 'src', 'title', 'aria-label',
-            'style', 'aria-valuenow', 'aria-pressed', 'like-status', 'aria-disabled', 'disabled', 'hidden', 'icon', 'shuffle-on'] });
-        if (bar.parentElement) observer.observe(bar.parentElement, { childList: true });
-      } else if (document.body) {
-        observer.observe(document.body, { childList: true, subtree: true, characterDataOldValue: true,
-          attributeFilter: ['class', 'hidden', 'aria-hidden', 'inert'], attributeOldValue: true });
-      } else observing = false;
-    }
-    function current(labels, records = observer?.takeRecords?.(), bar = observer ? activeBar() : undefined) {
-      const params = new URL(location.href).searchParams;
-      const playlistId = params.get('list') || '';
-      const trackId = params.get('v') || '';
-      const { title, artist } = labels || readLabels(bar);
-      const next = { playlistId, trackId, title, artist };
-      const listChanged = previous?.playlistId !== playlistId;
-      const departed = !previous || Object.keys(next).some(key => previous[key] && previous[key] !== next[key]) ||
-        (observedBar && bar !== observedBar) || (bar && records?.length && interruptedLabels(records, bar, next));
-      watch(bar);
-      const playlistEpoch = listChanged ? epoch() : previous.playlistEpoch;
-      const queueEpoch = departed ? epoch() : previous.queueEpoch;
-      firstEpoch ??= queueEpoch;
-      const publish = previous && (listChanged || departed);
-      previous = { ...next, playlistEpoch, queueEpoch };
-      if (publish) notify?.(20);
-      else if (records?.length && bar) notify?.(40);
-      return { playlistId, playlistEpoch, queueEpoch };
-    }
-    const navigated = () => current();
-    window.navigation?.addEventListener('currententrychange', navigated);
-    window.addEventListener?.('popstate', navigated);
-    document.addEventListener?.('yt-navigate-finish', navigated);
-    return { current, suspend, get firstEpoch() { return firstEpoch; }, onChange(callback) { notify = callback; } };
+    window.navigation?.addEventListener('currententrychange', current);
+    window.addEventListener?.('popstate', current);
+    document.addEventListener?.('yt-navigate-finish', current);
+    return { current, firstEpoch, onChange(callback) { notify = callback; } };
   }
 
   function createMetadataReader({ document, window, location, navigator }) {
-    const queue = window.__MUSIC_DECK_BRIDGE_QUEUE__ ||= observeQueue(window, document, location, readLabels, activeBar);
+    const playlist = window.__MUSIC_DECK_BRIDGE_PLAYLIST__ ||= observePlaylist(window, document, location);
     const eligibleArt = source => root.MusicDeckArtworkPolicy.parse(source, location.href) !== null;
     function resolveBar() {
       const bars = [...document.querySelectorAll('ytmusic-player-bar')].filter(bar =>
@@ -303,31 +199,30 @@
       if (disliked === 'true') return 'DISLIKE';
       return liked === 'false' && disliked === 'false' ? 'INDIFFERENT' : null;
     }
-    function readLabels(bar = activeBar()) {
-      return { title: text(bar, '.title.ytmusic-player-bar') || text(bar, '.title'),
-        artist: artistCredit(text(bar, '.byline')) };
+    // Only status publication needs artwork, slider and media details.
+    // A command reads its target and, for a rating, the current button state.
+    function track(bar = activeBar()) {
+      const title = text(bar, '.title.ytmusic-player-bar') || text(bar, '.title');
+      const artist = artistCredit(text(bar, '.byline'));
+      const meta = mediaMetadata();
+      return { title: title || meta?.title || '', artist: artist || meta?.artist || '',
+        trackConfirmed: Boolean(title), trackId: new URL(location.href).searchParams.get('v') || '' };
     }
-    function current() {
-      const { bar, ambiguous } = resolveBar();
-      const el = media(bar);
+    function rating({ bar, ambiguous } = resolveBar()) {
       const like = ratingControl('like', bar), dislike = ratingControl('dislike', bar);
       const issues = {};
       if (like.disabled) issues.like = ambiguous ? 'ambiguous' : like.diagnostic.button;
       if (dislike.disabled) issues.dislike = ambiguous ? 'ambiguous' : dislike.diagnostic.button;
-      const meta = mediaMetadata();
-      const labels = readLabels(bar);
-      const playerTitle = labels.title;
-      const title = playerTitle || meta?.title || '';
-      // The wide bar also links the album. Keep the artist credit, including
-      // separators between collaborators, identical to the compact byline.
-      const artist = labels.artist || meta?.artist || '';
+      return { rating: ratingState(like, dislike), ...(Object.keys(issues).length && { controlIssues: issues }) };
+    }
+    function current() {
+      const scope = resolveBar();
+      const { bar } = scope;
+      const el = media(bar);
       return {
         pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,
-        title, artist, ...getCoverWithFallback(bar), rating: ratingState(like, dislike),
-        ...(Object.keys(issues).length && { controlIssues: issues }),
-        trackConfirmed: Boolean(playerTitle),
-        trackId: new URL(location.href).searchParams.get('v') || '',
-        ...queue.current(labels, undefined, bar),
+        ...track(bar), ...getCoverWithFallback(bar), ...rating(scope),
+        ...playlist.current(),
         playing: el ? !el.paused && !el.ended : false,
         playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
         muted: el ? !!el.muted : false,
@@ -340,7 +235,7 @@
           window.matchMedia('(display-mode: window-controls-overlay)').matches,
       };
     }
-    return { current, queueSelection: queue.current, queue,
+    return { current, track, rating, playlist,
       activeBar, media, siteVolume, ratingControl, muteControl };
   }
   root.MusicDeckContentMetadata = Object.freeze({ create: createMetadataReader });

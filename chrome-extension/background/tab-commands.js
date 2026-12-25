@@ -237,11 +237,11 @@
           if (slot.canceled) return false;
           const binding = injected?.[0]?.result;
           const currentPage = typeof binding === 'string' ? binding : binding?.pageId;
-          if (isQueueControl(command.type) && binding?.queueEpoch) {
+          if (queueStartup && binding?.playlistEpoch) {
             // A tab created for this command belongs to it from the first
             // observation. Existing tabs may have an unrelated earlier history.
-            fields.queueEpoch ??= decision.tab ? binding.queueEpoch : binding.firstEpoch;
-            if (fields.queueEpoch !== binding.queueEpoch) return changedDocument();
+            fields.playlistEpoch ??= decision.tab ? binding.playlistEpoch : binding.firstEpoch;
+            if (fields.playlistEpoch !== binding.playlistEpoch) return changedDocument();
           }
           if ((command.restoredTab || decision.waking) && !currentPage) return changedDocument();
           if (pageId && currentPage !== pageId) return changedDocument();

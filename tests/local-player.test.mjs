@@ -27,8 +27,8 @@ function harness(saved = null, onWait = () => {}) {
     const key = [id, state.documentId, state.pageId].join('/');
     if (!documents.has(key)) documents.set(key, {});
     const location = { get href() { return 'https://music.youtube.com/?list=' + (states.get(id).playlistId || ''); } };
-    const { queueSelection } = context.MusicDeckContentMetadata.create({ window: documents.get(key), document: {}, location });
-    return [{ documentId: state.documentId, result: { ...state, ...queueSelection(state) } }];
+    const { playlist } = context.MusicDeckContentMetadata.create({ window: documents.get(key), document: {}, location });
+    return [{ documentId: state.documentId, result: { ...state, ...playlist.current() } }];
   } } };
   const tabCommands = { async perform(command, allowed, diagnostic) {
     assert.equal(service.controlling(command.preferredTabId), command.type !== 'open');
@@ -491,5 +491,20 @@ test('waiting saved queue controls cannot outlive playlist loss and recovery on 
     assert.equal(result.reason || result.ok, playlistId === 'PLsame' ? true : 'player-changed');
     assert.equal(h.inputs.length, Number(playlistId === 'PLsame'));
     assert.equal((await h.service.savedControl(input)).ok, true);
+  }
+});
+
+test('only live queue inputs with a continuous playlist may outlast the displayed song', async () => {
+  for (const command of ['repeat', 'shuffle']) for (const playlistId of ['PLA', '']) {
+    const h = harness();
+    const song = h.states.get(2);
+    Object.assign(song, { playlistId, repeatMode: 'NONE', shuffleEnabled: false });
+    const { player } = await h.service.check();
+    const input = { command, playerId: player.id, trackKey: player.key, ...commandPolicy.targetFields(command, player) };
+    Object.assign(song, { trackId: 'ccccccccccc', title: 'New song', apiTitle: 'New song' });
+    const result = await h.service.control(input);
+    assert.equal(result.reason || result.ok, playlistId ? true : 'player-changed');
+    assert.equal(h.inputs.length, playlistId ? 1 : 0);
+    assert.equal((await h.service.control({ ...input, command: 'like' })).reason, 'player-changed');
   }
 });

@@ -58,7 +58,8 @@ test('each cached-page restoration restarts DOM observation and cancels suspende
     assert.equal(h.intervals.size, 0);
     assert.equal(h.timeouts.size, 0, 'suspended metadata updates must be cancelled');
     const before = h.snapshots.length;
-    h.replaceBar();
+    // The cache can restore the same DOM node with its observer disconnected.
+    if (cycle === 1) h.replaceBar();
     h.event('pageshow', false); await flush();
     assert.equal(h.snapshots.length, before, 'ordinary pageshow must not resume a cached runtime');
     h.event('pageshow', true); await flush();

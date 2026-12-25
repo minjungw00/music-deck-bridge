@@ -250,7 +250,7 @@ test('a local refresh keeps live legacy bridge metadata ahead of a saved track',
 });
 
 test('popup queue controls select the bridge or the matching standalone player', async () => {
-  const local = { ...playerState({ repeatMode: 'ONE', shuffleEnabled: false, playlistEpoch: 'local', queueEpoch: 'current' }), mode: 'local', popupQueueControls: true };
+  const local = { ...playerState({ repeatMode: 'ONE', shuffleEnabled: false, playlistEpoch: 'local', playlistId: 'PLsame' }), mode: 'local', popupQueueControls: true };
   const h = harness({ local }); await h.ready();
   await showState(h, playerState());
   assert.equal(h.element('repeat').attrs['aria-label'], 'repeatOne');
@@ -258,7 +258,7 @@ test('popup queue controls select the bridge or the matching standalone player',
   const shuffle = h.element('shuffle').click();
   const standalone = h.take('local-control');
   assert.equal(standalone.playlistEpoch, 'local');
-  assert.equal(standalone.queueEpoch, 'current');
+  assert.equal(standalone.playlistId, 'PLsame');
   assert.equal(standalone.command, 'shuffle');
   assert.equal(standalone.trackKey, local.player.key);
   standalone.resolve({ ok: true, queueReordered: true }); await shuffle;
@@ -267,21 +267,21 @@ test('popup queue controls select the bridge or the matching standalone player',
   if (h.requests.some(request => request.type === 'check')) {
     h.take('check').resolve(playerState()); await flush();
   }
-  await showState(h, { ...playerState({ repeatMode: 'ALL', shuffleEnabled: true, playlistEpoch: 'bridge', queueEpoch: 'current', trackEpoch: 'live' }), popupQueueControls: true });
+  await showState(h, { ...playerState({ repeatMode: 'ALL', shuffleEnabled: true, playlistEpoch: 'bridge', playlistId: 'PLsame', trackEpoch: 'live' }), popupQueueControls: true });
   assert.equal(h.element('repeat').attrs['aria-label'], 'repeatAll');
   assert.equal(h.element('shuffle').attrs['aria-pressed'], 'true');
   const repeat = h.element('repeat').click();
   const paired = h.take('control');
   assert.equal(paired.playlistEpoch, 'bridge');
-  assert.equal(paired.queueEpoch, 'current');
-  assert.equal(paired.trackEpoch, 'live');
+  assert.equal(paired.playlistId, 'PLsame');
+  assert.equal(paired.trackEpoch, undefined);
   assert.equal(paired.command, 'repeat');
   paired.resolve({ ok: true }); await repeat;
   if (h.requests.some(request => request.type === 'check')) {
     h.take('check').resolve(playerState()); await flush();
   }
-  await showState(h, playerState({ playlistEpoch: 'local', queueEpoch: 'older' }));
-  assert.equal(h.element('repeat').disabled, true, 'fallback cannot adopt a later visit to the same song');
+  await showState(h, playerState({ playlistEpoch: 'local', playlistId: 'PLother' }));
+  assert.equal(h.element('repeat').disabled, true, 'fallback cannot adopt a different playlist');
   await showState(h, playerState({ playlistEpoch: 'older' }));
   assert.equal(h.element('shuffle').disabled, true, 'fallback cannot adopt a newer playlist on the same song');
   h.setLocal({ ...local, player: { ...local.player, id: '13' } });

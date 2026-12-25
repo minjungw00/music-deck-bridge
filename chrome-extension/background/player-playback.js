@@ -321,13 +321,13 @@
       }
       return true;
     }
-    // Playback can acquire an ID during startup. A pending queue action
-    // must not inherit a different song while waiting for the menu.
+    // Without a playlist ID or an API song ID, keep a conservative
+    // fallback while the compact menu opens.
     function pendingTrack(bar) {
       const text = selector => bar?.querySelector(selector)?.textContent?.trim() || '';
       const id = new URLSearchParams(globalThis.location?.search).get('v');
       return { id: /^[\w-]{11}$/.test(id || '') ? id : '',
-        title: text('.title.ytmusic-player-bar') || text('.title'), byline: text('.byline').split(' • ', 1)[0] };
+        title: text('.title.ytmusic-player-bar') || text('.title'), byline: text('.byline').replace(/\s+/g, ' ').split(/ •(?: |$)/, 1)[0] };
     }
     function samePendingTrack(target, current) {
       const before = target.pendingTrack;
@@ -368,11 +368,11 @@
       const beforeDeadline = deadlineGuard();
       const target = readPlayer();
       target.playlistId = playlistId ?? currentPlaylist();
-      if (!target.videoId || !selection) target.pendingTrack = pendingTrack(target.bar);
+      if (!target.playlistId && !target.videoId) target.pendingTrack = pendingTrack(target.bar);
       // Latch departures even while waiting behind another menu operation.
       // MAIN may also run without an isolated selection on older receivers.
       const observe = () => {
-        if (currentPlaylist() !== target.playlistId || !samePendingTrack(target, readPlayer())) target.changed = true;
+        if (currentPlaylist() !== target.playlistId) target.changed = true;
       };
       const events = selection ? [] : [
         [globalThis.navigation, 'currententrychange'], [globalThis, 'popstate'], [document, 'yt-navigate-finish'],
@@ -404,11 +404,13 @@
       const { bar, button, opener, menu, owner, mode } = before;
       const matches = (confirmedInput = false) => {
         const current = readPlayer();
-        // Shuffling can move the current song to another queue index.
+        if (!matchesSelection(current) || !samePlaylist() || current.bar !== bar || !current.playable) return false;
+        // The playlist owns its modes across automatic song changes. A saved
+        // input still has the independent song check in matchesSelection.
+        if (target.playlistId) return sameOwner(target, current);
+        if (target.pendingTrack && !samePendingTrack(target, current)) return false;
         const moved = confirmedInput && type === 'shuffle' && target.key && target.key === current.key;
-        return matchesSelection(current) && samePlaylist() && current.bar === bar && current.playable &&
-          (!target.pendingTrack || samePendingTrack(target, current)) &&
-          samePlayer(moved ? { ...target, index: undefined } : target, current);
+        return samePlayer(moved ? { ...target, index: undefined } : target, current);
       };
       if (!target.playable || !matches()) return changed;
       let interrupted = false, dispatched = false;

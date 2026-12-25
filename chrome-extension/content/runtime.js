@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  function startContentRuntime({ chrome, document, events, current, queue, createCommands, pageId }) {
+  function startContentRuntime({ chrome, document, events, current, activeBar, onPlaylistChange, createCommands, pageId }) {
     let active = true;
     const command = createCommands({ isActive: () => active, scheduleSync });
     const browserRequests = new Map();
@@ -80,6 +80,7 @@
       inFlight = true;
       lastSynced = ticks();
       try {
+        if (observer) observePlayerBar(activeBar());
         const state = current();
         submittedTrack = selection(state);
         const result = await chrome.runtime.sendMessage({ type: 'sync', state });
@@ -122,12 +123,30 @@
       }
     }
     let clock = null;
+    // DOM mutations request a fresh snapshot. They carry no command
+    // authority and need no mutation history or label reconstruction.
+    // A missing player resolves to undefined. Use null for a disconnected observer.
+    let observedBar = null;
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
+      if (observedBar || activeBar()) scheduleSync(40);
+    });
+    function observePlayerBar(bar) {
+      if (bar === observedBar) return;
+      observer.disconnect();
+      if (bar) observer.observe(bar, { childList: true, subtree: true, characterData: true, attributes: true,
+        attributeFilter: ['class', 'aria-hidden', 'inert', 'src', 'title', 'aria-label', 'style', 'aria-valuenow', 'aria-pressed', 'like-status',
+          'aria-disabled', 'disabled', 'hidden', 'icon', 'shuffle-on'] });
+      // Observe direct replacement without watching mutations across the whole site.
+      if (bar?.parentElement) observer.observe(bar.parentElement, { childList: true });
+      if (!bar && document.body) observer.observe(document.body, { childList: true, subtree: true });
+      observedBar = bar;
+    }
     function startSynchronization() {
       clock = setInterval(synchronize, 800); // status fallback; browsers throttle idle tabs
       void synchronize();
       void listen();
     }
-    queue.onChange(scheduleSync);
+    onPlaylistChange?.(() => scheduleSync(20));
     document.addEventListener('volumechange', () => scheduleSync(60), true);
     document.addEventListener('change', event => {
       if (event.target?.matches?.('#volume-slider, #expand-volume-slider')) scheduleSync(60);
@@ -145,7 +164,8 @@
       } catch { /* The extension context can already be gone during shutdown. */ }
       active = false;
       listenerGeneration++;
-      queue.suspend();
+      observer?.disconnect();
+      observedBar = null;
       clearInterval(clock);
       clearTimeout(syncTimer);
       syncTimer = null;

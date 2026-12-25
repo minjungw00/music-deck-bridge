@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { matchesTarget, queueEpochs, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
+  const { matchesTarget, matchesLivePlayer, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
   const { normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, restoreArtist, artistStatus, createTrackMemory } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
@@ -13,7 +13,7 @@
       const target = { tabId: tab.id, frameIds: [0] };
       const read = () => chrome.scripting.executeScript({ target, world: 'ISOLATED', func: () => {
         const reader = globalThis.MusicDeckContentMetadata?.create({ document, window, location, navigator });
-        return reader ? { ...reader.current(), firstEpoch: reader.queue.firstEpoch } : null;
+        return reader ? { ...reader.current(), firstEpoch: reader.playlist.firstEpoch } : null;
       } });
       let isolated = (await read())[0];
       if (!isolated?.result) {
@@ -30,8 +30,9 @@
       // A concurrent periodic sync may have overtaken this read. Retry the
       // observation once, before selecting a tab or dispatching any input.
       if (!state && retry) return snapshot(tab, identities.begin(), createdForQueue, false);
-      const binding = { pageId: data.pageId, id: String(tab.id), ...queueEpochs(state || data) };
-      if (createdForQueue && firstEpoch !== binding.queueEpoch) return { lost: true };
+      const binding = { pageId: data.pageId, id: String(tab.id), playlistEpoch: data.playlistEpoch,
+        ...(state?.trackEpoch && { trackEpoch: state.trackEpoch }) };
+      if (createdForQueue && firstEpoch !== binding.playlistEpoch) return { lost: true };
       if (!state || !data.title) return { pending: true, ...binding };
       const record = root.MusicDeckLastPlayer.normalize(state);
       if (!record) return null;
@@ -62,8 +63,6 @@
           target.pageId ??= selected.pageId;
           if (target.tabId !== Number(selected.id) || target.pageId !== selected.pageId) return { lost: true };
           if (target.queue) {
-            target.queueEpoch ??= selected.queueEpoch;
-            if (target.queueEpoch !== selected.queueEpoch) return { lost: true };
             target.playlistEpoch ??= selected.playlistEpoch;
             if (target.playlistEpoch !== selected.playlistEpoch) return { lost: true };
           }
@@ -99,9 +98,10 @@
         return { ok: false, reason: 'player-not-ready' };
       }
       const started = now();
-      const matches = (result, target) => result.player?.id === String(playerId) && result.player?.key === trackKey &&
-        (!savedId || (restorableTrackId(result.player) === savedId && target.trackEpoch &&
-          target.trackEpoch === result.player.trackEpoch)) && matchesTarget(command, target, result.player);
+      const matches = (result, target) => result.player?.id === String(playerId) &&
+        matchesLivePlayer(command, target, trackKey, result.player) &&
+        (!savedId || (result.player.key === trackKey && restorableTrackId(result.player) === savedId && target.trackEpoch &&
+          target.trackEpoch === result.player.trackEpoch));
       const selected = await check(binding);
       if (!matches(selected, input)) return { ok: false, reason: 'player-changed' };
       const reason = unavailable(command, selected.player);

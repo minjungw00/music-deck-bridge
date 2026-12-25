@@ -886,25 +886,25 @@ test('queued URL ratings keep the first browser credit even with an older sender
   }
 });
 
-test('queue startup retries bind missing fields once and keep each until delivery', async () => {
+test('queue retries bind the first observed playlist without adopting a song', async () => {
   for (const type of ['repeat', 'shuffle']) {
-    const epochs = [];
-    const h = harness({ tabs: [{ id: 7 }], pageId: 'doc', response({ command }) {
-      epochs.push([command.queueEpoch, command.playlistEpoch, command.trackEpoch]);
-      if (epochs.length === 1) return { ok: false, retry: true, queueEpoch: 'initial' };
-      return epochs.length === 4 ? { ok: true } : { ok: false, retry: true, queueEpoch: 'later',
-        playlistEpoch: 'list', trackEpoch: 'song' };
+    const targets = [];
+    const h = harness({ tabs: [{ id: 7 }], pageId: { pageId: 'doc', playlistEpoch: 'initial' }, response({ command }) {
+      targets.push([command.playlistEpoch, command.playlistId, command.trackEpoch]);
+      if (targets.length === 1) return { ok: false, retry: true, playlistEpoch: 'initial' };
+      return targets.length === 4 ? { ok: true } : { ok: false, retry: true,
+        playlistEpoch: 'initial', playlistId: 'list', trackEpoch: 'song' };
     } });
     assert.equal(await h.api.performBrowserCommand({ type, queueStartup: true, source: 'deck' }), true);
-    assert.deepEqual(epochs, [[undefined, undefined, undefined], ['initial', undefined, undefined],
-      ['initial', 'list', 'song'], ['initial', 'list', 'song']]);
+    assert.deepEqual(targets, [['initial', undefined, undefined], ['initial', undefined, undefined],
+      ['initial', 'list', undefined], ['initial', 'list', undefined]]);
   }
 });
 
 test('a newly created tab remembers departures before injection while an existing tab starts at injection', async () => {
   for (const type of ['repeat', 'shuffle']) for (const created of [true, false]) {
     const h = harness({ tabs: created ? [] : [{ id: 7 }],
-      pageId: { pageId: 'doc', firstEpoch: 'initial', queueEpoch: 'current' } });
+      pageId: { pageId: 'doc', firstEpoch: 'initial', playlistEpoch: 'current' } });
     const diagnostic = {};
     const ok = await h.api.performBrowserCommand({ type, queueStartup: true, source: 'deck' }, undefined, diagnostic);
     assert.equal(ok, !created);
@@ -912,6 +912,6 @@ test('a newly created tab remembers departures before injection while an existin
     if (created) {
       assert.equal(diagnostic.reason, 'player-changed');
       assert.equal(inputs.length, 0);
-    } else assert.equal(inputs[0][2].command.queueEpoch, 'current');
+    } else assert.equal(inputs[0][2].command.playlistEpoch, 'current');
   }
 });

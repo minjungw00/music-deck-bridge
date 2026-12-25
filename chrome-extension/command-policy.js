@@ -20,17 +20,20 @@
       ...(player?.trackEpoch && { trackEpoch: player.trackEpoch }),
     };
     if (isQueueControl(type)) return {
-      ...queueEpochs(player),
+      ...(player?.playlistEpoch && { playlistEpoch: player.playlistEpoch }),
+      ...(!player?.playlistId && player?.trackEpoch && { trackEpoch: player.trackEpoch }),
       ...(player?.playlistId && { playlistId: player.playlistId }),
     };
     return {};
   }
-  function queueEpochs(player) {
-    return {
-      ...(player?.trackEpoch && { trackEpoch: player.trackEpoch }),
-      ...(player?.queueEpoch && { queueEpoch: player.queueEpoch }),
-      ...(player?.playlistEpoch && { playlistEpoch: player.playlistEpoch }),
-    };
+  // Only an uninterrupted, identified live playlist can outlast a
+  // song. Saved restores always require their independent song guard.
+  function followsPlaylist(type, input) {
+    return isQueueControl(type) && Boolean(input?.playlistId && input.playlistEpoch) && !input.savedTrackId;
+  }
+  function matchesLivePlayer(type, input, key, player) {
+    return !!player && typeof key === 'string' && key.length > 0 &&
+      (key === player.key || followsPlaylist(type, input)) && matchesTarget(type, input, player);
   }
   // A saved command can create a tab. Bind every such request to the
   // displayed song, including queue, transport and volume controls.
@@ -41,6 +44,7 @@
       ...(player?.trackId && player.artist && { savedArtist: player.artist }) };
   }
   function matchesTarget(type, input, player) {
+    if (isQueueControl(type) && input?.playlistEpoch && !input.playlistId && player?.playlistId && !input.queueStartup) return false;
     return Object.entries(targetFields(type, input)).every(([key, value]) => player?.[key] === value);
   }
   const isVolumeAdjustment = type => volumeAdjustments.has(type);
@@ -103,7 +107,7 @@
     }
     return { current, deadlines, issued, expiresAt };
   }
-  const api = Object.freeze({ queueEpochs, targetFields, savedTargetFields, matchesTarget, ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
+  const api = Object.freeze({ followsPlaylist, matchesLivePlayer, targetFields, savedTargetFields, matchesTarget, ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
     isVolumeCommand, isPlaybackCommand, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;

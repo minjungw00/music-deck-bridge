@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { isRatingCommand, isQueueControl, matchesTarget } = root.MusicDeckCommandPolicy;
+  const { isRatingCommand, isQueueControl, matchesLivePlayer } = root.MusicDeckCommandPolicy;
   const { unreadableVolume, observedVolume, restorableTrackId, normalizeTrackId } = root.MusicDeckTrackIdentity;
 
   function selectStatus(bridgeStatus, localStatus) {
@@ -43,8 +43,7 @@
 
   function commandPlayer(command, { player, queueSupported }, local) {
     if (!isQueueControl(command) || player?.mode !== 'bridge' || queueSupported) return player;
-    return local && local.id === player.id && local.key === player.key &&
-      matchesTarget(command, player, local) ? { ...local, mode: 'local' } : null;
+    return local && local.id === player.id && matchesLivePlayer(command, player, player.key, local) ? { ...local, mode: 'local' } : null;
   }
 
   function issueKey(command, player) {

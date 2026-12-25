@@ -1,7 +1,7 @@
 'use strict';
 const http = require('node:http');
 const protocol = require('../../../chrome-extension/protocol.js');
-const { matchesTarget, isPopupCommand, isRatingCommand, isVolumeAdjustment } = require('../../../chrome-extension/command-policy.js');
+const { matchesLivePlayer, isPopupCommand, isRatingCommand, isVolumeAdjustment } = require('../../../chrome-extension/command-policy.js');
 const { normalizeTrackId } = require('../../../chrome-extension/track-identity.js');
 const { validOrigin } = require('../domain/credentials.cjs');
 const { isPlayerStale, trackKey } = require('../domain/player-state.cjs');
@@ -111,8 +111,8 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     const player = chosen && playerInfo(chosen);
     // Bind popup operations to the displayed player and track. Never apply a
     // late rating to a different song or silently select a different tab.
-    if (!player || String(body.playerId) !== player.id || body.trackKey !== player.key ||
-        (path === '/control' && !matchesTarget(body.command, body, player))) {
+    if (!player || String(body.playerId) !== player.id ||
+        (path === '/control' ? !matchesLivePlayer(body.command, body, body.trackKey, player) : body.trackKey !== player.key)) {
       return channel.reply({ ok: false, reason: 'player-changed' });
     }
     if (path === '/artwork') {
@@ -196,7 +196,6 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
       ...(state.playerTrackId && { playerTrackId: state.playerTrackId }),
       ...(state.playlistId && { playlistId: state.playlistId }),
       ...(state.playlistEpoch && { playlistEpoch: state.playlistEpoch }),
-      ...(state.queueEpoch && { queueEpoch: state.queueEpoch }),
       title: state.title, artist: state.artist, playing: state.playing, rating: state.rating, volume: state.volume, muted: state.muted,
       ...(state.controlIssues && { controlIssues: state.controlIssues }),
       repeatMode: state.repeatMode, shuffleEnabled: state.shuffleEnabled, coverKey: state.cover };

@@ -227,6 +227,8 @@ The Play / Pause key displays a Pause image while the selected player is playing
 
 The Volume Dial uses confirmed volume and mute state, including the saved values while the player is unavailable. Its output cache sends changed frames and keeps the latest pending frame while a send is in progress.
 
+The page reads optional controls independently. For example, when Music exposes a Repeat property that throws during rendering, the snapshot marks Repeat as unavailable and can still report playback and Shuffle. A failed readiness or playability check still blocks input. No failed click or write is retried by this fallback.
+
 Repeat and Shuffle read the player's state in the page's main world. The worker advertises support and preserves delivery order. Confirmation requires an observed mode change or, for shuffle variants without a persistent toggle, an observed queue reorder. [Repeat and Shuffle capabilities](protocol.md#optional-repeat-and-shuffle-controls)
 
 Without an eligible player the Play / Pause key displays Play. Play/Pause, Like, Dislike and Open keys hide default titles and clear previously pushed runtime text. Image updates are cached per visible key and reset when the key reappears; all instances follow the same selected player. The action retains its existing single manifest state and toggle command behavior.
@@ -315,11 +317,13 @@ If neither source supplied an ID at capture, the popup disables both rating butt
 
 The popup and Deck keep the observed playlist ID with the saved song and carry it through delivery. The popup reopens the saved video using its URL or API ID and includes its playlist when known. An API-only song can acquire a URL key on reopening. The popup verifies the ID before dispatching with that live key. A change of playlist clears inherited Repeat and Shuffle values.
 
-The first reader in a Music document starts a shared observer. Each observed loss or replacement of a playlist, URL video ID, title or artist invalidates older Repeat and Shuffle inputs. Before reading the selection, the observer drains pending mutations. It reconstructs intermediate labels in reverse order within a batch, including edits inside artist links and replaced title elements. Equivalent redraws and album-only edits preserve the selection. The document guard also records observed API ID departures across worker restarts, including songs with identical labels.
+Live Repeat and Shuffle follow the selected player across song changes when both the playlist ID and its document-local epoch match. Each observed loss or replacement of a known playlist changes the epoch, including a departure followed by a return. Without both fields, the displayed track key and any available song confirmation constrain the input. Ratings and saved commands always keep their own song checks.
 
-A live input keeps its exact playlist selection, including an absent list, and its song confirmation when available. A cold input can wait on an empty page while missing fields arrive independently. For a newly created tab, the Deck and saved popup use the document's first observed queue. On an existing tab, injection captures the current queue together with the page ID before the first command message. An earlier binding from the sender takes precedence. The initial binding survives authorization, delivery and readiness retries. Changes before the first observation cannot be reconstructed.
+Navigation events and direct reads sample the playlist from the URL. DOM changes schedule a fresh snapshot. A temporary title change, album redraw or hidden control carries no independent evidence of a playlist change. A change that occurs and reverses between observations can go undetected.
 
-The page rechecks the selection during menu waits, immediately before dispatch, during confirmation and before cleanup. A switch after dispatch returns `player-changed` without repeating the click or closing a replacement menu.
+A cold input may acquire its first playlist while Music loads. For a newly created tab, the Deck and saved popup use the document's first selection. On an existing tab, injection captures the current selection and page ID before the first startup message. An earlier binding from the sender takes precedence across delivery and readiness retries.
+
+The page rechecks the selection and player while waiting for a menu, immediately before dispatch, during confirmation and before cleanup. A switch after dispatch returns `player-changed` without repeating the click or closing a replacement menu.
 
 A short gap between polls preserves the original tab binding for Repeat and Shuffle. If that tab vanishes during the gap, the plugin reports `player-changed` even when a different tab shows the same playlist. A reconciled restart with one replacement tab can bind to that tab only with a captured playlist ID, checked again on the destination. A cold input with no previous player or a restart with no Music tab can still start Music. When the URL supplies no playlist ID, a cold input cannot verify queue identity across a restart.
 

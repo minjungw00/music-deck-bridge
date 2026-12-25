@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
-  const { observedId, queueEpoch, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, artistStatus, restoreStatus } = root.MusicDeckTrackIdentity;
-  const { ticks, matchesTarget, targetFields, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
+  const { observedId, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, artistStatus, restoreStatus } = root.MusicDeckTrackIdentity;
+  const { ticks, followsPlaylist, matchesTarget, targetFields, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   // Mutation order can rule out a Dislike shown after the new title.
   // It cannot establish which song the player API was reporting.
@@ -16,19 +16,23 @@
   }
 
   function createCommandExecutor({ chrome, metadata, isActive, scheduleSync }) {
-    const { current, media, siteVolume, ratingControl } = metadata;
+    const { track, media, siteVolume, ratingControl } = metadata;
     let volumeTail = { result: Promise.resolve() };
     // MAIN rechecks the isolated selection synchronously before applying
     // an input. A lost confirmation also invalidates a return to the same ID.
     async function sendForSelection(request, guard, queue) {
       if (!guard && !queue) return chrome.runtime.sendMessage(request);
+      // Element identity is local to this operation. A redraw that finishes
+      // on the same player is harmless, a replacement cannot inherit a click.
+      const bar = queue && metadata.activeBar();
       const checkId = root.crypto.randomUUID();
       const verify = event => {
         const latest = root.window.__MUSIC_DECK_BRIDGE_GUARD__;
         if (!isActive()) return;
-        if (queue && !matchesTarget(request.command, queue, queueState(metadata.queueSelection(), latest))) return;
+        if (queue && (!bar || bar !== metadata.activeBar() ||
+            !matchesTarget(request.command, queue, queueState(latest)))) return;
         if (guard && (latest?.phase !== 'confirmed' || latest.confirmed.epoch !== guard.confirmed.epoch ||
-            normalizeTrackIdentity(current()).artist !== guard.confirmed.artist)) return;
+            normalizeTrackIdentity(track()).artist !== guard.confirmed.artist)) return;
         event.preventDefault();
       };
       root.window.addEventListener(checkId, verify);
@@ -39,30 +43,32 @@
       }
     }
 
-    function queueState(state, guard) {
-      const trackEpoch = guard?.phase === 'confirmed' ? guard.confirmed.epoch : undefined;
-      return { playlistId: state.playlistId, playlistEpoch: state.playlistEpoch, queueEpoch: queueEpoch(state, guard), trackEpoch };
+    function queueState(guard) {
+      const playlist = metadata.playlist.current();
+      if (playlist.playlistId || guard?.phase !== 'confirmed') return playlist;
+      return { ...playlist, trackEpoch: guard.confirmed.epoch };
     }
 
     async function command(message) {
       if (!message || typeof message.type !== 'string' || !isActive()) return { ok: false };
       const queue = isQueueControl(message.type);
       const queueStartup = message.queueStartup === true && queue;
-      const scopedTrack = message.playerKey || queue ? current() : null;
+      const checkSong = message.playerKey && !followsPlaylist(message.type, message);
+      const scopedTrack = checkSong || queueStartup ? track() : null;
       const guard = root.window?.__MUSIC_DECK_BRIDGE_GUARD__;
-      const selection = queue && queueState(scopedTrack, guard);
+      const selection = queue && queueState(guard);
       if (queue) {
         // A landing page may acquire a missing list once. Keep the document
         // history even on the very first retry, before any labels exist.
-        const waitingList = queueStartup && message.playlistId && !selection.playlistId && !message.playlistEpoch;
+        const waitingList = queueStartup && message.playlistId && !selection.playlistId;
         const expected = waitingList ? { ...message, playlistId: undefined } : message;
         if (!matchesTarget(message.type, expected, selection)) {
           scheduleSync(60);
           return { ok: false, reason: 'player-changed' };
         }
         if (queueStartup && (!scopedTrack.trackConfirmed || waitingList)) {
-          return { ok: false, retry: true, queueEpoch: selection.queueEpoch,
-            ...(selection.playlistId && { playlistEpoch: selection.playlistEpoch }) };
+          return { ok: false, retry: true, playlistEpoch: selection.playlistEpoch,
+            ...(selection.playlistId && { playlistId: selection.playlistId }) };
         }
       }
       const saved = message.savedTrackId && guard;
@@ -72,19 +78,19 @@
       }
       const liveLabels = guard && guard.phase !== 'confirmed' && !message.savedTrackId &&
         !isRatingCommand(message.type) && scopedTrack && keyFor({ ...scopedTrack, trackId: '' });
-      if (message.playerKey && keyFor(scopedTrack) !== message.playerKey && liveLabels !== message.playerKey) {
+      if (checkSong && keyFor(scopedTrack) !== message.playerKey && liveLabels !== message.playerKey) {
         scheduleSync(60);
         return { ok: false, reason: 'player-changed' };
       }
       let result;
       if (isRatingCommand(message.type)) {
-        result = await rateTrack(message, scopedTrack || current(), guard);
+        result = await rateTrack(message, scopedTrack || track(), guard);
       } else if (isVolumeCommand(message.type)) {
         result = await changeVolume(message, saved);
       } else if (isPlaybackCommand(message.type) || message.type === 'playback-result') {
         const originTime = globalThis.performance?.timeOrigin;
-        const playlistId = queue && normalizePlaylistId(scopedTrack.playlistId);
-        const queueTrackId = queue && observedId(guard);
+        const playlistId = queue && normalizePlaylistId(selection.playlistId);
+        const queueTrackId = queue && !playlistId && observedId(guard);
         const request = message.type === 'playback-result'
           ? { type: 'player-playback-result', originTime, pending: message.pending }
           : { type: 'player-playback', originTime, command: message.type, dispatchBy: message.dispatchBy,
@@ -143,11 +149,12 @@
         return { ok: false, reason: 'player-changed' };
       }
       const target = message.type.toUpperCase();
-      const expected = state.rating === target ? 'INDIFFERENT' : target;
+      const { rating } = metadata.rating();
+      const expected = rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
       function ratingRequest(type) {
         return sendForSelection({ type, command: message.type, trackId, title, apiOnly: !urlId,
-          rating: state.rating, originTime: globalThis.performance?.timeOrigin,
+          rating, originTime: globalThis.performance?.timeOrigin,
           dispatchBy: message.dispatchBy ?? message.expiresAt }, type === 'player-rating' && guard);
       }
       // Music may skip immediately after acknowledging Dislike. Latch the
@@ -155,11 +162,11 @@
       let outcome;
       function observe(records = []) {
         if (outcome || !isActive()) return;
-        const after = current();
+        const after = { ...track(), ...metadata.rating() };
         if (keyFor(after) !== key) {
-          const beforeSkip = expected === 'DISLIKE' && dislikedBeforeSkip(records, renderer, state.rating);
+          const beforeSkip = expected === 'DISLIKE' && dislikedBeforeSkip(records, renderer, rating);
           outcome = beforeSkip ? { ok: true } : { ok: false, reason: 'player-changed' };
-        } else if (after.rating === expected && after.rating !== state.rating) outcome = { ok: true };
+        } else if (after.rating === expected && after.rating !== rating) outcome = { ok: true };
       }
       const observer = renderer && typeof MutationObserver !== 'undefined' ? new MutationObserver(observe) : null;
       try {

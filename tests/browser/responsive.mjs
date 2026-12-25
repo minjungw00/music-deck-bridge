@@ -690,7 +690,7 @@ test('a saved rating waits for its title and artist and rejects a conflict throu
   }
 });
 
-test('a compact song or playlist change and return cancels both queued commands without a stale click', async t => {
+test('compact song changes preserve both queued commands but a playlist departure cancels them', async t => {
   const { page, width, logs } = await openPlayer(t);
   await width(800);
   for (const first of ['repeat', 'shuffle']) for (const change of ['song', 'list']) {
@@ -703,6 +703,12 @@ test('a compact song or playlist change and return cancels both queued commands 
       }, { once: true });
       return Promise.all([run(first), run(first === 'repeat' ? 'shuffle' : 'repeat')]);
     }, { first, change });
+    if (change === 'song') {
+      assert.deepEqual(replies, [{ ok: true }, { ok: true }]);
+      const second = first === 'repeat' ? 'shuffle' : 'repeat';
+      assert.deepEqual(await logs(), ['open', 'expand-' + first, 'close', 'open', 'expand-' + second, 'close']);
+      continue;
+    }
     assert.deepEqual(replies.map(r => r.reason), ['player-changed', 'player-changed']);
     assert.deepEqual(await logs(), ['open']);
     assert.equal(await page.evaluate(async kind => (await run(kind)).ok, first), true);
@@ -731,62 +737,29 @@ test('a playlist switch during confirmation cannot validate a click or close the
   }
 });
 
-test('synchronous queue checks include undelivered label mutations and ignore equivalent redraws', async t => {
+test('a playlist survives compact redraws and partially rendered album credits', async t => {
   const { page } = await openPlayer(t);
-  const changed = await page.evaluate(() => {
-    const title = bar.querySelector('.title');
-    const credit = document.createElement('span');
-    credit.className = 'byline';
-    bar.append(credit);
-    const results = {};
-    function check(name, change) {
-      const before = read().queueEpoch;
-      change();
-      results[name] = before !== read().queueEpoch;
-    }
-    check('first credit', () => { credit.textContent = 'Artist'; });
-    check('same credit', () => {
-      credit.innerHTML = '<a>Artist</a> • <span>Album</span>';
-      credit.lastChild.textContent = 'New album';
-    });
-    check('nested artist', () => {
-      const link = credit.firstChild;
-      link.firstChild.data = '';
-      link.firstChild.data = 'Artist';
-    });
-    check('separate nodes', () => {
-      title.replaceChildren('So', document.createTextNode('ng'));
-      title.lastChild.data = 'me';
-      title.lastChild.data = 'ng';
-    });
-    check('equivalent replacement', () => {
-      const copy = title.cloneNode(true);
-      title.replaceWith(copy);
-      copy.replaceWith(title);
-    });
-    check('removed wrapper', () => {
-      const next = credit.nextSibling;
-      credit.remove();
-      bar.insertBefore(credit, next);
-    });
-    const other = document.createElement('span');
-    other.textContent = 'Other song';
-    bar.append(other);
-    check('temporary title', () => {
-      other.className = 'title ytmusic-player-bar';
-      other.className = '';
-    });
-    check('bar hidden', () => { bar.hidden = true; bar.hidden = false; });
-    check('bar replaced', () => {
-      const original = bar, copy = original.cloneNode(true);
-      bar.replaceWith(copy);
-      copy.replaceWith(original);
-    });
-    return results;
+  const samples = await page.evaluate(() => {
+    history.replaceState({}, '', '?list=PLfirst');
+    const byline = document.createElement('span');
+    byline.className = 'byline';
+    bar.append(byline);
+    const sample = () => {
+      const { artist, playlistId, playlistEpoch } = read();
+      return [artist, playlistId, playlistEpoch];
+    };
+    byline.innerHTML = '<a>Artist</a>&nbsp;•&nbsp;<a>Album</a>';
+    const initial = sample();
+    byline.lastChild.remove();
+    const empty = sample();
+    byline.textContent = 'Artist';
+    const compact = sample();
+    byline.textContent = 'Artist • Second album';
+    bar.querySelector('.title').textContent = 'Next song';
+    return [initial, empty, compact, sample()];
   });
-  assert.deepEqual(changed, { 'first credit': false, 'same credit': false, 'nested artist': true,
-    'separate nodes': true, 'equivalent replacement': false, 'removed wrapper': true,
-    'temporary title': true, 'bar hidden': true, 'bar replaced': true });
+  assert.ok(samples[0][2]);
+  for (const value of samples) assert.deepEqual(value, ['Artist', 'PLfirst', samples[0][2]]);
 });
 
 test('unavailable optional controls cannot take down a loaded player or its other modes', async t => {

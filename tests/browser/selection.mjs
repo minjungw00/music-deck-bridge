@@ -536,12 +536,12 @@ test('saved popup queue controls reject changes observed before tab creation ret
     const opened = await until(() => browser.pages().find(p => p.url() === url), 'saved queue tab');
     await opened.waitForFunction(() => ready && cued);
     const read = () => worker.evaluate(async () => (await localPlayer.check()).player);
-    const initial = await until(async () => (await read())?.queueEpoch, 'initial queue');
+    const initial = await until(async () => (await read())?.playlistEpoch, 'initial queue');
     await opened.evaluate(() => {
       history.replaceState({}, '', '?v=aaaaaaaaaaa&list=PLsecond');
       history.replaceState({}, '', '?v=aaaaaaaaaaa&list=PLfirst');
     });
-    assert.notEqual((await read()).queueEpoch, initial);
+    assert.notEqual((await read()).playlistEpoch, initial);
     await worker.evaluate(() => finishCreate());
     assert.deepEqual(await pending, { ok: false, reason: 'player-changed' });
     assert.equal(await opened.evaluate(() => !!(document.body.dataset.repeatModes || document.body.dataset.shuffle)), false);

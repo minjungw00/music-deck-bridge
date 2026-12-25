@@ -147,27 +147,11 @@
     return { phase, startupId, confirmed, titlesById };
   }
 
-  // The isolated reader observes URL and label changes immediately.
-  // The player API can also advance alone, even with identical labels and
-  // no confirmed song. Carry that departure until the next document signal.
   function observedId(record) {
     return record?.phase === 'confirmed' ? record.confirmed.id : record?.candidate?.api;
   }
-  function queueEpoch(snapshot, record) {
-    const epoch = snapshot.queueEpoch;
-    return epoch && record?.queue?.visible === epoch ? record.queue.epoch : epoch;
-  }
-  function bindQueue(previous, decision, snapshot, nextEpoch) {
-    const visible = snapshot?.queueEpoch;
-    if (!visible) return;
-    const before = observedId(previous);
-    const changed = before && before !== observedId(decision);
-    const epoch = changed ? nextEpoch() : queueEpoch(snapshot, previous);
-    if (epoch !== visible) decision.queue = { visible, epoch };
-  }
 
   function projectTrack(decision, snapshot, observation) {
-    if (snapshot?.queueEpoch) snapshot = { ...snapshot, queueEpoch: queueEpoch(snapshot, decision) };
     // Transport, volume and queue controls belong to the player. Only
     // confirmed identity may authorize ratings and saved-track restores.
     if (decision.phase === 'confirmed') {
@@ -299,7 +283,6 @@
       if (missed) previous = recoverEvidence(previous, missed);
       const nextEpoch = () => root.crypto?.randomUUID?.() || String(started);
       const decision = resolveTrack(previous, snapshot, observation, nextEpoch);
-      bindQueue(previous, decision, snapshot, nextEpoch);
       const record = { documentId, ...decision };
       const next = { record, revision: started, recovering: Boolean(interrupted) };
       entries.set(tabId, next);
@@ -394,7 +377,7 @@
     if (merged.volume != null) merged.volume = observedVolume(merged);
     return merged;
   }
-  const api = Object.freeze({ observedId, queueEpoch, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, restorableTrackId, retainPlayerId, createTrackMemory, normalizeControlIssues,
+  const api = Object.freeze({ observedId, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, knownTrackId, restorableTrackId, retainPlayerId, createTrackMemory, normalizeControlIssues,
     restoreArtist, artistStatus, restoreStatus, unreadableVolume, observedVolume, mergePlaybackObservation });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckTrackIdentity = api;

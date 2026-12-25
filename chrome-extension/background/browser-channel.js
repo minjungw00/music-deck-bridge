@@ -17,7 +17,7 @@
         try {
           const status = await post('/status', { token });
           if (command.playerKey && (status.player?.id !== String(command.preferredTabId) ||
-              status.player?.key !== command.playerKey)) {
+              !root.MusicDeckCommandPolicy.matchesLivePlayer(command.type, command, command.playerKey, status.player))) {
             diagnostic.reason = 'player-changed';
             return false;
           }

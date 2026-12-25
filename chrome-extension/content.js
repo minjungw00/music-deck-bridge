@@ -7,12 +7,11 @@
     const pageId = window.__MUSIC_DECK_BRIDGE_PAGE__ = globalThis.crypto?.randomUUID?.();
     const chrome = globalThis.browser ?? globalThis.chrome;
     MusicDeckContentRuntime.start({ chrome, document, events: globalThis, pageId,
-      current: metadata.current, queue: metadata.queue,
+      current: metadata.current, activeBar: metadata.activeBar, onPlaylistChange: metadata.playlist.onChange,
       createCommands: options => MusicDeckContentCommands.create({ ...options, chrome, metadata }) });
   }
   // Bind the document and queue in the same task, before worker authorization
   // or message delivery can yield to another navigation.
-  const state = metadata.queueSelection();
-  return { pageId: window.__MUSIC_DECK_BRIDGE_PAGE__, firstEpoch: metadata.queue.firstEpoch,
-    queueEpoch: MusicDeckTrackIdentity.queueEpoch(state, window.__MUSIC_DECK_BRIDGE_GUARD__) };
+  const { playlistEpoch } = metadata.playlist.current();
+  return { pageId: window.__MUSIC_DECK_BRIDGE_PAGE__, firstEpoch: metadata.playlist.firstEpoch, playlistEpoch };
 })();
