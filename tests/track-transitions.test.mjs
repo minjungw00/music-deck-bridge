@@ -34,23 +34,37 @@ function orders(fields) {
   if (!fields) return [''];
   return [...new Set(fields)].flatMap(key => orders(fields.replace(key, '')).map(rest => key + rest));
 }
-for (const withTitle of [true, false]) for (const fields of ['TUI', 'TI']) {
-  test('all update orders with ' + (fields.includes('U') ? 'URL' : 'no URL') +
-      ' and ' + (withTitle ? 'API title' : 'no API title'), async () => {
-    for (const order of orders(fields)) {
-      const read = documentReader();
-      const values = { T: 'a', U: fields.includes('U') ? 'a' : '', I: 'a' };
-      const sample = () => read(values.T, values.U, values.I, withTitle ? values.I : undefined);
-      if (withTitle) confirmed(await sample(), 'a');
-      else blocked(await sample());
-      for (const field of order) {
-        values[field] = 'b';
-        if (withTitle && field === order.at(-1)) confirmed(await sample(), 'b');
-        else for (let i = 0; i < 5; i++) blocked(await sample());
+// T = player bar title, U = watch URL, I = player ID. Exercise every
+// ordering and every subset of IDs for which the API supplies a title.
+for (const [fields, count] of [['TUI', 6], ['TI', 2], ['TTUUII', 90], ['TTII', 6]]) {
+  test(`song confirmation through all ${count} update orders for ${fields}`, async () => {
+    const sequences = orders(fields);
+    assert.equal(sequences.length, count);
+    const songs = fields.startsWith('TT') ? 'abc' : 'ab';
+    for (let mask = 0; mask < 2 ** songs.length; mask++) {
+      const titles = [...songs].filter((_, index) => mask & (1 << index)).join('');
+      for (const order of sequences) {
+        const read = documentReader();
+        const values = { T: 'a', U: fields.includes('U') ? 'a' : '', I: 'a' };
+        for (const field of ['', ...order]) {
+          if (field) values[field] = values[field] === 'a' ? 'b' : 'c';
+          const { T, U, I } = values;
+          const aligned = titles.includes(I) && T === I && (!U || U === I);
+          let epoch;
+          for (let retry = 0; retry < (songs.length === 2 ? 5 : 2); retry++) {
+            const state = await read(T, U, I, titles.includes(I) ? I : undefined);
+            assert.equal(!!state.trackEpoch, aligned, JSON.stringify({ order, titles, values }));
+            if (aligned) confirmed(state, I);
+            else blocked(state);
+            if (retry) assert.equal(state.trackEpoch, epoch, 'unchanged evidence keeps the same selection');
+            epoch = state.trackEpoch;
+          }
+        }
       }
     }
   });
 }
+
 test('superseded candidates, missing IDs and cancellations cannot authorize old ratings', async () => {
   const read = documentReader();
   const original = await read('a', 'a', 'a', 'a');
@@ -753,31 +767,6 @@ test('a rapid skip during a failed read cannot authorize the intermediate label 
   blocked(await read('doc', 'b', 'c'));
   blocked(await read('doc', 'c', 'c'));
   confirmed(await read('doc', 'c', 'c', 'c'), 'c');
-});
-
-test('overlapping skips need both aligned streams and ID-specific evidence', async () => {
-  for (const fields of ['TTUUII', 'TTII']) {
-    const sequences = orders(fields);
-    assert.equal(sequences.length, fields.includes('U') ? 90 : 6);
-    for (const titles of ['', 'ab', 'abc', 'c', 'b']) for (const order of sequences) {
-      const read = documentReader();
-      const values = { T: 'a', U: fields.includes('U') ? 'a' : '', I: 'a' };
-      const sample = () => read(values.T, values.U, values.I, titles.includes(values.I) ? values.I : '');
-      if (titles.includes('a')) confirmed(await sample(), 'a');
-      else blocked(await sample());
-      for (const field of order) {
-        values[field] = values[field] === 'a' ? 'b' : 'c';
-        const { T, U, I } = values;
-        const aligned = titles.includes(I) && T === I && (!U || U === I);
-        for (let retry = 0; retry < 2; retry++) {
-          const state = await sample();
-          assert.equal(!!state.trackEpoch, aligned, JSON.stringify({ order, titles, values }));
-          if (aligned) confirmed(state, I);
-          else blocked(state);
-        }
-      }
-    }
-  }
 });
 
 test('matching URL and player IDs during a failed read still constrain later titleless skips', async () => {

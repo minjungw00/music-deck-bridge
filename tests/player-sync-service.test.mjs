@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import artwork from '../chrome-extension/artwork-policy.js';
 import playerFields from '../chrome-extension/player-fields.js';
 import priority from '../chrome-extension/player-priority.js';
 import trackIdentity from '../chrome-extension/track-identity.js';
@@ -13,20 +14,20 @@ function deferred() {
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function localCache() {
+function localCache(scripting) {
   const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity,
-    MusicDeckPlayerPriority: priority, MusicDeckPlayerFields: playerFields });
+    MusicDeckPlayerPriority: priority, MusicDeckPlayerFields: playerFields, MusicDeckArtworkPolicy: artwork });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/last-player.js', import.meta.url), 'utf8'), context);
   let disk = {};
   const storage = { get: async () => disk, set: async data => { disk = data; }, remove: async () => { disk = {}; } };
-  const open = () => context.MusicDeckLastPlayer.create({ storage, ready: Promise.resolve() });
+  const open = () => context.MusicDeckLastPlayer.create({ scripting, storage, ready: Promise.resolve() });
   return { cache: open(), restart: open };
 }
 
 function harness({ page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
   const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
-  const requests = [], applied = [], saved = [];
+  const requests = [], applied = [];
   // Wait for publication itself, including asynchronous page guard writes.
   let nextPublication = deferred();
   async function waitForPublication() {
@@ -34,15 +35,17 @@ function harness({ page = {}, lastPlayer, observe = async () => [], paired = tru
     nextPublication = deferred();
   }
   let present = false, published;
+  const scripting = { async executeScript(options) {
+    if (options.world === 'MAIN') return observe(options);
+    assert.equal(options.world, 'ISOLATED');
+    const [pageId] = options.args;
+    const window = page[pageId] ??= { __MUSIC_DECK_BRIDGE_PAGE__: pageId };
+    const result = vm.runInNewContext('(' + options.func.toString() + ')(...args)', { window, args: options.args });
+    return [{ result }];
+  } };
+  lastPlayer ??= localCache(scripting).cache;
   const players = context.MusicDeckPlayerSyncService.create({
-    chrome: { scripting: { executeScript: async options => {
-      if (options.world === 'MAIN') return observe(options);
-      assert.equal(options.world, 'ISOLATED');
-      const [pageId] = options.args;
-      const window = page[pageId] ??= { __MUSIC_DECK_BRIDGE_PAGE__: pageId };
-      const result = vm.runInNewContext('(' + options.func.toString() + ')(...args)', { window, args: options.args });
-      return [{ result }];
-    } } },
+    chrome: { scripting }, lastPlayer,
     client: { pairedToken: async () => paired ? 'fixture-token' : null, blocked: () => false,
       post(route, body) {
         if (route === '/sync') {
@@ -59,10 +62,8 @@ function harness({ page = {}, lastPlayer, observe = async () => [], paired = tru
         return Promise.resolve({ ok: true });
       } },
     browserChannel: { start() {} }, pageControls: { playerPlayback() {} },
-    lastPlayer: lastPlayer ?? { observe(_tab, state, provisional) { saved.push([state.title, provisional === true]); },
-      remove(id) { saved.push(['removed', id]); } },
   });
-  return { players, requests, waitForPublication, applied, saved, get published() { return published; }, get present() { return present; },
+  return { players, requests, waitForPublication, applied, lastPlayer, get published() { return published; }, get present() { return present; },
     sync: (title, fields) => players.synchronize('sync', { title, ...fields }, { tab: { id: 7 }, frameId: 0 }) };
 }
 
@@ -79,7 +80,7 @@ test('a mismatched MAIN observation publishes transport but never a song binding
   assert.equal(h.published.displayOnly, true);
   assert.equal(h.published.playing, true);
   assert.equal(h.published.trackId, undefined);
-  assert.deepEqual(h.saved, [['Visible title', true], ['Visible title', false]]);
+  assert.equal((await h.lastPlayer.get()).displayOnly, true);
 
   trackId = '';
   const gap = h.sync('Visible title', state);
@@ -274,12 +275,14 @@ test('a restored, paused player title captured before closing is still forwarded
   const sync = h.sync('Restored selection', { trackConfirmed: true, playing: false });
   await flush();
   h.players.onRemoved(7);
-  assert.deepEqual(h.saved, [['Restored selection', true], ['removed', 7]], 'local selection is removed immediately');
+  assert.equal((await h.lastPlayer.get()).displayOnly, true, 'remove the rating target immediately');
   observation.reject(new Error('tab closed'));
   await h.waitForPublication();
   h.requests[0].resolve(); await sync; await flush();
   assert.deepEqual(h.applied, ['Restored selection', 'closed']);
-  assert.deepEqual(h.saved, [['Restored selection', true], ['removed', 7]], 'closed tabs cannot repopulate the local registry');
+  const saved = await h.lastPlayer.get();
+  assert.equal(saved.title, 'Restored selection');
+  assert.equal(trackIdentity.restorableTrackId(saved), '');
 });
 
 test('an older confirmed title still being enriched cannot replace a newer selection', async () => {

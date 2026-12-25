@@ -67,6 +67,7 @@ export async function createBridgeFixture(t, { pin = '654321', prefix = 'music-d
   const directory = mkdtempSync(join(tmpdir(), prefix));
   let child;
   const fixture = { directory, port: null,
+    get output() { return child?.output ?? ''; },
     async start({ port = fixture.port, useSavedPort = false } = {}) {
       if (child) throw Error('Stop the current bridge before starting another');
       fixture.port = port;
