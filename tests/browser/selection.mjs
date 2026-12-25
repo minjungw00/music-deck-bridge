@@ -2,6 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRuntime, musicURL, until } from '../helpers/browser-runtime.mjs';
 
+// The success path requires a completed final read. Let one real sync
+// finish and hold any subsequent sync at its source until the tab closes.
+// The separate interrupted-read test closes while MAIN is still pending.
+async function closeAfterSync(worker, page) {
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, url: 'https://music.youtube.com/*' });
+    const [read] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'ISOLATED',
+      func: () => new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(Error('final sync timed out')), 10000);
+        const runtime = (globalThis.browser ?? chrome).runtime;
+        const send = runtime.sendMessage.bind(runtime);
+        let sent = false;
+        runtime.sendMessage = message => {
+          if (message.type !== 'sync') return send(message);
+          if (sent) return new Promise(() => {});
+          sent = true;
+          const result = send(message);
+          result.then(() => {
+            clearTimeout(timeout);
+            resolve(message.state.trackId);
+          }, reject);
+          return result;
+        };
+        window.dispatchEvent(new Event('focus'));
+      }) });
+    if (read.result !== 'aaaaaaaaaaa') throw Error('unexpected final song');
+  });
+  await page.close();
+}
+
 test('the popup reopens a paused watch track and waits for a delayed title', async t => {
   const { browser, worker, watch, readSavedTrack, settings } = await createRuntime(t);
   const restored = await browser.newPage();
@@ -11,15 +41,19 @@ test('the popup reopens a paused watch track and waits for a delayed title', asy
   await until(async () => (await readSavedTrack())?.trackId === 'aaaaaaaaaaa',
     'bridge saves a restored selection before playback');
   assert.equal(await restored.evaluate(() => playing), false);
-  await restored.close();
+  await closeAfterSync(worker, restored);
   assert.equal((await worker.evaluate(() => localPlayer.check())).savedPlayer?.key, 'aaaaaaaaaaa');
   assert.deepEqual(await worker.evaluate(() => localPlayer.savedControl({ command: 'toggle', trackKey: 'aaaaaaaaaaa' })), { ok: true });
   const reopened = await until(() => browser.pages().find(page => page.url() === watch), 'reopened saved track');
   assert.equal(await reopened.evaluate(() => playing), true);
-  await reopened.close();
+  await closeAfterSync(worker, reopened);
   settings.apiTitle = '';
   const restoring = worker.evaluate(() => localPlayer.savedControl({ command: 'mute', trackKey: 'aaaaaaaaaaa' }));
-  const waiting = await until(() => browser.pages().find(page => page.url() === watch), 'delayed title tab');
+  const waiting = await Promise.race([
+    until(() => browser.pages().find(page => page.url() === watch), 'delayed title tab'),
+    restoring,
+  ]);
+  if (!waiting.waitForFunction) assert.fail('Mute returned before tab creation with ' + JSON.stringify(waiting));
   await waiting.waitForFunction(() => ready && cued);
   assert.deepEqual(await waiting.evaluate(() => [playerTitle, muted]), ['', false]);
   await waiting.evaluate(() => {
@@ -90,7 +124,7 @@ async function holdPlayerRead(worker) {
   };
 }
 
-test('closing during the final player read blocks stale and refreshed popup ratings', async t => {
+test('closing during the final player read blocks stale and refreshed saved popup inputs', async t => {
   const { browser, worker, watch, readSavedTrack } = await createRuntime(t);
   // Hold one real MAIN read until Chromium has retired its tab. A matching
   // title and stale watch URL must not leave a clickable saved rating.
@@ -110,8 +144,10 @@ test('closing during the final player read blocks stale and refreshed popup rati
   await until(() => worker.evaluate(async () => (await chrome.storage.local.get('lastTrack')).lastTrack.displayOnly),
     'the popup persisted the interrupted selection for display only');
   for (const [trackKey, reason] of [['aaaaaaaaaaa', 'player-changed'], [interruptedSaved.key, 'player-not-ready']]) {
-    const result = await worker.evaluate(trackKey => localPlayer.savedControl({ command: 'like', trackKey }), trackKey);
-    assert.deepEqual(result, { ok: false, reason });
+    for (const command of ['like', 'mute', 'repeat', 'shuffle']) {
+      const result = await worker.evaluate(input => localPlayer.savedControl(input), { command, trackKey });
+      assert.deepEqual(result, { ok: false, reason });
+    }
   }
   assert.equal(browser.pages().some(page => page.url().startsWith(musicURL)), false);
 });
