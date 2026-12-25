@@ -173,7 +173,7 @@ The [responsive player controls](responsive-controls.md) select one visible play
 
 The plugin and the Chrome last-track cache prefer the installed Music app, then a playing candidate, then the active Music tab in the last-focused Chrome window. If those criteria tie, the previously selected eligible player remains selected. Periodic updates refresh its lease without changing the tie-break. The plugin uses a 90-second lease to accommodate idle throttling. Tab-close notifications remove the closed player, and authenticated browser polls reconcile tab IDs after browser or worker restart.
 
-Every in-flight sync for a closing tab settles before its close notification, including overlapping snapshots from different documents and failed requests. The content runtime stops observation/timers on page hide and restarts observation, periodic sync and command listening on cached-page restoration.
+The worker waits for a closing tab's submitted HTTP request to settle before sending its close notification. A new selection in another tab can trigger that notification before unfinished page reads return. The new publication waits for the notification so that the plugin cannot keep preferring the old playing tab over the new paused one. Each tab shares one close request and cannot publish again once that request begins. The content runtime stops observation and timers on page hide and resumes synchronization when the browser restores a cached page.
 
 Legacy commands target the selected client, expire after five seconds and are delivered once through long polling or a sync response. Startup/update/alarm handlers reinject the guarded content script into open player tabs.
 
@@ -293,7 +293,9 @@ Previous may restart the same song. At its beginning, an unchanged ID/position w
 
 Like and Dislike capture the confirmed song and its live `trackEpoch`. The epoch changes when a confirmation is lost and regained, even on a return to the same song. It stays out of saved records. The content script checks the epoch, ID and labels before dispatch. With no live player the Deck may capture the saved confirmed song ID. It cannot borrow that ID for an unresolved live player.
 
-A URL-less player carries its API ID alongside the title and artist key. In the same task as the click, the top-frame `MAIN` function checks the live API ID, captured URL ID when present, visible title and any API title. Without a fresh title the click requires a synchronous confirmation from the isolated script for the original selection. A missing API ID permits a bounded retry only before the click.
+A URL-less player carries its API ID alongside the title and artist key. A Deck rating captured without a live player may switch between these two key formats on restoration. The saved ID must match the confirmed player and any current URL ID. A title match alone cannot authorize a rating. Live inputs keep their original key and selection constraints.
+
+In the same task as the click, the top-frame `MAIN` function checks the live API ID, current URL ID when present, visible title and any API title. Without a fresh title the click requires a synchronous confirmation from the isolated script for the original selection. A missing API ID permits a bounded retry only before the click.
 
 For a rating or saved input the content script registers a listener with a random event name for the duration of the request. Before dispatch, `MAIN` checks that selection synchronously using the cancelable event. Only the active listener for the original epoch calls `preventDefault()`. An unanswered event stops the click. The event has no song data or epoch, triggers no command, and the content script removes the listener when the request settles.
 

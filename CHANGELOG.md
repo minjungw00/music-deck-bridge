@@ -7,6 +7,7 @@
 - Recover interrupted reads and writes after a background restart using temporary browser session storage. Check the selection again immediately before a rating click, even when Music returns to the original song.
 - Allow a saved popup command to wait for a delayed player ID or title. Cancel if the confirmed song changes before dispatch, even if the address bar still shows the original song.
 - Keep the popup and Stream Deck in agreement when a tab closes during a song change. Withhold saved controls until the last check confirms the song, and discard late results after another tab takes over.
+- Retire a closed player before saving the next tab's song, even when the old tab's final read is delayed. Allow a saved Deck rating when the same verified song reopens with or without its ID in the URL.
 - Check the displayed song before reopening Music and again before applying saved commands. Leave the last track visible when its ID is uncertain and keep Open YouTube Music available.
 
 - Wait for a fresh popup selection after Previous, Next or Dislike before enabling ratings.

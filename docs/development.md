@@ -105,6 +105,8 @@ npx playwright install --with-deps chromium
 npm run test:browser
 ```
 
+For a focused check, run `npm run build:plugin` first. Run `node --test tests/browser/selection.mjs` for saved songs, overlapping tab closures and Deck ratings across URL changes. Run `node --test tests/browser/runtime.mjs` for startup, playback recovery, popup operation and receiver replacement. Each file uses the same temporary Chromium and loopback bridge setup.
+
 Run `node --test tests/browser/responsive.mjs` for compact layout and menu cases. Use `MDB_TEST_BROWSER=firefox` with a Playwright Firefox installation to exercise the page code in Firefox. This fixture loads the scripts directly.
 
 To run the focused control fixture, build the plugin and run `node tests/browser/controls.mjs`. Set `MDB_TEST_BROWSER=edge` for installed Edge. For other Chromium builds set `MDB_TEST_BROWSER` to `brave`, `opera` or `vivaldi` and `MDB_TEST_EXECUTABLE` to the browser binary. `MDB_TEST_EXTENSION` selects an unpacked directory. Some vendor builds may require a different automation driver.

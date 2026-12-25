@@ -6,7 +6,7 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Target and delivery checks](#december-25-target-and-delivery-checks) | Two discarded tabs stayed asleep after rejected ratings. Expired inputs and late launch failures did not trigger a second dispatch. | Temporary Chromium and Windows Edge profiles, Firefox responsive fixtures and deterministic session tests. |
+| [Target and delivery checks](#december-25-target-and-delivery-checks) | Both stores retained the last confirmed song after overlapping tab closures. Restored ratings followed the verified ID across URL changes and rejected a different ID. | Chromium with a local player and simulated Deck input. Separate Edge, Firefox and session checks are detailed below. |
 | [Pause, volume and disconnects](#december-25-pause-volume-and-disconnects) | Site Pause stopped navigation recovery. Rejected adjustments preserved the muted level. Lost replies no longer blocked fresh launches after disconnect. Losing the SDK host released the HTTP port. | Local player models and a temporary plugin on the Windows Stream Deck runtime. |
 | [Responsive controls](#responsive-controls-in-140-dev) | The fallback track key stayed stable across two collapses. The popup and dial distinguish unknown volume from zero. | Signed-in Windows Chrome for identity. Local player fixtures for the new volume displays. |
 | [Fresh profiles](#fresh-profiles-and-signed-firefox-1302) | Signed Firefox restored 26% after mute. Both browsers lost Repeat and Shuffle in narrow windows and recovered when widened. | New Windows browser and Virtual Stream Deck profiles, signed-in Music tabs, signed Firefox 1.3.0.2 and unpacked Chrome. |
@@ -26,6 +26,10 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 25 Target and delivery checks
+
+Through `ade6f51`, four new Chromium assertions failed on the earlier implementation. When the playing tab's final read was held through two closures, the plugin kept A while the popup saved C. After the fix both saved C. A simulated Deck Like clicked C once on restoration and never clicked A. With a single tab, switching between a watch URL and API-only identification previously rejected the same song in both directions. Across all four URL combinations the updated tests observed one rating click for the saved ID and none for an identically titled different ID. Playback stayed paused.
+
+All 670 Node, 59 Chromium, 41 Windows Edge control and layout, 18 Firefox page and 11 Python checks passed. The 14 Chromium selection tests also passed independently. Project and Firefox package validation passed locally. Only Chromium ran the new end-to-end closure and rating cases. No signed-in Music session, physical Deck input or new Firefox signature was used.
 
 At `88b0699`, a Chromium fixture held the final player read while moving from A to B with identical labels and A's URL, then closed the tab. Previously the plugin dropped A's ID while the popup reopened A and clicked Like once. After the fix both records were display-only. Neither a stale nor a refreshed popup request opened a tab. A clean close still restored A and applied one Like. Windows Edge and a temporary instrumented Firefox extension also withdrew the interrupted ID from browser storage and the local plugin file and rejected Like.
 
