@@ -27,6 +27,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+At `1430b40`, 24 live Repeat and Shuffle inputs crossed a song change or return during MAIN delivery. A blank startup page also let an intervening list escape detection. At `697c746`, separate Chromium probes with and without a playlist ID recorded 16 clicks for 16 unchanged selections and none for 48 song, return or list changes. Both ordinary and held readiness retries accepted the first list and rejected a replacement or return. Chromium and Edge also rejected API-only departures with identical labels, canceled both commands waiting for a compact menu and accepted fresh inputs.
+
+One concurrent Chromium run timed out waiting for a tab to reopen for saved Mute. The cause remains undetermined. The scenario passed six isolated repetitions and the complete 93-test rerun. All 697 Node, 11 Python, 48 Windows Edge control and layout and 21 Firefox page checks passed. Seven Edge checks passed again after field cleanup. Project and local Firefox package validation passed. These checks used fixture players and simulated Deck events. Firefox coverage excludes extension delivery.
+
 At `6c5afd2`, pausing delivery just before MAIN let both Repeat and Shuffle click after the original list returned. Switching lists or removing the list and returning caused 16 stale clicks across saved, standalone and paired popup commands and simulated Deck inputs.
 
 At `cfc2506`, Chromium and Windows Edge passed all 32 combinations. Only the eight unchanged cases clicked. A stale snapshot without a list ID and a title delayed through a readiness retry also rejected old inputs. Both compact menu orders canceled pending actions on a list change. A switch after the click left the replacement menu alone and produced no second click.
