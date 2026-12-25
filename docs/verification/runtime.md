@@ -27,6 +27,12 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 25 Target and delivery checks
 
+At `1725826`, four Chromium regressions failed. When the saved key was a watch ID, later queued ratings accepted a replacement artist with or without a URL on the destination. On an already open tab, a pending popup Like survived a change of song or artist and a return between observations.
+
+Through `9d47500`, all four URL combinations applied three queued ratings when the artist matched and none when it differed. The open-tab test canceled the interrupted Like and allowed a fresh one. The original two-input probes recorded zero clicks in all eight conflicting cases. During the normal 150 ms popup retry interval, observed changes and returns within 15 ms (song) and 43 ms (artist) both prevented the click. The unchanged control clicked once. Node tests covered all nine saved popup commands, a playlist that changed and returned during Repeat or Shuffle, and a queued slider edit after an artist change.
+
+All 695 Node, 87 Chromium and 11 Python checks passed, along with project and local Firefox package validation. Windows Edge passed 42 control and layout checks and the eight related checks again after the playlist update. In a concurrent run, one Firefox compact-menu check returned `command-timeout` instead of `playback-unconfirmed`. All 19 Firefox page checks passed on rerun and the same menu check passed three more times without changing its deadline. The timing discrepancy remains unexplained. Only Chromium ran the full local bridge scenarios. No signed-in Music session, physical input or signing submission was used.
+
 At `794b136`, closing a tab while a saved Like waited for the title prevented the next saved rating from opening its tab within ten seconds. Missing artist credits allowed a premature click with a watch URL and caused early rejection with an API-only key. All five initial Chromium regressions failed.
 
 With `46644f3` and `b3f09c2`, closing the first tab canceled Like. The next restore applied Dislike once to the intended song. Across all four URL combinations a matching late artist allowed one click and a different artist allowed none. Saved popup Mute also waited for a match and canceled on conflict or closure. Node checks cover tab loss across ten commands, all nine standalone controls and 144 arrival orders for the title, player ID, independent title, artist and optional URL.
