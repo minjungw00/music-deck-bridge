@@ -1,4 +1,4 @@
-import { resolveBar, activeBar, mediaFor, volumeControlTarget, muteControl, ratingControl,
+import { resolveBar, activeBar, mediaFor, volumeControlTarget, ratingControl,
   isVolumeSlider, displayedVolume, songLabels, observeRating, dislikedBeforeSkip, ratingValue } from './dom.mjs';
 import { createArtworkReader } from './artwork.mjs';
 
@@ -91,5 +91,5 @@ export function create({ document, window, location, navigator }) {
     };
   }
   return { current, track, rating, playlist, isVolumeSlider, observeRating, dislikedBeforeSkip,
-    activeBar, media, siteVolume, ratingControl: ratingButton, muteControl: () => describe(muteControl(activeBar())) };
+    activeBar, media, siteVolume, ratingControl: ratingButton };
 }

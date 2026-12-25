@@ -180,7 +180,7 @@ test('removing the slider never exposes raw media gain as the player percentage'
   const missing = await state();
   assert.equal(missing.controlIssues.volume, 'missing');
   assert.equal(missing.volume, null);
-  assert.equal(await page.evaluate(() => run({ type: 'volume_delta', amount: 4 })), false);
+  assert.equal((await page.evaluate(() => run({ type: 'volume_delta', amount: 4 }))).ok, false);
   await page.evaluate(() => {
     slider.setAttribute('aria-valuenow', '0');
     bar.append(slider);
@@ -202,7 +202,7 @@ test('two visible bars cannot substitute raw media gain for the slider percentag
   assert.equal(ambiguous.title, 'Song');
   assert.equal(ambiguous.controlIssues.volume, 'ambiguous');
   assert.equal(ambiguous.volume, null);
-  assert.equal(await page.evaluate(() => run({ type: 'volume_set', amount: 33 })), false);
+  assert.equal((await page.evaluate(() => run({ type: 'volume_set', amount: 33 }))).ok, false);
   await page.evaluate(() => { duplicate.hidden = true; });
   assert.equal((await state()).volume, 27);
 });
@@ -215,8 +215,8 @@ test('unmute with no track gain waits for the rendered level and rejects a stale
     const media = bar.querySelector('audio');
     const slider = bar.querySelector('#volume-slider');
     const display = value => slider.setAttribute('aria-valuenow', slider.value = value);
-    const toggle = () => run({ type: 'mute', dispatchBy: Date.now() + 350 });
-    const step = () => run({ type: 'volume_delta', amount: 4 });
+    const toggle = async () => (await run({ type: 'mute', dispatchBy: Date.now() + 350 })).ok;
+    const step = async () => (await run({ type: 'volume_delta', amount: 4 })).ok;
     media.volume = 0.07;
     display(27);
     let delayed = false;
@@ -232,6 +232,46 @@ test('unmute with no track gain waits for the rendered level and rejects a stale
     return { stale, recovered: [await toggle(), await toggle(), await step(), slider.value], log };
   });
   assert.deepEqual(result, { stale: [true, false, false, 0], recovered: [true, true, true, 31], log: [31] });
+});
+
+test('a rejected compact unmute protects a desktop mute through a layout change', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await page.evaluate(() => {
+    bar.insertAdjacentHTML('beforeend', '<button class="volume wide">Mute</button>' +
+      '<div class="wide" id="volume-slider">Volume</div><div id="movie_player"></div><audio></audio>');
+    const media = bar.querySelector('audio');
+    Object.defineProperty(media, 'readyState', { value: 4 });
+    media.volume = 0.07;
+    const slider = bar.querySelector('#volume-slider');
+    const display = value => slider.setAttribute('aria-valuenow', slider.value = value);
+    display(27);
+    slider.onchange = () => { log.push(slider.value); display(slider.value); };
+    bar.querySelector('.volume').onclick = () => {
+      media.muted = !media.muted;
+      log.push(media.muted ? 'mute' : 'unmute');
+      display(media.muted ? 0 : 25);
+    };
+    Object.assign(bar.querySelector('#movie_player'), bar.playerApi, {
+      isMuted: () => media.muted, getVolume: () => 7,
+      mute: () => log.push('unexpected mute'), unMute: () => log.push('unexpected unmute'),
+    });
+  });
+  const toggle = () => page.evaluate(() => run({ type: 'mute' }));
+  const step = () => page.evaluate(() => run({ type: 'volume_delta', amount: 4 }));
+  assert.equal((await toggle()).ok, true);
+  await width(799);
+  await page.evaluate(() => { bar.querySelector('.volume').disabled = true; });
+  const failure = await toggle();
+  assert.equal(failure.ok, false);
+  assert.equal(failure.diagnostic.button, 'disabled');
+  await page.evaluate(() => { bar.querySelector('.volume').disabled = false; });
+  assert.equal((await step()).ok, false);
+  await width(1200);
+  assert.equal((await step()).ok, false);
+  assert.deepEqual(await logs(), ['mute']);
+  assert.equal((await toggle()).ok, true);
+  assert.equal((await step()).ok, true);
+  assert.deepEqual(await logs(), ['unmute', 27, 31]);
 });
 
 test('compact mute reports the same availability to the popup and the command', async t => {
@@ -254,7 +294,7 @@ test('compact mute reports the same availability to the popup and the command', 
       api.getVolume = () => mode === 'missing gain' ? undefined : 45;
       const state = await run({ type: 'state' });
       const popup = MusicDeckPopupPlayer.buttonState('mute', state, new Set());
-      results.push([mode, popup.disabled, await run({ type: 'mute' }), media.muted, log.splice(0)]);
+      results.push([mode, popup.disabled, (await run({ type: 'mute' })).ok, media.muted, log.splice(0)]);
     }
     return results;
   });
@@ -291,7 +331,7 @@ test('volume reads and writes use the same eligible slider across layout changes
       compact.setAttribute('aria-valuenow', compact.value = 27);
     }, blocked);
     assert.equal((await state()).volume, 27, blocked);
-    assert.equal(await page.evaluate(() => run({ type: 'volume_delta', amount: 4 })), true);
+    assert.equal((await page.evaluate(() => run({ type: 'volume_delta', amount: 4 }))).ok, true);
     assert.equal((await state()).volume, 31);
     assert.deepEqual(await logs(), [['expand-volume-slider', 31]]);
   }
@@ -307,15 +347,15 @@ test('volume reads and writes use the same eligible slider across layout changes
   assert.equal((await state()).volume, null);
   const attempt = () => page.evaluate(() => execute({ type: 'volume_set', amount: 37 }));
   assert.equal((await attempt()).diagnostic?.button, 'hidden');
-  assert.equal(await page.evaluate(() => run({ type: 'volume_set', amount: 37 })), false);
+  assert.equal((await page.evaluate(() => run({ type: 'volume_set', amount: 37 }))).ok, false);
   await page.evaluate(() => { openerButton.disabled = false; });
   assert.equal((await state()).volume, 82);
-  assert.equal(await page.evaluate(() => run({ type: 'volume_set', amount: 37 })), true);
+  assert.equal((await page.evaluate(() => run({ type: 'volume_set', amount: 37 }))).ok, true);
   assert.deepEqual(await logs(), [['volume-slider', 37]]);
   await page.evaluate(() => { compact.hidden = false; compact.disabled = true; });
   assert.equal((await state()).controlIssues.volume, 'disabled');
   assert.equal((await attempt()).diagnostic?.button, 'disabled');
-  assert.equal(await page.evaluate(() => run({ type: 'volume_set', amount: 53 })), false);
+  assert.equal((await page.evaluate(() => run({ type: 'volume_set', amount: 53 }))).ok, false);
   assert.deepEqual(await logs(), []);
 });
 
@@ -880,7 +920,7 @@ test('a minimized player with no visible opener neither writes hidden controls n
   assert.equal(compact.volume, 27);
   for (const type of ['mute', 'volume', 'repeat', 'shuffle']) assert.equal(compact.controlIssues?.[type], undefined, type);
   assert.deepEqual(await logs(), []);
-  assert.equal(await page.evaluate(() => run({ type: 'volume_delta', amount: 4 })), true);
+  assert.equal((await page.evaluate(() => run({ type: 'volume_delta', amount: 4 }))).ok, true);
   assert.equal((await state()).volume, 31);
   assert.deepEqual(await logs(), ['change']);
 });

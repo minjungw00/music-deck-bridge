@@ -180,10 +180,9 @@
       if (message.type !== 'mute' && !Number.isFinite(message.amount)) return { ok: false };
       const el = media();
       if (!el) return { ok: false, retry: true };
-      if (message.type === 'mute') {
-        const { disabled, diagnostic } = metadata.muteControl();
-        if (disabled) return unavailableButton(diagnostic, el.readyState > 0);
-      } else {
+      // MAIN owns the mute check and the saved level. Even a disabled
+      // unmute must go through the same ordered path as the next step.
+      if (message.type !== 'mute') {
         const diagnostic = {};
         const volume = siteVolume(undefined, diagnostic);
         if (el.readyState > 0 && ['hidden', 'disabled'].includes(diagnostic.button)) {
@@ -206,11 +205,10 @@
           ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
           ...((slot.moreVolume || message.moreVolume) && message.type !== 'mute' && { moreVolume: true }),
         }, saved);
-        const result = { ok: response?.ok === true };
-        if (message.trace && response?.trace) result.trace = response.trace;
-        if (response?.reason === 'player-changed') result.reason = response.reason;
-        else if (!result.ok && Date.now() >= message.dispatchBy) result.reason = 'command-timeout';
-        return result;
+        if (!response?.ok && !response?.retry && !response?.reason && Date.now() >= message.dispatchBy) {
+          return { ...response, ok: false, reason: 'command-timeout' };
+        }
+        return response ?? { ok: false };
       }).catch(() => ({ ok: false }));
       return slot.result;
     }

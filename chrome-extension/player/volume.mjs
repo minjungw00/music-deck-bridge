@@ -14,7 +14,7 @@ function muteState(bar) {
 
 // The slider and player use different scales. Capture the exact UI value,
 // never infer a percentage from the media gain or the player's integer.
-function muteObservation(bar) {
+function readMute(bar) {
   const state = muteState(bar);
   if (typeof state.muted !== 'boolean') return null;
   const { media, api } = state;
@@ -22,7 +22,7 @@ function muteObservation(bar) {
   state.volume = media.volume;
   // A visible button can still be verified from the media element alone.
   // Only a complete player observation permits writing a saved percentage.
-  if (typeof state.apiMuted === 'boolean' && state.apiMuted !== state.muted) return null;
+  state.conflict = typeof state.apiMuted === 'boolean' && state.apiMuted !== state.muted;
   try {
     state.track = api?.getVideoData?.()?.video_id;
     state.gain = api?.getVolume?.();
@@ -31,17 +31,23 @@ function muteObservation(bar) {
     Number.isFinite(state.gain) && Number.isFinite(state.volume);
   return state;
 }
+function muteObservation(bar) {
+  const state = readMute(bar);
+  return state?.conflict ? null : state;
+}
 // Snapshot and input resolve the same route. Never bypass a disabled
 // button via the API just because the compact layout hides it.
 export function muteTarget(bar) {
   const route = muteControl(bar);
-  if (route.status !== 'enabled') return route;
-  const before = muteObservation(bar);
-  if (!before) return { status: 'missing' };
-  if (route.compact && (!before.complete || !before.media.readyState || !supportsMute(before.api))) {
-    return { status: 'hidden' };
+  const before = readMute(bar);
+  let status = route.status;
+  if (status === 'enabled') {
+    if (!before || before.conflict) status = 'missing';
+    else if (route.compact && (!before.complete || !before.media.readyState || !supportsMute(before.api))) {
+      status = 'hidden';
+    }
   }
-  return { ...route, before };
+  return { route, before, status };
 }
 
 // Runs in the page's MAIN world: Polymer slider properties belong to the site,
@@ -51,9 +57,9 @@ export async function controlPlayerVolume(player, request) {
   const beforeDeadline = deadlineGuard();
   const inTime = (until = Infinity) => ticks() < until && beforeDeadline(dispatchBy || Infinity) &&
     (!player.guarded || player.matches(player.read()));
-  if ((originTime && originTime !== globalThis.performance?.timeOrigin) || !inTime()) return false;
+  if ((originTime && originTime !== globalThis.performance?.timeOrigin) || !inTime()) return { ok: false };
   const bar = activeBar();
-  if (!bar) return false;
+  if (!bar) return { ok: false, retry: type === 'mute' };
   const slot = Symbol.for('music-deck-bridge.volume');
   const control = volumeControl();
   const saved = bar[slot];
@@ -61,28 +67,30 @@ export async function controlPlayerVolume(player, request) {
   const trace = request.trace ? {
     before: control?.displayed, beforeMuted: mediaFor(bar)?.muted, writes: 0, action: 'blocked',
   } : null;
-  const ok = await (type === 'mute' ? toggleMute() : adjustVolume());
-  if (!trace) return ok;
-  if (activeBar() === bar) {
+  const result = trace ? { trace } : {};
+  result.ok = await (type === 'mute' ? toggleMute() : adjustVolume());
+  if (trace && activeBar() === bar) {
     trace.after = volumeControl()?.displayed;
     trace.afterMuted = mediaFor(bar)?.muted;
   }
-  return { ok, trace };
+  return result;
 
   async function toggleMute() {
-    const target = muteTarget(bar);
-    if (target.status !== 'enabled' || !inTime()) return false;
-    const { before, button } = target;
+    const { before, route, status } = muteTarget(bar);
+    if (!before || saved?.restoring || !inTime()) return false;
+    const { button } = route;
     const muting = !before.muted;
-    const restore = !muting && !saved?.restoring && canRestore(saved, before);
-    if (!restore) saved?.cancel();
-    const canRemember = muting && before.complete && control?.displayed > 0 && control.displayed <= 100;
-    // A missing track or gain rules out a correction, not observation. Keep
-    // an ignored unmute distinct from deliberately stepping up while muted.
-    let entry = restore ? saved : null;
-    if (canRemember) entry = watch(before, control.displayed);
-    if (!muting && !entry) entry = watch(before, null);
-    if (!muting) entry.restoring = true;
+    // The media element identifies an unmute attempt even when the API
+    // disagrees. Only an enabled, consistent target may receive input.
+    let entry = !muting && saved && sameMute(saved, before) ? saved : null;
+    if (!entry) saved?.cancel();
+    if (!muting) {
+      entry ??= watch(before, null);
+      entry.restoring = true;
+    } else if (status === 'enabled' && before.complete && control?.displayed > 0 && control.displayed <= 100) {
+      entry = watch(before, control.displayed);
+    }
+    const restore = !muting && canRestore(entry, before);
 
     // Keep the content script's volume queue ordered through a delayed
     // transition. Never repeat a click or write after a newer user input.
@@ -98,6 +106,14 @@ export async function controlPlayerVolume(player, request) {
     let keep = false;
     let renderedSince;
     try {
+      if (status !== 'enabled') {
+        result.diagnostic = { button: status, buttonCount: route.count, disabledBy: route.disabledBy };
+        // Retrying a rejected unmute could toggle a later manual unmute
+        // back on. Only an initial mute waiting for its control may retry.
+        if (muting && route.status !== 'enabled' && !(status === 'hidden' && before.media.readyState > 0)) result.retry = true;
+        else result.reason = 'player-not-ready';
+        return false;
+      }
       if (!inTime(until)) return false;
       if (trace) {
         trace.action = muting ? 'mute' : 'unmute';
@@ -138,7 +154,7 @@ export async function controlPlayerVolume(player, request) {
       if (!muting && bar[slot] === entry && before.media.muted && samePlayer(muteState(bar))) {
         entry.restoring = false;
         entry.unmuteFailed = true;
-        if (entry.sawUnmute || !canRestore(entry, muteObservation(bar))) entry.value = null;
+        if (entry.sawUnmute || !sameMute(entry, readMute(bar))) entry.value = null;
         keep = true;
       }
       if (entry && !keep) entry.cancel();
@@ -239,7 +255,7 @@ export async function controlPlayerVolume(player, request) {
     return entry?.value > 0 && state?.complete && sameMute(entry, state);
   }
   function sameMute(a, b) {
-    return a.media === b.media && a.api === b.api && a.track === b.track &&
+    return a.media === b?.media && a.api === b.api && a.track === b.track &&
       a.source === b.source && a.gain === b.gain && a.volume === b.volume;
   }
 

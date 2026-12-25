@@ -293,6 +293,55 @@ test('a deliberate step from mute still starts at zero', async () => {
   assert.deepEqual(p.state.changes, [4]);
 });
 
+for (const cause of ['disabled', 'hidden', 'conflicting API']) {
+  test(`a pre-click unmute rejection (${cause}) protects the level until explicit retry`, async () => {
+    const p = roundedPlayer();
+    await p.send();
+    const isMuted = p.api.isMuted;
+    if (cause === 'conflicting API') p.api.isMuted = () => false;
+    else p.button[cause] = true;
+    const rejected = await p.request({ type: 'player-volume', command: 'mute', trace: true });
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.reason, 'player-not-ready');
+    assert.equal(rejected.diagnostic.button, cause === 'conflicting API' ? 'missing' : cause);
+    assert.notEqual(rejected.retry, true);
+    assert.equal(rejected.trace.action, 'blocked');
+    assert.equal(p.state.muteClicks, 1);
+    p.api.isMuted = isMuted;
+    p.button.disabled = p.button.hidden = false;
+    for (const amount of [4, -4, 1]) assert.equal((await volumeRequest(p, 'volume_delta', amount)).ok, false);
+    assert.deepEqual(p.state.changes, []);
+    await p.send();
+    await p.send('volume_delta', 4);
+    assert.deepEqual(p.state.changes, [27, 31]);
+    assert.equal(p.state.muteClicks, 2);
+  });
+}
+
+test('a pre-click failure also protects a site mute without granting permission to restore a level', async () => {
+  const p = roundedPlayer();
+  p.button.click();
+  p.button.disabled = true;
+  assert.equal((await volumeRequest(p, 'mute')).ok, false);
+  p.button.disabled = false;
+  assert.equal((await volumeRequest(p, 'volume_delta', 4)).ok, false);
+  await p.send();
+  assert.equal(p.slider.value, 25);
+  assert.deepEqual(p.state.changes, []);
+});
+
+test('rejecting mute on an unmuted player does not block a later deliberate muted step', async () => {
+  const p = roundedPlayer();
+  p.button.disabled = true;
+  const initial = await volumeRequest(p, 'mute');
+  assert.equal(initial.ok, false);
+  assert.equal(initial.retry, true);
+  p.button.disabled = false;
+  p.button.click();
+  await p.send('volume_delta', 4);
+  assert.deepEqual(p.state.changes, [4]);
+});
+
 test('a genuine zero and deliberate muted steps on a new selection remain adjustable', async () => {
   const zero = playerHarness();
   zero.setSiteVolume(0);

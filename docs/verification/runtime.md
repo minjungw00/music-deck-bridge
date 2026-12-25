@@ -1,11 +1,12 @@
 # Runtime verification
 
-Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 26, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Volume follow-up](#volume-follow-up) | A rejected unmute protected the next step even when the button was disabled or the API disagreed with the media element. | Local player fixtures in Chromium, Windows Chrome and Firefox. |
 | [Signed Firefox 1.3.0.5 and Chrome](#signed-firefox-1305-and-chrome) | Both players stayed paused for over a minute. One unexpected Chrome volume result remains unexplained. | Installed `b7607b5`, signed-in Windows Music tabs, toolbar popups, Virtual Stream Deck and maintainer-operated Stream Deck +. |
 | [Signed Firefox 1.3.0.4](#signed-firefox-1304-and-site-access-recovery) | Granting access cleared the active warning before the next input and kept the failure in history. Physical Mute restored 26%. | Signed-in Windows Firefox and Chrome, Virtual Stream Deck and maintainer-operated Stream Deck +. |
 | [December 25 signed-in checks](#december-25-signed-in-checks) | Both players stayed paused for over a minute. Firefox recognized the open tab and accepted Repeat, Shuffle and Like after site access was granted. | Windows Chrome and Firefox, real toolbar popups and Virtual Stream Deck, maintainer-operated Stream Deck +. |
@@ -89,6 +90,10 @@ On the same installed Chrome build, a virtual Volume Up while deliberately muted
 At `36c8ef4`, Windows Firefox 162.0.2 ran the unsigned extension with a temporary test driver and a local Music fixture. Ignoring the unmute click produced `command-timeout`. A subsequent step returned `player-rejected` at 0. An explicit retry restored 27 and the next step reached 31. The Chromium extension fixture also verified these commands against the plugin trace. Node fixtures covered a rollback to muted during confirmation with and without track metadata. The installed signed Firefox extension and signed-in Music sessions were unchanged.
 
 All 730 Node tests and 102 Chromium integration tests passed. Windows Chrome 159.0.8154.59 passed all 26 responsive page tests, including delayed and stuck zero levels without gain metadata.
+
+On December 26, the previous code allowed a step from 0 to 4 after a disabled button or conflicting API reading prevented an unmute click. The revised Windows Firefox 162.0.2 fixture rejected both steps and restored 27 on explicit retries. It also exposed a stale unmuted indicator during the API conflict. After the indicator began reading the media element, the same test reported muted at 0 for both failures, four actual clicks across six toggle requests, and a final step from 27 to 31. The temporary extension used a local page and test driver. Windows Chrome and Playwright Firefox also retained the guard across compact and wide layouts. These results do not identify the cause of the earlier live incident.
+
+The final runs passed 735 Node tests, 103 Chromium integration tests and 27 Windows Chrome responsive tests. Earlier concurrent runs timed out on polling recovery and delayed unmute. Both passed separately with unchanged deadlines. A rating test used an API-only mute as a synchronization marker. Updating the fixture to change the audio element too restored the check for a missing video ID. The local Firefox signing check passed for candidate 1.3.0.6 without submission.
 
 #### Signed Firefox 1.3.0.4 and site access recovery
 

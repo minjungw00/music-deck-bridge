@@ -96,7 +96,9 @@ export function readPlayer(type, selection, { bar } = resolveBar()) {
   const state = observe(() => api?.getPlayerState());
   const video = observe(() => api?.getVideoData?.());
   const videoId = observe(() => video?.video_id) || '';
-  const muted = observe(() => api?.isMuted?.());
+  // Report the same media flag that determines the direction of a mute
+  // request. A conflicting API flag can block input but cannot confirm it.
+  const muted = typeof media?.muted === 'boolean' ? media.muted : observe(() => api?.isMuted?.()) === true;
   const time = observe(() => api?.getCurrentTime?.());
   const apiReady = Boolean(api && Number.isFinite(state) &&
     observe(() => typeof api.isReady !== 'function' || api.isReady(), false));
@@ -122,7 +124,7 @@ export function readPlayer(type, selection, { bar } = resolveBar()) {
   return { bar, api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
     videoTitle,
     videoId: typeof videoId === 'string' && /^[\w-]{11}$/.test(videoId) ? videoId : '',
-    muted: typeof muted === 'boolean' ? muted : Boolean(media?.muted), mediaPaused: media?.paused,
+    muted, mediaPaused: media?.paused,
     key: videoId || mediaSource,
     time: position || 0, position };
 }

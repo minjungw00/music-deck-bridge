@@ -149,6 +149,28 @@ test('paired controls survive partial player state and ignore inactive duplicate
       assert.equal(await music.evaluate(() => slider.value), 27);
     }
     await control('mute');
+    // The isolated script can see the disabled button, but only MAIN can
+    // keep a failed unmute attached to the exact level saved by the Deck.
+    for (const mode of ['disabled', 'conflict']) {
+      await music.evaluate(mode => {
+        if (mode === 'disabled') playerBar.querySelector('.volume').disabled = true;
+        else api.isMuted = () => false;
+      }, mode);
+      assert.equal(await tryMute(), false, mode);
+      await waitForPlayer(p => p?.muted && p.volume === 0 && p.controlIssues?.mute ===
+        (mode === 'disabled' ? 'disabled' : 'missing'));
+      await music.evaluate(() => {
+        playerBar.querySelector('.volume').disabled = false;
+        api.isMuted = () => muted;
+      });
+      assert.equal(await worker.evaluate(() => performBrowserCommand({
+        type: 'volume_delta', amount: 4, expiresAt: Date.now() + 600,
+      })), false, mode);
+      assert.deepEqual(await music.evaluate(() => [muted, slider.value]), [true, 0]);
+      await control('mute');
+      assert.deepEqual(await music.evaluate(() => [muted, slider.value]), [false, 27]);
+      await control('mute');
+    }
     await music.evaluate(() => {
       playerBar.querySelector('.volume').addEventListener('click', event => event.stopImmediatePropagation(),
         { once: true, capture: true });
@@ -734,14 +756,19 @@ test('a missing API reading cannot downgrade a known rating target to labels', {
     };
   });
   for (const type of ['like', 'dislike']) {
-    await page.evaluate(() => { index = 0; muted = false; });
+    // Mute is the sync marker for the missing ID. Publish it on both
+    // player surfaces so this is a real transition, not an API conflict.
+    await page.evaluate(() => { index = 0; document.querySelector('audio').muted = muted = false; });
     await waitFor(async () => {
       const player = await live();
       return player?.playerTrackId === 'aaaaaaaaaaa' && !player.muted;
     });
     const pending = press(type);
     await waitFor(() => worker.evaluate(() => !!globalThis.release));
-    await page.evaluate(() => { muted = true; api.getVideoData = () => ({ video_id: '' }); });
+    await page.evaluate(() => {
+      api.getVideoData = () => ({ video_id: '' });
+      document.querySelector('audio').muted = muted = true;
+    });
     await waitFor(async () => (await live())?.muted);
     await expectBlockedRating(worker, waitFor, type);
     await page.evaluate(() => { index = 1; playerTitle = ''; api.getVideoData = getId; });

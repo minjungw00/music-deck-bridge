@@ -93,12 +93,7 @@
           dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null, moreVolume: msg.moreVolume === true };
         if (msg.trace === true) request.trace = true;
         if (selection) request.selection = selection;
-        inject(target, request).then(results => {
-          const result = results[0]?.result;
-          if (result?.reason === 'player-changed') respond({ ok: false, reason: result.reason });
-          else if (request.trace && result?.trace) respond({ ok: result.ok === true, trace: result.trace });
-          else respond({ ok: result === true });
-        })
+        inject(target, request).then(results => respond(results[0]?.result ?? { ok: false }))
           .catch(() => respond({ ok: false }));
         return true;
       }
