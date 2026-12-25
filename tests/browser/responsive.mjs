@@ -788,3 +788,31 @@ test('synchronous queue checks include undelivered label mutations and ignore eq
     'separate nodes': true, 'equivalent replacement': false, 'removed wrapper': true,
     'temporary title': true, 'bar hidden': true, 'bar replaced': true });
 });
+
+test('unavailable optional controls cannot take down a loaded player or its other modes', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    const movie = document.createElement('div');
+    movie.id = 'movie_player';
+    Object.assign(movie, bar.playerApi);
+    bar.append(movie);
+    const broken = { configurable: true, get() { throw Error('not mounted'); } };
+    Object.defineProperty(bar, 'playerApi', broken);
+    const samples = [];
+    for (const [field, kind, other] of [['repeatMode', 'repeat', 'shuffle'], ['shuffleOn', 'shuffle', 'repeat']]) {
+      const previous = bar[field];
+      Object.defineProperty(bar, field, broken);
+      const state = await run('state');
+      const failed = await run(kind);
+      const good = await run(other);
+      samples.push([state.observedTrackId, state[field === 'repeatMode' ? field : 'shuffleEnabled'],
+        state.controlIssues[kind], failed.reason, good.ok]);
+      Object.defineProperty(bar, field, { configurable: true, value: previous, writable: true });
+    }
+    return samples;
+  });
+  assert.deepEqual(result, [
+    ['aaaaaaaaaaa', null, 'missing', 'repeat-unavailable', true],
+    ['aaaaaaaaaaa', null, 'missing', 'shuffle-unavailable', true],
+  ]);
+});

@@ -199,38 +199,45 @@
       }
       return unavailable;
     }
+    // The site mounts independent controls at different times. A property
+    // can exist before its owner is ready. Only read-only probes may fall
+    // back here. Never retry a write or click after a thrown exception.
+    function observe(read, fallback) {
+      try { return read(); } catch { return fallback; }
+    }
     function playerSnapshot() {
       const scope = resolveBar();
       const state = readPlayer(scope);
-      const playbackConfirmed = state.playable && started(state);
-      const repeat = {}, shuffle = {};
-      const repeatMode = readQueueControl('repeat', repeat, scope)?.mode ?? null;
-      const shuffleEnabled = readQueueControl('shuffle', shuffle, scope)?.mode ?? null;
-      const issues = controlIssues(state, repeat.button, shuffle.button, scope);
+      const issues = {};
+      function inspect(action, probe) {
+        const status = scope.ambiguous ? 'ambiguous' : observe(probe, 'missing');
+        if (status !== 'enabled') issues[action] = status;
+      }
+      function mode(action) {
+        const details = {};
+        const route = readQueueControl(action, details, scope);
+        inspect(action, () => details.button);
+        return route?.mode ?? null;
+      }
+      const repeatMode = mode('repeat');
+      const shuffleEnabled = mode('shuffle');
+      inspect('prev', () => findButton('.previous-button', scope).status);
+      inspect('next', () => findButton('.next-button', scope).status);
+      inspect('toggle', () => {
+        const toggle = findButton('.play-pause-button', scope);
+        return toggle.barOnly && canUsePlaybackApi(state) ? 'enabled' : toggle.status;
+      });
+      inspect('volume', () => volumeControlTarget(scope.bar).status);
+      inspect('mute', () => {
+        const mute = findButton('.volume, #expand-volume', scope);
+        const compact = mute.status === 'hidden' && usable(scope.bar?.querySelector('.expand-button')) &&
+          supportsMute(apiFor(scope.bar));
+        return compact ? 'enabled' : mute.status;
+      });
       return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
-        playing: state.playing, playbackConfirmed, muted: state.muted,
+        playing: state.playing, playbackConfirmed: state.playable && started(state), muted: state.muted,
         repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
         ...playbackTime(state) };
-    }
-    function controlIssues(state, repeat, shuffle, scope) {
-      const { bar, ambiguous } = scope;
-      const issues = {};
-      function record(action, status) {
-        if (ambiguous) issues[action] = 'ambiguous';
-        else if (status !== 'enabled') issues[action] = status;
-      }
-      record('repeat', repeat);
-      record('shuffle', shuffle);
-      record('prev', findButton('.previous-button', scope).status);
-      record('next', findButton('.next-button', scope).status);
-      const toggle = findButton('.play-pause-button', scope);
-      record('toggle', toggle.barOnly && canUsePlaybackApi(state) ? 'enabled' : toggle.status);
-      record('volume', volumeControlTarget(bar).status);
-      const mute = findButton('.volume, #expand-volume', scope);
-      const api = apiFor(bar);
-      const compact = mute.status === 'hidden' && usable(bar?.querySelector('.expand-button')) && supportsMute(api);
-      record('mute', compact ? 'enabled' : mute.status);
-      return issues;
     }
     // Mirror siteVolume in the isolated world. Only the closed compact
     // layout can use a CSS-hidden desktop slider as a volume proxy.
@@ -249,7 +256,12 @@
     function collapsed(menu) {
       return menu?.hidden || menu?.getAttribute('aria-hidden') === 'true';
     }
-    function readQueueControl(command, details = {}, { bar, ambiguous } = resolveBar()) {
+    function readQueueControl(command, details = {}, scope = resolveBar()) {
+      const route = observe(() => queueRoute(command, details, scope));
+      if (route === undefined) details.button = 'missing';
+      return route;
+    }
+    function queueRoute(command, details, { bar, ambiguous }) {
       const buttons = [...(bar?.querySelectorAll(`yt-icon-button.${command}, #expand-${command}`) || [])];
       const visible = buttons.filter(item => !hidden(item));
       details.buttonCount = buttons.length;
@@ -975,16 +987,12 @@
     }
 
     function readPlayer({ bar } = resolveBar()) {
-      const barApi = bar?.playerApi;
+      const barApi = observe(() => bar?.playerApi);
       const api = [barApi, apiFor(bar)]
-        .find(item => typeof item?.getPlayerState === 'function');
+        .find(item => observe(() => typeof item?.getPlayerState === 'function', false));
       const apiSource = !api ? 'none' : api === barApi ? 'player-bar' : 'movie-player';
       const media = mediaFor(bar);
-      // Optional observations must not invalidate unrelated controls. A failed
-      // readiness or playability check still blocks input.
-      function observe(read, fallback) {
-        try { return read(); } catch { return fallback; }
-      }
+      // A failed readiness or playability check still blocks input.
       const state = observe(() => api?.getPlayerState());
       const video = observe(() => api?.getVideoData?.());
       const videoId = observe(() => video?.video_id) || '';
