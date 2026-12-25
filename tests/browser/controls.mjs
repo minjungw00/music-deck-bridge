@@ -1093,3 +1093,40 @@ test('a pending label cannot follow two rapid skips to a new rating target', { t
   assert.equal(await press('like'), 'ok');
   assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
 });
+
+test('a restart after an unreadable page cannot discard the only API title', { timeout: 30000 }, async t => {
+  const { worker, page, live, observe, waitFor, press } = await trackTransitionFixture(t);
+  await worker.evaluate(() => {
+    const inject = chrome.scripting.executeScript.bind(chrome.scripting);
+    globalThis.failReads = true;
+    globalThis.readFailures = 0;
+    chrome.scripting.executeScript = options => {
+      if (failReads && options.func?.name === 'pageGuard' && !options.args[1]) {
+        readFailures++;
+        return Promise.reject(new Error('guard read failed'));
+      }
+      return inject(options);
+    };
+    lastPlayer.identities.clear();
+  });
+  await observe(2, 'Second', 'Third', 54);
+  assert.equal((await live()).rating, null);
+  await page.evaluate(() => { playerTitle = ''; });
+  const pending = () => worker.evaluate(async () =>
+    Object.keys(await chrome.storage.session.get(null)).some(key => key.startsWith('pendingTrackGuards.')));
+  assert.ok(await pending());
+  assert.ok(await worker.evaluate(() => {
+    lastPlayer.identities.clear();
+    failReads = false;
+    return readFailures > 0;
+  }));
+  await observe(2, 'Second', '', 55);
+  await expectBlockedRating(worker, waitFor, 'like');
+  assert.equal(await pending(), false);
+  assert.equal((await worker.evaluate(() => lastPlayer.get())).trackId, '');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), undefined);
+  await observe(2, 'Third', '', 56);
+  assert.equal((await live()).key, 'ccccccccccc');
+  assert.equal(await press('like'), 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+});

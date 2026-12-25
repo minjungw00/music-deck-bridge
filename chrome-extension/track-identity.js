@@ -77,10 +77,19 @@
     for (const pair of missed.titlesById.toReversed()) {
       titlesById = retainTitle(titlesById, pending, pair);
     }
-    const sawApi = missed.sawApi || previous?.candidate?.sawApi === true;
+    const sawApi = missed.sawApi || previous?.sawApi === true || previous?.candidate?.sawApi === true;
+    if (previous?.phase === 'unreadable') {
+      return { ...previous, ...missed, sawApi, titlesById, requiresTitle: [...pending] };
+    }
+    const candidate = { ...previous?.candidate, sawApi };
+    if (missed.crossing) {
+      const pair = titlesById.find(entry => entry.id === missed.crossing.api);
+      const pending = pendingLabel(previous, missed.crossing, pair);
+      if (pending) candidate.pendingLabel = pending;
+    }
     const barKeys = { ...previous?.barKeys };
     for (const id of missed.requiresTitle) delete barKeys[id];
-    return { phase: 'unreadable', confirmed: previous?.confirmed, candidate: { ...previous?.candidate, sawApi },
+    return { phase: 'unreadable', confirmed: previous?.confirmed, candidate,
       titlesById, requiresTitle: [...pending], barKeys };
   }
 
@@ -184,7 +193,12 @@
     }
     async function update(tab, page, record) {
       const pages = await read(tab);
-      if (record) {
+      if (record?.phase === 'unreadable') {
+        // A partial read has no authority to replace either the page guard
+        // or a complete recovery record from a failed write.
+        const prior = pages[page];
+        pages[page] = prior ? { ...prior, ...recoverEvidence(prior, record), phase: prior.phase } : record;
+      } else if (record) {
         // Recovery data constrains a new decision. It cannot reauthorize
         // an input issued before the interruption.
         const { id, title, artist } = record.confirmed ?? {};
@@ -231,7 +245,9 @@
         try {
           if (initial?.write) await initial.write;
           if (recovery) interrupted = (await recovery.read(tabId))[pageId];
-          stored = interrupted ?? await access(tabId, pageId);
+          // Missed observations supplement the page. Only a failed write
+          // leaves a complete replacement for its older contents.
+          stored = interrupted && interrupted.phase !== 'unreadable' ? interrupted : await access(tabId, pageId);
         }
         catch { /* Missing results and rejected injections both require a later read. */ }
       }
@@ -253,17 +269,37 @@
       const entry = entries.get(tabId);
       if (started <= cleared || started <= (entry?.revision ?? 0)) return null;
       const last = current(entry, documentId) ?? stored;
-      const missed = entry?.record.phase === 'unreadable' && entry.record.documentId === documentId ? entry.record : null;
+      let missed = interrupted?.phase === 'unreadable' ? interrupted : null;
+      if (entry?.record.phase === 'unreadable' && entry.record.documentId === documentId) {
+        missed = missed ? recoverEvidence(missed, entry.record) : entry.record;
+      }
       if (remember && last === undefined) {
         // Supersede late responses without writing over the page's evidence.
         // The next observation retries the read, including on a returning tab.
-        const api = normalizeTrackId(observation?.observedTrackId);
         const title = playerTitle(observation);
         const evidence = rememberTitle(missed?.titlesById ?? [], missed?.requiresTitle ?? [],
-          api && title && { id: api, title }, 'unreadable');
-        const record = { documentId, phase: 'unreadable', sawApi: !!api || missed?.sawApi === true, ...evidence };
-        entries.set(tabId, { record, revision: started });
-        return projectTrack(record, snapshot, observation);
+          id && title && { id, title }, 'unreadable');
+        // Resolve discrepant IDs against the last confirmation only once
+        // the page is readable again. Never infer a bar title from a gap.
+        const url = normalizeTrackId(snapshot?.trackId);
+        const crossing = label && snapshot?.trackConfirmed !== false && url && url !== id
+          ? { title: label, url, api: id } : missed?.crossing;
+        const record = { documentId, phase: 'unreadable', sawApi: !!id || missed?.sawApi === true,
+          ...(crossing && { crossing }), ...evidence };
+        const next = { record, revision: started, unsaved: true };
+        entries.set(tabId, next);
+        if (recovery) {
+          next.write = (async () => {
+            if (entry?.write) await entry.write;
+            try {
+              await recovery.update(tabId, pageId, record);
+              next.recovering = true;
+            } catch { /* Keep the missed evidence in memory until storage recovers. */ }
+          })();
+          await next.write;
+          delete next.write;
+        }
+        return entries.get(tabId) === next ? projectTrack(record, snapshot, observation) : null;
       }
       let previous = last?.documentId === documentId ? last : null;
       // A stored identity is a constraint for the original document only.

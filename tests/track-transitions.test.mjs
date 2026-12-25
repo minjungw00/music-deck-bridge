@@ -529,7 +529,7 @@ test('a regular title-first loop cannot permanently disable a song after eight o
 
 function interruptedDocument() {
   const pages = new Map(), pending = new Map();
-  const faults = { write: false, readSession: false, cleanup: false };
+  const faults = { read: false, write: false, readSession: false, cleanup: false };
   const session = {
     async get(key) {
       if (faults.readSession) throw new Error('session unavailable');
@@ -544,6 +544,7 @@ function interruptedDocument() {
     },
   };
   const scripting = { async executeScript({ args: [page, record] }) {
+    if (!record && faults.read) throw new Error('page unavailable');
     if (record && faults.write) throw new Error('injection failed');
     if (record) pages.set(page, structuredClone(record));
     return guardResult(pages.get(page), record);
@@ -552,8 +553,8 @@ function interruptedDocument() {
   const start = () => tracks.createTrackMemory(null, scripting, tabs, session);
   let worker = start();
   return { faults, pending, restart() { worker = start(); }, close: tab => worker.remove(tab),
-    read: (page, title, song, observedTitle, tab = 1) => worker.observe(tab, page, {
-      pageId: page, title, trackId: id(song), rating: 'LIKE', volume: 37, playing: true,
+    read: (page, title, song, observedTitle, tab = 1, url = song) => worker.observe(tab, page, {
+      pageId: page, title, trackId: id(url), rating: 'LIKE', volume: 37, playing: true,
     }, worker.begin(), { observedTrackId: id(song), observedTitle }),
   };
 }
@@ -668,4 +669,77 @@ test('a pending label survives a restart and a matching API title can settle a s
   memory.clear();
   blocked(await read('b', 'c', 'c'));
   assert.equal(tracks.knownTrackId(await read('b', 'c', 'c', 'b')), id('c'));
+});
+
+test('a failed page read followed by a restart preserves both new and stored contradictions', async () => {
+  const { read, faults, restart, pending } = interruptedDocument();
+  confirmed(await read('doc', 'a', 'a'), 'a');
+  blocked(await read('doc', 'wrong', 'b', 'b'));
+  restart();
+  faults.read = true;
+  blocked(await read('doc', 'wrong', 'c', 'c'));
+  restart();
+  blocked(await read('doc', 'wrong', 'd', 'd'));
+  restart();
+  faults.read = false;
+  blocked(await read('doc', 'wrong', 'c'));
+  assert.equal(pending.size, 0);
+  for (const song of 'bcd') {
+    restart();
+    blocked(await read('doc', 'wrong', song));
+    confirmed(await read('doc', song, song), song);
+  }
+});
+
+test('an unreadable guard stays pending until the original page is read and the merged guard is saved', async () => {
+  const { read, faults, restart, pending } = interruptedDocument();
+  const before = await read('doc', 'a', 'a', 'a');
+  restart();
+  faults.read = true;
+  blocked(await read('doc', 'b', 'c', 'c'));
+  restart();
+  blocked(await read('doc', 'a', 'a', 'a'));
+  assert.equal(pending.size, 1);
+  faults.read = false;
+  assert.equal(tracks.knownTrackId(await read('other', 'b', 'c')), id('c'));
+  restart();
+  faults.write = true;
+  blocked(await read('doc', 'a', 'a'));
+  restart();
+  faults.write = false;
+  blocked(await read('doc', 'b', 'c'));
+  assert.equal(pending.size, 0);
+  const after = await read('doc', 'a', 'a');
+  confirmed(after, 'a');
+  assert.notEqual(after.trackEpoch, before.trackEpoch);
+});
+
+test('a transient session outage cannot displace earlier unreadable page evidence', async () => {
+  const { read, faults, restart, pending } = interruptedDocument();
+  confirmed(await read('doc', 'a', 'a'), 'a');
+  restart();
+  faults.read = true;
+  blocked(await read('doc', 'bad', 'c', 'c'));
+  restart();
+  faults.readSession = true;
+  blocked(await read('doc', 'bad', 'd', 'd'));
+  faults.readSession = false;
+  blocked(await read('doc', 'bad', 'e', 'e'));
+  restart();
+  faults.read = false;
+  for (const song of 'cde') blocked(await read('doc', 'bad', song));
+  assert.equal(pending.size, 0);
+  for (const song of 'cde') confirmed(await read('doc', song, song), song);
+});
+
+test('a rapid skip during a failed read keeps the intermediate label after a restart', async () => {
+  const { read, faults, restart } = interruptedDocument();
+  confirmed(await read('doc', 'a', 'a'), 'a');
+  restart();
+  faults.read = true;
+  blocked(await read('doc', 'b', 'a', '', 1, 'b'));
+  restart();
+  faults.read = false;
+  blocked(await read('doc', 'b', 'c'));
+  confirmed(await read('doc', 'c', 'c'), 'c');
 });
