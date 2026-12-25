@@ -286,6 +286,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
 
   // Force a genuine missing receiver by removing it from the actual isolated
   // world once. This is a pre-delivery failure, unlike a lost execution reply.
+  await controlled.evaluate(() => { window.beforeReceiverLoss = true; });
   const navigation = await worker.evaluate(async () => {
     const original = chrome.tabs.sendMessage.bind(chrome.tabs);
     let calls = 0;
@@ -302,9 +303,13 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   });
   assert.equal(navigation.ok, false, 'a command for the old page cannot cross a navigation');
   assert.equal(navigation.calls, 1);
-  assert.equal(await controlled.evaluate(() => document.body.dataset.next), undefined);
+  // Cancellation can finish while the tab is still on about:blank. A new
+  // input at that point would legitimately open another Music tab.
+  await controlled.waitForFunction(() => !window.beforeReceiverLoss && typeof ready !== 'undefined' && ready && cued);
+  const music = controlled;
+  assert.equal(await music.evaluate(() => document.body.dataset.next), undefined);
   assert.ok(await worker.evaluate(() => performBrowserCommand({ id: 'fresh-document', type: 'next' })));
-  const music = browser.pages().find(page => page.url().startsWith(musicURL));
+  assert.equal(browser.pages().filter(page => page.url().startsWith(musicURL)).length, 1);
   assert.equal(await music.evaluate(() => document.body.dataset.next), '1', 'no duplicate effect after navigation');
   // Keep the real extension popup open while content metadata changes. No
   // manual status click or popup reopen should be needed to see the new track.
