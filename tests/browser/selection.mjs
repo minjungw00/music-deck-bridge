@@ -439,3 +439,42 @@ for (const outcome of ['match', 'conflict', 'closed']) {
     assert.equal(await restored.evaluate(() => document.body.dataset.mute), outcome === 'match' ? '1' : undefined);
   });
 }
+
+for (const change of ['none', 'song', 'artist']) {
+  test(`saved popup rating waiting on an open tab retains its initial selection (${change})`, async t => {
+    const { browser, worker, watch } = await createRuntime(t);
+    const page = await browser.newPage();
+    await page.goto(watch);
+    await until(() => worker.evaluate(() => completedSync.id === 'aaaaaaaaaaa' && !!completedSync.epoch), 'source');
+    await page.evaluate(() => document.querySelector('ytmusic-like-button-renderer').removeAttribute('like-status'));
+    // Hold exactly one retry so both real observations land inside the wait.
+    await worker.evaluate(() => {
+      const service = MusicDeckLocalPlayer.create({ chrome, pageControls: MusicDeckPageControls, lastPlayer,
+        tabCommands: localCommands, wait: ms => globalThis.resumeRating ? new Promise(resolve => setTimeout(resolve, ms)) :
+          new Promise(resolve => { globalThis.resumeRating = resolve; }) });
+      globalThis.pendingRating = service.savedControl({ command: 'like', trackKey: 'aaaaaaaaaaa' });
+    });
+    await until(() => worker.evaluate(() => !!globalThis.resumeRating), 'waiting for rating control');
+    await page.evaluate(change => {
+      if (change === 'song') { index = 1; history.replaceState(null, '', '/watch?v=bbbbbbbbbbb'); }
+      if (change === 'artist') document.querySelector('.byline').textContent = 'Other';
+    }, change);
+    const middle = await worker.evaluate(async () => (await localPlayer.check()).player);
+    assert.equal(middle.trackId, change === 'song' ? 'bbbbbbbbbbb' : 'aaaaaaaaaaa');
+    assert.equal(middle.artist, change === 'artist' ? 'Other' : 'Fixture artist');
+    await page.evaluate(() => {
+      index = 0;
+      history.replaceState(null, '', '/watch?v=aaaaaaaaaaa');
+      document.querySelector('.byline').textContent = 'Fixture artist';
+      document.querySelector('ytmusic-like-button-renderer').setAttribute('like-status', 'INDIFFERENT');
+    });
+    const result = await worker.evaluate(async () => { await localPlayer.check(); resumeRating(); return pendingRating; });
+    assert.equal(result.reason || result.ok, change === 'none' ? true : 'player-changed');
+    assert.equal(await page.evaluate(() => document.body.dataset.like), change === 'none' ? '1' : undefined);
+    if (change !== 'none') {
+      const fresh = await worker.evaluate(() => localPlayer.savedControl({ command: 'like', trackKey: 'aaaaaaaaaaa' }));
+      assert.equal(fresh.ok, true);
+      assert.equal(await page.evaluate(() => document.body.dataset.like), '1');
+    }
+  });
+}

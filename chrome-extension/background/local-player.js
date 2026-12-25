@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { matchesTarget, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
-  const { normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, artistStatus, createTrackMemory } = root.MusicDeckTrackIdentity;
+  const { normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, restoreArtist, artistStatus, createTrackMemory } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
@@ -56,6 +56,11 @@
           target.tabId ??= Number(selected.id);
           target.pageId ??= selected.pageId;
           if (target.tabId !== Number(selected.id) || target.pageId !== selected.pageId) return { lost: true };
+          if (target.playlistId) {
+            const since = identities.playlistSince(target.tabId, target.playlistId);
+            target.playlistSince ??= since;
+            if (target.playlistSince !== since) return { lost: true };
+          }
         }
       }
       const pending = !player && snapshots.some(result => result.pending);
@@ -80,7 +85,8 @@
       if (command === 'shuffle' && player.shuffleEnabled === null) return 'shuffle-unavailable';
       return '';
     }
-    async function control(input, savedId = '') {
+    async function control(input, binding) {
+      const savedId = binding?.videoId;
       const { command, amount, playerId, trackKey } = input;
       if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
       if (isRatingCommand(command) && !normalizeTrackId(trackKey) && !normalizeTrackId(input.playerTrackId)) {
@@ -90,7 +96,7 @@
       const matches = (result, target) => result.player?.id === String(playerId) && result.player?.key === trackKey &&
         (!savedId || (restorableTrackId(result.player) === savedId && target.trackEpoch &&
           target.trackEpoch === result.player.trackEpoch)) && matchesTarget(command, target, result.player);
-      const selected = await check();
+      const selected = await check(binding);
       if (!matches(selected, input)) return { ok: false, reason: 'player-changed' };
       const reason = unavailable(command, selected.player);
       if (reason) return { ok: false, reason };
@@ -108,7 +114,7 @@
           // The dispatcher polls between steps and requests confirmation
           // before activation and each delivery. Only those boundaries need
           // a fresh tab scan. The ordinary dispatch deadline still applies.
-          if (!confirm || matches(await check(), selected.player)) return true;
+          if (!confirm || matches(await check(binding), selected.player)) return true;
           diagnostic.reason = 'player-changed'; return false;
         }, diagnostic);
         return { ok, ...(ok && diagnostic.queueReordered && { queueReordered: true }),
@@ -128,6 +134,8 @@
       const displayedId = normalizeTrackId(trackKey) || normalizeTrackId(input.playerTrackId);
       if (displayedId !== videoId) return { ok: false, reason: 'player-changed' };
       const changed = { ok: false, reason: 'player-changed' };
+      const artist = restoreArtist(input, saved);
+      if (artist === null) return changed;
       const sameQueue = candidate => !isQueueControl(command) || matchesTarget(command, saved, candidate);
       function songStatus(candidate) {
         if (!candidate || candidate.displayOnly) return 'waiting';
@@ -135,12 +143,14 @@
         // API-only keys contain both labels. Allow a missing byline to
         // fill in without weakening the title or the independently read ID.
         if (!saved.trackId && !candidate.trackId && candidate.title !== saved.title) return 'changed';
-        return artistStatus(saved.artist, candidate.artist);
+        return artistStatus(artist, candidate.artist);
       }
-      const target = {};
+      const target = { videoId, playlistId: isQueueControl(command) ? saved.playlistId : undefined };
       let selection = await check(target);
-      if (selection.identityPending) return changed;
+      if (selection.lost || selection.identityPending) return changed;
+      const initialEpoch = selection.player?.trackEpoch;
       const restoring = !selection.player;
+      if (!restoring && !initialEpoch) return changed;
       if (restoring) {
         const opened = {};
         resuming ??= tabCommands.perform({ type: 'open', videoId, playlistId: saved.playlistId }, undefined, opened)
@@ -157,8 +167,10 @@
         if (lost) return changed;
         const current = await lastPlayer.get();
         const live = songStatus(player);
-        if (!current || live === 'changed' || (!restoring && (!player || player.displayOnly))) return changed;
-        if (restoring && target.pageId && identities.restoreStatus(target.tabId, videoId, saved.artist) === 'changed') return changed;
+        if (!current || live === 'changed' || (!restoring && !player)) return changed;
+        const status = player || target.pageId
+          ? identities.restoreStatus(target.tabId, videoId, artist, initialEpoch) : 'waiting';
+        if (status === 'changed') return changed;
         // A URL-less loading record can only belong to this request if it
         // came from the same document. Never persist a provisional API ID.
         const pendingPage = restoring && !current.trackId && current.pageId && current.pageId === target.pageId;
@@ -167,10 +179,10 @@
         } else {
           const stored = songStatus(current);
           if (stored === 'changed') return changed;
-          if (live === 'ready' && stored === 'ready') {
+          if (status === 'ready' && live === 'ready' && stored === 'ready') {
             reason = unavailable(command, player);
             if (!reason) return control({ command, amount, playerId: player.id, trackKey: player.key,
-              trackEpoch: player.trackEpoch, ...targetFields(command, player) }, videoId);
+              trackEpoch: player.trackEpoch, ...targetFields(command, player) }, target);
           }
         }
         await wait(150);

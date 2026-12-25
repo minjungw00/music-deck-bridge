@@ -99,12 +99,15 @@
     return actual ? 'changed' : 'waiting';
   }
 
-  // A restore belongs to the first continuous selection in a new document.
-  // Empty means no ID yet. Null permanently cancels that restore, even if
-  // the same ID is confirmed again between two command retries.
-  function restoreStatus(record, id, artist) {
-    if (!id || !record || record.startupId == null || (record.startupId && record.startupId !== id)) return 'changed';
+  // A new document starts at its first song. A saved input finding an
+  // already open player starts at that observation, including after a skip.
+  function restoreStatus(record, id, artist, initialEpoch) {
+    if (!id || !record) return 'changed';
     const confirmed = record.phase === 'confirmed';
+    if (initialEpoch) {
+      if (!confirmed || (initialEpoch !== record.confirmed.epoch &&
+          initialEpoch !== record.confirmed.beforeArtist)) return 'changed';
+    } else if (record.startupId == null || (record.startupId && record.startupId !== id)) return 'changed';
     const status = artistStatus(artist, (confirmed ? record.confirmed : record.candidate)?.artist);
     if (status === 'changed' || (confirmed && record.confirmed.id !== id)) return 'changed';
     return confirmed ? status : 'waiting';
@@ -137,6 +140,10 @@
       return { phase, startupId, confirmed: last, candidate, titlesById };
     }
     const confirmed = { id: api, title, artist, epoch: same ? last.epoch : nextEpoch() };
+    // Preserve only the direct transition from an empty credit to its
+    // first value. Live commands still require the exact current epoch.
+    if (same && last.beforeArtist) confirmed.beforeArtist = last.beforeArtist;
+    else if (continuous && !last.artist && artist) confirmed.beforeArtist = last.epoch;
     return { phase, startupId, confirmed, titlesById };
   }
 
@@ -274,6 +281,11 @@
         () => root.crypto?.randomUUID?.() || String(started));
       const record = { documentId, ...decision };
       const next = { record, revision: started, recovering: Boolean(interrupted) };
+      // Keep a playlist change independent of song confirmation. Only
+      // pending queue inputs care if the same song changes lists and back.
+      const list = normalizePlaylistId(snapshot?.playlistId);
+      if (list) next.playlist = entry?.playlist?.id === list && entry.record.documentId === documentId
+        ? entry.playlist : { id: list, since: started };
       entries.set(tabId, next);
       if (remember && (interrupted || entry?.unsaved || JSON.stringify(record) !== JSON.stringify(last))) {
         // Injections from a popup and a sync can finish out of order. Keep
@@ -317,9 +329,13 @@
     }
     return { begin: () => ++revision, observe, remove,
       clear() { cleared = revision; entries.clear(); latest.clear(); },
-      restoreStatus(tabId, trackId, artist) {
+      playlistSince(tabId, playlistId) {
+        const playlist = entries.get(tabId)?.playlist;
+        return playlist && playlist.id === playlistId ? playlist.since : undefined;
+      },
+      restoreStatus(tabId, trackId, artist, initialEpoch) {
         const entry = entries.get(tabId);
-        return entry?.unsaved ? 'changed' : restoreStatus(entry?.record, trackId, artist);
+        return entry?.unsaved ? 'changed' : restoreStatus(entry?.record, trackId, artist, initialEpoch);
       },
       loadingUrl(id, page) {
         const entry = entries.get(id);

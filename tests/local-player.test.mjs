@@ -38,7 +38,7 @@ function harness(saved = null, onWait = () => {}) {
   const lastPlayer = { get: async () => context.MusicDeckLastPlayer.normalize(saved) };
   let elapsed = 0;
   service = context.MusicDeckLocalPlayer.create({ chrome, pageControls: { playerPlayback() {} }, tabCommands,
-    lastPlayer, now: () => elapsed, wait: async ms => { elapsed += ms; onWait(elapsed); } });
+    lastPlayer, now: () => elapsed, wait: async ms => { elapsed += ms; await onWait(elapsed); } });
   return { service, tabs, states, inputs, reads, beforeDispatch(fn) { beforeDispatch = fn; } };
 }
 
@@ -426,5 +426,62 @@ test('a missing saved artist times out without a click and cannot authorize a di
     assert.equal(result.reason, outcome === 'missing' ? 'player-not-ready' : 'player-changed');
     assert.ok(outcome === 'missing' ? elapsed >= 10000 && elapsed < 10200 : elapsed === 150);
     assert.deepEqual(h.inputs.map(input => input.type), ['open']);
+  }
+});
+
+test('saved inputs for an open player can complete a missing artist but never follow a new confirmation', async () => {
+  for (const command of ['like', 'dislike', 'toggle', 'next', 'prev', 'mute', 'volume_set', 'repeat', 'shuffle']) {
+    for (const change of ['none', 'song', 'artist', 'title', 'lost']) {
+      const saved = { title: 'Installed app song', artist: 'Artist', trackId: 'bbbbbbbbbbb' };
+      const h = harness(saved, async elapsed => {
+        assert.equal(elapsed, 150);
+        if (change === 'song') live.trackId = 'ccccccccccc';
+        if (change === 'artist') live.artist = 'Other';
+        if (change === 'title') live.title = 'Other';
+        if (change === 'lost') live.observedTrackId = '';
+        await h.service.check();
+        Object.assign(live, saved);
+        delete live.observedTrackId;
+        await h.service.check();
+      });
+      const live = h.states.get(2);
+      // Prior history in the document cannot invalidate a new input.
+      live.trackId = 'ccccccccccc';
+      await h.service.check();
+      Object.assign(live, saved, { artist: '', repeatMode: 'NONE', shuffleEnabled: false });
+      const result = await h.service.savedControl({ command, amount: 35, trackKey: saved.trackId });
+      assert.equal(result.reason || result.ok, change === 'none' ? true : 'player-changed', command + ' ' + change);
+      assert.equal(h.inputs.length, Number(change === 'none'));
+    }
+  }
+});
+
+test('saved popup inputs keep the artist displayed before the saved URL record changes', async () => {
+  const saved = { title: 'Installed app song', artist: 'Original', trackId: 'bbbbbbbbbbb' };
+  const h = harness(saved);
+  const fields = commandPolicy.savedTargetFields('like', saved);
+  saved.artist = 'Artist';
+  const reply = await h.service.savedControl({ command: 'like', trackKey: saved.trackId, ...fields });
+  assert.equal(reply.reason, 'player-changed');
+  assert.equal(h.inputs.length, 0);
+});
+
+test('waiting saved queue controls cannot outlive playlist loss and recovery on the same song', async () => {
+  for (const command of ['repeat', 'shuffle']) for (const playlistId of ['', 'PLother', 'PLsame']) {
+    const saved = { title: 'Installed app song', artist: 'Artist', trackId: 'bbbbbbbbbbb', playlistId: 'PLsame' };
+    const h = harness(saved, async elapsed => {
+      assert.equal(elapsed, 150);
+      live.playlistId = playlistId;
+      await h.service.check();
+      Object.assign(live, { playlistId: saved.playlistId, repeatMode: 'NONE', shuffleEnabled: false });
+      await h.service.check();
+    });
+    const live = h.states.get(2);
+    live.playlistId = saved.playlistId;
+    const input = { command, trackKey: saved.trackId, playlistId: saved.playlistId };
+    const result = await h.service.savedControl(input);
+    assert.equal(result.reason || result.ok, playlistId === 'PLsame' ? true : 'player-changed');
+    assert.equal(h.inputs.length, Number(playlistId === 'PLsame'));
+    assert.equal((await h.service.savedControl(input)).ok, true);
   }
 });
