@@ -6,6 +6,7 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [December 25 signed-in checks](#december-25-signed-in-checks) | Both players stayed paused for over a minute. Firefox recognized the open tab and accepted Repeat, Shuffle and Like after site access was granted. | Windows Chrome and Firefox, real toolbar popups and Virtual Stream Deck, maintainer-operated Stream Deck +. |
 | [Target and delivery checks](#december-25-target-and-delivery-checks) | Late volume rounding preserved the next step. Losing a confirmed song revoked its command epoch. Live Repeat and Shuffle followed the playlist. | Local players, simulated Deck input and browser checks detailed below. |
 | [Pause, volume and disconnects](#december-25-pause-volume-and-disconnects) | Site Pause stopped navigation recovery. Rejected adjustments preserved the muted level. Lost replies no longer blocked fresh launches after disconnect. Losing the SDK host released the HTTP port. | Local player models and a temporary plugin on the Windows Stream Deck runtime. |
 | [Responsive controls](#responsive-controls-in-140-dev) | The fallback track key stayed stable across two collapses. The popup and dial distinguish unknown volume from zero. | Signed-in Windows Chrome for identity. Local player fixtures for the new volume displays. |
@@ -24,6 +25,24 @@ Evidence through December 25, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 25 signed-in checks
+
+The development package at `4fa5b4e` ran with separate Virtual Stream Deck and Stream Deck + profiles. The installed plugin and unpacked Chrome files matched the staged packages. Firefox temporarily loaded the development extension over the signed 1.3.0.3 installation. Both browsers used existing signed-in Music tabs.
+
+The maintainer operated Play and Pause on Stream Deck + in Chrome. The plugin recorded two successful results. The same track advanced from 33 to 43 seconds and remained there for 93 seconds. In Firefox the maintainer started playback with the physical key and paused on the site. The bridge reported success for Play. The page showed Play and the recorded position remained at 12 seconds after 69 seconds. Previous, Next and Dislike were outside this live check.
+
+In Chrome, virtual keys restored 27 after mute and moved the volume to 31 and back. Repeat cycled through all modes. Shuffle and Like toggled both ways. At an outer window width of 1,550 Windows pixels the compact menu supported mute, volume, Repeat and Shuffle. At 1,120 pixels the extra controls were absent. Mute and volume returned `player-not-ready`, and no change to Repeat or Shuffle was observed. These widths describe this display and zoom level. The original width was 2,487 pixels.
+
+Both toolbar popups muted and restored the correct player. With Firefox selected, virtual volume went from 26 to 30 and back. Chrome stayed at 27. Firefox rejected Repeat, Shuffle and Like with `player-changed` before playback, after the site Pause and after refreshing Music. The popup also rejected Repeat.
+
+A diagnostic copy of the Firefox extension showed that a later Repeat attempt found zero Music tabs, attempted injection into a newly opened tab and failed to find it on recheck. The worker reported a document change. Eleven extra Music tabs appeared during testing and were closed. The exact input that opened each tab was not recorded.
+
+With the original Music tab still open, Firefox showed site access set to “Only when clicked”. The permission check returned false and the extension found zero tabs. Granting access to `music.youtube.com` changed those readings to true and one without a page reload. Repeat, Shuffle and Like then worked and were reversed. The unmodified package repeated all seven inputs successfully on the same tab. With a compact menu, volume, mute and Shuffle worked. In the smallest layout Mute failed and Repeat had no observed effect.
+
+After restoring “Only when clicked”, Repeat had no observed effect and the single retest opened no extra tab. The permission was first measured after temporary extension reloads. Its state at the first failure is unknown. The comparison does not establish the cause of the original Chrome report.
+
+The original signed Firefox package was reactivated and matched the saved XPI. Both browser window sizes, the Chrome control target and the prior Deck profile selections were restored. All 48 pre-existing profile files were unchanged. The two test profiles, updated Chrome extension and updated plugin remained installed.
 
 ### December 25 Target and delivery checks
 
