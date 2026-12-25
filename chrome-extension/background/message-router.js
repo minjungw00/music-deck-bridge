@@ -91,10 +91,13 @@
         }
         const request = { type: msg.command, amount: msg.command === 'mute' ? 0 : msg.amount,
           dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null, moreVolume: msg.moreVolume === true };
+        if (msg.trace === true) request.trace = true;
         if (selection) request.selection = selection;
         inject(target, request).then(results => {
           const result = results[0]?.result;
-          respond(result?.reason === 'player-changed' ? { ok: false, reason: result.reason } : { ok: result === true });
+          if (result?.reason === 'player-changed') respond({ ok: false, reason: result.reason });
+          else if (request.trace && result?.trace) respond({ ok: result.ok === true, trace: result.trace });
+          else respond({ ok: result === true });
         })
           .catch(() => respond({ ok: false }));
         return true;

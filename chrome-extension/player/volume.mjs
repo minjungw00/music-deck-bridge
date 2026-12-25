@@ -46,7 +46,8 @@ export function muteTarget(bar) {
 
 // Runs in the page's MAIN world: Polymer slider properties belong to the site,
 // and are not visible through the content script's isolated DOM wrappers.
-export async function controlPlayerVolume(player, { type, amount, dispatchBy, originTime, moreVolume }) {
+export async function controlPlayerVolume(player, request) {
+  const { type, amount, dispatchBy, originTime, moreVolume } = request;
   const beforeDeadline = deadlineGuard();
   const inTime = (until = Infinity) => ticks() < until && beforeDeadline(dispatchBy || Infinity) &&
     (!player.guarded || player.matches(player.read()));
@@ -57,69 +58,84 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
   const control = volumeControl();
   const saved = bar[slot];
   const wait = (ms = 16) => new Promise(resolve => setTimeout(resolve, ms));
-  if (type !== 'mute') return adjustVolume();
-
-  const target = muteTarget(bar);
-  if (target.status !== 'enabled' || !inTime()) return false;
-  const { before, button } = target;
-  const muting = !before.muted;
-  const restore = !muting && saved?.value > 0 && !saved.restoring && matches(saved, before);
-  if (!restore) saved?.cancel();
-  const canRemember = muting && before.complete && control?.displayed > 0 && control.displayed <= 100;
-  // A missing track or gain rules out a correction, not observation. Keep
-  // an ignored unmute distinct from deliberately stepping up while muted.
-  let entry = restore ? saved : null;
-  if (canRemember) entry = watch(before, control.displayed);
-  if (!muting && !entry) entry = watch(before, null);
-  if (!muting) entry.restoring = true;
-
-  // Keep the content script's volume queue ordered through a delayed
-  // transition. Never repeat a click or write after a newer user input.
-  // A replacement slider and the site's second rounding can arrive in
-  // separate renders. Use the remaining dispatch budget for both. The
-  // local cap also bounds startup commands with a longer sender lifetime.
-  const until = ticks() + (muting ? 350 : 1000);
-  const waitForSlider = restore && sliderConfirmation(entry.value, button, until);
-  function samePlayer(state) {
-    return state?.media === before.media && state.api === before.api &&
-      activeBar() === bar;
+  const trace = request.trace ? {
+    before: control?.displayed, beforeMuted: mediaFor(bar)?.muted, writes: 0, action: 'blocked',
+  } : null;
+  const ok = await (type === 'mute' ? toggleMute() : adjustVolume());
+  if (!trace) return ok;
+  if (activeBar() === bar) {
+    trace.after = volumeControl()?.displayed;
+    trace.afterMuted = mediaFor(bar)?.muted;
   }
-  let keep = false;
-  try {
-    if (!inTime(until)) return false;
-    if (button) button.click();
-    else if (muting) before.api.mute();
-    else before.api.unMute();
-    while ((!entry || bar[slot] === entry) && inTime(until)) {
-      const after = before.media.muted === muting && muteObservation(bar);
-      if (after) {
-        if (!samePlayer(after)) return false;
-        if (muting) {
-          keep = entry && matches(entry, after);
-          break;
-        }
-        entry.sawUnmute = true;
-        if (restore && matches(entry, after)) {
-          if (!waitForSlider()) break;
-        } else if (rendered(after)) break;
+  return { ok, trace };
+
+  async function toggleMute() {
+    const target = muteTarget(bar);
+    if (target.status !== 'enabled' || !inTime()) return false;
+    const { before, button } = target;
+    const muting = !before.muted;
+    const restore = !muting && saved?.value > 0 && !saved.restoring && matches(saved, before);
+    if (!restore) saved?.cancel();
+    const canRemember = muting && before.complete && control?.displayed > 0 && control.displayed <= 100;
+    // A missing track or gain rules out a correction, not observation. Keep
+    // an ignored unmute distinct from deliberately stepping up while muted.
+    let entry = restore ? saved : null;
+    if (canRemember) entry = watch(before, control.displayed);
+    if (!muting && !entry) entry = watch(before, null);
+    if (!muting) entry.restoring = true;
+
+    // Keep the content script's volume queue ordered through a delayed
+    // transition. Never repeat a click or write after a newer user input.
+    // A replacement slider and the site's second rounding can arrive in
+    // separate renders. Use the remaining dispatch budget for both. The
+    // local cap also bounds startup commands with a longer sender lifetime.
+    const until = ticks() + (muting ? 350 : 1000);
+    const waitForSlider = restore && sliderConfirmation(entry.value, button, until);
+    function samePlayer(state) {
+      return state?.media === before.media && state.api === before.api &&
+        activeBar() === bar;
+    }
+    let keep = false;
+    try {
+      if (!inTime(until)) return false;
+      if (trace) {
+        trace.action = muting ? 'mute' : 'unmute';
+        if (restore) trace.target = entry.value;
       }
-      await wait();
+      if (button) button.click();
+      else if (muting) before.api.mute();
+      else before.api.unMute();
+      while ((!entry || bar[slot] === entry) && inTime(until)) {
+        const after = before.media.muted === muting && muteObservation(bar);
+        if (after) {
+          if (!samePlayer(after)) return false;
+          if (muting) {
+            keep = entry && matches(entry, after);
+            break;
+          }
+          entry.sawUnmute = true;
+          if (restore && matches(entry, after)) {
+            if (!waitForSlider()) break;
+          } else if (rendered(after, restore)) break;
+        }
+        await wait();
+      }
+      const final = muteObservation(bar);
+      if (!samePlayer(final) || final.muted !== muting) return false;
+      if (muting) return true;
+      if (restore && bar[slot] === entry && matches(entry, final)) return confirmed(volumeControl(), entry.value);
+      return rendered(final, restore);
+    } finally {
+      // An ignored click leaves the original mute in effect. Only an explicit
+      // subsequent command may retry it, while the same mute is still intact.
+      if (!muting && bar[slot] === entry && !entry.sawUnmute && before.media.muted && samePlayer(muteState(bar))) {
+        entry.restoring = false;
+        entry.unmuteFailed = true;
+        if (!matches(entry, muteObservation(bar))) entry.value = null;
+        keep = true;
+      }
+      if (entry && !keep) entry.cancel();
     }
-    const final = muteObservation(bar);
-    if (!samePlayer(final) || final.muted !== muting) return false;
-    if (muting) return true;
-    if (restore && bar[slot] === entry && matches(entry, final)) return confirmed(volumeControl(), entry.value);
-    return rendered(final);
-  } finally {
-    // An ignored click leaves the original mute in effect. Only an explicit
-    // subsequent command may retry it, while the same mute is still intact.
-    if (!muting && bar[slot] === entry && !entry.sawUnmute && before.media.muted && samePlayer(muteState(bar))) {
-      entry.restoring = false;
-      entry.unmuteFailed = true;
-      if (!matches(entry, muteObservation(bar))) entry.value = null;
-      keep = true;
-    }
-    if (entry && !keep) entry.cancel();
   }
 
   function volumeControl() {
@@ -131,15 +147,16 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
   function confirmed(active, value) {
     return active?.current === value && active.displayed === value;
   }
-  function rendered(state) {
+  function rendered(state, restoring = false) {
     const active = volumeControl();
     // A compact player can have a mute control but no slider at all.
-    if (!active) return !control && !restore;
+    if (!active) return !control && !restoring;
     return confirmed(active, active.current) && active.current >= 0 && active.current <= 100 &&
       (active.current > 0 || (state.volume === 0 && !(state.gain > 0)));
   }
 
   function writeVolume({ slider }, next) {
+    if (trace) trace.writes++;
     // A slider's 5-point step would round away the dial's 1–4 point steps.
     slider.step = 1;
     slider.value = next;
@@ -173,6 +190,10 @@ export async function controlPlayerVolume(player, { type, amount, dispatchBy, or
     } else if (saved?.restoring) saved.cancel();
     const expectUnmuted = next > 0 && !initial.muted && !initial.apiMuted;
     if (!inTime()) return false;
+    if (trace) {
+      trace.action = 'adjust';
+      trace.target = next;
+    }
     // A muted zero can hide a nonzero gain. Rewriting that zero would
     // discard the remembered percentage without changing the display.
     if (next === 0 && confirmed(control, 0) && initial.muted && initial.apiMuted !== false) return true;

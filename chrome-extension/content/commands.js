@@ -202,12 +202,15 @@
         const response = await sendForSelection({
           originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
           type: 'player-volume', command: message.type, amount: message.amount,
+          ...(message.trace === true && { trace: true }),
           ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
           ...((slot.moreVolume || message.moreVolume) && message.type !== 'mute' && { moreVolume: true }),
         }, saved);
-        if (response?.reason === 'player-changed') return { ok: false, reason: response.reason };
-        if (!response?.ok && Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
-        return { ok: response?.ok === true };
+        const result = { ok: response?.ok === true };
+        if (message.trace && response?.trace) result.trace = response.trace;
+        if (response?.reason === 'player-changed') result.reason = response.reason;
+        else if (!result.ok && Date.now() >= message.dispatchBy) result.reason = 'command-timeout';
+        return result;
       }).catch(() => ({ ok: false }));
       return slot.result;
     }

@@ -2,6 +2,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRuntime, musicURL, until } from '../helpers/browser-runtime.mjs';
 
+test('Deck volume traces distinguish an ignored unmute from a deliberate adjustment', async t => {
+  const { browser, bridge, worker, watch, postEvent, selectedTrack, playbackTracing } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => {
+    initialized = true;
+    const media = document.querySelector('audio');
+    media.volume = 0.07;
+    api.getVolume = () => 7;
+    slider.setAttribute('aria-valuenow', slider.value = 27);
+    let clicks = 0;
+    playerBar.querySelector('.volume').onclick = () => {
+      if (++clicks === 2) return;
+      media.muted = muted = !muted;
+      slider.setAttribute('aria-valuenow', slider.value = muted ? 0 : 25);
+    };
+  });
+  await until(selectedTrack, 'live volume target');
+  for (const [index, type] of ['mute', 'mute', 'volume_delta', 'mute', 'volume_delta'].entries()) {
+    await postEvent(type);
+    const ack = await until(() => worker.evaluate(i => acknowledgments[i], index), type);
+    assert.equal(ack.ok, ![1, 2].includes(index), type + ' ' + index);
+    assert.equal(await page.evaluate(() => slider.value), [0, 0, 0, 27, 31][index]);
+  }
+  const rows = await worker.evaluate(() => browserChannel.playbackTrace.filter(e => e.stage === 'volume-result'));
+  if (!playbackTracing) return assert.deepEqual(rows, []);
+  assert.deepEqual(rows.map(r => [r.action, r.beforeMuted, r.afterMuted, r.before, r.after, r.target, r.writes]), [
+    ['mute', false, true, 27, 0, null, 0],
+    ['unmute', true, true, 0, 0, 27, 0],
+    ['blocked', true, true, 0, 0, null, 0],
+    ['unmute', true, false, 0, 27, 27, 1],
+    ['adjust', false, false, 27, 31, 31, 1],
+  ]);
+  for (const { id, type } of rows) {
+    for (const stage of ['bridge-queued', 'bridge-delivered', 'bridge-result']) {
+      await until(() => bridge.output.includes(JSON.stringify({ id, stage, type }).slice(0, -1)), stage);
+    }
+  }
+});
+
 test('real MV3 worker retains cold-tab inputs and safely recovers a replaced receiver', { timeout: 90000 }, async t => {
   const runtime = await createRuntime(t);
   let { browser } = runtime;

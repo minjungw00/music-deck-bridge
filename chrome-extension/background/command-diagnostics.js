@@ -68,8 +68,17 @@
     function recordResult(traceId, type, result) {
       if (!traceId) return;
       const observation = result?.trace;
+      const outcome = result?.ok ? 'ok' : result?.retry ? 'retry' : traceReasons.has(result?.reason) ? result.reason : 'failed';
+      if (root.MusicDeckCommandPolicy.isVolumeCommand(type)) {
+        recordTrace(traceId, 'volume-result', { type, result: outcome,
+          action: allowed(observation?.action, ['mute', 'unmute', 'adjust', 'blocked']),
+          beforeMuted: flag(observation?.beforeMuted), afterMuted: flag(observation?.afterMuted),
+          before: count(observation?.before, 100), after: count(observation?.after, 100),
+          target: count(observation?.target, 100), writes: count(observation?.writes, 2) });
+        return;
+      }
       recordTrace(traceId, 'player-result', { type, held: flag(observation?.held),
-        result: result?.ok ? 'ok' : result?.retry ? 'retry' : traceReasons.has(result?.reason) ? result.reason : 'failed',
+        result: outcome,
         inputState: allowed(observation?.inputState, states),
         state: allowed(observation?.state, states),
         inputAction: allowed(observation?.inputAction, actions) });

@@ -4,7 +4,7 @@ const { createCommandPoll } = require('./command-poll.cjs');
 const { createBrowserLaunch } = require('./browser-launch.cjs');
 const { createCommandLifecycle } = require('./command-lifecycle.cjs');
 const crypto = require('node:crypto');
-const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeAdjustment, isQueueControl } =
+const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeCommand, isVolumeAdjustment, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
 const { captureTarget, restoringPlayer, restoreBatch, deliveryPlan } = require('../domain/command-target.cjs');
 const { isPlayerStale } = require('../domain/player-state.cjs');
@@ -44,8 +44,8 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     return now() >= request.expiresAt || wallNow() >= request.wallLimit;
   }
   function playbackTrace(request, stage, result) {
-    if (tracePlayback && request.type === 'toggle') {
-      log(`Playback trace ${JSON.stringify({ id: request.id, stage, ...(result ? { result } : {}) })}`);
+    if (tracePlayback && (request.type === 'toggle' || isVolumeCommand(request.type))) {
+      log(`Playback trace ${JSON.stringify({ id: request.id, stage, type: request.type, ...(result ? { result } : {}) })}`);
     }
   }
   function flushBrowserRequest() {
