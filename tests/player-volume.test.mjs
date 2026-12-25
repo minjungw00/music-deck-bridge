@@ -330,6 +330,31 @@ test('an ignored unmute protects the same mute across a dial burst until explici
   }
 });
 
+test('a site rollback during unmute cannot release a step from zero or reuse the interrupted correction', async () => {
+  for (const mode of ['same level', 'changed level', 'missing track']) {
+    const p = roundedPlayer();
+    if (mode === 'missing track') p.api.getVideoData = () => ({});
+    await p.send();
+    const click = p.button.click;
+    p.button.click = () => {
+      click();
+      setTimeout(() => {
+        if (mode === 'changed level') p.media.volume = 0.12;
+        click();
+      }, 45);
+    };
+    assert.equal((await volumeRequest(p, 'mute', 0)).ok, false);
+    assert.equal(p.media.muted, true);
+    assert.equal((await volumeRequest(p, 'volume_delta', 4)).ok, false);
+    assert.deepEqual(p.state.changes, mode === 'missing track' ? [] : [27]);
+    p.button.click = click;
+    await p.send();
+    assert.equal(p.slider.value, 25);
+    await p.send('volume_delta', 4);
+    assert.equal(p.slider.value, 29);
+  }
+});
+
 test('unmute never releases a zero slider hiding positive gain, even without a usable snapshot', async () => {
   for (const phase of ['before mute', 'before unmute', 'after click', 'complete']) {
     const p = roundedPlayer();

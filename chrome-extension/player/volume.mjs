@@ -74,7 +74,7 @@ export async function controlPlayerVolume(player, request) {
     if (target.status !== 'enabled' || !inTime()) return false;
     const { before, button } = target;
     const muting = !before.muted;
-    const restore = !muting && saved?.value > 0 && !saved.restoring && matches(saved, before);
+    const restore = !muting && !saved?.restoring && canRestore(saved, before);
     if (!restore) saved?.cancel();
     const canRemember = muting && before.complete && control?.displayed > 0 && control.displayed <= 100;
     // A missing track or gain rules out a correction, not observation. Keep
@@ -96,6 +96,7 @@ export async function controlPlayerVolume(player, request) {
         activeBar() === bar;
     }
     let keep = false;
+    let renderedSince;
     try {
       if (!inTime(until)) return false;
       if (trace) {
@@ -106,32 +107,38 @@ export async function controlPlayerVolume(player, request) {
       else if (muting) before.api.mute();
       else before.api.unMute();
       while ((!entry || bar[slot] === entry) && inTime(until)) {
+        if (entry?.sawUnmute && before.media.muted) break;
         const after = before.media.muted === muting && muteObservation(bar);
         if (after) {
           if (!samePlayer(after)) return false;
           if (muting) {
-            keep = entry && matches(entry, after);
+            keep = canRestore(entry, after);
             break;
           }
           entry.sawUnmute = true;
-          if (restore && matches(entry, after)) {
+          if (restore && canRestore(entry, after)) {
             if (!waitForSlider()) break;
-          } else if (rendered(after, restore)) break;
-        }
+          } else if (rendered(after, restore)) {
+            // Without a correction to monitor, still allow a site rollback
+            // to surface before releasing the next relative input.
+            renderedSince ??= ticks();
+            if (ticks() - renderedSince >= 100) break;
+          } else renderedSince = undefined;
+        } else renderedSince = undefined;
         await wait();
       }
       const final = muteObservation(bar);
       if (!samePlayer(final) || final.muted !== muting) return false;
       if (muting) return true;
-      if (restore && bar[slot] === entry && matches(entry, final)) return confirmed(volumeControl(), entry.value);
+      if (restore && bar[slot] === entry && canRestore(entry, final)) return confirmed(volumeControl(), entry.value);
       return rendered(final, restore);
     } finally {
-      // An ignored click leaves the original mute in effect. Only an explicit
-      // subsequent command may retry it, while the same mute is still intact.
-      if (!muting && bar[slot] === entry && !entry.sawUnmute && before.media.muted && samePlayer(muteState(bar))) {
+      // Both ignored and rolled-back clicks leave the player muted. Only an
+      // uninterrupted mute may retain its exact level for an explicit retry.
+      if (!muting && bar[slot] === entry && before.media.muted && samePlayer(muteState(bar))) {
         entry.restoring = false;
         entry.unmuteFailed = true;
-        if (!matches(entry, muteObservation(bar))) entry.value = null;
+        if (entry.sawUnmute || !canRestore(entry, muteObservation(bar))) entry.value = null;
         keep = true;
       }
       if (entry && !keep) entry.cancel();
@@ -207,7 +214,7 @@ export async function controlPlayerVolume(player, request) {
       // the same mute. Never re-arm a snapshot cancelled by user input.
       if (saved && bar[slot] === saved) {
         const current = muteObservation(bar);
-        if (accepted || activeBar() !== bar || !current?.muted || !matches(saved, current) ||
+        if (accepted || activeBar() !== bar || !current?.muted || !sameMute(saved, current) ||
             volumeControl()?.displayed !== base) saved.cancel();
       }
     }
@@ -228,8 +235,11 @@ export async function controlPlayerVolume(player, request) {
     return false;
   }
 
-  function matches(a, b) {
-    return b?.complete && a.media === b.media && a.api === b.api && a.track === b.track &&
+  function canRestore(entry, state) {
+    return entry?.value > 0 && state?.complete && sameMute(entry, state);
+  }
+  function sameMute(a, b) {
+    return a.media === b.media && a.api === b.api && a.track === b.track &&
       a.source === b.source && a.gain === b.gain && a.volume === b.volume;
   }
 
@@ -251,9 +261,15 @@ export async function controlPlayerVolume(player, request) {
     }
     before.media.addEventListener('emptied', entry.cancel, options);
     before.media.addEventListener('volumechange', () => {
-      if (before.media.volume !== before.volume || (!before.media.muted && !entry.restoring)) entry.cancel();
-      else if (!before.media.muted) entry.sawUnmute = true;
-      else if (entry.sawUnmute) entry.cancel();
+      const { muted, volume } = before.media;
+      if (!entry.restoring) {
+        if (!muted || volume !== before.volume) entry.cancel();
+        return;
+      }
+      // Revoke permission to write the old level without dropping the
+      // in-flight guard before we know whether the site stayed unmuted.
+      if (volume !== before.volume || (entry.sawUnmute && muted)) entry.value = null;
+      if (!muted) entry.sawUnmute = true;
     }, options);
     return entry;
   }
