@@ -70,6 +70,8 @@ The Chrome worker and Stream Deck bridge share command recognition and popup vol
 
 The Chrome worker, isolated content scripts and Stream Deck bridge share track identity in `chrome-extension/track-identity.js`. They use a valid YouTube video ID when available and a key derived from the normalized title and artist otherwise.
 
+Only the worker loads [track memory](../chrome-extension/background/track-memory.js). It orders observations from the popup and periodic sync, applies the song confirmation rules and persists the decision. If the page copy cannot be read, the worker retains partial evidence and withholds rating and restore authorization until recovery. The isolated page receives the decision and validates it at dispatch.
+
 The worker and plugin share volume, rating, repeat and shuffle normalization in [player-fields.js](../chrome-extension/player-fields.js). An unknown live volume stays `null` through the bridge. The popup and dial display a dash until the player reports a percentage, including zero. Saved tracks can retain the last confirmed percentage. [player-priority.js](../chrome-extension/player-priority.js) supplies the common lease duration and selection rules.
 
 The isolated-world content entry point composes metadata, command execution and runtime/lifecycle modules under `content/`. Both manifest loading and reinjection use the manifest’s complete ordered script list.

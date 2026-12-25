@@ -1,8 +1,7 @@
 'use strict';
 (function (root) {
-  const { createTrackMemory } = root.MusicDeckTrackIdentity;
   function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer }) {
-    const identities = lastPlayer?.identities ?? createTrackMemory(chrome.scripting, chrome.tabs, chrome.storage?.session);
+    const identities = lastPlayer?.identities ?? root.MusicDeckTrackMemory.create(chrome.scripting, chrome.tabs, chrome.storage?.session);
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
     const removedTabs = new Set(), tabs = new Map(), closing = new Set(), unacknowledged = new Set();

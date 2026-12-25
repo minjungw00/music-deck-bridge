@@ -1,11 +1,11 @@
 'use strict';
 (function (root) {
   const { matchesTarget, matchesLivePlayer, targetFields, isStandaloneCommand, isRatingCommand, isQueueControl } = root.MusicDeckCommandPolicy;
-  const { normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, restoreArtist, artistStatus, createTrackMemory } = root.MusicDeckTrackIdentity;
+  const { normalizeControlIssues, knownTrackId, restorableTrackId, normalizeTrackId, restoreArtist, artistStatus } = root.MusicDeckTrackIdentity;
   function createLocalPlayer({ chrome, pageControls, tabCommands, lastPlayer,
     now = root.MusicDeckCommandPolicy.ticks, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
     const leases = new Map();
-    const identities = lastPlayer?.identities ?? createTrackMemory();
+    const identities = lastPlayer?.identities ?? root.MusicDeckTrackMemory.create();
     let sequence = 0;
     let opening = null, resuming = null;
     async function snapshot(tab, revision, createdForQueue, retry = true) {

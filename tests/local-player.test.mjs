@@ -1,4 +1,5 @@
 import test from 'node:test';
+import trackMemory from '../chrome-extension/background/track-memory.js';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import artwork from '../chrome-extension/artwork-policy.js';
@@ -37,7 +38,7 @@ function harness(saved = null, onWait = () => {}) {
     return command.type === 'open' ? true : allowed(true);
   } };
   const context = vm.createContext({ chrome, URL, Date, crypto: globalThis.crypto, MusicDeckArtworkPolicy: artwork,
-    MusicDeckCommandPolicy: commandPolicy, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerPriority: playerPriority, MusicDeckPlayerFields: playerFields });
+    MusicDeckCommandPolicy: commandPolicy, MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerPriority: playerPriority, MusicDeckPlayerFields: playerFields });
   for (const file of ['../content/player-reader.js', 'last-player.js', 'tab-commands.js', 'local-player.js']) {
     vm.runInContext(readFileSync(new URL(`../chrome-extension/background/${file}`, import.meta.url), 'utf8'), context);
   }

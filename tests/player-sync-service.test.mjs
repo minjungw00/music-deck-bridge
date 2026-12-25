@@ -1,4 +1,5 @@
 import test from 'node:test';
+import trackMemory from '../chrome-extension/background/track-memory.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -15,7 +16,7 @@ function deferred() {
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function localCache(scripting) {
-  const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity,
+  const context = vm.createContext({ MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity,
     MusicDeckPlayerPriority: priority, MusicDeckPlayerFields: playerFields, MusicDeckArtworkPolicy: artwork });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/last-player.js', import.meta.url), 'utf8'), context);
   let disk = {};
@@ -25,7 +26,7 @@ function localCache(scripting) {
 }
 
 function harness({ page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
-  const context = vm.createContext({ MusicDeckTrackIdentity: trackIdentity });
+  const context = vm.createContext({ MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], closures = [];
   let token = paired ? 'fixture-token' : null;

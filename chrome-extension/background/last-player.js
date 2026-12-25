@@ -2,7 +2,7 @@
 (function (root) {
   const STORAGE_KEY = 'lastTrack';
   const { normalizeVolume, normalizePlayerControls } = root.MusicDeckPlayerFields;
-  const { normalizeTrackIdentity, trackKey, retainPlayerId, createTrackMemory, observedVolume } = root.MusicDeckTrackIdentity;
+  const { normalizeTrackIdentity, trackKey, retainPlayerId, observedVolume } = root.MusicDeckTrackIdentity;
   const { acceptForeground, choosePlayer, LIVE_MS } = root.MusicDeckPlayerPriority;
   function normalize(state) {
     const identity = normalizeTrackIdentity(state);
@@ -62,7 +62,7 @@
   }
 
   function create({ storage, scripting, tabs, session, ready, now = Date.now }) {
-    const identities = createTrackMemory(scripting, tabs, session);
+    const identities = root.MusicDeckTrackMemory.create(scripting, tabs, session);
     const observations = createObservations(now);
     let latest, written, reading, writing, clearing;
     let selectionRevision = 0;

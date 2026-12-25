@@ -27,7 +27,7 @@ async function openPlayer(t) {
       </ytmusic-player-expanding-menu>
     </ytmusic-player-bar>` }));
   await page.goto('https://music.youtube.com/');
-  for (const file of ['artwork-policy.js', 'command-policy.js', 'track-identity.js', 'content/player-reader.js', 'content/commands.js',
+  for (const file of ['artwork-policy.js', 'command-policy.js', 'track-identity.js', 'background/track-memory.js', 'content/player-reader.js', 'content/commands.js',
     'background/page-controls.js', 'popup/player-selection.js']) {
     await page.addScriptTag({ path: resolve(extension, file) });
   }
@@ -674,7 +674,7 @@ test('a saved rating waits for its title and artist and rejects a conflict throu
       byline.textContent = '';
       window.__MUSIC_DECK_BRIDGE_PAGE__ = 'test';
       delete window.__MUSIC_DECK_BRIDGE_GUARD__;
-      const memory = MusicDeckTrackIdentity.createTrackMemory({
+      const memory = MusicDeckTrackMemory.create({
         async executeScript({ func, args }) { return [{ result: func(...args) }]; },
       });
       let title = '';

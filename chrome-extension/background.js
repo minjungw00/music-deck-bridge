@@ -2,7 +2,7 @@
 // Classic MV3 composition root. The modules expose factories without starting work on import.
 if (typeof importScripts === 'function') importScripts('protocol.js', 'artwork-policy.js', 'command-policy.js', 'track-identity.js', 'player-priority.js', 'player-fields.js',
   'background/bridge-client.js', 'background/command-diagnostics.js', 'background/tab-commands.js', 'background/browser-channel.js',
-  'background/page-controls.js', 'background/last-player.js', 'background/local-player.js', 'background/management-service.js',
+  'background/track-memory.js', 'background/page-controls.js', 'background/last-player.js', 'background/local-player.js', 'background/management-service.js',
   'background/player-sync-service.js', 'background/message-router.js');
 
 const isFirefox = globalThis.location?.protocol === 'moz-extension:';

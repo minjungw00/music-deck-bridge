@@ -1,4 +1,5 @@
 import test from 'node:test';
+import trackMemory from '../chrome-extension/background/track-memory.js';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import artwork from '../chrome-extension/artwork-policy.js';
@@ -12,7 +13,7 @@ const source = readFileSync(new URL('../chrome-extension/background/last-player.
 const track = (id, title, fields = {}) => ({ trackId: id.repeat(11), title, artist: 'Artist', trackConfirmed: true, ...fields });
 
 function openCache(storage, now = Date.now) {
-  const context = vm.createContext({ MusicDeckArtworkPolicy: artwork, MusicDeckTrackIdentity: trackIdentity,
+  const context = vm.createContext({ MusicDeckArtworkPolicy: artwork, MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity,
     MusicDeckPlayerPriority: playerPriority, MusicDeckPlayerFields: playerFields });
   vm.runInContext(source, context);
   const store = { get: async () => ({}), ...storage };
@@ -342,7 +343,7 @@ test('a provisional URL cannot authorize restoration before the player check fin
 });
 
 test('an unchanged title requires API corroboration on a new URL and cannot leak across documents', async () => {
-  const memory = trackIdentity.createTrackMemory();
+  const memory = trackMemory.create();
   const read = (doc, song, title) => memory.observe(1, doc, track(song, 'Shared title'), memory.begin(),
     { observedTrackId: song.repeat(11), observedTitle: title });
   assert.equal((await read('one', 'a', 'Shared title')).trackId, 'aaaaaaaaaaa');
