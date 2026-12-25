@@ -19,6 +19,17 @@
     return 'lost';
   }
 
+  // An API-only key carries the labels the Deck displayed. The browser
+  // may have saved a newer observation before this command arrived.
+  function ratingArtist(command, saved) {
+    if (normalizeTrackId(command.trackKey)) return saved.artist;
+    let labels;
+    try { labels = JSON.parse(command.trackKey); } catch { return null; }
+    if (!Array.isArray(labels) || labels.length !== 2 || labels[0] !== saved.title ||
+        typeof labels[1] !== 'string' || (labels[1] && saved.artist && labels[1] !== saved.artist)) return null;
+    return labels[1] || saved.artist;
+  }
+
   function createTabCommandExecutor({ chrome, contentScripts, lastPlayer, blocked = () => false }) {
     const diagnostics = root.MusicDeckCommandDiagnostics.create();
     const development = (globalThis.MusicDeckBuildVersion || chrome.runtime.getManifest?.().version_name)?.endsWith('-dev');
@@ -153,6 +164,7 @@
       }
       if (savedDeck && slot.target.tabId != null && slot.target.tabId !== tab?.id) return changedDocument();
       if (tab) slot.target.tabId = tab.id;
+      let savedArtist;
       // Check before opening or activating anything. The new tab can replace
       // the saved record, so it cannot prove what was selected at capture.
       if (restoringRating || (savedDeck && queueStartup && command.playlistId)) {
@@ -164,6 +176,13 @@
           : saved.playlistId !== command.playlistId)) {
           recordFailure(command.type, { reason: 'player-changed' });
           return failed('player-changed');
+        }
+        if (restoringRating) {
+          savedArtist = ratingArtist(command, saved);
+          if (savedArtist === null) {
+            recordFailure(command.type, { reason: 'player-changed' });
+            return failed('player-changed');
+          }
         }
       }
       let opened = command.nativeLaunched === true;
@@ -255,7 +274,7 @@
             ...deadlines(deadline), dispatchOnly: true, command: {
               type,
               amount: command.amount, trackKey, ...targetFields(type, command),
-              ...(restoringRating && { restoringRating: true }),
+              ...(restoringRating && { restoringRating: true, savedArtist }),
               ...(command.source === 'standalone' && command.savedTrackId && {
                 savedTrackId: command.savedTrackId, trackEpoch: command.trackEpoch,
               }),

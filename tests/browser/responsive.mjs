@@ -633,10 +633,13 @@ test('a duplicate ID beyond row 2048 can veto a selected queue title', async t =
   assert.equal((await state()).observedTitle, 'Song');
 });
 
-test('a saved rating waits for its first title and cannot outlive a conflict between retries', async t => {
+test('a saved rating waits for its title and artist and rejects a conflict through the final click', async t => {
   const { page } = await openPlayer(t);
-  for (const conflict of [false, true]) {
-    const result = await page.evaluate(async conflict => {
+  for (const change of ['none', 'title', 'artist', 'delivery']) {
+    const result = await page.evaluate(async change => {
+      const byline = bar.querySelector('.byline') || bar.appendChild(document.createElement('span'));
+      byline.className = 'byline';
+      byline.textContent = '';
       window.__MUSIC_DECK_BRIDGE_PAGE__ = 'test';
       delete window.__MUSIC_DECK_BRIDGE_GUARD__;
       const memory = MusicDeckTrackIdentity.createTrackMemory({
@@ -649,25 +652,40 @@ test('a saved rating waits for its first title and cannot outlive a conflict bet
       let clicks = 0;
       bar.querySelector('.like').onclick = () => { clicks++; renderer.setAttribute('like-status', 'LIKE'); };
       const metadata = MusicDeckContentMetadata.create({ window, document, navigator, location });
+      let delivering = false;
       const execute = MusicDeckContentCommands.create({ metadata, isActive: () => true, scheduleSync() {},
-        chrome: { runtime: { sendMessage: msg => run(msg.type === 'player-rating' ? 'like' : 'rating-result', msg) } } });
+        chrome: { runtime: { sendMessage: msg => {
+          if (delivering && change === 'delivery') byline.textContent = 'Other';
+          return run(msg.type === 'player-rating' ? 'like' : 'rating-result', msg);
+        } } } });
       const observe = async () => memory.observe(1, 'doc', read(), memory.begin(), await run('state'));
-      const request = { type: 'like', trackKey: song, restoringRating: true };
+      const request = { type: 'like', trackKey: song, restoringRating: true, savedArtist: 'Artist' };
       const missing = await execute(request);
       await observe();
       const waiting = await execute(request);
-      if (conflict) {
+      if (change === 'title') {
         title = 'Other';
         await observe();
       }
       title = 'Song';
+      await observe();
+      const waitingArtist = await execute(request);
+      if (change === 'artist') {
+        byline.textContent = 'Other';
+        await observe();
+      }
+      byline.textContent = 'Artist';
       const confirmed = await observe();
+      delivering = true;
       const outcome = await execute(request);
       const beforeFresh = clicks;
-      if (conflict) await execute({ type: 'like', trackKey: JSON.stringify(['Song', '']),
+      delivering = false;
+      byline.textContent = 'Artist';
+      if (change !== 'none') await execute({ type: 'like', trackKey: JSON.stringify(['Song', 'Artist']),
         playerTrackId: song, trackEpoch: confirmed.trackEpoch });
-      return [missing.retry, waiting.retry, outcome.ok || outcome.reason, beforeFresh, clicks];
-    }, conflict);
-    assert.deepEqual(result, [true, true, conflict ? 'player-changed' : true, conflict ? 0 : 1, 1]);
+      return [missing.retry, waiting.retry, waitingArtist.retry || waitingArtist.reason, outcome.ok || outcome.reason, beforeFresh, clicks];
+    }, change);
+    assert.deepEqual(result, [true, true, change === 'title' ? 'player-changed' : true,
+      change === 'none' ? true : 'player-changed', change === 'none' ? 1 : 0, 1], change);
   }
 });

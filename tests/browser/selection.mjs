@@ -377,3 +377,61 @@ test('closing a waiting rating releases the next saved song without replaying th
   assert.deepEqual(await second.evaluate(() => [index, document.body.dataset.like, document.body.dataset.dislike]),
     [2, undefined, '1']);
 });
+
+for (const before of [true, false]) for (const after of [true, false]) for (const late of ['match', 'conflict']) {
+  test(`saved rating with a delayed artist (${form(before)} to ${form(after)}, ${late})`, async t => {
+    const { browser, worker, settings, selectedTrack, postEvent } = await createRuntime(t);
+    settings.homeTrack = { index: 2, watch: before };
+    const page = await browser.newPage();
+    await page.goto(musicURL);
+    await until(() => worker.evaluate(() => completedSync.id === 'ccccccccccc' && !!completedSync.epoch), 'source');
+    await page.close();
+    await until(async () => !await selectedTrack(), 'source closed');
+    settings.homeTrack = { index: 2, watch: after };
+    await browser.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      document.querySelector('.byline').textContent = '';
+    }));
+    const command = before ? 'dislike' : 'like';
+    await postEvent(command);
+    const restored = await until(() => browser.pages().find(p => p.url().startsWith(musicURL)), 'restoring');
+    await restored.waitForFunction(() => ready && cued);
+    assert.deepEqual(await worker.evaluate(() => acknowledgments), []);
+    assert.equal(await restored.evaluate(key => document.body.dataset[key], command), undefined);
+    await restored.evaluate(late => {
+      document.querySelector('.byline').textContent = late === 'match' ? 'Fixture artist' : 'Other';
+    }, late);
+    const ack = await until(() => worker.evaluate(() => acknowledgments[0]), 'rating result');
+    assert.equal(ack.reason || ack.ok, late === 'match' ? true : 'player-changed');
+    assert.equal(await restored.evaluate(key => document.body.dataset[key], command), late === 'match' ? '1' : undefined);
+  });
+}
+
+for (const outcome of ['match', 'conflict', 'closed']) {
+  test(`saved popup Mute waits for the byline on the original page (${outcome})`, async t => {
+    const { browser, worker, watch, selectedTrack } = await createRuntime(t);
+    const page = await browser.newPage();
+    await page.goto(watch);
+    await until(() => worker.evaluate(() => completedSync.id === 'aaaaaaaaaaa' && !!completedSync.epoch), 'source');
+    await page.close();
+    await until(async () => !await selectedTrack(), 'source closed');
+    await browser.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      document.querySelector('.byline').textContent = '';
+    }));
+    const result = worker.evaluate(() => localPlayer.savedControl({ command: 'mute', trackKey: 'aaaaaaaaaaa' }));
+    const restored = await until(() => browser.pages().find(p => p.url() === watch), 'restored popup tab');
+    await restored.waitForFunction(() => ready && cued);
+    assert.equal(await restored.evaluate(() => document.body.dataset.mute), undefined);
+    if (outcome === 'closed') {
+      await restored.close();
+      assert.equal((await result).reason, 'player-changed');
+      assert.equal(browser.pages().some(p => p.url().startsWith(musicURL)), false);
+      return;
+    }
+    await restored.evaluate(outcome => {
+      document.querySelector('.byline').textContent = outcome === 'match' ? 'Fixture artist' : 'Other';
+    }, outcome);
+    const reply = await result;
+    assert.equal(reply.reason || reply.ok, outcome === 'match' ? true : 'player-changed');
+    assert.equal(await restored.evaluate(() => document.body.dataset.mute), outcome === 'match' ? '1' : undefined);
+  });
+}

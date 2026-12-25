@@ -913,16 +913,17 @@ test('a delayed independent title keeps only the original startup URL waiting un
 });
 
 test('startup is authorized only through the first uninterrupted confirmation for every arrival order', async () => {
-  for (const order of [...orders('TUIE'), ...orders('TIE')]) {
+  for (const order of [...orders('TUIEA'), ...orders('TIEA')]) {
     const memory = tracks.createTrackMemory();
     const fields = {};
-    const read = () => memory.observe(1, 'doc', { title: fields.T, trackId: fields.U, rating: 'LIKE' },
+    const read = () => memory.observe(1, 'doc', { title: fields.T, artist: fields.A, trackId: fields.U, rating: 'LIKE' },
       memory.begin(), { observedTrackId: fields.I, observedTitle: fields.E });
     for (const field of order) {
       fields[field] = 'UI'.includes(field) ? id('a') : 'a';
       const result = await read();
       const ready = Boolean(fields.T && fields.I && fields.E);
       assert.equal(memory.restoreStatus(1, id('a')), ready ? 'ready' : 'waiting', order);
+      assert.equal(memory.restoreStatus(1, id('a'), 'a'), ready && fields.A ? 'ready' : 'waiting', order);
       if (fields.U || fields.I) assert.equal(memory.restoreStatus(1, id('b')), 'changed');
       assert.equal(!!result.trackEpoch, ready);
     }
@@ -943,5 +944,19 @@ test('a disputed startup stays canceled even when the conflict resolves between 
     await read(url, api, title);
     confirmed(await read('a', 'a', 'a'), 'a');
     assert.equal(memory.restoreStatus(1, id('a')), 'changed');
+  }
+});
+
+test('only the first artist arrival may complete a restore and it always rotates live authorization', async () => {
+  for (const title of ['', 'a']) for (const first of ['', 'Other', 'Artist']) {
+    const memory = tracks.createTrackMemory();
+    const read = (artist, observedTitle) => memory.observe(1, 'doc', { title: 'a', artist },
+      memory.begin(), { observedTrackId: id('a'), observedTitle });
+    const initial = await read(first, title);
+    if (first) await read('', title);
+    const fresh = await read('Artist', 'a');
+    assert.ok(fresh.trackEpoch);
+    assert.notEqual(fresh.trackEpoch, initial.trackEpoch);
+    assert.equal(memory.restoreStatus(1, id('a'), 'Artist'), first ? 'changed' : 'ready');
   }
 });

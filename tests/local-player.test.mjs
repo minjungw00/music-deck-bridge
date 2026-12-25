@@ -24,14 +24,15 @@ function harness(saved = null, onWait = () => {}) {
       observedTitle: state.apiTitle ?? (options.target.tabId === 1 ? 'Browser song' : 'Installed app song') } }];
     return [{ documentId: state.documentId, result: state }];
   } } };
-  const tabCommands = { async perform(command, allowed) {
+  const tabCommands = { async perform(command, allowed, diagnostic) {
     assert.equal(service.controlling(command.preferredTabId), command.type !== 'open');
     inputs.push(command); beforeDispatch();
+    if (command.type === 'open' && diagnostic) diagnostic.openedTabId = tabs[0]?.id;
     return command.type === 'open' ? true : allowed(true);
   } };
   const context = vm.createContext({ chrome, URL, Date, MusicDeckArtworkPolicy: artwork,
     MusicDeckCommandPolicy: commandPolicy, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerPriority: playerPriority, MusicDeckPlayerFields: playerFields });
-  for (const file of ['last-player.js', 'local-player.js']) {
+  for (const file of ['last-player.js', 'tab-commands.js', 'local-player.js']) {
     vm.runInContext(readFileSync(new URL(`../chrome-extension/background/${file}`, import.meta.url), 'utf8'), context);
   }
   const lastPlayer = { get: async () => context.MusicDeckLastPlayer.normalize(saved) };
@@ -356,5 +357,74 @@ test('every saved popup control waits for API-only title evidence and cancels on
       assert.equal(reply.ok, !conflict, command);
       assert.deepEqual(h.inputs.map(input => input.type), conflict ? ['open'] : ['open', command]);
     }
+  }
+});
+
+test('saved popup inputs stop waiting on tab loss, including a replacement showing the same song', async () => {
+  for (const change of ['closed', 'replacement', 'reload']) {
+    const saved = { title: 'Saved', artist: 'Artist', trackId: 'bbbbbbbbbbb', rating: 'LIKE' };
+    let elapsed;
+    const h = harness(saved, time => {
+      elapsed = time;
+      h.tabs.length = 0;
+      if (change !== 'closed') {
+        const id = change === 'replacement' ? 3 : 2;
+        h.tabs.push({ id });
+        h.states.set(id, { ...h.states.get(2), pageId: 'new', apiTitle: 'Saved' });
+      }
+    });
+    h.tabs.length = 0;
+    h.beforeDispatch(() => {
+      if (h.tabs.length) return;
+      h.tabs.push({ id: 2 });
+      Object.assign(h.states.get(2), { title: 'Saved', pageId: 'old', apiTitle: '' });
+    });
+    const reply = await h.service.savedControl({ command: 'mute', trackKey: saved.trackId });
+    assert.equal(reply.reason, 'player-changed');
+    assert.ok(elapsed < 500, change);
+    assert.deepEqual(h.inputs.map(input => input.type), ['open']);
+  }
+});
+
+test('saved popup controls wait for a missing artist and reject a different artist for both key formats', async () => {
+  for (const command of ['like', 'dislike', 'toggle', 'next', 'prev', 'mute', 'volume_set', 'repeat', 'shuffle']) {
+    for (const before of [true, false]) for (const watch of [true, false]) for (const artist of ['Artist', 'Other']) {
+      const id = 'bbbbbbbbbbb';
+      const saved = { title: 'Saved', artist: 'Artist', ...(before ? { trackId: id } : { playerTrackId: id }) };
+      let elapsed = 0;
+      const h = harness(saved, time => {
+        elapsed = time;
+        if (time >= 450) live.artist = artist;
+      });
+      const live = h.states.get(2);
+      Object.assign(live, { title: saved.title, artist: '', trackId: watch ? id : '', observedTrackId: id,
+        apiTitle: saved.title, repeatMode: 'NONE', shuffleEnabled: false });
+      h.tabs.length = 0;
+      h.beforeDispatch(() => { if (!h.tabs.length) h.tabs.push({ id: 2 }); });
+      const result = await h.service.savedControl({ command, trackKey: trackIdentity.trackKey(saved),
+        ...commandPolicy.savedTargetFields(command, saved), amount: 35 });
+      assert.ok(elapsed >= 450 && elapsed < 1000, command);
+      assert.equal(result.reason || result.ok, artist === 'Artist' ? true : 'player-changed');
+      assert.equal(h.inputs.length, artist === 'Artist' ? 2 : 1);
+    }
+  }
+});
+
+test('a missing saved artist times out without a click and cannot authorize a different artist later', async () => {
+  for (const outcome of ['missing', 'conflict']) {
+    const saved = { title: 'Saved', artist: 'Artist', trackId: 'bbbbbbbbbbb' };
+    let elapsed = 0;
+    const h = harness(saved, time => {
+      elapsed = time;
+      if (outcome === 'conflict') live.artist = time === 150 ? 'Other' : 'Artist';
+    });
+    const live = h.states.get(2);
+    Object.assign(live, { title: saved.title, artist: '', apiTitle: saved.title });
+    h.tabs.length = 0;
+    h.beforeDispatch(() => { if (!h.tabs.length) h.tabs.push({ id: 2 }); });
+    const result = await h.service.savedControl({ command: 'like', trackKey: saved.trackId });
+    assert.equal(result.reason, outcome === 'missing' ? 'player-not-ready' : 'player-changed');
+    assert.ok(outcome === 'missing' ? elapsed >= 10000 && elapsed < 10200 : elapsed === 150);
+    assert.deepEqual(h.inputs.map(input => input.type), ['open']);
   }
 });

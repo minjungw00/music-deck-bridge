@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, restoreStatus } = root.MusicDeckTrackIdentity;
+  const { normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, artistStatus, restoreStatus } = root.MusicDeckTrackIdentity;
   const { ticks, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   // Mutation order can rule out a Dislike shown after the new title.
@@ -25,7 +25,8 @@
       const checkId = root.crypto.randomUUID();
       const verify = event => {
         const latest = root.window.__MUSIC_DECK_BRIDGE_GUARD__;
-        if (isActive() && latest?.phase === 'confirmed' && latest.confirmed.epoch === guard.confirmed.epoch) {
+        if (isActive() && latest?.phase === 'confirmed' && latest.confirmed.epoch === guard.confirmed.epoch &&
+            normalizeTrackIdentity(current()).artist === guard.confirmed.artist) {
           event.preventDefault();
         }
       };
@@ -84,7 +85,9 @@
 
     async function rateTrack(message, state, guard) {
       if (!message.trackKey) return { ok: false, reason: 'player-not-ready' };
-      const key = keyFor(state);
+      const identity = normalizeTrackIdentity(state);
+      const { title, artist } = identity;
+      const key = trackKey(identity);
       const urlId = normalizeTrackId(key);
       const capturedUrl = normalizeTrackId(message.trackKey);
       const trackId = capturedUrl || normalizeTrackId(message.playerTrackId);
@@ -94,22 +97,23 @@
         if (!trackId || (urlId && urlId !== trackId)) return changed;
         // Wait before consulting controls, even when both keys already
         // match. A visible label alone cannot settle a missing API title.
-        const status = guard ? restoreStatus(guard, trackId) : 'waiting';
-        if (status === 'changed') return changed;
-        if (status === 'waiting') return { ok: false, retry: true };
+        const status = guard ? restoreStatus(guard, trackId, message.savedArtist) : 'waiting';
+        const byline = artistStatus(message.savedArtist, artist);
+        if (status === 'changed' || byline === 'changed') return changed;
+        if (status === 'waiting' || byline === 'waiting') return { ok: false, retry: true };
       }
       if (!state.title || !state.trackConfirmed) return { ok: false, retry: true };
       if (message.trackKey !== key) {
         // A change in key format alone is harmless for a saved rating.
         // Never derive its target from the player opened by the command.
         const switchedFormat = Boolean(capturedUrl) !== Boolean(urlId);
-        if (!message.restoringRating || !switchedFormat) return changed;
+        const filledArtist = !urlId && message.trackKey === trackKey({ title, artist: '' });
+        if (!message.restoringRating || (!switchedFormat && !filledArtist)) return changed;
       }
       const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
       if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);
       // A later ID cannot identify the song shown when this input was sent.
       if (!trackId) return { ok: false, reason: 'player-not-ready' };
-      const { title, artist } = normalizeTrackIdentity(state);
       if (message.trackEpoch && message.trackEpoch !== guard?.confirmed?.epoch) return { ok: false, reason: 'player-changed' };
       if (guard && (guard.phase !== 'confirmed' || guard.confirmed.id !== trackId ||
           guard.confirmed.title !== title || guard.confirmed.artist !== artist)) {

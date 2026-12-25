@@ -851,3 +851,15 @@ test('a missed tab event cannot leave injection retries running before or after 
     assert.equal(attempts, 1);
   }
 });
+
+test('a saved rating keeps the artist captured by the Deck even if the saved browser record loses it', async () => {
+  for (const artist of ['', 'Artist', 'Other']) {
+    const h = harness();
+    h.storage.lastTrack = { title: 'Song', artist, trackId: 'aaaaaaaaaaa' };
+    const ok = await h.api.performBrowserCommand({ source: 'deck', startup: true, type: 'like',
+      trackKey: '["Song","Artist"]', playerTrackId: 'aaaaaaaaaaa' });
+    assert.equal(ok, artist !== 'Other');
+    if (ok) assert.equal(h.calls.find(c => c[0] === 'message')[2].command.savedArtist, 'Artist');
+    else assert.deepEqual(h.calls.map(([op]) => op), ['query']);
+  }
+});
