@@ -6,6 +6,8 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Installed miniplayer preview](#december-27-installed-miniplayer-preview) | Volume feedback diverged from the player in both browsers. Chrome unmute also changed the displayed level. | Temporary 1.4.1-dev installs on signed-in Windows pages. Both pages supplied classic controls by default. |
+| [Playback retries](#december-27-playback-retries) | 1.3.0 restarted the current track during navigation retries, including across an early reload. No restart followed a pause after expiry. | Paired Chromium with a simulated Deck and a local miniplayer without media sources. |
 | [Delayed controls and Chrome restore](#december-27-delayed-controls-and-chrome-restore) | Both bar models now cancel delayed toggles after a site change. Neither inspected Chrome document showed a playback dispatch marker. | Paired Chromium fixtures, local pages in Windows Chrome and Firefox, and read-only checks of two restored Windows pages. |
 | [Signed-in preview](#december-2627-signed-in-miniplayer-preview) | Both browsers rendered the new bar. The account supplied only classic rating data. Chrome resumed playback on reload and restart. | Separate Windows Music windows, temporary view changes and read-only control probes. |
 | [Miniplayer](#december-26-miniplayer) | The published 1.4.0 control script reproduced the reported missing button on both modeled layouts. The development script paused once on each. | Reporter DOM screenshot, read-only Windows comparison and local browser fixtures. |
@@ -32,11 +34,31 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
+### December 27 installed miniplayer preview
+
+The Windows plugin, unpacked Chrome extension and temporary Firefox extension ran 1.4.1-dev at `d2616e5`. Chrome 159.0.8154.113 and Firefox 162.0.2 used signed-in Music pages. Both showed the classic bar by default. On classic, Virtual Stream Deck in Chrome muted and restored 19%, stepped to 23% and back, and applied and reversed Like. The Firefox popup muted and restored 26%. Selecting Firefox in the Deck settings synchronized its track and volume. Firefox virtual keys were not exercised in this run.
+
+The [view preview](../../scripts/preview-miniplayer.js) exposed the new bar at 1,080 CSS pixels in Chrome and 1,218 in Firefox. Neither page supplied the new rating buttons. The Firefox popup offered transport and mute and marked Like unavailable. Passive monitoring recorded no play, playing or pause events in Chrome over 813 seconds or Firefox over 536 seconds. Chrome was paused at 37 seconds and Firefox was unstarted at zero. This did not test a live transition from playing to paused.
+
+**Volume failure.** In Chrome the virtual Mute key worked, but unmuting returned 20% from 19%. A later unmute timed out. Both volume steps returned `player-rejected`. The range value and player read 16 while `aria-valuenow` still read 20. In Firefox a single popup step from 26 changed the range and player to 27 while accessibility feedback stayed at 26.
+
+The extension sends `change` and checks the range against its displayed percentage. In the saved Music client with a stub player, both `change` and `input` called the volume API in Chromium and Firefox. Only `input` updated the accessibility value, text and gradient. A direct range input in the preview synchronized the readings. The volume scale also differed. At 19% in Chrome and 26% in Firefox the classic bar produced media volumes of 0.04 and 0.07. Setting the same numbers through the preview ranges produced 0.19 and 0.26. A correction must verify both displayed level and actual gain after unmute. The account's default miniplayer behavior remains unverified.
+
+Both pages returned to classic with their initial levels and gains. The temporary Firefox extension was removed. The original Chrome and plugin files, authentication file, Chrome selection and previous Deck profile selections were restored. All 80 pre-existing profile files matched their backups. The two new test profiles remain available. The Chrome popup confirmed both components reconnected at 1.4.0.
+
+### December 27 playback retries
+
+In a paired Chromium model with no media source, a simulated Next from pause on the miniplayer gave three different outcomes. The 1.3.0 package requested Play on the original track without navigating. The 1.4.0 package sent no playback input and reported `player-not-ready`. The 1.4.1-dev build at `d2616e5` requested Play during setup and on the destination, advanced once, and sent no further input after a modeled pause 460 ms after Next.
+
+In 1.3.0 navigation requested Play before looking for the classic navigation button. A missing button returned a retry, and the worker waited 200 ms before retrying preparation. In separate runs with one Previous or a burst of navigation keys, pausing repeatedly yielded eight Play calls by 29.1 seconds without a track change. After that pause both players stayed paused through 66.5 seconds. Reloading after expiry produced no Play in the next 4.5 seconds.
+
+When the page reloaded 1.15 seconds after Next with the miniplayer installed synchronously on every load, 1.3.0 requested Play again on the new document. Neither later version did. This explains a restart while a navigation request is outstanding. Resumption more than a minute after the last command and the source of the signed-in Chrome starts remain unconfirmed.
+
 ### December 27 delayed controls and Chrome restore
 
 **Follow-up at `aa9b23f`.** On both bar models, paired Chromium cancelled pending Play/Pause, Mute, Like and Dislike after an intervening site change. With the state unchanged, each command sent one input after the button returned. The original selection's rating stayed private when controls disappeared and was discarded on a track change. Chromium and Firefox both confirmed a mini Dislike before a same-batch title change, including an immediate rating reset. A title change first, conflicting buttons or a changed API ID prevented confirmation.
 
-Windows Chrome 159.0.8154.113 and Firefox 162.0.2 each ran the eight cancellation cases on a local page with the development scripts and simulated browser messaging. Each returned `command-superseded` with zero inputs. These checks did not replace the installed extensions or exercise a signed-in account. The original repeated automatic restart remains unexplained.
+Windows Chrome 159.0.8154.113 and Firefox 162.0.2 each ran the eight cancellation cases on a local page with the development scripts and simulated browser messaging. Each returned `command-superseded` with zero inputs. These checks did not replace the installed extensions or exercise a signed-in account.
 
 **Delayed input.** With the paired 1.4.1-dev extension at `d794de6` and a simulated Deck key, remove or disable Play/Pause on a playing track, send Toggle, pause on the model after dispatch preparation starts, then restore the button. Both classic and mini players resumed once and reported success. Reversing the initial states paused a newly playing track. Without an intervening change, each paused once as requested. On the mini player a track change prevented the input, a permanently missing button timed out, and a pending Next respected the pause.
 

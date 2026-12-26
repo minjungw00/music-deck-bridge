@@ -18,6 +18,7 @@ See the [installation guides](installation.en.md) and [changelog](../CHANGELOG.m
 
 ## Remaining work
 
+- Before releasing 1.4.1, correct [miniplayer volume feedback and unmute](verification/runtime.md#december-27-installed-miniplayer-preview). Recheck the displayed level and media gain in Chrome and Firefox. Live playback and ratings on an account assigned the new bar remain unverified.
 - Verify installation of the final signed XPI and the Windows installation, upgrade, reset and removal paths across configurations.
 - Track store assets, privacy declarations, submissions, reviews and public versions independently. [Store verification](verification/stores.md)
 - Verify the Maker Console processed installer on Windows and record its provenance. [Marketplace DRM](verification/marketplace-drm.md)
