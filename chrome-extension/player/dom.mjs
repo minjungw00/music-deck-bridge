@@ -219,6 +219,25 @@ export function observeRating(renderer, detectSkip, observe) {
 export function dislikedBeforeSkip(records, renderer, previous) {
   const change = records.findIndex(record => record.type !== 'attributes');
   if (change < 1) return false;
+  if (renderer.matches?.(miniActions)) {
+    if (previous !== 'LIKE' && previous !== 'INDIFFERENT') return false;
+    // The next song can reset both buttons in this same observer batch.
+    // Its first write's oldValue is the state at the label boundary.
+    function pressedAtSkip(kind, initial, expected) {
+      const buttons = renderer.querySelectorAll(kind + '-button-view-model button');
+      if (buttons.length !== 1) return false;
+      const button = buttons[0];
+      let value = button.getAttribute('aria-pressed');
+      for (let i = records.length - 1; i > change; i--) {
+        const mutation = records[i];
+        if (mutation.target === button && mutation.attributeName === 'aria-pressed') value = mutation.oldValue;
+      }
+      if (value !== String(expected)) return false;
+      const first = records.find(record => record.target === button && record.attributeName === 'aria-pressed');
+      return first ? first.oldValue === String(initial) : initial === expected;
+    }
+    return pressedAtSkip('dislike', false, true) && pressedAtSkip('like', previous === 'LIKE', false);
+  }
   const ratings = records.filter(record => record.target === renderer && record.attributeName === 'like-status');
   const first = ratings[0];
   if (!first || first.oldValue !== previous || records.indexOf(first) >= change) return false;

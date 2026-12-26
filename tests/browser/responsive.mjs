@@ -1117,3 +1117,43 @@ test('the wide miniplayer withholds conflicting ratings and unknown repeat modes
   assert.deepEqual(result, { before: null, issue: 'ambiguous', rating: false, repeat: null,
     play: true, pause: true, log: ['play', 'pause'], after: 'LIKE', mode: 'ONE' });
 });
+
+test('mini Dislike must precede the title change and retain the original API identity', async t => {
+  const { page } = await openPlayer(t);
+  const results = await page.evaluate(async () => {
+    document.body.innerHTML = '<div id="movie_player"></div><ytmusic-miniplayer slot="player-bar">' +
+      '<span class="ytmusicTrackInfoTitle">Song</span><div class="ytMusicMiniPlayerActionBar">' +
+      '<like-button-view-model><button>Like</button></like-button-view-model>' +
+      '<dislike-button-view-model><button>Dislike</button></dislike-button-view-model></div></ytmusic-miniplayer>';
+    const title = document.querySelector('.ytmusicTrackInfoTitle');
+    const [like, dislike] = document.querySelectorAll('button');
+    document.querySelector('#movie_player').getVideoData = () => ({ video_id: song, title: 'Song' });
+    document.querySelector('#movie_player').getPlayerState = () => 2;
+    const metadata = MusicDeckContentMetadata.create({ window, document, navigator, location });
+    const command = MusicDeckContentCommands.create({ metadata, isActive: () => true, scheduleSync() {},
+      chrome: { runtime: { sendMessage: msg => run({ type: msg.type === 'player-rating' ? 'dislike' : 'rating-result',
+        identity: msg }) } } });
+    const outcomes = [];
+    for (const mode of ['vote first', 'switch from like', 'reset after skip', 'title first', 'new ID', 'conflicting']) {
+      title.textContent = 'Song';
+      song = 'aaaaaaaaaaa';
+      like.ariaPressed = String(mode === 'switch from like');
+      dislike.ariaPressed = 'false';
+      let clicks = 0;
+      dislike.onclick = () => {
+        clicks++;
+        if (mode === 'title first') title.textContent = 'Next';
+        like.ariaPressed = String(mode === 'conflicting');
+        dislike.ariaPressed = 'true';
+        if (mode === 'new ID') song = 'bbbbbbbbbbb';
+        title.textContent = 'Next';
+        if (mode === 'reset after skip') dislike.ariaPressed = 'false';
+      };
+      const result = await command({ type: 'dislike', playerTrackId: song, trackKey: JSON.stringify(['Song', '']) });
+      outcomes.push([result.ok || result.reason, clicks]);
+    }
+    return outcomes;
+  });
+  assert.deepEqual(results, [[true, 1], [true, 1], [true, 1],
+    ['player-changed', 1], ['player-changed', 1], ['player-changed', 1]]);
+});
