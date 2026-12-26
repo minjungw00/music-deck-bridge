@@ -677,6 +677,11 @@ test('paired Deck and standalone popup follow the active miniplayer through a re
   const status = () => worker.evaluate(async () => (await management.check()).player);
   await until(async () => (await status())?.volume === 26, 'mini slider');
   const initial = await status();
+  const inspect = () => worker.evaluate(id => MusicDeckCommandDiagnostics.inspect(chrome, id), initial.id);
+  const wideInfo = await inspect();
+  assert.equal(wideInfo.bar.layout, 'wide');
+  assert.equal(wideInfo.controls.toggle, 'enabled');
+  assert.equal(wideInfo.api.source, 'movie-player');
   assert.equal(initial.title, 'Fixture song');
   assert.equal(initial.artist, 'Fixture artist');
   assert.equal(initial.repeatMode, 'NONE');
@@ -698,6 +703,7 @@ test('paired Deck and standalone popup follow the active miniplayer through a re
   await page.evaluate(() => renderMini(true));
   await until(async () => (await status())?.controlIssues?.prev === 'missing', 'compact layout');
   const compact = await status();
+  assert.equal((await inspect()).bar.layout, 'compact');
   assert.equal(compact.volume, null);
   assert.equal(compact.controlIssues.toggle, undefined);
   assert.equal(compact.controlIssues.next, undefined);

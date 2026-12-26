@@ -1,6 +1,6 @@
 # Privacy
 
-This policy describes Music Deck Bridge 1.4.0. Published packages retain the policy included with their own revision.
+This policy describes Music Deck Bridge 1.4.0 and the development change noted below. Published packages retain the policy included with their own revision.
 
 Music Deck Bridge connects the YouTube Music web player in your browser to a Stream Deck plugin on the same computer. It has no project-operated server, analytics, advertising or telemetry. It does not read Google passwords, account tokens, payment information or browser history. Normal YouTube Music and browser network activity is governed by their providers' policies.
 
@@ -48,7 +48,7 @@ The plugin fetches album artwork over HTTPS from `i.ytimg.com`, `img.youtube.com
 
 No listening data is sent to the project maintainer or sold. Diagnostic logs may contain connection details, artwork URLs or errors; review logs before sharing them. The project does not define a retention policy for logs maintained by Stream Deck or your browser.
 
-The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Choosing Copy diagnostics copies these records along with their age, the extension version, browser engine family and major version, and the current permission status for Music and the local bridge. Sharing is manual. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
+The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Choosing Copy diagnostics copies these records along with their age, the extension version, browser engine family and major version, and the current permission status for Music and the local bridge. In 1.4.1-dev, Copy diagnostics also checks the displayed Music tab once for the player layout, control availability and supported player API methods. This snapshot uses only bounded counts, flags and predefined categories. It excludes page markup, labels and tab identifiers and is not retained in the failure records. Sharing is manual. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
 
 ## Permissions
 

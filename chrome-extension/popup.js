@@ -395,7 +395,7 @@ $('copyDiagnostics').addEventListener('click', async () => {
   fallback.hidden = true;
   status.textContent = '';
   try {
-    const result = await extensionApi.runtime.sendMessage({ type: 'diagnostics' });
+    const result = await extensionApi.runtime.sendMessage({ type: 'diagnostics', playerId: playback.player?.id });
     if (!result?.ok || !result.report) throw Error();
     const report = JSON.stringify(result.report, null, 2);
     try {

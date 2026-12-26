@@ -98,7 +98,7 @@
         return true;
       }
       if (msg?.type === 'diagnostics' && !sender.tab) {
-        diagnostics().then(report => respond({ ok: true, report }), () => respond({ ok: false }));
+        diagnostics(msg.playerId).then(report => respond({ ok: true, report }), () => respond({ ok: false }));
         return true;
       }
       const managementMethod = managementMethods[msg?.type];

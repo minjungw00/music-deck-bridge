@@ -24,8 +24,8 @@ function harness({ access = Promise.resolve(), response = 200, offline = false }
     if (offline) throw Error('Offline');
     return { ok: response === 200, status: response, async json() { return response === 200 ? { ok: true } : { error: 'Failed' }; } };
   };
-  loadExtension({ chrome, fetch, AbortSignal });
-  return { saved, events, permissions: chrome.permissions,
+  loadExtension({ chrome, fetch, AbortSignal, setTimeout, clearTimeout });
+  return { chrome, saved, events, permissions: chrome.permissions,
     send: (message, sender = {}) => new Promise(resolve => listener(message, sender, resolve)) };
 }
 
@@ -141,3 +141,29 @@ for (const type of ['player-status', 'local-control', 'open-player']) {
     assert.equal(response.ok, false);
   });
 }
+
+test('copy probes only the displayed Music tab and filters untrusted page data', async () => {
+  const h = harness();
+  const calls = [];
+  h.chrome.tabs = { query: async () => [{ id: 3 }, { id: 7 }] };
+  h.chrome.scripting = { async executeScript({ target, world, args }) {
+    calls.push([target.tabId, world, args[0].type]);
+    return [{ result: { bar: { found: 1, eligible: -1, display: 'private', html: 'private' },
+      api: { source: 'movie-player', playVideo: true, pauseVideo: 'private' },
+      controls: { prev: 'hidden', toggle: 'private', title: 'private' }, playerId: 7, url: 'private' } }];
+  } };
+  const copy = async playerId => (await h.send({ type: 'diagnostics', playerId })).report;
+  for (const id of [undefined, 'saved', '99', '7.0']) assert.equal((await copy(id)).currentPlayer, null);
+  const report = await copy('7');
+  assert.equal(report.currentPlayer.bar.found, 1);
+  assert.equal(report.currentPlayer.bar.eligible, null);
+  assert.equal(report.currentPlayer.api.playVideo, true);
+  assert.equal(report.currentPlayer.controls.prev, 'hidden');
+  assert.doesNotMatch(JSON.stringify(report), /private|playerId|dummy-pairing-token/);
+  h.permissions.contains = async () => false;
+  assert.equal((await copy('7')).currentPlayer, null);
+  assert.deepEqual(calls, [[7, 'MAIN', 'inspect']]);
+  h.permissions.contains = async () => true;
+  h.chrome.scripting.executeScript = async () => { throw Error('tab closed'); };
+  assert.equal((await copy('7')).currentPlayer, null);
+});

@@ -17,6 +17,45 @@
   const allowed = (value, choices) => choices.includes(value) ? value : null;
   const count = (value, max) => Number.isInteger(value) && value >= 0 && value <= max ? value : null;
 
+  // MAIN shares the site's environment. Rebuild the clipboard report from
+  // known fields only, even if an injected script returns arbitrary data.
+  function normalizeInspection(data) {
+    if (!data?.bar || !data.api || !data.controls) return null;
+    const { bar } = data;
+    const api = { source: allowed(data.api.source, ['none', 'player-bar', 'movie-player']) };
+    for (const key of ['playVideo', 'pauseVideo', 'previousVideo', 'nextVideo', 'mute', 'unMute', 'getVolume', 'setVolume']) {
+      api[key] = flag(data.api[key]);
+    }
+    const controls = {};
+    for (const key of ['prev', 'toggle', 'next', 'like', 'dislike', 'shuffle', 'repeat', 'mute', 'volume']) {
+      controls[key] = allowed(data.controls[key], ['enabled', 'missing', 'ambiguous', 'hidden', 'disabled']);
+    }
+    return { bar: { found: count(bar.found, 100), eligible: count(bar.eligible, 100), ambiguous: flag(bar.ambiguous),
+      kind: allowed(bar.kind, ['classic', 'mini']), layout: allowed(bar.layout, ['compact', 'wide']),
+      toggles: count(bar.toggles, 100),
+      excluded: allowed(bar.excluded, ['hidden', 'aria-hidden', 'inert', 'detached', 'layout']),
+      display: allowed(bar.display, ['block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'contents', 'none']),
+      hasClientRects: flag(bar.hasClientRects), openShadow: flag(bar.openShadow) }, api, controls };
+  }
+
+  async function inspect(chrome, playerId) {
+    if (!/^\d{1,12}$/.test(playerId)) return null;
+    let timer;
+    try {
+      const tabs = await root.MusicDeckTabCommands.musicTabs(chrome);
+      const tab = tabs?.find(tab => String(tab.id) === playerId);
+      if (!tab || tab.discarded || tab.frozen) return null;
+      // A suspended tab must not prevent copying the retained failure.
+      const result = await Promise.race([
+        chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, world: 'MAIN',
+          func: root.MusicDeckPageControls.playerPlayback, args: [{ type: 'inspect' }] }),
+        new Promise(resolve => { timer = setTimeout(resolve, 1000); }),
+      ]);
+      return normalizeInspection(result?.[0]?.result);
+    } catch { return null; }
+    finally { if (timer) clearTimeout(timer); }
+  }
+
   // Keep paired and standalone diagnostics independent, even in one worker.
   function create() {
     let lastFailure = null;
@@ -87,5 +126,5 @@
       get lastFailure() { return lastFailure; },
       get playbackTrace() { return playbackTrace.slice(); } };
   }
-  root.MusicDeckCommandDiagnostics = Object.freeze({ create });
+  root.MusicDeckCommandDiagnostics = Object.freeze({ create, inspect });
 })(globalThis);
