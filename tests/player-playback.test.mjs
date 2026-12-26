@@ -419,6 +419,24 @@ test('a temporary disabled button keeps queued toggles behind the original Play'
   assert.equal(h.state(), 2);
 });
 
+test('a pending toggle cannot reverse a site action during readiness or button retries', async () => {
+  for (const initialState of [1, 2]) for (const ready of [true, false]) {
+    const h = harness({ initialState, ready });
+    let observed = false;
+    h.api.getPlayerState = () => { observed = true; return h.state(); };
+    h.disablePlayButton(true);
+    const pending = await h.send('toggle', Date.now() + 1200, true);
+    await until(() => observed);
+    h.setState(initialState === 1 ? 2 : 1);
+    h.disablePlayButton(false);
+    h.ready(true);
+    assert.equal((await h.result(pending.pending)).reason, 'command-superseded');
+    assert.equal(h.clicks() + h.plays() + h.pauses(), 0);
+    assert.equal((await h.send('toggle')).ok, true);
+    assert.equal(h.state(), initialState);
+  }
+});
+
 test('navigation can supersede a playback input waiting for a disabled button', async () => {
   const h = harness({ initialState: 1 });
   h.disablePlayButton(true);

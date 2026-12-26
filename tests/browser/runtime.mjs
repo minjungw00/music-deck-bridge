@@ -725,3 +725,73 @@ test('paired Deck and standalone popup follow the active miniplayer through a re
   await key('prev');
   assert.equal(await page.evaluate(() => index), 0);
 });
+
+for (const mini of [false, true]) {
+  test('pending Deck inputs respect site changes on the ' + (mini ? 'mini' : 'classic') + ' player', async t => {
+    const { browser, settings, watch, postEvent, worker } = await createRuntime(t);
+    settings.followPlayback = true;
+    const page = await browser.newPage();
+    await page.goto(watch);
+    await page.waitForFunction(() => ready && cued);
+    if (mini) await page.evaluate(installMiniPlayer);
+    await page.evaluate(() => { initialized = playing = true; });
+    const status = () => worker.evaluate(async () => (await management.check()).player);
+    await until(async () => {
+      const p = await status();
+      return p?.playing && p.rating === 'INDIFFERENT' && p.volume === (mini ? 26 : 50);
+    }, 'published player');
+    // Suspend only responses that prove the first attempt made no input.
+    await worker.evaluate(() => {
+      const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+      chrome.tabs.sendMessage = async (...args) => {
+        const response = await send(...args);
+        if (args[1].type === 'bridge-command' && response?.retry) {
+          await new Promise(resolve => { globalThis.releaseRetry = resolve; });
+        }
+        return response;
+      };
+    });
+    for (const changed of [true, false]) for (const type of ['toggle', 'mute', 'like', 'dislike']) {
+      await t.test(type + (changed ? ' superseded' : ' unchanged'), async () => {
+        const sequence = await page.evaluate(({ mini, type, changed }) => {
+          const selectors = mini ? { toggle: '.ytmusicPlayerControlsPlayPauseButton button', mute: '.ytMusicMiniPlayerMuteButton button',
+            like: 'like-button-view-model button', dislike: 'dislike-button-view-model button' } :
+            { toggle: '.play-pause-button', mute: '.volume', like: '#button-shape-like button', dislike: '#button-shape-dislike button' };
+          const button = document.querySelector(selectors[type]);
+          const parent = button.parentElement;
+          button.remove();
+          if (type === 'mute' && !changed) document.querySelector('audio').muted = muted = false;
+          window.restoreButton = () => {
+            if (!changed) return parent.append(button);
+            if (type === 'toggle') playing = false;
+            else if (type === 'mute') document.querySelector('audio').muted = muted = true;
+            else if (mini) {
+              document.querySelector('.ytMusicMiniPlayerActionBar button').ariaPressed = 'false';
+              button.ariaPressed = 'true';
+            } else document.querySelector('ytmusic-like-button-renderer').setAttribute('like-status', type.toUpperCase());
+            parent.append(button);
+          };
+          return window[Symbol.for('music-deck-bridge.playback')]?.sequence ?? 0;
+        }, { mini, type, changed });
+        await postEvent(type);
+        if (type === 'toggle') {
+          await page.waitForFunction(prev => window[Symbol.for('music-deck-bridge.playback')]?.sequence > prev, sequence);
+        } else await until(() => worker.evaluate(() => !!globalThis.releaseRetry), 'pre-input retry');
+        await page.evaluate(() => restoreButton());
+        await worker.evaluate(() => { globalThis.releaseRetry?.(); delete globalThis.releaseRetry; });
+        const ack = await until(() => worker.evaluate(() => acknowledgments.shift()), type);
+        const actions = await page.evaluate(() => ({ ...document.body.dataset }));
+        if (changed) {
+          assert.equal(ack.reason, 'command-superseded');
+          assert.deepEqual(actions, {});
+        } else {
+          assert.equal(ack.ok, true, JSON.stringify(ack));
+          assert.equal(actions[type], '1');
+        }
+        if (type === 'like' || type === 'dislike') {
+          await until(async () => (await status()).rating === type.toUpperCase(), 'published ' + type);
+        }
+      });
+    }
+  });
+}

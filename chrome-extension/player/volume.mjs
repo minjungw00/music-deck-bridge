@@ -78,6 +78,10 @@ export async function controlPlayerVolume(player, request) {
   async function toggleMute() {
     const { before, route, status } = muteTarget(bar);
     if (!before || saved?.restoring || !inTime()) return false;
+    if (request.initialMuted !== undefined && request.initialMuted !== before.muted) {
+      result.reason = 'command-superseded';
+      return false;
+    }
     const { button } = route;
     const muting = !before.muted;
     // The media element identifies an unmute attempt even when the API

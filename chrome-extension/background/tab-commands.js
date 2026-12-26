@@ -345,6 +345,11 @@
           return failed(result?.reason || 'player-rejected');
         }
         lastRetry = result.diagnostic;
+        // Retry the original toggle, even if its button has been rebuilt.
+        // null means the original state of a live control was unreadable.
+        if ((type === 'mute' || isRatingCommand(type)) && fields.initialState === undefined) {
+          fields.initialState = result.initialState;
+        }
         // Bind each newly observed field once, even on an empty landing page.
         if (isQueueControl(type)) {
           for (const [key, value] of Object.entries(targetFields(type, result))) fields[key] ??= value;

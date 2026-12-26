@@ -81,11 +81,14 @@
       if (artist && startupId !== null) candidate.artist = artist;
       return { phase, startupId, hadConfirmation: established, candidate, titlesById };
     }
-    if (continuous && last.artist === artist) return { phase, startupId, confirmed: last, titlesById };
+    // A redraw may hide both buttons. Keep the last value only as a veto
+    // for a pending input, never publish it as the current rating.
+    if (continuous && last.artist === artist) return { phase, startupId, confirmed: last, titlesById,
+      lastRating: snapshot.rating ?? previous.lastRating };
     const confirmed = { id: api, title, artist, epoch: nextEpoch() };
     // Only a first byline may complete a restore that was already waiting.
     if (continuous && !last.artist && artist) confirmed.beforeArtist = last.epoch;
-    return { phase, startupId, confirmed, titlesById };
+    return { phase, startupId, confirmed, titlesById, lastRating: snapshot.rating ?? undefined };
   }
 
   function projectTrack(decision, snapshot, observation) {

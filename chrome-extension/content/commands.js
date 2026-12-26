@@ -70,11 +70,18 @@
         scheduleSync(60);
         return { ok: false, reason: 'player-changed' };
       }
-      let result;
+      let result, initialState = message.initialState;
       if (isRatingCommand(message.type)) {
-        result = await rateTrack(message, scopedTrack || track(), guard);
+        const { rating } = metadata.rating();
+        if (initialState === undefined && guard?.phase === 'confirmed') {
+          initialState = rating ?? guard.lastRating ?? (message.restoringRating ? undefined : null);
+        }
+        result = await rateTrack(message, scopedTrack || track(), guard, rating);
       } else if (isVolumeCommand(message.type)) {
-        result = await changeVolume(message, saved);
+        if (message.type === 'mute' && initialState === undefined) {
+          initialState = media()?.muted ?? (message.playerKey ? null : undefined);
+        }
+        result = await changeVolume(message, saved, initialState);
       } else if (isPlaybackCommand(message.type) || message.type === 'playback-result') {
         const originTime = globalThis.performance?.timeOrigin;
         const playlistId = queue && normalizePlaylistId(selection.playlistId);
@@ -91,6 +98,7 @@
         result = { ok: false };
       }
       scheduleSync(60);
+      if (result?.retry && initialState !== undefined) return { ...result, initialState };
       return result?.retry && selection ? { ...result, ...targetFields(message.type, selection) } : result;
     }
 
@@ -99,7 +107,7 @@
         ? { ok: false, reason: 'player-not-ready', diagnostic } : { ok: false, retry: true, diagnostic };
     }
 
-    async function rateTrack(message, state, guard) {
+    async function rateTrack(message, state, guard, rating) {
       if (!message.trackKey) return { ok: false, reason: 'player-not-ready' };
       const identity = normalizeTrackIdentity(state);
       const { title, artist } = identity;
@@ -137,7 +145,10 @@
         return { ok: false, reason: 'player-changed' };
       }
       const target = message.type.toUpperCase();
-      const { rating } = metadata.rating();
+      if (message.initialState === null) return { ok: false, reason: 'player-not-ready' };
+      if (message.initialState !== undefined && rating !== message.initialState) {
+        return { ok: false, reason: 'command-superseded' };
+      }
       const expected = rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
       function ratingRequest(type) {
@@ -176,10 +187,11 @@
       } finally { observer?.disconnect(); }
     }
 
-    function changeVolume(message, saved) {
+    function changeVolume(message, saved, initialState) {
       if (message.type !== 'mute' && !Number.isFinite(message.amount)) return { ok: false };
       const el = media();
       if (!el) return { ok: false, retry: true };
+      if (initialState === null) return { ok: false, reason: 'player-not-ready' };
       // MAIN owns the mute check and the saved level. Even a disabled
       // unmute must go through the same ordered path as the next step.
       if (message.type !== 'mute') {
@@ -201,6 +213,7 @@
         const response = await sendForSelection({
           originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
           type: 'player-volume', command: message.type, amount: message.amount,
+          ...(initialState !== undefined && { initialMuted: initialState }),
           ...(message.trace === true && { trace: true }),
           ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
           ...((slot.moreVolume || message.moreVolume) && message.type !== 'mute' && { moreVolume: true }),

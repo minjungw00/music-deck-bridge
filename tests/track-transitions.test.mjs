@@ -335,6 +335,27 @@ test('failed page reads cannot overwrite disputed titles after a restart or a do
   }
 });
 
+test('a hidden rating constrains retries only within the same confirmed selection', async () => {
+  let stored;
+  const memory = trackMemory.create({ async executeScript({ args: [, record] }) {
+    if (record) stored = record;
+    return guardResult(stored, record);
+  } });
+  const observe = (song, rating) => memory.observe(1, 'doc', {
+    pageId: 'page', title: 'Same title', trackId: id(song), rating,
+  }, memory.begin(), { observedTrackId: id(song), observedTitle: 'Same title' });
+  const first = await observe('a', 'LIKE');
+  const hidden = await observe('a', null);
+  assert.equal(hidden.rating, null);
+  assert.equal(hidden.trackEpoch, first.trackEpoch);
+  assert.equal(stored.lastRating, 'LIKE');
+  const next = await observe('b', null);
+  assert.notEqual(next.trackEpoch, first.trackEpoch);
+  assert.equal(stored.lastRating, undefined);
+  await observe('a', null);
+  assert.equal(stored.lastRating, undefined);
+});
+
 test('a failed newer guard read still supersedes an older observation', async () => {
   let release;
   const held = new Promise(resolve => { release = resolve; });

@@ -72,8 +72,19 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
 
   // Check the same target and deadline both before and after waiting for
   // readiness. Keep the final check and the input on the same event turn.
+  function pendingError(state) {
+    // Bind only on this input's own turn, never while an earlier toggle
+    // is running. Startup without an established player has no direction yet.
+    if (type === 'toggle' && (state.ready || (state.key && [1, 2].includes(state.state)))) {
+      waitingPlayer ??= state;
+    }
+    if (!waitingPlayer) return null;
+    if (!samePlayer(waitingPlayer, state)) return 'player-changed';
+    return state.playing !== waitingPlayer.playing ? 'command-superseded' : null;
+  }
   function dispatchError(state) {
-    return order.scopeError(state) || error(state) || (currentTime() >= deadline ? 'command-timeout' : null);
+    return order.scopeError(state) || error(state) || pendingError(state) ||
+      (currentTime() >= deadline ? 'command-timeout' : null);
   }
   function readyForInput(state) {
     return state.ready && (!navigation || started(state));
@@ -88,14 +99,10 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
     const reason = dispatchError(state);
     if (reason) return { result: failure(reason) };
     if (!state.ready && !dispatchOnly && !canStart(state)) return { result: { ok: false, retry: true } };
-    if (waitingPlayer) {
-      if (!samePlayer(waitingPlayer, state)) return { result: failure('player-changed') };
-      if (!state.playing) return { result: failure('command-superseded') };
-    }
     // Consume each observation once. An explicit site Pause always wins
     // before preparation or recovery could issue another Play.
     while (!readyForInput(state)) {
-      const stopped = error(state);
+      const stopped = error(state) || pendingError(state);
       if (stopped) return { result: failure(stopped) };
       if (currentTime() >= deadline) return { result: failure('player-not-ready') };
       if (!navigation && canStart(state)) break;
