@@ -6,7 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Miniplayer volume](#december-27-installed-miniplayer-preview) | The installed `3c55df7` build restored 19% and 26% with the original gains. Both popups and all eight virtual key presses passed. | Signed-in Windows previews in Chrome and Firefox. Only the saved site UI exercised a completely absent classic bar. |
+| [Installed controls](#december-27-installed-miniplayer-preview) | Physical playback and site pause held on both previews. A classic mute cycle at 19% changed gain and could lead to a rejected miniplayer unmute. | Installed `3c55df7`, signed-in Windows Chrome and Firefox, maintainer-operated Stream Deck + and Virtual Stream Deck. Only the saved site UI exercised a completely absent classic bar. |
 | [Playback retries](#december-27-playback-retries) | 1.3.0 restarted the current track during navigation retries, including across an early reload. No restart followed a pause after expiry. | Paired Chromium with a simulated Deck and a local miniplayer without media sources. |
 | [Delayed controls and Chrome restore](#december-27-delayed-controls-and-chrome-restore) | Both bar models now cancel delayed toggles after a site change. Neither inspected Chrome document showed a playback dispatch marker. | Paired Chromium fixtures, local pages in Windows Chrome and Firefox, and read-only checks of two restored Windows pages. |
 | [Signed-in preview](#december-2627-signed-in-miniplayer-preview) | Both browsers rendered the new bar. The account supplied only classic rating data. Chrome resumed playback on reload and restart. | Separate Windows Music windows, temporary view changes and read-only control probes. |
@@ -60,6 +60,21 @@ Before the first Windows retest of the final controller lookup, Chrome was playi
 | Firefox tab | 26 → 0 → 26 | 26 → 0 → 26 → 30 → 26 | 26 → 27 → 26 | 0.07 |
 
 All eight virtual inputs returned success. The range and accessibility readings agreed on the observed steps. Both pages returned to classic with playback inactive. Chrome remained at 56 seconds and Firefox at zero. The temporary Firefox extension was removed, Chrome reconnected to the original 1.4.0 plugin and the authentication file was restored. All 88 pre-existing profile files matched the backup. The new volume profile remains available. Neither preview supplied rating buttons. The run did not exercise playback, physical controls or an account assigned the new bar by default.
+
+**Cross-layout retest at `3c55df7`.** The same development packages ran in a signed-in Chrome app and Firefox tab. Both started on classic. The preview changed the view on the same document. The maintainer operated the physical keys and dials. Page observations recorded media events, elapsed time and track changes. The virtual profile had no playback or navigation keys.
+
+| Page | Classic, physical Play and Pause | Preview, physical Play → Next → Previous then site Pause |
+| --- | --- | --- |
+| Chrome | 56 to 64 seconds, still paused after 129 seconds | Returned to the original song, paused at 8 seconds for at least 72 seconds |
+| Firefox | 0 to 11 seconds, still paused after 69 seconds | Returned to the original song, paused at 9 seconds for at least 73 seconds |
+
+The Chrome dial rotated both ways and returned to 19%. Two Firefox dial presses muted and restored 26%. On both layouts in both browsers, virtual Repeat cycled through all modes and Shuffle toggled both ways. Like changed from neutral to liked and back on both classic pages. The previews supplied no ratings. At the minimum tested Firefox width both bars showed only Play and Next in the transport group. Widening restored the other controls. The run did not exercise a reload or a server-assigned miniplayer.
+
+**Open volume issue.** Two Chrome classic virtual mute cycles starting at 19% and media volume 0.04 returned 19% at 0.05 with a successful result. Each time, switching to the preview and muting and unmuting returned 19% at 0.04 and reported `player-rejected`. The second sequence required no track change. A preview cycle starting at 19% and 0.04 succeeded. The failure coincided with a change in gain despite matching displayed percentages.
+
+Firefox at 26% and 0.07 passed both layouts. Starting at 19% and 0.04, classic returned 20% and 0.05 after a virtual mute cycle. Two clicks directly on the site's classic mute button reproduced the same shift without a Deck command. The preview preserved 20% and 0.05. This establishes that site rounding can occur independently. It does not explain why Chrome retained 19% on the display.
+
+Both pages returned to classic, paused on their original songs at 8 and 9 seconds. The initial volumes, rating, repeat and shuffle settings were restored. Playback positions were left at the tested pauses. Queue order after disabling shuffle was not checked. Chrome reconnected at 1.4.0 after restoring the original files and pairing data. Firefox's temporary extension was removed. All 91 existing profile files matched the backup. The two test profiles remain available.
 
 ### December 27 playback retries
 
