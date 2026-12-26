@@ -1,5 +1,20 @@
 import { activeBar, mediaFor, apiFor, muteControl, volumeControlTarget, displayedVolume, isVolumeSlider } from './dom.mjs';
+import { isMini } from './miniplayer.mjs';
 import { ticks, deadlineGuard } from './timing.mjs';
+
+// The native range may pass a percentage straight to setVolume, bypassing
+// Music's volume curve. The site's keyboard handler uses the player controller
+// even when no classic bar exists. Its compiler prefix varies by client build.
+function miniVolumeController(bar) {
+  const host = apiFor(bar)?.closest?.('ytmusic-player');
+  const owner = host?.polymerController || host;
+  if (!owner?.playerApi) return;
+  const matches = Object.keys(owner)
+    .filter(key => /^(?:JSC\$\d+_)?playerController$/.test(key))
+    .map(key => owner[key])
+    .filter(item => item?.playerApi === owner.playerApi && typeof item.updateVolume === 'function');
+  if (matches.length === 1) return matches[0];
+}
 
 function supportsMute(api) {
   return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
@@ -60,6 +75,8 @@ export async function controlPlayerVolume(player, request) {
   if ((originTime && originTime !== globalThis.performance?.timeOrigin) || !inTime()) return { ok: false };
   const bar = activeBar();
   if (!bar) return { ok: false, retry: type === 'mute' };
+  const mini = isMini(bar);
+  const controller = mini && miniVolumeController(bar);
   const slot = Symbol.for('music-deck-bridge.volume');
   const control = volumeControl();
   const saved = bar[slot];
@@ -91,10 +108,14 @@ export async function controlPlayerVolume(player, request) {
     if (!muting) {
       entry ??= watch(before, null);
       entry.restoring = true;
-    } else if (status === 'enabled' && before.complete && control?.displayed > 0 && control.displayed <= 100) {
+    } else if (status === 'enabled' && before.complete && control?.displayed > 0 && control.displayed <= 100 &&
+        (!mini || confirmed(control, control.displayed))) {
       entry = watch(before, control.displayed);
     }
     const restore = !muting && canRestore(entry, before);
+    // A mini unmute click can round the level AND change gain. Restore in
+    // one site operation instead of clicking first and correcting later.
+    const direct = restore && controller && entry.controller === controller && !!control;
 
     // Keep the content script's volume queue ordered through a delayed
     // transition. Never repeat a click or write after a newer user input.
@@ -102,7 +123,7 @@ export async function controlPlayerVolume(player, request) {
     // separate renders. Use the remaining dispatch budget for both. The
     // local cap also bounds startup commands with a longer sender lifetime.
     const until = ticks() + (muting ? 350 : 1000);
-    const waitForSlider = restore && sliderConfirmation(entry.value, button, until);
+    const waitForSlider = restore && !mini && sliderConfirmation(entry.value, button, until);
     function samePlayer(state) {
       return state?.media === before.media && state.api === before.api &&
         activeBar() === bar;
@@ -123,7 +144,8 @@ export async function controlPlayerVolume(player, request) {
         trace.action = muting ? 'mute' : 'unmute';
         if (restore) trace.target = entry.value;
       }
-      if (button) button.click();
+      if (direct) writeVolume(control, entry.value);
+      else if (button) button.click();
       else if (muting) before.api.mute();
       else before.api.unMute();
       while ((!entry || bar[slot] === entry) && inTime(until)) {
@@ -136,7 +158,7 @@ export async function controlPlayerVolume(player, request) {
             break;
           }
           entry.sawUnmute = true;
-          if (restore && canRestore(entry, after)) {
+          if (waitForSlider && canRestore(entry, after)) {
             if (!waitForSlider()) break;
           } else if (rendered(after, restore)) {
             // Without a correction to monitor, still allow a site rollback
@@ -150,7 +172,10 @@ export async function controlPlayerVolume(player, request) {
       const final = muteObservation(bar);
       if (!samePlayer(final) || final.muted !== muting) return false;
       if (muting) return true;
-      if (restore && bar[slot] === entry && canRestore(entry, final)) return confirmed(volumeControl(), entry.value);
+      if (restore && bar[slot] === entry) {
+        if (canRestore(entry, final)) return confirmed(volumeControl(), entry.value);
+        if (mini) return false;
+      }
       return rendered(final, restore);
     } finally {
       // Both ignored and rolled-back clicks leave the player muted. Only an
@@ -184,12 +209,18 @@ export async function controlPlayerVolume(player, request) {
 
   function writeVolume({ slider }, next) {
     if (trace) trace.writes++;
+    if (controller) {
+      controller.updateVolume(next);
+      return;
+    }
     // A slider's 5-point step would round away the dial's 1–4 point steps.
     slider.step = 1;
     slider.value = next;
-    // Use the same handler as a mouse/keyboard change. The site owns its volume
-    // curve, saved volume, mute state and both desktop/compact slider displays.
-    slider.dispatchEvent(new Event('change', { bubbles: true }));
+    // Only input updates the native range's accessible value and gradient.
+    const event = new Event(mini ? 'input' : 'change', { bubbles: true });
+    if (saved) saved.ownInput = event;
+    try { slider.dispatchEvent(event); }
+    finally { if (saved) delete saved.ownInput; }
   }
 
   async function adjustVolume() {
@@ -224,6 +255,12 @@ export async function controlPlayerVolume(player, request) {
     // A muted zero can hide a nonzero gain. Rewriting that zero would
     // discard the remembered percentage without changing the display.
     if (next === 0 && confirmed(control, 0) && initial.muted && initial.apiMuted !== false) return true;
+    // If the two scales visibly disagree, a raw range write could make
+    // even a volume-down command louder. Wait for the site handler.
+    if (mini && !controller) {
+      const state = readMute(bar);
+      if (state?.conflict || (Number.isFinite(state?.gain) && !state.muted && state.gain !== base)) return false;
+    }
     let accepted = false;
     try {
       writeVolume(control, next);
@@ -264,15 +301,15 @@ export async function controlPlayerVolume(player, request) {
   }
 
   function watch(before, value) {
-    const controller = new AbortController();
-    const entry = bar[slot] = { ...before, value, cancel() {
-      controller.abort();
+    const observer = new AbortController();
+    const entry = bar[slot] = { ...before, value, controller, cancel() {
+      observer.abort();
       if (bar[slot] === entry) delete bar[slot];
     } };
-    const options = { signal: controller.signal };
+    const options = { signal: observer.signal };
     // The compact menu can replace the slider while muted.
     const cancelOnInput = event => {
-      if (event.composedPath().some(isVolumeSlider)) {
+      if (event !== entry.ownInput && event.composedPath().some(isVolumeSlider)) {
         entry.cancel();
       }
     };

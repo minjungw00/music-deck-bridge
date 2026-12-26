@@ -218,7 +218,9 @@ export function installMiniPlayer() {
       '<input type="range" aria-valuenow="26" value="26"></div>');
     const range = mini.querySelector('input');
     let level = 26;
-    range.onchange = () => {
+    // The miniplayer's change handler can set gain without refreshing the UI.
+    range.onchange = () => { record('rawChange'); };
+    range.oninput = () => {
       level = Number(range.value);
       range.setAttribute('aria-valuenow', range.value);
       record('volume_delta');

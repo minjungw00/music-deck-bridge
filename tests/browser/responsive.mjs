@@ -1008,6 +1008,72 @@ test('only a uniquely owned loaded player can replace a missing toggle, never na
   assert.deepEqual(result.log, ['pause', 'play', 'pause']);
 });
 
+test('miniplayer volume uses the matching site curve for steps and unmute, never raw gain', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    document.body.innerHTML = '<ytmusic-player><div id="movie_player"><audio></audio></div></ytmusic-player>' +
+      '<ytmusic-miniplayer slot="player-bar">' +
+      '<div class="ytMusicMiniPlayerMuteButton"><button>Mute</button></div>' +
+      '<div class="ytMusicMiniPlayerVolumePopup" style="display:none">' +
+      '<input type="range" value="19" aria-valuenow="19"></div></ytmusic-miniplayer>';
+    const media = document.querySelector('audio');
+    const range = document.querySelector('input');
+    const api = document.querySelector('#movie_player');
+    const owner = document.querySelector('ytmusic-player').polymerController = { playerApi: {} };
+    media.volume = 0.04;
+    Object.assign(api, { getVideoData: () => ({ video_id: song }), isMuted: () => media.muted,
+      getVolume: () => Math.round(media.volume * 100) });
+    function render(value, gain) {
+      media.muted = !value;
+      media.volume = gain;
+      range.value = value;
+      range.ariaValueNow = value;
+    }
+    const controller = owner.JSC$321_playerController = {
+      playerApi: owner.playerApi,
+      updateVolume(value) {
+        log.push(['site', value]);
+        render(value, value === 19 ? 0.04 : 0.06);
+      },
+    };
+    range.onchange = () => { log.push('change'); media.volume = range.value / 100; };
+    range.oninput = () => { log.push('input'); render(Number(range.value), range.value / 100); };
+    document.querySelector('button').onclick = () => {
+      log.push('button');
+      if (media.muted) render(20, 0.05);
+      else render(0, media.volume);
+    };
+    const send = async (type, amount) => {
+      const { ok } = await run({ type, amount });
+      return [ok, Number(range.value), Number(range.ariaValueNow), media.volume, media.muted];
+    };
+    const states = [await send('volume_delta', 4), await send('volume_set', 19),
+      await send('mute'), await send('mute')];
+    range.disabled = true;
+    const blocked = await send('volume_delta', 4);
+    range.disabled = false;
+    await send('mute');
+    controller.updateVolume = value => {
+      log.push('wrong gain');
+      render(value, 0.05);
+    };
+    const wrongGain = await send('mute');
+    render(19, 0.04);
+    controller.playerApi = {};
+    const mismatch = await send('volume_delta', -4);
+    render(26, 0.26);
+    const native = await send('volume_delta', 1);
+    return { states, blocked, wrongGain, mismatch, native, log };
+  });
+  assert.deepEqual(result.states, [[true, 23, 23, 0.06, false], [true, 19, 19, 0.04, false],
+    [true, 0, 0, 0.04, true], [true, 19, 19, 0.04, false]]);
+  assert.deepEqual(result.blocked, [false, 19, 19, 0.04, false]);
+  assert.deepEqual(result.wrongGain, [false, 19, 19, 0.05, false]);
+  assert.deepEqual(result.mismatch, result.blocked);
+  assert.deepEqual(result.native, [true, 27, 27, 0.27, false]);
+  assert.deepEqual(result.log, [['site', 23], ['site', 19], 'button', ['site', 19], 'button', 'wrong gain', 'input']);
+});
+
 test('a miniplayer preview never borrows ratings from the hidden classic bar or the inactive top bar', async t => {
   const { page } = await openPlayer(t);
   const result = await page.evaluate(async () => {
