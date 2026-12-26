@@ -1,4 +1,4 @@
-import { activeBar, resolveBar, volumeControlTarget } from './dom.mjs';
+import { activeBar, resolveBar, volumeControlTarget, inspectBar, ratingControl } from './dom.mjs';
 import { observe, started, transportRoute, playbackTime } from './state.mjs';
 import { createPlayer } from './selection.mjs';
 import { checkRatingTarget, rateCurrentTrack } from './rating.mjs';
@@ -11,7 +11,7 @@ import { transport } from './transport.mjs';
 // handler reads only the options for its command.
 export async function execute(request) {
   const { type, selection, originTime, dispatchBy } = request;
-  const player = createPlayer(type, selection);
+  const player = createPlayer(type === 'inspect' ? 'state' : type, selection);
   if (player.guarded && !player.matches(player.read())) return { ok: false, reason: 'player-changed' };
   if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {
     return controlPlayerVolume(player, request);
@@ -23,7 +23,7 @@ export async function execute(request) {
   if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
   if (type === 'rating-result') return checkRatingTarget(player, request.identity, activeBar(), false);
   if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, request.identity, dispatchBy);
-  if (type === 'state') return playerSnapshot(player);
+  if (type === 'state' || type === 'inspect') return playerSnapshot(player, type === 'inspect');
   const key = Symbol.for('music-deck-bridge.playback');
   const control = globalThis[key] ||= { sequence: 0, latest: 0, interrupt: 0,
     dispatch: Promise.resolve(), results: new Map() };
@@ -35,12 +35,14 @@ export async function execute(request) {
   return transport(player, control, request);
 }
 
-function playerSnapshot(player) {
+function playerSnapshot(player, diagnostics) {
   const scope = resolveBar();
   const state = player.read(scope);
   const issues = {};
+  const controls = {};
   function inspect(action, probe) {
     const status = scope.ambiguous ? 'ambiguous' : observe(probe, 'missing');
+    if (diagnostics) controls[action] = status;
     if (status !== 'enabled') issues[action] = status;
   }
   function mode(action) {
@@ -54,6 +56,14 @@ function playerSnapshot(player) {
   for (const type of ['prev', 'next', 'toggle']) inspect(type, () => transportRoute(type, state).status);
   inspect('volume', () => volumeControlTarget(scope.bar).status);
   inspect('mute', () => muteTarget(scope.bar).status);
+  if (diagnostics) {
+    for (const kind of ['like', 'dislike']) inspect(kind, () => ratingControl(kind, scope.bar).status);
+    const api = { source: state.apiSource };
+    for (const name of ['playVideo', 'pauseVideo', 'previousVideo', 'nextVideo', 'mute', 'unMute', 'getVolume', 'setVolume']) {
+      api[name] = observe(() => typeof state.api?.[name] === 'function', false);
+    }
+    return { bar: inspectBar(scope), controls, api };
+  }
   return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
     playing: state.playing, playbackConfirmed: state.playable && started(state), muted: state.muted,
     repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),

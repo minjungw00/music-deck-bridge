@@ -39,7 +39,7 @@ async function scenario(useMediaSession=false, { commands, manualVolume, compact
     document:{
       addEventListener(event,handler){eventHandlers[event]=handler;},
       querySelectorAll(selector){
-        if(selector==='ytmusic-player-bar') return [bar];
+        if(selector.startsWith('ytmusic-player-bar, ')) return [bar];
         if(selector==='video, audio') return [audio];
         if(selector==='ytmusic-player-bar ytmusic-like-button-renderer') return ratingsAvailable ? [renderer] : [];
         if(selector==='ytmusic-player-bar .play-pause-button') return [playBtn];

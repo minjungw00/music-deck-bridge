@@ -51,7 +51,7 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
   }
   const controls = bar.querySelectorAll;
   const page = { document: { querySelector: selector => available && selector === 'ytmusic-player-bar' ? bar : null,
-    querySelectorAll: selector => selector === 'video, audio' ? [audio] : selector === 'ytmusic-player-bar' && available ? [bar] : [] }, Event,
+    querySelectorAll: selector => selector === 'video, audio' ? [audio] : selector.startsWith('ytmusic-player-bar, ') && available ? [bar] : [] }, Event,
     setTimeout, clearTimeout, AbortController, performance, Date: date };
   const scriptCalls = [];
   // MAIN-world globals persist across injections in a real document.
@@ -89,7 +89,7 @@ export function playerHarness({ compact = false, available = true, delay = 0, da
         selector === '#volume-slider, #expand-volume-slider' ? controls(selector) :
         document.querySelectorAll('ytmusic-player-bar ' + selector);
       page.document = { ...document,
-        querySelectorAll: selector => selector === 'ytmusic-player-bar' ? [bar] : document.querySelectorAll(selector),
+        querySelectorAll: selector => selector.startsWith('ytmusic-player-bar, ') ? [bar] : document.querySelectorAll(selector),
         querySelector: selector => selector === 'ytmusic-player-bar' ? bar : document.querySelector(selector) };
     },
     contentSliders: available ? sliders.map(slider => ({

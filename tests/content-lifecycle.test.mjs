@@ -9,7 +9,7 @@ function harness({ observe = true } = {}) {
   const intervals = new Map(), timeouts = new Map(), snapshots = [], observers = [];
   const createBar = () => ({ querySelector: () => null, querySelectorAll: () => [] });
   let nextId = 0, bar = createBar(), listens = 0;
-  document.querySelectorAll = selector => selector === 'ytmusic-player-bar' ? [bar] : [];
+  document.querySelectorAll = selector => selector.startsWith('ytmusic-player-bar, ') ? [bar] : [];
   document.querySelector = selector => selector === 'ytmusic-player-bar' ? bar : null;
   const sandbox = {
     document, window: { matchMedia: () => ({ matches: false }) },

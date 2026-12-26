@@ -924,3 +924,155 @@ test('a minimized player with no visible opener neither writes hidden controls n
   assert.equal((await state()).volume, 31);
   assert.deepEqual(await logs(), ['change']);
 });
+
+test('a live inspection separates a missing bar, rejected bar, shadow controls and missing selector', async t => {
+  const { page } = await openPlayer(t);
+  const cases = await page.evaluate(async () => {
+    const results = {};
+    const probe = async name => { results[name] = await run({ type: 'inspect' }); };
+    const ghost = document.querySelector('ytmusic-player-bar');
+    await probe('normal');
+    ghost.remove();
+    bar.setAttribute('aria-hidden', 'true');
+    await probe('excluded');
+    bar.removeAttribute('aria-hidden');
+    bar.style.display = 'contents';
+    await probe('contents');
+    bar.style.display = 'block';
+    bar.attachShadow({ mode: 'open' }).append(...bar.childNodes);
+    await probe('shadow');
+    bar.remove();
+    await probe('absent');
+    return results;
+  });
+  assert.equal(cases.normal.bar.found, 2);
+  assert.equal(cases.normal.bar.eligible, 1);
+  assert.equal(cases.normal.controls.prev, 'enabled');
+  assert.equal(cases.normal.controls.toggle, 'missing');
+  assert.equal(cases.normal.api.source, 'player-bar');
+  assert.equal(cases.excluded.bar.excluded, 'aria-hidden');
+  assert.equal(cases.excluded.bar.eligible, 0);
+  assert.equal(cases.excluded.bar.toggles, 0);
+  assert.equal(cases.contents.bar.display, 'contents');
+  assert.equal(cases.contents.bar.hasClientRects, false);
+  assert.equal(cases.shadow.bar.openShadow, true);
+  assert.equal(cases.shadow.controls.prev, 'missing');
+  assert.equal(cases.absent.bar.found, 0);
+  assert.equal(cases.absent.api.source, 'none');
+  assert.doesNotMatch(JSON.stringify(cases), /Song|aaaaaaaaaaa|youtube|Ghost/);
+});
+
+test('only a uniquely owned loaded player can replace a missing toggle, never navigation', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    const wrapper = document.createElement('section');
+    document.body.replaceChildren(wrapper);
+    wrapper.innerHTML = '<div id="movie_player"><audio></audio></div>';
+    const api = wrapper.firstChild;
+    const media = api.firstChild;
+    let playing = true;
+    Object.defineProperties(media, { readyState: { value: 4 }, paused: { get: () => !playing } });
+    Object.assign(api, {
+      getVideoData: () => ({ video_id: song }), getPlayerState: () => playing ? 1 : 2,
+      pauseVideo() { log.push('pause'); playing = false; }, playVideo() { log.push('play'); playing = true; },
+    });
+    const outcomes = [];
+    for (const name of ['pause', 'play', 'pause']) {
+      const info = await run({ type: 'inspect' });
+      const button = MusicDeckPopupPlayer.buttonState('toggle', await run({ type: 'state' }), new Set());
+      outcomes.push([info.bar.found, info.controls.toggle, button.disabled, (await run({ type: 'toggle' })).ok]);
+    }
+    for (const type of ['next', 'prev']) if ((await run({ type })).ok) throw Error('unexpected navigation');
+    const failures = [];
+    for (const html of [
+      '<ytmusic-player-bar inert><button class="play-pause-button">Play</button></ytmusic-player-bar>',
+      '<ytmusic-player-bar aria-hidden="true">Hidden</ytmusic-player-bar>',
+      '<ytmusic-player-bar><button class="play-pause-button" disabled>Play</button></ytmusic-player-bar>',
+      '<ytmusic-player-bar><button class="play-pause-button" hidden>Play</button></ytmusic-player-bar>',
+      '<div id="movie_player"></div>', '<div id="movie_player" class="ad-showing"></div>',
+    ]) {
+      wrapper.insertAdjacentHTML('afterend', html);
+      const snapshot = await run({ type: 'state' });
+      failures.push([!!snapshot.controlIssues?.toggle, Boolean((await run({ type: 'toggle' })).ok)]);
+      wrapper.nextElementSibling.remove();
+    }
+    api.classList.add('ad-showing');
+    failures.push([!!(await run({ type: 'state' })).controlIssues?.toggle, Boolean((await run({ type: 'toggle' })).ok)]);
+    api.classList.remove('ad-showing');
+    wrapper.append(media);
+    failures.push([!!(await run({ type: 'state' })).controlIssues?.toggle, Boolean((await run({ type: 'toggle' })).ok)]);
+    return { outcomes, failures, log };
+  });
+  assert.deepEqual(result.outcomes, Array(3).fill([0, 'enabled', false, true]));
+  assert.deepEqual(result.failures, Array(8).fill([true, false]));
+  assert.deepEqual(result.log, ['pause', 'play', 'pause']);
+});
+
+test('the compact miniplayer cannot confuse seek, duplicated, hidden or disabled controls with navigation', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    document.body.innerHTML = '<div id="movie_player"><audio></audio></div>' +
+      '<ytmusic-miniplayer slot="player-bar"><div class="ytMusicSmallViewportMiniplayerControls">' +
+      '<div class="ytMusicSmallViewportMiniplayerPlayPauseButton"><button>Play</button></div>' +
+      '<div class="ytMusicSmallViewportMiniplayerSeekForwardButton"><button>30</button></div></div></ytmusic-miniplayer>';
+    const api = document.querySelector('#movie_player');
+    const mini = document.querySelector('ytmusic-miniplayer');
+    const toggle = mini.querySelector('button');
+    Object.assign(api, { getVideoData: () => ({ video_id: song }), getPlayerState: () => 2,
+      playVideo() { log.push('play'); } });
+    Object.defineProperty(api.firstChild, 'readyState', { value: 4 });
+    mini.onclick = () => log.push('click');
+    const outcomes = [];
+    async function check(type) {
+      const info = await run({ type: 'inspect' });
+      outcomes.push([info.bar.kind, info.controls[type], !!(await run({ type })).ok]);
+    }
+    await check('next');
+    await check('prev');
+    toggle.disabled = true;
+    await check('toggle');
+    toggle.disabled = false;
+    toggle.hidden = true;
+    await check('toggle');
+    toggle.hidden = false;
+    toggle.after(toggle.cloneNode(true));
+    await check('toggle');
+    return { outcomes, log };
+  });
+  assert.deepEqual(result.outcomes, ['missing', 'missing', 'disabled', 'hidden', 'ambiguous'].map(issue => ['mini', issue, false]));
+  assert.deepEqual(result.log, []);
+});
+
+test('the wide miniplayer withholds conflicting ratings and unknown repeat modes without losing playback', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    document.body.innerHTML = '<div id="movie_player"><audio></audio></div>' +
+      '<ytmusic-miniplayer slot="player-bar"><span class="ytmusicTrackInfoTitle">Song</span>' +
+      '<div class="ytmusicPlayerControlsPlayPauseButton"><button>Play</button></div>' +
+      '<div class="ytmusicPlayerControlsRepeatButton"><button aria-label="Unknown" aria-pressed="true">Repeat</button></div>' +
+      '<div class="ytMusicMiniPlayerActionBar"><like-button-view-model><button aria-pressed="true">Like</button></like-button-view-model>' +
+      '<dislike-button-view-model><button aria-pressed="true">Dislike</button></dislike-button-view-model></div></ytmusic-miniplayer>';
+    const api = document.querySelector('#movie_player');
+    let playing = false;
+    Object.assign(api, { getVideoData: () => ({ video_id: song, title: 'Song' }),
+      getPlayerState: () => playing ? 1 : 2, pauseVideo() { log.push('pause'); playing = false; } });
+    Object.defineProperties(api.firstChild, { readyState: { value: 4 }, paused: { get: () => !playing } });
+    const [toggle, repeat, like, dislike] = document.querySelectorAll('button');
+    toggle.onclick = () => { log.push('play'); playing = true; };
+    like.onclick = dislike.onclick = repeat.onclick = () => log.push('unexpected');
+    window.yt = { msgs_: { REPEAT_ONE: '1개 반복' } };
+    const before = read();
+    const identity = { trackId: song, apiOnly: true, title: 'Song' };
+    const rating = await run({ type: 'like', identity });
+    const first = await run({ type: 'state' });
+    const play = await run({ type: 'toggle' });
+    const pause = await run({ type: 'toggle' });
+    dislike.setAttribute('aria-pressed', 'false');
+    repeat.setAttribute('aria-label', '1개 반복');
+    const last = await run({ type: 'state' });
+    return { before: before.rating, issue: before.controlIssues.like, rating: rating.ok,
+      repeat: first.repeatMode, play: play.ok, pause: pause.ok, log, after: read().rating, mode: last.repeatMode };
+  });
+  assert.deepEqual(result, { before: null, issue: 'ambiguous', rating: false, repeat: null,
+    play: true, pause: true, log: ['play', 'pause'], after: 'LIKE', mode: 'ONE' });
+});

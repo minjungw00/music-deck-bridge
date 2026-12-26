@@ -1,3 +1,4 @@
+import { installMiniPlayer } from '../helpers/music-page.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRuntime, musicURL, until } from '../helpers/browser-runtime.mjs';
@@ -663,4 +664,58 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   const awake = await until(() => browser.pages().find(page => page.url() === watch), 'woken tab');
   await awake.waitForFunction(() => typeof muted !== 'undefined' && muted, null, { timeout: 5000 });
   assert.equal(await awake.evaluate(() => playing), false);
+});
+
+test('paired Deck and standalone popup follow the active miniplayer through a responsive redraw', async t => {
+  const { browser, settings, watch, worker, selectedTrack, postEvent } = await createRuntime(t);
+  settings.followPlayback = true;
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(installMiniPlayer);
+  await until(selectedTrack, 'selected mini');
+  const status = () => worker.evaluate(async () => (await management.check()).player);
+  await until(async () => (await status())?.volume === 26, 'mini slider');
+  const initial = await status();
+  assert.equal(initial.title, 'Fixture song');
+  assert.equal(initial.artist, 'Fixture artist');
+  assert.equal(initial.repeatMode, 'NONE');
+  assert.equal(initial.shuffleEnabled, false);
+  assert.equal(initial.rating, 'INDIFFERENT');
+  let index = 0;
+  async function key(type) {
+    await postEvent(type);
+    const ack = await until(() => worker.evaluate(i => acknowledgments[i], index), type);
+    index++;
+    assert.equal(ack.ok, true, JSON.stringify({ type, ack }));
+  }
+  for (const type of ['toggle', 'toggle', 'mute', 'mute', 'volume_delta', 'shuffle', 'shuffle',
+    'repeat', 'repeat', 'repeat', 'like', 'like', 'dislike', 'dislike']) await key(type);
+  const actions = await page.evaluate(() => ({ ...document.body.dataset }));
+  for (const [name, count] of Object.entries({ toggle: 1, pauseRequest: 1, mute: 2, volume_delta: 1,
+    shuffle: 2, repeat: 3, like: 2, dislike: 2 })) assert.equal(actions[name], String(count), name);
+  assert.equal((await status()).volume, 30);
+  await page.evaluate(() => renderMini(true));
+  await until(async () => (await status())?.controlIssues?.prev === 'missing', 'compact layout');
+  const compact = await status();
+  assert.equal(compact.volume, null);
+  assert.equal(compact.controlIssues.toggle, undefined);
+  assert.equal(compact.controlIssues.next, undefined);
+  await worker.evaluate(async () => {
+    const current = (await localPlayer.check()).player;
+    const result = await localPlayer.control({ command: 'toggle', playerId: current.id, trackKey: current.key });
+    if (!result.ok) throw Error(result.reason);
+  });
+  assert.equal(await page.evaluate(() => playing), true);
+  await key('toggle');
+  assert.equal(await page.evaluate(() => playing), false);
+  await page.evaluate(() => {
+    history.replaceState({}, '', '/');
+    renderMini(false);
+  });
+  await until(async () => (await status())?.volume === 26, 'wide again');
+  await key('next');
+  assert.equal(await page.evaluate(() => index), 1);
+  await key('prev');
+  assert.equal(await page.evaluate(() => index), 0);
 });

@@ -149,3 +149,80 @@ export function installCompactMenu() {
     for (const item of hidden) item.style.visibility = '';
   };
 }
+
+// Local model of the two miniplayer layouts. The movie and media are
+// separate from the UI and survive responsive replacement of the bar.
+export function installMiniPlayer() {
+  const media = playerBar.querySelector('audio');
+  api.append(media);
+  playerBar.before(api);
+  initialized = true;
+  window.ytcfg = { msgs: { REPEAT_OFF: '반복 사용 안함', REPEAT_ALL: '모두 반복', REPEAT_ONE: '1개 반복' } };
+  const mini = document.createElement('ytmusic-miniplayer');
+  mini.slot = 'player-bar';
+  mini.style.display = 'flex';
+  playerBar.replaceWith(mini);
+  const button = (name, label, handler, parent = mini) => {
+    const wrapper = document.createElement('div');
+    wrapper.className = name;
+    const el = document.createElement('button');
+    el.textContent = label;
+    el.onclick = handler;
+    wrapper.append(el);
+    parent.append(wrapper);
+    return el;
+  };
+  const title = '<ytmusic-track-info><span class="ytmusicTrackInfoTitle">Fixture song</span>' +
+    '<span class="ytmusicTrackInfoBylineItem">Fixture artist</span></ytmusic-track-info>';
+  window.renderMini = compact => {
+    mini.innerHTML = title;
+    const prefix = compact ? 'ytMusicSmallViewportMiniplayer' : 'ytmusicPlayerControls';
+    button(prefix + 'PlayPauseButton', '재생', () => control('toggle'));
+    button(prefix + 'NextButton', '다음', () => control('next'));
+    if (compact) return;
+    button(prefix + 'PreviousButton', '이전', () => control('prev'));
+    const random = button(prefix + 'ShuffleButton', '셔플', () => {
+      random.ariaPressed = String(random.ariaPressed !== 'true');
+      record('shuffle');
+    });
+    random.ariaPressed = 'false';
+    const modes = Object.values(ytcfg.msgs);
+    const loop = button(prefix + 'RepeatButton', '반복', () => {
+      loop.ariaLabel = modes[(modes.indexOf(loop.ariaLabel) + 1) % modes.length];
+      loop.ariaPressed = String(loop.ariaLabel !== modes[0]);
+      record('repeat');
+    });
+    loop.ariaPressed = 'false';
+    loop.ariaLabel = modes[0];
+    const actions = document.createElement('yt-video-action-bar-view-model');
+    actions.className = 'ytMusicMiniPlayerActionBar';
+    mini.append(actions);
+    for (const kind of ['like', 'dislike']) {
+      const owner = document.createElement(kind + '-button-view-model');
+      actions.append(owner);
+      const rating = button('vote', kind, () => {
+        const wasPressed = rating.ariaPressed === 'true';
+        for (const other of actions.querySelectorAll('button')) other.ariaPressed = 'false';
+        rating.ariaPressed = String(!wasPressed);
+        record(kind);
+      }, owner);
+      rating.ariaPressed = 'false';
+    }
+    button('ytMusicMiniPlayerMuteButton', '음소거', () => {
+      media.muted = muted = !muted;
+      range.value = muted ? 0 : level;
+      range.setAttribute('aria-valuenow', range.value);
+      record('mute');
+    });
+    mini.insertAdjacentHTML('beforeend', '<div class="ytMusicMiniPlayerVolumePopup" style="display:none">' +
+      '<input type="range" aria-valuenow="26" value="26"></div>');
+    const range = mini.querySelector('input');
+    let level = 26;
+    range.onchange = () => {
+      level = Number(range.value);
+      range.setAttribute('aria-valuenow', range.value);
+      record('volume_delta');
+    };
+  };
+  renderMini(false);
+}

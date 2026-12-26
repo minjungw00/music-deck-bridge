@@ -36,6 +36,19 @@ function canUsePlaybackApi(state) {
   return observe(() => typeof state.api[state.playing ? 'pauseVideo' : 'playVideo'] === 'function', false);
 }
 
+// A missing UI is not evidence that a random media node is the player.
+// Require one site API owning the only loaded media. Never bypass a known
+// disabled, hidden, inert, or ambiguous control, or infer a queue action.
+function independentPlayback(state) {
+  if (state.apiSource !== 'movie-player' || !state.api?.contains?.(state.media) ||
+      document.querySelectorAll('#movie_player').length !== 1 ||
+      document.querySelector('ytmusic-player-bar, ytmusic-miniplayer, .play-pause-button') ||
+      state.api.closest('[disabled], [aria-disabled="true"], [inert]')) return false;
+  if ([...document.querySelectorAll('video, audio')].some(media => media !== state.media && media.readyState > 0)) return false;
+  const requested = new URL(location.href).searchParams.get('v');
+  return (!requested || requested === state.videoId) && state.responseMatches;
+}
+
 // Music can report UNSTARTED for an already loaded song. This is enough
 // for a user-requested start, never for cueing or navigating the queue.
 function canStartLoadedTrack(api, videoId, media, response) {
@@ -122,7 +135,7 @@ export function readPlayer(type, selection, { bar } = resolveBar()) {
   const position = Number.isFinite(time) ? time : media?.currentTime;
   const mediaSource = media?.currentSrc || media?.src || '';
   return { bar, api, apiSource, media, mediaSource, ready, apiReady, queueReady, queue, playable, playing, state, index,
-    videoTitle,
+    videoTitle, responseMatches: observe(() => !response?.videoDetails?.videoId || response.videoDetails.videoId === videoId, false),
     videoId: typeof videoId === 'string' && /^[\w-]{11}$/.test(videoId) ? videoId : '',
     muted, mediaPaused: media?.paused,
     key: videoId || mediaSource,
@@ -136,7 +149,9 @@ export function transportRoute(type, state, held = false) {
   const { button } = match;
   const navigation = type === 'next' || type === 'prev';
   if (navigation) return { ...match, input: 'navigate-button' };
-  const explicit = (button ? state.state === 1 && state.playing : match.barOnly) && canUsePlaybackApi(state);
+  const explicit = (button ? state.state === 1 && state.playing :
+    match.barOnly || (match.status === 'missing' && !state.bar && observe(() => independentPlayback(state), false))) &&
+    canUsePlaybackApi(state);
   if (!button && !explicit) return match;
   const bufferingPause = type === 'toggle' && state.state === 3 &&
     /^[\w-]{11}$/.test(state.key) && typeof state.api?.pauseVideo === 'function';

@@ -6,6 +6,7 @@ Evidence through December 26, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Miniplayer](#december-26-miniplayer) | The published 1.4.0 control script reproduced the reported missing button on both modeled layouts. The development script paused once on each. | Reporter DOM screenshot, read-only Windows comparison and local browser fixtures. |
 | [Volume follow-up](#volume-follow-up) | After a failed narrow-window unmute, both players stayed muted through three volume steps. An explicit retry restored the original level. | Installed `1a1086b`, signed-in Windows Chrome and signed Firefox 1.3.0.6, Virtual Stream Deck and a physical Chrome check. Disabled controls and conflicting API readings used fixtures. |
 | [Signed Firefox 1.3.0.5 and Chrome](#signed-firefox-1305-and-chrome) | Both players stayed paused for over a minute. One unexpected Chrome volume result remains unexplained. | Installed `b7607b5`, signed-in Windows Music tabs, toolbar popups, Virtual Stream Deck and maintainer-operated Stream Deck +. |
 | [Signed Firefox 1.3.0.4](#signed-firefox-1304-and-site-access-recovery) | Granting access cleared the active warning before the next input and kept the failure in history. Physical Mute restored 26%. | Signed-in Windows Firefox and Chrome, Virtual Stream Deck and maintainer-operated Stream Deck +. |
@@ -28,6 +29,12 @@ Evidence through December 26, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 26 miniplayer
+
+The Chromium 159 report showed Music and bridge access, playing media and a missing toggle before input. The Elements screenshot identified `ytmusic-miniplayer[slot="player-bar"]` and the compact play wrapper. The separate full-width screenshot showed a centered control group. Signed-in Windows Chrome and Firefox here both exposed the classic `ytmusic-player-bar`. Those read-only checks did not validate the new UI.
+
+With a simulated playing track in Chromium, the public 1.4.0 Chrome ZIP's page script returned `player-not-ready` during preparation, zero matching buttons and no input on both wide and compact miniplayers. On the same pages 1.4.1-dev dispatched one Pause per attempt. The paired worker fixture also exercised navigation, ratings, mute, volume, shuffle, repeat and responsive replacement. A seek button cannot stand in for Next. This comparison explains the control failure. It does not establish the cause of the earlier automatic restarts or confirm the fix on the reporter's account.
 
 ### December 25 signed-in checks
 

@@ -1,16 +1,46 @@
+import { isMini, miniSelector, miniControls, miniTitle, miniArtist, miniActions, miniRepeatMode } from './miniplayer.mjs';
+
+const barSelector = 'ytmusic-player-bar, ' + miniSelector;
+function exclusion(bar) {
+  if (bar.isConnected === false) return 'detached';
+  if (bar.hidden || bar.closest?.('[hidden]')) return 'hidden';
+  if (bar.closest?.('[inert]')) return 'inert';
+  if (bar.closest?.('[aria-hidden="true"]')) return 'aria-hidden';
+  if (bar.checkVisibility?.({ visibilityProperty: true }) === false || bar.getClientRects?.().length === 0) {
+    // A display:contents host has no box even when its children do.
+    if (globalThis.getComputedStyle?.(bar).display === 'contents' &&
+        [...bar.children].some(child => !hidden(child))) return null;
+    return 'layout';
+  }
+  return null;
+}
+
 export function resolveBar() {
-  const bars = [...document.querySelectorAll('ytmusic-player-bar')].filter(bar =>
-    bar.isConnected !== false && !bar.hidden && !bar.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
-    bar.checkVisibility?.({ visibilityProperty: true }) !== false && bar.getClientRects?.().length !== 0);
-  if (bars.length < 2) return { bar: bars[0] };
+  const all = [...document.querySelectorAll(barSelector)];
+  const bars = all.filter(bar => !exclusion(bar));
+  if (bars.length < 2) return { bar: bars[0], all, eligible: bars.length };
   const owners = bars.filter(bar => bar.querySelector('#movie_player') ||
     [...bar.querySelectorAll('video, audio')].some(media => media.readyState > 0));
-  return owners.length === 1 ? { bar: owners[0] } : { ambiguous: true };
+  return { all, eligible: bars.length, ...(owners.length === 1 ? { bar: owners[0] } : { ambiguous: true }) };
 }
+
+export function inspectBar({ bar, all, eligible, ambiguous }) {
+  const sample = bar || (all.length === 1 ? all[0] : null);
+  return { found: all.length, eligible, ambiguous: !!ambiguous,
+    kind: !sample ? null : isMini(sample) ? 'mini' : 'classic',
+    layout: isMini(sample) ? (sample.querySelector('.ytMusicSmallViewportMiniplayerPlayPauseButton') ? 'compact' :
+      sample.querySelector('.ytmusicPlayerControlsPlayPauseButton') ? 'wide' : null) : null,
+    excluded: sample ? exclusion(sample) : null,
+    display: sample && getComputedStyle(sample).display,
+    hasClientRects: sample && sample.getClientRects().length > 0,
+    openShadow: sample && !!sample.shadowRoot,
+    toggles: sample && transportButton('toggle', { bar: sample }).count };
+}
+
 export function activeBar() { return resolveBar().bar; }
 export function mediaFor(bar) {
   const all = [...document.querySelectorAll('video, audio')].filter(item => {
-    const owner = item.closest?.('ytmusic-player-bar');
+    const owner = item.closest?.(barSelector);
     return !owner || owner === bar;
   });
   return all.find(item => item.readyState > 0 && !item.paused) ||
@@ -18,7 +48,7 @@ export function mediaFor(bar) {
 }
 export function apiFor(bar) {
   const api = bar?.querySelector?.('#movie_player') || document.querySelector('#movie_player');
-  const owner = api?.closest?.('ytmusic-player-bar');
+  const owner = api?.closest?.(barSelector);
   return !owner || owner === bar ? api : null;
 }
 export function hidden(element) {
@@ -41,29 +71,34 @@ export function usable(button) { return button && !hidden(button) && !disabled(b
 // underlying site API is available once a route has been chosen.
 function choose(buttons, lock = disabledBy) {
   const visible = buttons.filter(item => !hidden(item));
-  const button = visible.find(item => !lock(item));
+  const available = visible.filter(item => !lock(item));
+  if (available.length > 1) return { status: 'ambiguous', count: buttons.length };
+  const button = available[0];
   const reason = !button && visible.length ? lock(visible[0]) : null;
   return { button, count: buttons.length, disabledBy: reason === 'bar' ? 'ancestor' : reason,
     barOnly: reason === 'bar' && visible.length === 1,
     status: button ? 'enabled' : visible.length ? 'disabled' : buttons.length ? 'hidden' : 'missing' };
 }
 
+const classicTransport = { next: '.next-button', prev: '.previous-button', toggle: '.play-pause-button' };
+
 export function transportButton(type, { bar } = resolveBar()) {
-  const selector = type === 'next' ? '.next-button' : type === 'prev' ? '.previous-button' : '.play-pause-button';
+  const selectors = isMini(bar) ? miniControls : classicTransport;
+  const selector = selectors[type === 'play' ? 'toggle' : type];
   return choose([...(bar?.querySelectorAll(selector) || [])]);
 }
 
 export function muteControl(bar) {
-  const buttons = [...(bar?.querySelectorAll('.volume, #expand-volume') || [])];
+  const buttons = [...(bar?.querySelectorAll(isMini(bar) ? miniControls.mute : '.volume, #expand-volume') || [])];
   const route = choose(buttons);
-  if (route.status !== 'hidden' || !usable(menuOpener(bar))) return route;
+  if (isMini(bar) || route.status !== 'hidden' || !usable(menuOpener(bar))) return route;
   if (!buttons.some(item => !disabled(item))) return { ...route, status: 'disabled', disabledBy: 'button' };
   return { ...route, status: 'enabled', compact: true };
 }
 
 const sliderSelector = '#volume-slider, #expand-volume-slider';
 export function isVolumeSlider(node) {
-  return node?.matches?.(sliderSelector) ?? (node?.id === 'volume-slider' || node?.id === 'expand-volume-slider');
+  return node?.matches?.(sliderSelector + ', ' + miniControls.volume) ?? (node?.id === 'volume-slider' || node?.id === 'expand-volume-slider');
 }
 
 export function displayedVolume(slider) {
@@ -72,9 +107,19 @@ export function displayedVolume(slider) {
 }
 
 export function volumeControlTarget(bar) {
-  const sliders = [...(bar?.querySelectorAll(sliderSelector) || [])]
+  const sliders = [...(bar?.querySelectorAll(isMini(bar) ? miniControls.volume : sliderSelector) || [])]
     .filter(item => item.isConnected !== false);
   const route = choose(sliders);
+  if (isMini(bar)) {
+    // The native range lives inside a hover popup. Only use that specific
+    // closed popup when its mute trigger is visible and interactive.
+    const slider = sliders[0];
+    if (route.status === 'hidden' && sliders.length === 1 && !disabled(slider) &&
+        !slider.closest('[hidden], [inert], [aria-hidden="true"]') &&
+        getComputedStyle(slider.closest('.ytMusicMiniPlayerVolumePopup')).display === 'none' &&
+        muteControl(bar).button) return { ...route, status: 'enabled', button: slider };
+    return route;
+  }
   // A closed compact menu can proxy through the layout-hidden desktop
   // slider. Explicit visibility locks and disabled controls still apply.
   if (route.status === 'hidden' && usable(menuOpener(bar)) &&
@@ -92,7 +137,12 @@ export function collapsed(menu) {
 
 export function ratingControl(kind, bar = activeBar()) {
   const owners = new Map();
-  for (const renderer of bar?.querySelectorAll('ytmusic-like-button-renderer') || []) {
+  const mini = isMini(bar);
+  for (const renderer of bar?.querySelectorAll(mini ? miniActions : 'ytmusic-like-button-renderer') || []) {
+    if (mini) {
+      for (const button of renderer.querySelectorAll(kind + '-button-view-model button')) owners.set(button, renderer);
+      continue;
+    }
     const buttons = renderer.querySelectorAll(`#button-shape-${kind} button, #${kind}-button button, .${kind} button`);
     for (const button of buttons.length ? buttons : renderer.querySelectorAll(`#${kind}-button, .${kind}`)) {
       owners.set(button, renderer);
@@ -102,7 +152,9 @@ export function ratingControl(kind, bar = activeBar()) {
     const owner = owners.get(button);
     return owner.disabled || owner.getAttribute('aria-disabled') === 'true' ? 'ancestor' : disabledBy(button);
   });
-  return { ...route, renderer: owners.get(route.button) };
+  const renderer = owners.get(route.button);
+  if (mini && renderer && !ratingValue(renderer)) return { status: 'ambiguous', count: route.count };
+  return { ...route, renderer };
 }
 
 const menuSelector = '#expanding-menu, ytmusic-player-expanding-menu';
@@ -123,17 +175,28 @@ function labelText(node) {
 // A visible fallback title is useful for display while the main label
 // mounts. A blank primary label must still withhold song authorization.
 export function songTitle(bar, requirePrimary = false) {
+  if (isMini(bar)) return labelText(bar.querySelector(miniTitle));
   const primary = bar?.querySelector('.title.ytmusic-player-bar');
   const title = labelText(primary);
   return title || (primary && requirePrimary ? '' : labelText(bar?.querySelector('.title')));
 }
 
 export function songLabels(bar) {
-  const byline = labelText(bar?.querySelector('.byline'));
+  const byline = labelText(bar?.querySelector(isMini(bar) ? miniArtist : '.byline'));
   return { title: songTitle(bar), artist: byline.split(/ •(?: |$)/, 1)[0] };
 }
 
 export function ratingValue(renderer) {
+  if (renderer?.matches?.(miniActions)) {
+    const pressed = kind => {
+      const buttons = renderer.querySelectorAll(kind + '-button-view-model button');
+      return buttons.length === 1 ? buttons[0].getAttribute('aria-pressed') : null;
+    };
+    const like = pressed('like'), dislike = pressed('dislike');
+    if (like === 'true' && dislike === 'false') return 'LIKE';
+    if (dislike === 'true' && like === 'false') return 'DISLIKE';
+    return like === 'false' && dislike === 'false' ? 'INDIFFERENT' : null;
+  }
   const value = renderer?.getAttribute('like-status');
   return ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(value) ? value : null;
 }
@@ -143,8 +206,8 @@ export function observeRating(renderer, detectSkip, observe) {
   const observer = new MutationObserver(observe);
   observer.observe(renderer, { subtree: true, attributeOldValue: true, attributeFilter: ['like-status', 'aria-pressed'] });
   if (detectSkip) {
-    const bar = renderer.closest('ytmusic-player-bar');
-    for (const label of bar.querySelectorAll('.title, .byline')) {
+    const bar = renderer.closest(barSelector);
+    for (const label of bar.querySelectorAll(isMini(bar) ? miniTitle + ', ' + miniArtist : '.title, .byline')) {
       observer.observe(label, { subtree: true, childList: true, characterData: true });
     }
   }
@@ -164,6 +227,15 @@ export function dislikedBeforeSkip(records, renderer, previous) {
 }
 
 export function queueRoute(command, details, { bar, ambiguous }) {
+  if (isMini(bar)) {
+    const route = choose([...bar.querySelectorAll(miniControls[command])]);
+    const { button, status, count, disabledBy } = route;
+    Object.assign(details, { button: status, buttonCount: count, disabledBy });
+    if (!button) return null;
+    const mode = command === 'repeat' ? miniRepeatMode(button) : shuffleMode(bar, button);
+    if (mode == null) { details.button = 'missing'; return null; }
+    return { bar, button, owner: bar, mode };
+  }
   const buttons = [...(bar?.querySelectorAll(`yt-icon-button.${command}, #expand-${command}`) || [])];
   const visible = buttons.filter(item => !hidden(item));
   details.buttonCount = buttons.length;
