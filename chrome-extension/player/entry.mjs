@@ -1,8 +1,8 @@
-import { activeBar, resolveBar, volumeControlTarget, inspectBar, ratingControl } from './dom.mjs';
+import { activeBar, resolveBar, inspectBar, ratingControl } from './dom.mjs';
 import { observe, started, transportRoute, playbackTime } from './state.mjs';
 import { createPlayer } from './selection.mjs';
 import { checkRatingTarget, rateCurrentTrack } from './rating.mjs';
-import { muteTarget, controlPlayerVolume } from './volume.mjs';
+import { volumeRoutes, controlPlayerVolume } from './volume.mjs';
 import { readQueueControl, scheduleQueueChange } from './queue.mjs';
 import { readCompletion } from './playback-order.mjs';
 import { transport } from './transport.mjs';
@@ -54,8 +54,9 @@ function playerSnapshot(player, diagnostics) {
   const repeatMode = mode('repeat');
   const shuffleEnabled = mode('shuffle');
   for (const type of ['prev', 'next', 'toggle']) inspect(type, () => transportRoute(type, state).status);
-  inspect('volume', () => volumeControlTarget(scope.bar).status);
-  inspect('mute', () => muteTarget(scope.bar).status);
+  const volume = observe(() => volumeRoutes(scope.bar));
+  inspect('volume', () => volume?.volumeStatus ?? 'missing');
+  inspect('mute', () => volume?.status ?? 'missing');
   if (diagnostics) {
     for (const kind of ['like', 'dislike']) inspect(kind, () => ratingControl(kind, scope.bar).status);
     const api = { source: state.apiSource };
@@ -66,6 +67,7 @@ function playerSnapshot(player, diagnostics) {
   }
   return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
     playing: state.playing, playbackConfirmed: state.playable && started(state), muted: state.muted,
+    ...(volume?.volumeStatus === 'enabled' && { volume: volume.control.displayed }),
     repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
     ...playbackTime(state) };
 }

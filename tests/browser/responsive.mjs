@@ -1061,15 +1061,25 @@ test('miniplayer volume uses the matching site curve for steps and unmute, never
     render(19, 0.04);
     controller.playerApi = {};
     const mismatch = await send('volume_delta', -4);
+    const readGain = api.getVolume;
+    delete api.getVolume;
+    const unknown = await send('volume_delta', -4);
+    const blockedStatus = (await run({ type: 'inspect' })).controls.volume;
+    api.getVolume = readGain;
     render(26, 0.26);
+    const unproven = await send('volume_set', 15);
+    window.ytcfg = { get: () => ({ music_web_enable_exponential_volume_control: false }) };
     const native = await send('volume_delta', 1);
-    return { states, blocked, wrongGain, mismatch, native, log };
+    return { states, blocked, wrongGain, mismatch, unknown, blockedStatus, unproven, native, log };
   });
   assert.deepEqual(result.states, [[true, 23, 23, 0.06, false], [true, 19, 19, 0.04, false],
     [true, 0, 0, 0.04, true], [true, 19, 19, 0.04, false]]);
   assert.deepEqual(result.blocked, [false, 19, 19, 0.04, false]);
   assert.deepEqual(result.wrongGain, [false, 19, 19, 0.05, false]);
   assert.deepEqual(result.mismatch, result.blocked);
+  assert.deepEqual(result.unknown, result.blocked);
+  assert.notEqual(result.blockedStatus, 'enabled');
+  assert.deepEqual(result.unproven, [false, 26, 26, 0.26, false]);
   assert.deepEqual(result.native, [true, 27, 27, 0.27, false]);
   assert.deepEqual(result.log, [['site', 23], ['site', 19], 'button', ['site', 19], 'button', 'wrong gain', 'input']);
 });
@@ -1222,4 +1232,65 @@ test('mini Dislike must precede the title change and retain the original API ide
   });
   assert.deepEqual(results, [[true, 1], [true, 1], [true, 1],
     ['player-changed', 1], ['player-changed', 1], ['player-changed', 1]]);
+});
+
+test('the same site percentage follows the player through classic, mini and compact layouts', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    document.body.innerHTML = '<ytmusic-player><div id="movie_player"><audio></audio></div></ytmusic-player>' +
+      '<ytmusic-player-bar><button class="volume">Mute</button><div id="volume-slider" aria-valuenow="19">19</div></ytmusic-player-bar>';
+    const host = document.querySelector('ytmusic-player');
+    const api = host.firstChild, media = api.firstChild;
+    const classic = document.querySelector('ytmusic-player-bar');
+    const slider = classic.lastChild;
+    slider.value = 19;
+    media.volume = 0.04;
+    Object.defineProperty(media, 'readyState', { value: 4 });
+    Object.assign(api, { getVolume: () => Math.round(media.volume * 100), isMuted: () => media.muted,
+      getVideoData: () => ({ video_id: song }), isReady: () => true });
+    const player = { volume: 19, muted: false };
+    const store = host.store = { getState: () => ({ player }) };
+    host.playerApi = api;
+    const ctrl = host.playerController = { playerApi: api, store, updateVolume(value, mute = false) {
+      log.push([value, mute]);
+      if (!mute) player.volume = value;
+      player.muted = media.muted = mute;
+      media.volume = value === 19 ? 0.04 : 0.06;
+      slider.setAttribute('aria-valuenow', slider.value = mute ? 0 : value);
+    } };
+    classic.onclick = slider.onchange = () => log.push('unexpected DOM input');
+    const send = async (type, amount) => {
+      const response = await run({ type, amount });
+      const state = await run({ type: 'state' });
+      return [response.ok, state.volume, media.muted, media.volume];
+    };
+    const steps = [await send('volume_delta', 4), await send('volume_set', 19), await send('mute')];
+    classic.hidden = true;
+    const mini = document.createElement('ytmusic-miniplayer');
+    mini.slot = 'player-bar';
+    mini.innerHTML = '<div class="ytMusicSmallViewportMiniplayerPlayPauseButton"><button>Play</button></div>';
+    document.body.append(mini);
+    const info = await run({ type: 'inspect' });
+    steps.push(await send('mute'), await send('volume_delta', 4), await send('mute'), await send('mute'));
+    const locked = [];
+    for (const property of ['disabled', 'aria-disabled']) {
+      mini.setAttribute(property, 'true');
+      locked.push((await run({ type: 'volume_delta', amount: -4 })).ok);
+      mini.removeAttribute(property);
+    }
+    mini.insertAdjacentHTML('beforeend', '<div class="ytMusicMiniPlayerMuteButton"><button disabled>Mute</button></div>');
+    locked.push((await run({ type: 'mute' })).ok);
+    mini.lastChild.remove();
+    host.playerController = { ...ctrl, store: {} };
+    locked.push((await run({ type: 'volume_set', amount: 10 })).ok);
+    host.playerController = ctrl;
+    api.className = 'ad-showing';
+    locked.push((await run({ type: 'volume_set', amount: 20 })).ok);
+    return { steps, controls: [info.controls.mute, info.controls.volume], locked, log };
+  });
+  assert.deepEqual(result.steps, [[true, 23, false, 0.06], [true, 19, false, 0.04], [true, 0, true, 0.04],
+    [true, 19, false, 0.04], [true, 23, false, 0.06], [true, 0, true, 0.06], [true, 23, false, 0.06]]);
+  assert.deepEqual(result.controls, ['enabled', 'enabled']);
+  assert.deepEqual(result.locked, Array(5).fill(false));
+  assert.deepEqual(result.log, [[23, false], [19, false], [19, true], [19, false], [23, false], [23, true], [23, false]]);
 });

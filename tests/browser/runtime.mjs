@@ -707,6 +707,41 @@ test('paired Deck and standalone popup follow the active miniplayer through a re
   assert.equal(compact.volume, null);
   assert.equal(compact.controlIssues.toggle, undefined);
   assert.equal(compact.controlIssues.next, undefined);
+  // The isolated reader still sees no range. Both worker paths must
+  // publish the validated MAIN percentage and allow a fresh input.
+  await page.evaluate(() => {
+    const host = document.createElement('ytmusic-player');
+    api.before(host);
+    host.append(api);
+    const media = api.firstChild;
+    const player = { volume: 19, muted: false };
+    const store = host.store = { getState: () => ({ player }) };
+    media.volume = 0.04;
+    host.playerApi = api;
+    host.playerController = { playerApi: api, store, updateVolume(level, silent = false) {
+      player.muted = media.muted = muted = silent;
+      player.volume = level;
+      media.volume = level === 19 ? 0.04 : 0.06;
+      record('site');
+    } };
+  });
+  await until(async () => (await status())?.volume === 19, 'compact site percentage');
+  await key('volume_delta');
+  await until(async () => (await status())?.volume === 23, 'compact dial');
+  await key('mute');
+  await key('mute');
+  assert.equal(await page.evaluate(() => document.body.dataset.site), '3');
+  await worker.evaluate(async () => {
+    const current = (await localPlayer.check()).player;
+    if (current.volume !== 23 || current.muted) throw Error('stale local percentage');
+    const result = await localPlayer.control({ command: 'volume_set', amount: 19, playerId: current.id, trackKey: current.key });
+    if (!result.ok) throw Error(result.reason);
+  });
+  await until(async () => (await status())?.volume === 19, 'local volume confirmation');
+  await page.evaluate(() => {
+    const host = api.parentElement;
+    host.replaceWith(api);
+  });
   await worker.evaluate(async () => {
     const current = (await localPlayer.check()).player;
     const result = await localPlayer.control({ command: 'toggle', playerId: current.id, trackKey: current.key });

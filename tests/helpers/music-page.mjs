@@ -157,7 +157,11 @@ export function installMiniPlayer() {
   api.append(media);
   playerBar.before(api);
   initialized = true;
-  window.ytcfg = { msgs: { REPEAT_OFF: '반복 사용 안함', REPEAT_ALL: '모두 반복', REPEAT_ONE: '1개 반복' } };
+  // This fixture's range is explicitly linear. Unknown volume curves
+  // must never fall through to raw gain writes.
+  api.getVolume = () => Math.round(media.volume * 100);
+  media.volume = 0.26;
+  window.ytcfg = { get: () => ({ music_web_enable_exponential_volume_control: false }), msgs: { REPEAT_OFF: '반복 사용 안함', REPEAT_ALL: '모두 반복', REPEAT_ONE: '1개 반복' } };
   const mini = document.createElement('ytmusic-miniplayer');
   mini.slot = 'player-bar';
   mini.style.display = 'flex';
@@ -218,10 +222,12 @@ export function installMiniPlayer() {
       '<input type="range" aria-valuenow="26" value="26"></div>');
     const range = mini.querySelector('input');
     let level = 26;
+    media.volume = level / 100;
     // The miniplayer's change handler can set gain without refreshing the UI.
     range.onchange = () => { record('rawChange'); };
     range.oninput = () => {
       level = Number(range.value);
+      media.volume = level / 100;
       range.setAttribute('aria-valuenow', range.value);
       record('volume_delta');
     };

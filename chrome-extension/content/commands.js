@@ -192,18 +192,16 @@
       const el = media();
       if (!el) return { ok: false, retry: true };
       if (initialState === null) return { ok: false, reason: 'player-not-ready' };
-      // MAIN owns the mute check and the saved level. Even a disabled
-      // unmute must go through the same ordered path as the next step.
-      if (message.type !== 'mute') {
+      if (message.type !== 'mute' && el.readyState > 0) {
         const diagnostic = {};
-        const volume = siteVolume(undefined, diagnostic);
-        if (el.readyState > 0 && ['hidden', 'disabled'].includes(diagnostic.button)) {
+        siteVolume(undefined, diagnostic);
+        if (['hidden', 'disabled', 'ambiguous'].includes(diagnostic.button)) {
           return { ok: false, reason: 'player-not-ready', diagnostic };
         }
-        if (volume === null) return { ok: false, retry: true };
       }
-      // The player must confirm the previous write before the next relative
-      // adjustment can read its base value. Check expiry after waiting.
+      // Only MAIN can distinguish an absent slider from a verified
+      // controller in the compact player. Resolve the base value after
+      // confirming the preceding write and checking the deadline.
       const prior = volumeTail;
       prior.moreVolume = message.type !== 'mute';
       const slot = volumeTail = {};
