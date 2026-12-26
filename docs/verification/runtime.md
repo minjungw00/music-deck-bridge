@@ -1,11 +1,12 @@
 # Runtime verification
 
-Evidence through December 26, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Signed-in preview](#december-2627-signed-in-miniplayer-preview) | Both browsers rendered the new bar. The account supplied only classic rating data. Chrome resumed playback on reload and restart. | Separate Windows Music windows, temporary view changes and read-only control probes. |
 | [Miniplayer](#december-26-miniplayer) | The published 1.4.0 control script reproduced the reported missing button on both modeled layouts. The development script paused once on each. | Reporter DOM screenshot, read-only Windows comparison and local browser fixtures. |
 | [Volume follow-up](#volume-follow-up) | After a failed narrow-window unmute, both players stayed muted through three volume steps. An explicit retry restored the original level. | Installed `1a1086b`, signed-in Windows Chrome and signed Firefox 1.3.0.6, Virtual Stream Deck and a physical Chrome check. Disabled controls and conflicting API readings used fixtures. |
 | [Signed Firefox 1.3.0.5 and Chrome](#signed-firefox-1305-and-chrome) | Both players stayed paused for over a minute. One unexpected Chrome volume result remains unexplained. | Installed `b7607b5`, signed-in Windows Music tabs, toolbar popups, Virtual Stream Deck and maintainer-operated Stream Deck +. |
@@ -29,6 +30,16 @@ Evidence through December 26, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 26–27 signed-in miniplayer preview
+
+Windows Chrome 159.0.8154.59 and Firefox 162.0.2 both showed the classic bar by default. Enabling the miniplayer view on the signed-in site worked with and without a page-local change to `music_web_enable_wiz_miniplayer`. The [preview script](../../scripts/preview-miniplayer.js) only changes the view. Reloading restored the default. Both browsers restarted with new processes and the same window and tab counts. Chrome updated to 159.0.8154.113. The restored Chrome tab and reopened Firefox Music page used the classic bar and accepted the preview again. The two test windows were then closed.
+
+Read-only 1.4.1-dev probes identified one active bar despite a hidden classic bar and, after resizing, an inactive top bar. The wide layouts exposed transport, mute, volume (Chrome 19, Firefox 26), shuffle and repeat. At 532 and 610 CSS pixels respectively, only Play/Pause and Next remained. One Chrome resize briefly returned zero eligible bars. At a device pixel ratio of 1.75, Chrome reported an inner width of 615 while neither the 615px maximum nor the 616px minimum media query matched. The wide layout was active.
+
+Both pages had classic `actions[0].likeButtonRenderer` data and lacked the new `videoActionBar.videoActionBarViewModel`. The reporter's wide screenshot showed rating buttons. The preview cannot validate those inputs or establish end-to-end Deck operation.
+
+Chrome started playing after a test-tab reload. Two Chrome Music windows showed Pause after restart. Both were paused. On the two test pages, a play listener would pause and count any restart. It counted zero events over 67 seconds in Chrome and 68 in Firefox before browser restart, then 74 and 72 seconds respectively after restart. Monitoring started after the initial transitions. The source of the Chrome starts is unresolved.
 
 ### December 26 miniplayer
 

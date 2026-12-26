@@ -142,6 +142,8 @@ For a focused check, run `npm run build:player` and `npm run build:plugin` first
 
 Run `node --test tests/browser/responsive.mjs` for compact layout and menu cases. Use `MDB_TEST_BROWSER=firefox` with a Playwright Firefox installation to exercise the page code in Firefox. This fixture loads the scripts directly.
 
+For a live layout comparison, prepare a paused track in a separate signed-in Music tab using the classic bar. Review and run [preview-miniplayer.js](../scripts/preview-miniplayer.js) in that tab's top-level DevTools console. Check the visible controls at each width and compare them with `currentPlayer` in the popup diagnostics for the same tab. Close the test tab to discard the preview. The script changes only the current page's view properties. It is excluded from extension packages and leaves the experiment assignment unchanged. A server response for the classic bar can omit the new rating controls, so report such checks separately from a native rollout.
+
 To run the focused control fixture, build the player and plugin and run `node tests/browser/controls.mjs`. Set `MDB_TEST_BROWSER=edge` for installed Edge. For other Chromium builds set `MDB_TEST_BROWSER` to `brave`, `opera` or `vivaldi` and `MDB_TEST_EXECUTABLE` to the browser binary. `MDB_TEST_EXTENSION` selects an unpacked directory. Some vendor builds may require a different automation driver.
 
 OpenSSL generates an ephemeral test certificate. Ubuntu CI runs this check automatically.
