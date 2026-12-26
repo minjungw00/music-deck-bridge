@@ -15,11 +15,11 @@ See the [installation guides](installation.en.md) and [changelog](../CHANGELOG.m
 
 - Tag `v1.4.0` resolves to `9fdb99b281b5`. Windows and Ubuntu CI passed. The plugin and Chromium ZIP use Windows CI bytes. The signed XPI matches the maintainer-supplied package. [Checksums and download checks](verification/releases.md#v140)
 - Development testing covered signed-in Chrome and Firefox sessions, Virtual Stream Deck and maintainer-operated Stream Deck + controls. [Runtime scope](verification/runtime.md#current-evidence)
-- The installed 1.4.1-dev build at `3c55df7` passed [physical playback and site pause checks](verification/runtime.md#december-27-installed-miniplayer-preview) in both signed-in browser previews. The cross-layout retest exposed a volume issue.
+- The installed 1.4.1-dev build at `3c55df7` passed [physical playback and site pause checks](verification/runtime.md#december-27-installed-miniplayer-preview) in both signed-in browser previews. The cross-layout retest exposed a volume issue. [Direct page checks](verification/runtime.md#december-27-ui-dependency-checks) subsequently preserved 19% at 0.04 in both layouts.
 
 ## Remaining work
 
-- Resolve the 19% mute and unmute discrepancy. Check both media gain and reported results on classic, on the miniplayer and after switching layouts.
+- Repeat the 19% mute and unmute check through the final installed packages and Deck inputs. Compare gain and reported results across both layouts.
 - Live playback and ratings on an account assigned the new bar remain unverified. Reserve an uninterrupted input session for live checks.
 - Verify installation of the final signed XPI and the Windows installation, upgrade, reset and removal paths across configurations.
 - Track store assets, privacy declarations, submissions, reviews and public versions independently. [Store verification](verification/stores.md)

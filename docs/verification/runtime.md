@@ -6,6 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [UI dependency checks](#december-27-ui-dependency-checks) | Both layouts retained 19% at 0.04 after mute and unmute in Chrome and Firefox. | Direct development page code on paused signed-in Windows pages. Compact controller and changed markup checks used local players. |
 | [Installed controls](#december-27-installed-miniplayer-preview) | Physical playback and site pause held on both previews. A classic mute cycle at 19% changed gain and could lead to a rejected miniplayer unmute. | Installed `3c55df7`, signed-in Windows Chrome and Firefox, maintainer-operated Stream Deck + and Virtual Stream Deck. Only the saved site UI exercised a completely absent classic bar. |
 | [Playback retries](#december-27-playback-retries) | 1.3.0 restarted the current track during navigation retries, including across an early reload. No restart followed a pause after expiry. | Paired Chromium with a simulated Deck and a local miniplayer without media sources. |
 | [Delayed controls and Chrome restore](#december-27-delayed-controls-and-chrome-restore) | Both bar models now cancel delayed toggles after a site change. Neither inspected Chrome document showed a playback dispatch marker. | Paired Chromium fixtures, local pages in Windows Chrome and Firefox, and read-only checks of two restored Windows pages. |
@@ -33,6 +34,14 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 27 UI dependency checks
+
+The development page function ran directly in the signed-in Windows Chrome and Firefox developer consoles. The initial classic view and the same document's miniplayer preview each received mute, unmute, a four-point increase and an absolute return to the original test level. All commands reported success. Chrome and Firefox each retained 19% at media gain 0.04 and stepped to 23% at 0.06. Firefox also retained 26% at 0.07 and stepped to 30% at 0.08. Both finished paused on classic with their original 19% and 26% levels. These checks preceded final guard refinements. They exercised neither an installed development extension nor hardware inputs.
+
+The saved Music client ran offline in Chromium and Firefox 159 with a simulated ready player at 550 and 1410 CSS pixels. On both layouts the same mute and volume sequence preserved 19% at 0.04. Without a ready media element the classic compact mute path remained unavailable. At 550 pixels the miniplayer supplied no volume range. Its verified controller and store supported volume and mute. A paired Chromium fixture checked the Deck command path and standalone popup service through the same transition.
+
+With both the percentage controller and raw gain query removed, the earlier wide miniplayer reported success for a drop from 23% to 19% while simulated gain rose from 0.06 to 0.19. The revised handler issued no write. On the wide saved miniplayer the repeat button and queue agreed through All, One and Off. A sample rating model supplied enabled buttons only at the wider width. No account rating or real playback was requested. The reporter's assigned layout remains unverified.
 
 ### December 27 installed miniplayer preview
 

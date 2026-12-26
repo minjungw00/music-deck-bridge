@@ -1,6 +1,6 @@
 # Responsive player controls
 
-**1.4.0.** This design builds on the [compact player measurements](verification/runtime.md#compact-player-follow-up) and the existing [command lifecycle](architecture.md#command-dispatch-and-confirmation).
+**1.4.1-dev.** This design builds on the [compact player measurements](verification/runtime.md#compact-player-follow-up) and the existing [command lifecycle](architecture.md#command-dispatch-and-confirmation).
 
 ## Decision
 
@@ -12,7 +12,7 @@ Use a verified site API when its behavior matches the action. Keep the site's co
 
 1. Preserve the existing browser session, tab, document and track checks. The Deck addresses its selected browser. A popup addresses its own browser. A layout change never authorizes another target.
    When the URL lacks a video ID, pair the title with the artist credit before the first byline separator (` • `). Preserve collaborators and their punctuation. Album and year fields can disappear in compact layouts.
-2. Enumerate connected `ytmusic-player-bar` roots. Exclude inert, hidden, accessibility-hidden and CSS-hidden roots, including hidden ancestors. Check for a rendered box. Do not require focus, viewport intersection or a foreground tab.
+2. Enumerate connected `ytmusic-player-bar` roots and the slot and expanded `ytmusic-miniplayer` roots. Exclude inert, hidden, accessibility-hidden and CSS-hidden roots, including hidden ancestors. Check for a rendered box. Do not require focus, viewport intersection or a foreground tab.
 3. If several roots remain, prefer a single owner of a loaded media element or `#movie_player`. The existing track checks still apply. When identity evidence is partial, accept a single eligible root under the existing readiness rules. If two plausible roots remain, report ambiguity. Never break ties by DOM order, title alone, or by trying a second player.
 4. Resolve the bar's controls, nested player controls, menu, rating renderer, sliders, title, byline and artwork within that scope. Associate detached controls only with positive evidence of ownership. Deduplicate nested matches. Preserve the existing media and Media Session fallbacks when no root is usable. Matching metadata alone cannot authorize a click.
 
@@ -24,15 +24,17 @@ For each action compute an observed value, a route (`api`, `button`, `menu` or `
 
 | Action | Read and dispatch | Confirm |
 | --- | --- | --- |
-| Play, Pause, Current Track | Preserve existing explicit Play/Pause and buffering rules, including direct Pause of a confirmed playing track. Use the active enabled toggle when the existing policy calls for it. | Existing media and API confirmation. A later Pause or manual intervention cancels pending resume work. |
+| Play, Pause, Current Track | Prefer explicit Pause on a confirmed playing track. If the toggle selector disappears, allow explicit Play or Pause only for the unique loaded player owning the media, with matching identity, direction and no known control locks. Keep startup and buffering checks. | Existing media and API confirmation. A later Pause or manual intervention cancels pending resume work. |
 | Previous, Next | Use the active enabled navigation control. If absent, admit an alternative only after verifying equivalent queue and restart behavior. | Track or queue movement, or the existing same-song seek evidence for Previous. |
-| Repeat | Read the active owner's `repeatMode`. Use the visible desktop button or the owner's `#expand-repeat`. | A valid mode change on the same queue. |
-| Shuffle | Read explicit pressed state from the active control, then the owner's `shuffleOn`. Recognize both `.shuffle` and `#expand-shuffle`. | A boolean transition or the existing verified same-item queue permutation. Preserve one-shot shuffle semantics. |
+| Repeat | Use the active repeat button or its classic menu equivalent. In the miniplayer, reconcile the owned queue mode, translated label and pressed state. | A valid mode change on the same queue. |
+| Shuffle | Read explicit pressed state or the classic owner's `shuffleOn`. In the miniplayer, check the owned queue flag when available. Recognize both `.shuffle` and `#expand-shuffle`. | A boolean transition or the existing verified same-item queue permutation. Preserve one-shot shuffle semantics. |
 | Like, Dislike | Read the scoped renderer when either rating is available. Use the requested enabled button on the confirmed song. | Expected rating or undo on the original track. Preserve the Dislike-before-skip observation. |
-| Mute, volume keys and dial | Prefer a visible enabled slider on the active bar. If no slider is visible, allow the CSS-hidden desktop slider only with a usable opener and a closed compact menu. Explicit hiding, inert ancestors and disabled controls still block that route. | Check the media mute state and the active slider's value and displayed percentage. Drop saved restoration state on a conflicting target. |
+| Mute, volume keys and dial | Prefer the same Music percentage controller across layouts. Keep the classic slider and compact menu paths. Resolve the miniplayer hover range only through an enabled trigger. | Confirm the percentage and mute state. Bind restoration to the same media, track and gain. |
 | Open | Keep the existing browser and tab selection policy. | Tab open or focus only. Never issue Play. |
 
-When the volume slider is missing, hidden or has ambiguous ownership, clear the live percentage and preserve the last confirmed value for the same track. Read percentages only from the site slider, including a reported zero. The site's nonlinear volume curve makes raw media gain unsuitable as a percentage. Recheck availability when merging the two page observations.
+Only MAIN can resolve Music's player controller. Require one matching player API and a consistent store when available. On the compact miniplayer without volume controls, use the store percentage only with an enabled transport group, a ready controller, a single loaded media target and consistent mute evidence. Publish zero while muted and retain the underlying level. Otherwise an absent, hidden or ambiguous slider leaves the live percentage unknown.
+
+A raw range write requires an explicitly linear site configuration and a matching unmuted gain reading. A missing gain or one coincidentally matching percentage cannot establish a conversion. Keep the classic slider event separate from the native range input.
 
 Explicit disablement, unplayable media and applicable site restrictions take precedence over alternatives. Keep each action independent. A missing rating or queue control cannot block Pause.
 
