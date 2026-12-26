@@ -6,7 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Miniplayer volume](#december-27-installed-miniplayer-preview) | The site volume handler restored 19% and 26% with the original gains. The final bundle also passed with the classic bar absent. | Signed-in Windows previews for the initial correction. Saved site UI and simulated media for the final controller lookup. |
+| [Miniplayer volume](#december-27-installed-miniplayer-preview) | The installed `3c55df7` build restored 19% and 26% with the original gains. Both popups and all eight virtual key presses passed. | Signed-in Windows previews in Chrome and Firefox. Only the saved site UI exercised a completely absent classic bar. |
 | [Playback retries](#december-27-playback-retries) | 1.3.0 restarted the current track during navigation retries, including across an early reload. No restart followed a pause after expiry. | Paired Chromium with a simulated Deck and a local miniplayer without media sources. |
 | [Delayed controls and Chrome restore](#december-27-delayed-controls-and-chrome-restore) | Both bar models now cancel delayed toggles after a site change. Neither inspected Chrome document showed a playback dispatch marker. | Paired Chromium fixtures, local pages in Windows Chrome and Firefox, and read-only checks of two restored Windows pages. |
 | [Signed-in preview](#december-2627-signed-in-miniplayer-preview) | Both browsers rendered the new bar. The account supplied only classic rating data. Chrome resumed playback on reload and restart. | Separate Windows Music windows, temporary view changes and read-only control probes. |
@@ -50,7 +50,16 @@ Both pages returned to classic with their initial levels and gains. The temporar
 
 Loading the saved Music client with the new bar enabled from startup omitted the classic component. The final implementation resolves the percentage handler on the player itself. In Chromium 159 and Firefox 159, with and without the classic component, the final bundle stepped from 19% to 23% and back, muted and restored 19% at 0.04, set zero and returned to 19%. The local player stub supplied no media source. Without its volume notification the site retained 19% at zero and the command failed confirmation. Forwarding the notification to the site's registered listener updated both range and accessibility values. Browser regressions also rejected a mismatched controller on conflicting scales and an apparent restoration with changed gain.
 
-Before the final Windows retest, Chrome was playing. The test stopped before sending volume input. The maintainer reported concurrent typing during window changes and no intentional start. The page later offered Play. Input overlap is possible and the trigger is unknown. The final controller lookup has not been verified on signed-in pages or through live Deck keys.
+Before the first Windows retest of the final controller lookup, Chrome was playing. The test stopped before sending volume input. The maintainer reported concurrent typing during window changes and no intentional start. The page later offered Play. Input overlap is possible and the trigger is unknown.
+
+**Installed retest at `3c55df7`.** With the maintainer's keyboard and mouse idle, the Windows plugin, unpacked Chrome extension and temporary Firefox extension each ran 1.4.1-dev. Both signed-in pages initially showed classic. The preview remained active throughout the inputs. Local screenshots showed the centered transport group, and DOM checks confirmed a visible miniplayer and a hidden classic bar on each page. The Deck used a dedicated Virtual Stream Deck profile with only Mute, Volume Up and Volume Down. Each browser was selected in turn.
+
+| Target | Popup mute cycle | Virtual keys in order | Popup slider | Media volume before and after |
+| --- | --- | --- | --- | --- |
+| Chrome app | 19 → 0 → 19 | 19 → 0 → 19 → 23 → 19 | 19 → 20 → 19 | 0.04 |
+| Firefox tab | 26 → 0 → 26 | 26 → 0 → 26 → 30 → 26 | 26 → 27 → 26 | 0.07 |
+
+All eight virtual inputs returned success. The range and accessibility readings agreed on the observed steps. Both pages returned to classic with playback inactive. Chrome remained at 56 seconds and Firefox at zero. The temporary Firefox extension was removed, Chrome reconnected to the original 1.4.0 plugin and the authentication file was restored. All 88 pre-existing profile files matched the backup. The new volume profile remains available. Neither preview supplied rating buttons. The run did not exercise playback, physical controls or an account assigned the new bar by default.
 
 ### December 27 playback retries
 
