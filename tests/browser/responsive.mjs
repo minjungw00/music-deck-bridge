@@ -1008,6 +1008,47 @@ test('only a uniquely owned loaded player can replace a missing toggle, never na
   assert.deepEqual(result.log, ['pause', 'play', 'pause']);
 });
 
+test('a miniplayer preview never borrows ratings from the hidden classic bar or the inactive top bar', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    const classic = window.bar;
+    document.body.replaceChildren(classic);
+    const api = document.createElement('div');
+    api.id = 'movie_player';
+    api.getPlayerState = () => 2;
+    api.getVideoData = () => ({ video_id: song, title: 'Song' });
+    classic.before(api);
+    classic.playerApi = api;
+    classic.style.display = 'none';
+    classic.querySelector('.like').onclick = () => log.push('classic');
+    classic.insertAdjacentHTML('afterend',
+      '<ytmusic-miniplayer class="top-player-bar" inert><div class="ytMusicMiniPlayerActionBar">' +
+      '<like-button-view-model><button aria-pressed="true">Like</button></like-button-view-model>' +
+      '<dislike-button-view-model><button aria-pressed="false">Dislike</button></dislike-button-view-model>' +
+      '</div></ytmusic-miniplayer>' +
+      '<ytmusic-miniplayer slot="player-bar"><span class="ytmusicTrackInfoTitle">Song</span>' +
+      '<div class="ytmusicPlayerControlsPlayPauseButton"><button>Play</button></div></ytmusic-miniplayer>');
+    const mini = document.querySelector('[slot="player-bar"]');
+    document.querySelector('.top-player-bar').onclick = () => log.push('top');
+    const before = await run({ type: 'inspect' });
+    const current = read();
+    const request = { type: 'like', identity: { title: 'Song', trackId: song, apiOnly: true } };
+    const attempt = await run(request);
+    const blocked = log.splice(0);
+    mini.style.display = 'none';
+    classic.style.display = '';
+    const restored = await run({ type: 'inspect' });
+    const retry = await run(request);
+    return { count: before.bar.found, eligible: before.bar.eligible, layout: before.bar.layout,
+      toggle: before.controls.toggle, like: before.controls.like, rating: current.rating,
+      clicked: attempt.ok, blocked, restored: restored.bar.kind, restoredRating: read().rating,
+      retry: retry.ok, log };
+  });
+  assert.deepEqual(result, { count: 3, eligible: 1, layout: 'wide', toggle: 'enabled',
+    like: 'missing', rating: null, clicked: false, blocked: [], restored: 'classic', restoredRating: 'LIKE',
+    retry: true, log: ['classic'] });
+});
+
 test('the compact miniplayer cannot confuse seek, duplicated, hidden or disabled controls with navigation', async t => {
   const { page } = await openPlayer(t);
   const result = await page.evaluate(async () => {
