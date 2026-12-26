@@ -1,4 +1,5 @@
-import { resolveBar, mediaFor, apiFor, adShowing, transportButton } from './dom.mjs';
+import { siteController } from './site.mjs';
+import { resolveBar, mediaFor, apiFor, adShowing, disabled, transportButton } from './dom.mjs';
 
 // The site mounts independent controls at different times. A property
 // can exist before its owner is ready. Only read-only probes may fall
@@ -40,10 +41,17 @@ function canUsePlaybackApi(state) {
 // Require one site API owning the only loaded media. Never bypass a known
 // disabled, hidden, inert, or ambiguous control, or infer a queue action.
 function independentPlayback(state) {
-  if (state.apiSource !== 'movie-player' || !state.api?.contains?.(state.media) ||
-      document.querySelectorAll('#movie_player').length !== 1 ||
-      document.querySelector('ytmusic-player-bar, ytmusic-miniplayer, .play-pause-button') ||
-      state.api.closest('[disabled], [aria-disabled="true"], [inert]')) return false;
+  const movie = apiFor(state.bar);
+  if (!movie?.contains(state.media) || document.querySelectorAll('#movie_player').length !== 1 ||
+      movie.closest('[disabled], [aria-disabled="true"], [inert]')) return false;
+  if (movie !== state.api && siteController(movie, state.media)?.controller.playerApi !== state.api) return false;
+  if (state.bar) {
+    // An empty known wrapper is a pending render. Unknown controls with
+    // explicit locks cannot safely be classified as unrelated to playback.
+    if (disabled(state.bar) || state.bar.shadowRoot || state.bar.querySelector(
+      '.ytmusicPlayerControlsPlayPauseButton, .ytMusicSmallViewportMiniplayerPlayPauseButton, ' +
+      'button:disabled, button[aria-disabled="true"], button[hidden], [inert] button')) return false;
+  } else if (document.querySelector('ytmusic-player-bar, ytmusic-miniplayer, .play-pause-button')) return false;
   if ([...document.querySelectorAll('video, audio')].some(media => media !== state.media && media.readyState > 0)) return false;
   const requested = new URL(location.href).searchParams.get('v');
   return (!requested || requested === state.videoId) && state.responseMatches;
@@ -149,9 +157,8 @@ export function transportRoute(type, state, held = false) {
   const { button } = match;
   const navigation = type === 'next' || type === 'prev';
   if (navigation) return { ...match, input: 'navigate-button' };
-  const explicit = (button ? state.state === 1 && state.playing :
-    match.barOnly || (match.status === 'missing' && !state.bar && observe(() => independentPlayback(state), false))) &&
-    canUsePlaybackApi(state);
+  const explicit = (button ? state.playing : match.barOnly ||
+    (match.status === 'missing' && observe(() => independentPlayback(state), false))) && canUsePlaybackApi(state);
   if (!button && !explicit) return match;
   const bufferingPause = type === 'toggle' && state.state === 3 &&
     /^[\w-]{11}$/.test(state.key) && typeof state.api?.pauseVideo === 'function';

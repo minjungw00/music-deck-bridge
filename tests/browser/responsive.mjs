@@ -1294,3 +1294,38 @@ test('the same site percentage follows the player through classic, mini and comp
   assert.deepEqual(result.locked, Array(5).fill(false));
   assert.deepEqual(result.log, [[23, false], [19, false], [19, true], [19, false], [23, false], [23, true], [23, false]]);
 });
+
+test('a renamed transport wrapper still permits explicit playback on the sole loaded player', async t => {
+  const { page } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    document.body.innerHTML = '<div id="movie_player"><audio></audio></div>' +
+      '<ytmusic-miniplayer slot="player-bar"><div class="redesigned"><button>Play</button></div></ytmusic-miniplayer>';
+    const api = document.querySelector('#movie_player');
+    const mini = document.querySelector('ytmusic-miniplayer');
+    let playing = true;
+    Object.defineProperties(api.firstChild, { readyState: { value: 4 }, paused: { get: () => !playing } });
+    Object.assign(api, { getPlayerState: () => playing ? 1 : 2, getVideoData: () => ({ video_id: song }),
+      playVideo() { playing = true; log.push('play'); }, pauseVideo() { playing = false; log.push('pause'); } });
+    const check = async () => (await run({ type: 'inspect' })).controls.toggle;
+    const available = [await check(), (await run({ type: 'toggle' })).ok, (await run({ type: 'toggle' })).ok];
+    const blocked = [];
+    mini.setAttribute('aria-disabled', 'true');
+    blocked.push(await check());
+    mini.removeAttribute('aria-disabled');
+    mini.firstChild.className = 'ytmusicPlayerControlsPlayPauseButton';
+    mini.querySelector('button').disabled = true;
+    blocked.push(await check());
+    mini.firstChild.className = 'redesigned';
+    blocked.push(await check());
+    mini.querySelector('button').disabled = false;
+    api.classList.add('ad-showing');
+    blocked.push(await check());
+    api.classList.remove('ad-showing');
+    history.replaceState({}, '', '/watch?v=bbbbbbbbbbb');
+    blocked.push(await check());
+    return { available, blocked, log };
+  });
+  assert.deepEqual(result.available, ['enabled', true, true]);
+  assert.ok(result.blocked.every(value => value !== 'enabled'));
+  assert.deepEqual(result.log, ['pause', 'play']);
+});
