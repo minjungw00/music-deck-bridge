@@ -6,6 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Delayed controls and Chrome restore](#december-27-delayed-controls-and-chrome-restore) | Pending toggles reversed newer site changes on both bar models. Neither inspected Chrome document showed a playback dispatch marker. | Paired Chromium fixtures, offline rendering in two engines and read-only checks of two restored Windows pages. |
 | [Signed-in preview](#december-2627-signed-in-miniplayer-preview) | Both browsers rendered the new bar. The account supplied only classic rating data. Chrome resumed playback on reload and restart. | Separate Windows Music windows, temporary view changes and read-only control probes. |
 | [Miniplayer](#december-26-miniplayer) | The published 1.4.0 control script reproduced the reported missing button on both modeled layouts. The development script paused once on each. | Reporter DOM screenshot, read-only Windows comparison and local browser fixtures. |
 | [Volume follow-up](#volume-follow-up) | After a failed narrow-window unmute, both players stayed muted through three volume steps. An explicit retry restored the original level. | Installed `1a1086b`, signed-in Windows Chrome and signed Firefox 1.3.0.6, Virtual Stream Deck and a physical Chrome check. Disabled controls and conflicting API readings used fixtures. |
@@ -30,6 +31,18 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 27 delayed controls and Chrome restore
+
+**Delayed input.** With the paired 1.4.1-dev extension at `d794de6` and a simulated Deck key, remove or disable Play/Pause on a playing track, send Toggle, pause on the model after dispatch preparation starts, then restore the button. Both classic and mini players resumed once and reported success. Reversing the initial states paused a newly playing track. Without an intervening change, each paused once as requested. On the mini player a track change prevented the input, a permanently missing button timed out, and a pending Next respected the pause.
+
+For Mute, Like and Dislike, both models returned `retry: true` with a missing button. Setting the corresponding state on the same track before restoring the button caused one click that undid the change and reported success. Missing mini Shuffle and Repeat instead returned unavailable without clicking. These probes establish a race during an outstanding command. They do not explain repeated restarts minutes later.
+
+**Ratings.** In offline Chromium and Firefox, the saved Music client rendered synthetic segmented rating data on a manually activated, visible mini bar. In both engines the extension recognized enabled buttons at 950 and 1,410 CSS pixels and distinguished neutral from Dislike at 1,410. At 616 the buttons were hidden and at 615 they were absent. No account rating was submitted. In the paired model, a Dislike update followed by a title change in the same task with an unchanged API ID produced success on classic and `player-changed` on mini after one click each. The skip check recognizes classic `like-status` changes only. A real account's update order remains unknown.
+
+**Chrome restore.** The installed Chrome extension matched the 1.4.0 ZIP. Both surviving Music documents showed history navigation shortly after browser restart. The app that had resumed opened a watch URL with a track and list. The unstarted tab had neither. Neither document contained the page marker created by direct playback dispatch. This weighs against a direct bridge Play in those documents. It cannot identify the cause, exclude a URL launch or describe the closed test tab.
+
+In a separate paired 1.4.1-dev Chromium profile, the modeled home and watch pages registered no playback input on reload, session restore or during 66 seconds of idle observation. One simulated Toggle then created the marker and one input in just the selected tab. This model does not implement YouTube Music's own autoplay behavior.
 
 ### December 26–27 signed-in miniplayer preview
 
