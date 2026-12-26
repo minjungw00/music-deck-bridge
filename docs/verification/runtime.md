@@ -6,6 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Installed volume retest](#december-27-installed-volume-retest) | 14 physical Stream Deck + inputs and four Firefox popup inputs succeeded. Both browsers returned to 19% at 0.04 through the layout change. | Development build `6b02d75`, installed plugin, unpacked Chrome extension and temporary Firefox extension. |
 | [UI dependency checks](#december-27-ui-dependency-checks) | Both layouts retained 19% at 0.04 after mute and unmute in Chrome and Firefox. | Direct development page code on paused signed-in Windows pages. Compact controller and changed markup checks used local players. |
 | [Installed controls](#december-27-installed-miniplayer-preview) | Physical playback and site pause held on both previews. A classic mute cycle at 19% changed gain and could lead to a rejected miniplayer unmute. | Installed `3c55df7`, signed-in Windows Chrome and Firefox, maintainer-operated Stream Deck + and Virtual Stream Deck. Only the saved site UI exercised a completely absent classic bar. |
 | [Playback retries](#december-27-playback-retries) | 1.3.0 restarted the current track during navigation retries, including across an early reload. No restart followed a pause after expiry. | Paired Chromium with a simulated Deck and a local miniplayer without media sources. |
@@ -34,6 +35,21 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 27 installed volume retest
+
+Windows ran the 1.4.1-dev plugin and both extensions from `6b02d75`. Staged files matched the development build. The maintainer operated the physical keys and dial on the existing MDB 141 Plus test profile. Both signed-in sessions started on classic. The [preview](../../scripts/preview-miniplayer.js) changed the rendered layout without changing server allocation. The page probes observed media state and changed the view. All volume inputs went through the installed controls.
+
+| Target | Physical input | Observed result |
+| --- | --- | --- |
+| Chrome classic | Mute key twice, dial right and left | 19 → 0 → 19 → 23 → 19%. The plugin recorded each transition. |
+| Chrome miniplayer, 1080 CSS pixels | Dial press twice, right and left | Same sequence. The Music app ended at 19% and 0.04. Both Chrome windows had the same paused song. Only the app recorded volume changes in the preview. The classic run lacked an event observer on the app. |
+| Firefox classic | Mute key twice | 19 → 0 → 19% at 0.04 before the compact check. |
+| Firefox miniplayer, 610 CSS pixels | Dial press twice, right and left | The compact bar had no mute button. The plugin reported 19 → 0 → 19 → 23 → 19%. Widening to 1218 CSS pixels confirmed 19% and 0.04. |
+
+The Firefox popup set 26% to 19% before the physical checks, cycled mute on the wide preview and restored 26% at 0.07. The plugin recorded ten successful mute commands, six relative changes and two absolute changes with no failed result. Both browsers finished paused on classic at their original positions. This run did not send playback, navigation or rating commands.
+
+The temporary Firefox extension was removed. The original 1.4.0 plugin and Chrome extension, pairing data, selected Chrome target and default Plus profile were restored. All 97 pre-existing profile files matched their backup. A signed 1.4.1 Firefox installation and a server-assigned miniplayer remain unverified.
 
 ### December 27 UI dependency checks
 
