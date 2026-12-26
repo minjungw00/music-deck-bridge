@@ -6,7 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Delayed controls and Chrome restore](#december-27-delayed-controls-and-chrome-restore) | Pending toggles reversed newer site changes on both bar models. Neither inspected Chrome document showed a playback dispatch marker. | Paired Chromium fixtures, offline rendering in two engines and read-only checks of two restored Windows pages. |
+| [Delayed controls and Chrome restore](#december-27-delayed-controls-and-chrome-restore) | Both bar models now cancel delayed toggles after a site change. Neither inspected Chrome document showed a playback dispatch marker. | Paired Chromium fixtures, local pages in Windows Chrome and Firefox, and read-only checks of two restored Windows pages. |
 | [Signed-in preview](#december-2627-signed-in-miniplayer-preview) | Both browsers rendered the new bar. The account supplied only classic rating data. Chrome resumed playback on reload and restart. | Separate Windows Music windows, temporary view changes and read-only control probes. |
 | [Miniplayer](#december-26-miniplayer) | The published 1.4.0 control script reproduced the reported missing button on both modeled layouts. The development script paused once on each. | Reporter DOM screenshot, read-only Windows comparison and local browser fixtures. |
 | [Volume follow-up](#volume-follow-up) | After a failed narrow-window unmute, both players stayed muted through three volume steps. An explicit retry restored the original level. | Installed `1a1086b`, signed-in Windows Chrome and signed Firefox 1.3.0.6, Virtual Stream Deck and a physical Chrome check. Disabled controls and conflicting API readings used fixtures. |
@@ -33,6 +33,10 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 27 delayed controls and Chrome restore
+
+**Follow-up at `aa9b23f`.** On both bar models, paired Chromium cancelled pending Play/Pause, Mute, Like and Dislike after an intervening site change. With the state unchanged, each command sent one input after the button returned. The original selection's rating stayed private when controls disappeared and was discarded on a track change. Chromium and Firefox both confirmed a mini Dislike before a same-batch title change, including an immediate rating reset. A title change first, conflicting buttons or a changed API ID prevented confirmation.
+
+Windows Chrome 159.0.8154.113 and Firefox 162.0.2 each ran the eight cancellation cases on a local page with the development scripts and simulated browser messaging. Each returned `command-superseded` with zero inputs. These checks did not replace the installed extensions or exercise a signed-in account. The original repeated automatic restart remains unexplained.
 
 **Delayed input.** With the paired 1.4.1-dev extension at `d794de6` and a simulated Deck key, remove or disable Play/Pause on a playing track, send Toggle, pause on the model after dispatch preparation starts, then restore the button. Both classic and mini players resumed once and reported success. Reversing the initial states paused a newly playing track. Without an intervening change, each paused once as requested. On the mini player a track change prevented the input, a permanently missing button timed out, and a pending Next respected the pause.
 
