@@ -1187,11 +1187,19 @@ test('the wide miniplayer withholds conflicting ratings and unknown repeat modes
     dislike.setAttribute('aria-pressed', 'false');
     repeat.setAttribute('aria-label', '1개 반복');
     const last = await run({ type: 'state' });
+    const model = document.createElement('yt-video-action-bar-view-model');
+    const actions = like.closest('.ytMusicMiniPlayerActionBar');
+    model.append(...actions.childNodes);
+    actions.replaceWith(model);
+    if (read().rating !== 'LIKE') throw Error('lost rating on wrapper change');
+    like.onclick = () => { like.ariaPressed = 'false'; log.push('like'); };
+    const accepted = await run({ type: 'like', identity });
+    if (!accepted.ok) throw Error('active vote rejected');
     return { before: before.rating, issue: before.controlIssues.like, rating: rating.ok,
       repeat: first.repeatMode, play: play.ok, pause: pause.ok, log, after: read().rating, mode: last.repeatMode };
   });
   assert.deepEqual(result, { before: null, issue: 'ambiguous', rating: false, repeat: null,
-    play: true, pause: true, log: ['play', 'pause'], after: 'LIKE', mode: 'ONE' });
+    play: true, pause: true, log: ['play', 'pause', 'like'], after: 'INDIFFERENT', mode: 'ONE' });
 });
 
 test('mini Dislike must precede the title change and retain the original API identity', async t => {
@@ -1328,4 +1336,36 @@ test('a renamed transport wrapper still permits explicit playback on the sole lo
   assert.deepEqual(result.available, ['enabled', true, true]);
   assert.ok(result.blocked.every(value => value !== 'enabled'));
   assert.deepEqual(result.log, ['pause', 'play']);
+});
+
+test('mini modes use the owned queue when labels disappear, and reject contradictions and disabled controls', async t => {
+  const { page } = await openPlayer(t);
+  const states = await page.evaluate(async () => {
+    document.body.innerHTML = '<ytmusic-player><div id="movie_player"><audio></audio></div></ytmusic-player>' +
+      '<ytmusic-miniplayer slot="player-bar">' +
+      '<div class="ytmusicPlayerControlsRepeatButton"><button>Repeat</button></div>' +
+      '<div class="ytmusicPlayerControlsShuffleButton"><button>Shuffle</button></div></ytmusic-miniplayer>';
+    const [repeat, shuffle] = document.querySelectorAll('button');
+    const host = document.querySelector('ytmusic-player');
+    const queue = { repeatMode: 'ALL', shuffleEnabled: false };
+    const store = host.store = { getState: () => ({ queue }) };
+    host.playerController = { store, playerApi: host.playerApi = {}, queue: { store } };
+    const modes = async () => {
+      const { repeatMode, shuffleEnabled } = await run({ type: 'state' });
+      return [repeatMode, shuffleEnabled];
+    };
+    const results = [await modes()];
+    repeat.ariaPressed = 'false';
+    shuffle.ariaPressed = 'true';
+    results.push(await modes());
+    queue.repeatMode = 'NONE';
+    queue.shuffleEnabled = true;
+    results.push(await modes());
+    repeat.disabled = shuffle.disabled = true;
+    results.push(await modes());
+    repeat.remove(); shuffle.remove();
+    results.push(await modes());
+    return results;
+  });
+  assert.deepEqual(states, [['ALL', false], [null, null], ['NONE', true], [null, null], [null, null]]);
 });

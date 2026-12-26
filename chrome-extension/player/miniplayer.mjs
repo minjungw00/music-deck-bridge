@@ -14,18 +14,28 @@ export const miniControls = {
 };
 export const miniTitle = '.ytmusicTrackInfoTitle';
 export const miniArtist = '.ytmusicTrackInfoBylineItem';
-export const miniActions = '.ytMusicMiniPlayerActionBar';
+export const miniActions = '.ytMusicMiniPlayerActionBar, yt-video-action-bar-view-model';
 
-// aria-pressed alone cannot distinguish Repeat All and Repeat One.
-// Compare with the site's current translation table in MAIN, without
-// exporting labels or guessing a mode when the table is unavailable.
-export function miniRepeatMode(button) {
+// The queue is read-only here. An enabled Music button must still
+// authorize and perform the action, including remote playback rules.
+export function miniMode(command, button, queue) {
+  const pressed = button.getAttribute('aria-pressed');
+  if (pressed != null && !['true', 'false'].includes(pressed)) return;
+  if (command === 'shuffle') {
+    const stored = queue?.shuffleEnabled;
+    if (typeof stored === 'boolean') return pressed == null || pressed === String(stored) ? stored : undefined;
+    if (pressed != null) return pressed === 'true';
+    return;
+  }
   const label = button.getAttribute('aria-label');
   const messages = globalThis.yt?.msgs_ || globalThis.ytcfg?.msgs;
-  if (!label || !messages) return;
-  const keys = ['OFF', 'ALL', 'ONE'].filter(key => messages['REPEAT_' + key] === label);
-  if (keys.length !== 1 || messages.REPEAT_DISABLED === label) return;
-  const pressed = button.getAttribute('aria-pressed');
-  if (pressed != null && pressed !== String(keys[0] !== 'OFF')) return;
-  return keys[0] === 'OFF' ? 'NONE' : keys[0];
+  if (label && label === messages?.REPEAT_DISABLED) return;
+  const keys = label && messages ? ['OFF', 'ALL', 'ONE'].filter(key => messages['REPEAT_' + key] === label) : [];
+  if (keys.length > 1) return;
+  const translated = keys[0] === 'OFF' ? 'NONE' : keys[0];
+  const stored = queue?.repeatMode;
+  if (stored != null && (!['NONE', 'ONE', 'ALL'].includes(stored) || (translated && translated !== stored))) return;
+  const mode = stored ?? translated;
+  if (pressed != null && pressed !== String(mode !== 'NONE')) return;
+  return mode;
 }

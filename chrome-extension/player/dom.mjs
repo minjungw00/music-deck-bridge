@@ -1,4 +1,5 @@
-import { isMini, miniSelector, miniControls, miniTitle, miniArtist, miniActions, miniRepeatMode } from './miniplayer.mjs';
+import { siteController } from './site.mjs';
+import { isMini, miniSelector, miniControls, miniTitle, miniArtist, miniActions, miniMode } from './miniplayer.mjs';
 
 const barSelector = 'ytmusic-player-bar, ' + miniSelector;
 function exclusion(bar) {
@@ -251,7 +252,9 @@ export function queueRoute(command, details, { bar, ambiguous }) {
     const { button, status, count, disabledBy } = route;
     Object.assign(details, { button: status, buttonCount: count, disabledBy });
     if (!button) return null;
-    const mode = command === 'repeat' ? miniRepeatMode(button) : shuffleMode(bar, button);
+    const site = siteController(apiFor(bar), mediaFor(bar));
+    const queue = site && site.controller.queue?.store === site.controller.store ? site.state?.queue : undefined;
+    const mode = miniMode(command, button, queue);
     if (mode == null) { details.button = 'missing'; return null; }
     return { bar, button, owner: bar, mode };
   }
@@ -280,9 +283,10 @@ export function queueRoute(command, details, { bar, ambiguous }) {
       continue;
     }
     const mode = command === 'repeat' ? owner.repeatMode : shuffleMode(owner, button);
-    details.button = 'enabled';
+    details.button = 'missing';
     details.disabledBy = null;
     if (command === 'repeat' ? ['NONE', 'ALL', 'ONE'].includes(mode) : typeof mode === 'boolean') {
+      details.button = 'enabled';
       return { bar, owner, button, mode, menu, opener };
     }
   }
