@@ -16,8 +16,7 @@
       if (!popups.size) { tab.controls = undefined; return; }
       // Ignore heartbeat and progress updates. Only the plugin can choose
       // the active player, so send a refresh hint, never a player snapshot.
-      const controls = JSON.stringify([state.pageId, state.trackId, state.playing, state.muted,
-        state.volume, state.rating, state.repeatMode, state.shuffleEnabled]);
+      const controls = root.MusicDeckPlayerFields.controlSignature(state);
       if (tab.controls === controls) return;
       tab.controls = controls;
       for (const port of popups) {

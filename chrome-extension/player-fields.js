@@ -12,7 +12,11 @@
     };
   }
 
-  const api = Object.freeze({ normalizeVolume, normalizePlayerControls });
+  // Progress and artwork can refresh independently of the interactive controls.
+  function controlSignature(state) {
+    return JSON.stringify([state.playing, state.muted, state.volume, state.rating, state.repeatMode, state.shuffleEnabled]);
+  }
+  const api = Object.freeze({ normalizeVolume, normalizePlayerControls, controlSignature });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckPlayerFields = api;
 })(globalThis);

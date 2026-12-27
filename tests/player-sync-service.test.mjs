@@ -26,7 +26,7 @@ function localCache(scripting) {
 }
 
 function harness({ runtime, page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
-  const context = vm.createContext({ MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity });
+  const context = vm.createContext({ MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerFields: playerFields });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], closures = [];
   let token = paired ? 'fixture-token' : null;

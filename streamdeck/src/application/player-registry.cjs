@@ -1,11 +1,12 @@
 'use strict';
 const { monotonicNow } = require('../domain/clock.cjs');
 const { normalizeState, selectPlayer, LIVE_MS } = require('../domain/player-state.cjs');
+const { controlSignature } = require('../../../chrome-extension/player-fields.js');
 const { acceptForeground } = require('../../../chrome-extension/player-priority.js');
 
-function createPlayerRegistry({ onChange, onObserved = () => {}, now = monotonicNow }) {
+function createPlayerRegistry({ onChange, onControlChange = onChange, onObserved = () => {}, now = monotonicNow }) {
   const candidates = new Map();
-  let selectedSignature = '', foreground, selectedId;
+  let controls = '', selectedSignature = '', foreground, selectedId;
   function selected(timestamp = now()) {
     const foregroundId = foreground?.tabId == null ? undefined : String(foreground.tabId);
     const chosen = selectPlayer(candidates, timestamp, foregroundId, selectedId);
@@ -21,11 +22,17 @@ function createPlayerRegistry({ onChange, onObserved = () => {}, now = monotonic
       for (const [id, state] of candidates) if (timestamp - state.lastSeen > LIVE_MS * 2) candidates.delete(id);
       const chosen = selected(timestamp);
       const state = chosen?.[1];
+      const nextControls = state ? controlSignature(state) : '';
       const signature = JSON.stringify(state ? [chosen[0], state.title, state.artist, state.trackId,
         state.playerTrackId, state.displayOnly, state.trackEpoch, state.playlistId, state.playlistEpoch,
-        state.cover, state.coverFallback, state.playing, state.volume, state.muted, state.rating, state.repeatMode,
-        state.shuffleEnabled, state.controlIssues, state.positionSeconds, state.durationSeconds] : []);
-      if (signature !== selectedSignature) { selectedSignature = signature; onChange(); }
+        state.cover, state.coverFallback, state.controlIssues, state.positionSeconds, state.durationSeconds] : []);
+      const controlChange = nextControls !== controls;
+      if (controlChange || signature !== selectedSignature) {
+        selectedSignature = signature;
+        controls = nextControls;
+        if (controlChange) onControlChange();
+        else onChange();
+      }
       onObserved(chosen);
       return chosen && chosen[0] === clientId;
     },
@@ -41,7 +48,7 @@ function createPlayerRegistry({ onChange, onObserved = () => {}, now = monotonic
       for (const id of candidates.keys()) if (!present.has(id)) candidates.delete(id);
       onChange();
     },
-    reset() { candidates.clear(); selectedSignature = ''; foreground = selectedId = undefined; onChange(); },
+    reset() { candidates.clear(); controls = selectedSignature = ''; foreground = selectedId = undefined; onChange(); },
   };
 }
 module.exports = { createPlayerRegistry };

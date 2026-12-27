@@ -11,6 +11,7 @@ const { createPlayerRegistry } = require('./application/player-registry.cjs');
 const { createPortService } = require('./application/port-service.cjs');
 const { createDeckController } = require('./application/deck-controller.cjs');
 const { createLastTrack } = require('./application/last-track.cjs');
+const { createPaintScheduler } = require('./presentation/paint-scheduler.cjs');
 const { createRenderer, needsMarquee, translate, MARQUEE_STEP_MS } = require('./presentation/renderer.cjs');
 const { actionName } = require('./domain/actions.cjs');
 const { launchBrowser, openExtensionStore } = require('./launch-browser.cjs');
@@ -21,17 +22,14 @@ const version = require('../../package.json').version;
 const isTest = process.env.MUSIC_DECK_BRIDGE_DEV_TEST === '1';
 
 const displayed = new Map();
-let updateTimer = null, marqueeTimer, refreshTimer, stopping = false;
-function drawSoon() {
-  if (stopping || updateTimer) return;
-  updateTimer = setTimeout(() => {
-    updateTimer = null;
-    for (const { lastTrack, session, players } of browsers.all) {
-      if (lastTrack.hasPending && (!session.extensionOnline() || !players.selected())) lastTrack.flush();
-    }
-    renderer.paint();
-  }, 120);
-}
+let marqueeTimer, refreshTimer, stopping = false;
+const paint = createPaintScheduler(() => {
+  for (const { lastTrack, session, players } of browsers.all) {
+    if (lastTrack.hasPending && (!session.extensionOnline() || !players.selected())) lastTrack.flush();
+  }
+  renderer.paint();
+});
+const drawSoon = paint.request;
 function log(message) {
   console.log('[Music Deck Bridge]', message);
   deck.writeLog(message);
@@ -41,11 +39,11 @@ const storage = createFileStore({ testPort: isTest ? process.env.MUSIC_DECK_BRID
 function createRuntime(storage, history) {
   const lastTrack = createLastTrack({ storage, onChange: drawSoon,
     onError: () => log('Unable to update the saved last track.') });
-  const players = createPlayerRegistry({ onChange: drawSoon, onObserved: entry => {
+  const players = createPlayerRegistry({ onChange: drawSoon, onControlChange: paint.controls, onObserved: entry => {
     history.observe(entry);
     // A fresh 0/100 snapshot can confirm a bounded volume input without changing
     // the registry's display signature. Wake only keys waiting for that snapshot.
-    if ([...displayed.values()].some(item => item.volumeFeedback?.awaitingSnapshot())) drawSoon();
+    if ([...displayed.values()].some(item => item.volumeFeedback?.awaitingSnapshot())) paint.controls();
     const state = entry?.[1];
     if (state?.title) {
       const image = covers.image(state.cover);
@@ -98,7 +96,7 @@ const renderer = createRenderer({ displayed, covers: {
 function shutdown() {
   if (stopping) return;
   stopping = true;
-  clearTimeout(updateTimer);
+  paint.stop();
   clearInterval(marqueeTimer);
   clearInterval(refreshTimer);
   for (const { commands, lastTrack } of browsers.all) {

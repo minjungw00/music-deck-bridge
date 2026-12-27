@@ -66,3 +66,37 @@ test('a disappearing action never receives a pending follow-up image', async () 
   await h.renderer.settled();
   assert.equal(calls, 1);
 });
+
+test('control changes promote one pending frame without postponing an earlier paint or repainting progress urgently', async t => {
+  const { createPlayerRegistry } = await import('../streamdeck/src/application/player-registry.cjs');
+  const { createPaintScheduler } = await import('../streamdeck/src/presentation/paint-scheduler.cjs');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const frames = [];
+  const paint = createPaintScheduler(() => frames.push(Date.now()), Date.now);
+  const players = createPlayerRegistry({ onChange: paint.request, onControlChange: paint.controls });
+  const input = { title: 'Track', playing: false, volume: 25, positionSeconds: 0, durationSeconds: 120 };
+  const advance = ms => t.mock.timers.tick(ms);
+  players.sync('1', input);
+  advance(120);
+  frames.length = 0;
+  players.sync('1', { ...input, positionSeconds: 1 });
+  advance(55);
+  assert.deepEqual(frames, []);
+  players.sync('1', { ...input, playing: true });
+  advance(20);
+  players.sync('1', { ...input, playing: true, volume: 35 });
+  advance(10);
+  assert.deepEqual(frames, [1205]);
+  advance(100);
+  assert.deepEqual(frames, [1205], 'original progress timer was canceled');
+  paint.request();
+  advance(110);
+  paint.controls();
+  advance(10);
+  assert.deepEqual(frames, [1205, 1425]);
+  paint.controls();
+  paint.stop();
+  paint.request();
+  advance(200);
+  assert.equal(frames.length, 2);
+});
