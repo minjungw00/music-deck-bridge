@@ -4,7 +4,7 @@
   const { ticks, followsPlaylist, matchesTarget, targetFields, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   function createCommandExecutor({ chrome, metadata, isActive, scheduleSync }) {
-    const { track, media, siteVolume, ratingControl } = metadata;
+    const { track, media, siteVolume, ratingInput } = metadata;
     let volumeTail = { result: Promise.resolve() };
     // MAIN rechecks the isolated selection synchronously before applying
     // an input. A lost confirmation also invalidates a return to the same ID.
@@ -72,12 +72,11 @@
       }
       let result, initialState = message.initialState;
       if (isRatingCommand(message.type)) {
-        const observed = metadata.rating();
-        const rating = observed.rendererRating ?? observed.rating;
+        const observed = ratingInput(message.type);
         if (initialState === undefined && guard?.phase === 'confirmed') {
-          initialState = rating ?? guard.lastRating ?? (message.restoringRating ? undefined : null);
+          initialState = observed.value ?? guard.lastRating ?? (message.restoringRating ? undefined : null);
         }
-        result = await rateTrack(message, scopedTrack || track(), guard, rating);
+        result = await rateTrack(message, scopedTrack || track(), guard, observed);
       } else if (isVolumeCommand(message.type)) {
         if (message.type === 'mute' && initialState === undefined) {
           initialState = media()?.muted ?? (message.playerKey ? null : undefined);
@@ -108,7 +107,7 @@
         ? { ok: false, reason: 'player-not-ready', diagnostic } : { ok: false, retry: true, diagnostic };
     }
 
-    async function rateTrack(message, state, guard, rating) {
+    async function rateTrack(message, state, guard, observed) {
       if (!message.trackKey) return { ok: false, reason: 'player-not-ready' };
       const identity = normalizeTrackIdentity(state);
       const { title, artist } = identity;
@@ -135,8 +134,8 @@
         const filledArtist = !urlId && message.trackKey === trackKey({ title, artist: '' });
         if (!message.restoringRating || (!switchedFormat && !filledArtist)) return changed;
       }
-      const { button, renderer, rendererOnly, disabled, diagnostic } = ratingControl(message.type);
-      if (!rendererOnly && (!button || disabled)) return unavailableButton(diagnostic, state.trackConfirmed);
+      const { value: rating, renderer, available, diagnostic } = observed;
+      if (!available) return unavailableButton(diagnostic, state.trackConfirmed);
       // A later ID cannot identify the song shown when this input was sent.
       if (!trackId) return { ok: false, reason: 'player-not-ready' };
       if (message.trackEpoch && message.trackEpoch !== guard?.confirmed?.epoch) return { ok: false, reason: 'player-changed' };
@@ -163,11 +162,11 @@
       let outcome;
       function observe(records = []) {
         if (outcome || !isActive()) return;
-        const after = { ...track(), ...metadata.rating() };
+        const after = track();
         if (keyFor(after) !== key) {
           const beforeSkip = expected === 'DISLIKE' && metadata.dislikedBeforeSkip(records, renderer, rating);
           outcome = beforeSkip ? { ok: true } : { ok: false, reason: 'player-changed' };
-        } else if ((after.rendererRating ?? after.rating) === expected && expected !== rating) outcome = { ok: true };
+        } else if (ratingInput(message.type).value === expected && expected !== rating) outcome = { ok: true };
       }
       const observer = metadata.observeRating(renderer, expected === 'DISLIKE', observe);
       try {

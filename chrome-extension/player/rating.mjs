@@ -1,4 +1,5 @@
-import { activeBar, ratingControl, ratingValue } from './dom.mjs';
+import { activeBar } from './dom.mjs';
+import { buttonlessRating, classicRenderer, ratingControl, ratingValue } from './rating-controls.mjs';
 import { matchesTitle, selectionActive } from './selection.mjs';
 
 const changed = { ok: false, reason: 'player-changed' };
@@ -12,10 +13,10 @@ function appState(bar) {
 // Music's classic keyboard shortcuts use the renderer, not the player
 // API. Validate the site's own model and all three directions (including
 // undo). Never send a service request or write the site's store ourselves.
-export function ratingHandler(state, renderer) {
+function ratingHandler(state, renderer) {
   const { bar, videoId } = state;
   if (!videoId || !state.ready || !state.responseMatches ||
-      !renderer?.matches?.('ytmusic-like-button-renderer#like-button-renderer.thumbs')) return;
+      !renderer?.matches?.(classicRenderer)) return;
   const owner = component(renderer);
   const model = owner.data;
   if (typeof owner.updateLikeStatus !== 'function' || model?.target?.videoId !== videoId ||
@@ -33,20 +34,31 @@ export function ratingHandler(state, renderer) {
   return owner;
 }
 
-export function checkRatingTarget(state, target, beforeInput) {
-  const { trackId, apiOnly } = target;
+export function handlerRatingFor(state) {
+  const renderer = buttonlessRating(state.bar);
+  if (renderer && ratingHandler(state, renderer)) return ratingValue(renderer);
+}
+
+function matchesAddress({ trackId, apiOnly }) {
+  const id = new URL(location.href).searchParams.get('v');
+  return id === trackId || (apiOnly && !id);
+}
+
+// Result checks cannot retry an input. Only the pre-dispatch check needs
+// a matching title, since a Dislike may already have advanced the label.
+export function checkRatingResult(player, target) {
+  const bar = activeBar();
+  const state = bar && player.read({ bar });
+  const { trackId } = target;
   // A verified renderer was not disliked at dispatch. Music can advance
   // the queue before the isolated listener sees the first DOM mutation.
-  if (!beforeInput && target.verifyDislike) {
+  if (target.verifyDislike) {
     if (appState()?.likeStatus?.videos?.[trackId] === 'DISLIKE') return { ok: true };
     return { ok: false, reason: state?.videoId === trackId ? 'playback-unconfirmed' : 'player-changed' };
   }
-  const urlId = new URL(location.href).searchParams.get('v');
-  if (urlId !== trackId && (!apiOnly || urlId)) return changed;
-  // A result check must never retry a dispatched input.
-  if (!state?.videoId) return beforeInput ? { ok: false, retry: true } : { ok: false, reason: 'playback-unconfirmed' };
-  if (state.videoId !== trackId || (beforeInput && !matchesTitle(target, state))) return changed;
-  return { ok: true };
+  if (!matchesAddress(target)) return changed;
+  if (!state?.videoId) return { ok: false, reason: 'playback-unconfirmed' };
+  return state.videoId === trackId ? { ok: true } : changed;
 }
 
 export function rateCurrentTrack(player, kind, target, dispatchBy) {
@@ -58,8 +70,9 @@ export function rateCurrentTrack(player, kind, target, dispatchBy) {
   const previous = ratingValue(renderer);
   if (target.rating && previous && previous !== target.rating) return changed;
   const state = player.read({ bar });
-  const match = checkRatingTarget(state, target, true);
-  if (!match.ok) return match;
+  if (!matchesAddress(target)) return changed;
+  if (!state.videoId) return unavailable;
+  if (state.videoId !== target.trackId || !matchesTitle(target, state)) return changed;
   const owner = component(renderer);
   const model = owner?.data;
   if (model?.target && model.target.videoId !== target.trackId) return changed;

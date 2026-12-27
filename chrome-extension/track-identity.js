@@ -96,7 +96,7 @@
   }
   function mergePlaybackObservation(snapshot, observation, requireMatch = true) {
     if (!observation) return snapshot;
-    const { observedTrackId, observedTitle, ...playback } = observation;
+    const { observedTrackId, observedTitle, handlerRating, ...playback } = observation;
     const capturedId = normalizeTrackId(snapshot?.trackId);
     const playerId = normalizeTrackId(observedTrackId);
     if (requireMatch && capturedId && playerId && capturedId !== playerId) return null;

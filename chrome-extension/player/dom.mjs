@@ -1,7 +1,7 @@
 import { siteController } from './site.mjs';
-import { isMini, compactMini, miniSelector, miniControls, miniTitle, miniArtist, miniActions, miniMode } from './miniplayer.mjs';
+import { isMini, miniSelector, miniControls, miniTitle, miniArtist, miniMode } from './miniplayer.mjs';
 
-const barSelector = 'ytmusic-player-bar, ' + miniSelector;
+export const barSelector = 'ytmusic-player-bar, ' + miniSelector;
 function exclusion(bar) {
   if (bar.isConnected === false) return 'detached';
   if (bar.hidden || bar.closest?.('[hidden]')) return 'hidden';
@@ -70,7 +70,7 @@ export function usable(button) { return button && !hidden(button) && !disabled(b
 
 // Both worlds read the same DOM. Only MAIN can decide whether the
 // underlying site API is available once a route has been chosen.
-function choose(buttons, lock = disabledBy) {
+export function chooseControl(buttons, lock = disabledBy) {
   const visible = buttons.filter(item => !hidden(item));
   const available = visible.filter(item => !lock(item));
   if (available.length > 1) return { status: 'ambiguous', count: buttons.length };
@@ -81,12 +81,16 @@ function choose(buttons, lock = disabledBy) {
     status: button ? 'enabled' : visible.length ? 'disabled' : buttons.length ? 'hidden' : 'missing' };
 }
 
+export function controlDiagnostic({ status, count, disabledBy }) {
+  return { button: status, buttonCount: count, disabledBy };
+}
+
 const classicTransport = { next: '.next-button', prev: '.previous-button', toggle: '.play-pause-button' };
 
 export function transportButton(type, { bar } = resolveBar()) {
   const selectors = isMini(bar) ? miniControls : classicTransport;
   const selector = selectors[type === 'play' ? 'toggle' : type];
-  return choose([...(bar?.querySelectorAll(selector) || [])]);
+  return chooseControl([...(bar?.querySelectorAll(selector) || [])]);
 }
 
 // The mobile-style classic bar keeps the desktop controls in the DOM
@@ -109,7 +113,7 @@ export function foldedClassicVolume(bar) {
 
 export function muteControl(bar) {
   const buttons = [...(bar?.querySelectorAll(isMini(bar) ? miniControls.mute : '.volume, #expand-volume') || [])];
-  const route = choose(buttons);
+  const route = chooseControl(buttons);
   if (isMini(bar) || route.status !== 'hidden' || !usable(menuOpener(bar))) return route;
   if (!buttons.some(item => !disabled(item))) return { ...route, status: 'disabled', disabledBy: 'button' };
   return { ...route, status: 'enabled', compact: true };
@@ -128,7 +132,7 @@ export function displayedVolume(slider) {
 export function volumeControlTarget(bar) {
   const sliders = [...(bar?.querySelectorAll(isMini(bar) ? miniControls.volume : sliderSelector) || [])]
     .filter(item => item.isConnected !== false);
-  const route = choose(sliders);
+  const route = chooseControl(sliders);
   if (isMini(bar)) {
     // The native range lives inside a hover popup. Only use that specific
     // closed popup when its mute trigger is visible and interactive.
@@ -152,95 +156,6 @@ export function volumeControlTarget(bar) {
 
 export function collapsed(menu) {
   return menu?.hidden || menu?.getAttribute('aria-hidden') === 'true';
-}
-
-// Only the site's responsive fold may hide this group or its parent.
-function ratingGroup(bar, renderer, mini) {
-  const group = mini ? 'yt-video-action-bar-view-model.ytMusicMiniPlayerActionBar' :
-    'ytmusic-like-button-renderer#like-button-renderer.thumbs';
-  if (!renderer.matches?.(group) || bar.querySelectorAll(group).length !== 1 ||
-      renderer.closest(barSelector) !== bar || renderer.style.display ||
-      disabled(renderer) || renderer.closest('[hidden], [inert], [aria-hidden="true"]') || !ratingValue(renderer) ||
-      !songTitle(bar, true) || adShowing() || transportButton('toggle', { bar }).status !== 'enabled') return false;
-  for (let node = renderer; node !== bar; node = node.parentElement) {
-    const style = getComputedStyle(node);
-    if (style.visibility !== 'visible') return false;
-    if (node !== renderer && style.display === 'none' &&
-        !(node.matches('.middle-controls-buttons') && compactClassic(bar))) return false;
-  }
-  return true;
-}
-
-function foldedRating(bar, renderer, mini) {
-  if (!ratingGroup(bar, renderer, mini) || getComputedStyle(renderer).display !== 'none') return false;
-  for (const kind of ['like', 'dislike']) {
-    const buttons = renderer.querySelectorAll(mini ? kind + '-button-view-model button' : '#button-shape-' + kind + ' button');
-    if (buttons.length !== 1 || disabled(buttons[0]) ||
-        buttons[0].closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]')) return false;
-    for (let node = buttons[0]; node !== renderer; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      if (style.visibility !== 'visible' || style.display === 'none') return false;
-    }
-  }
-  return true;
-}
-
-// Empty yt-button-shape wrappers do not handle clicks. Only consider a
-// complete pair of empty shapes or a renderer with neither button.
-export function buttonlessRating(bar, groups = bar?.querySelectorAll('ytmusic-like-button-renderer')) {
-  if (isMini(bar) || groups?.length !== 1) return;
-  const renderer = groups[0];
-  if (renderer.querySelector('button, [role="button"], #like-button, #dislike-button, [hidden], [inert], ' +
-      '[disabled], [aria-disabled="true"], [aria-hidden="true"]') || !ratingGroup(bar, renderer, false)) return;
-  const shapes = renderer.querySelectorAll('yt-button-shape, .like, .dislike, #button-shape-like, #button-shape-dislike');
-  if (shapes.length) {
-    if (shapes.length !== 2 || !['like', 'dislike'].every(kind =>
-      renderer.querySelector('yt-button-shape#button-shape-' + kind + '.' + kind))) return;
-    for (const shape of shapes) {
-      for (let node = shape; node !== renderer; node = node.parentElement) {
-        const style = getComputedStyle(node);
-        if (disabled(node) || style.visibility !== 'visible' || style.display === 'none') return;
-      }
-    }
-  }
-  return renderer;
-}
-
-export function ratingControl(kind, bar = activeBar()) {
-  const owners = new Map();
-  const mini = isMini(bar);
-  const groups = bar?.querySelectorAll(mini ? miniActions : 'ytmusic-like-button-renderer') || [];
-  for (const renderer of groups) {
-    if (mini) {
-      for (const button of renderer.querySelectorAll(kind + '-button-view-model button')) owners.set(button, renderer);
-      continue;
-    }
-    const buttons = renderer.querySelectorAll(`#button-shape-${kind} button, #${kind}-button button, .${kind} button`);
-    for (const button of buttons.length ? buttons : renderer.querySelectorAll(`#${kind}-button, .${kind}`)) {
-      if (button.localName === 'yt-button-shape') continue;
-      owners.set(button, renderer);
-    }
-  }
-  const route = choose([...owners.keys()], button => {
-    const owner = owners.get(button);
-    return owner.disabled || owner.getAttribute('aria-disabled') === 'true' ? 'ancestor' : disabledBy(button);
-  });
-  // A classic renderer can own the shortcut handler without either
-  // button. Its status alone never authorizes a vote. MAIN must verify it.
-  const candidate = !route.count && buttonlessRating(bar, groups);
-  if (candidate) return { ...route, renderer: candidate, rendererOnly: true };
-  if (!route.count && compactMini(bar) && !bar.querySelector(miniActions)) {
-    // This layout omits the entire group. Offer the window-size guidance
-    // instead of retrying the vote after a subsequent layout change.
-    return { status: 'hidden', count: 0 };
-  }
-  if (route.status === 'hidden' && owners.size === 1) {
-    const [[button, renderer]] = owners;
-    if (foldedRating(bar, renderer, mini)) return { status: 'enabled', count: 1, renderer, button, folded: true };
-  }
-  const renderer = owners.get(route.button);
-  if (mini && renderer && !ratingValue(renderer)) return { status: 'ambiguous', count: route.count };
-  return { ...route, renderer };
 }
 
 const menuSelector = '#expanding-menu, ytmusic-player-expanding-menu';
@@ -272,70 +187,11 @@ export function songLabels(bar) {
   return { title: songTitle(bar), artist: byline.split(/ •(?: |$)/, 1)[0] };
 }
 
-export function ratingValue(renderer) {
-  if (renderer?.matches?.(miniActions)) {
-    const pressed = kind => {
-      const buttons = renderer.querySelectorAll(kind + '-button-view-model button');
-      return buttons.length === 1 ? buttons[0].getAttribute('aria-pressed') : null;
-    };
-    const like = pressed('like'), dislike = pressed('dislike');
-    if (like === 'true' && dislike === 'false') return 'LIKE';
-    if (dislike === 'true' && like === 'false') return 'DISLIKE';
-    return like === 'false' && dislike === 'false' ? 'INDIFFERENT' : null;
-  }
-  const value = renderer?.getAttribute('like-status');
-  return ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(value) ? value : null;
-}
-
-export function observeRating(renderer, detectSkip, observe) {
-  if (!renderer || typeof MutationObserver === 'undefined') return null;
-  const observer = new MutationObserver(observe);
-  observer.observe(renderer, { subtree: true, attributeOldValue: true, attributeFilter: ['like-status', 'aria-pressed'] });
-  if (detectSkip) {
-    const bar = renderer.closest(barSelector);
-    for (const label of bar.querySelectorAll(isMini(bar) ? miniTitle + ', ' + miniArtist : '.title, .byline')) {
-      observer.observe(label, { subtree: true, childList: true, characterData: true });
-    }
-  }
-  return observer;
-}
-
-// Mutation order can rule out a Dislike shown after the new title.
-// It cannot establish which song the player API was reporting.
-export function dislikedBeforeSkip(records, renderer, previous) {
-  const change = records.findIndex(record => record.type !== 'attributes');
-  if (change < 1) return false;
-  if (renderer.matches?.(miniActions)) {
-    if (previous !== 'LIKE' && previous !== 'INDIFFERENT') return false;
-    // The next song can reset both buttons in this same observer batch.
-    // Its first write's oldValue is the state at the label boundary.
-    function pressedAtSkip(kind, initial, expected) {
-      const buttons = renderer.querySelectorAll(kind + '-button-view-model button');
-      if (buttons.length !== 1) return false;
-      const button = buttons[0];
-      let value = button.getAttribute('aria-pressed');
-      for (let i = records.length - 1; i > change; i--) {
-        const mutation = records[i];
-        if (mutation.target === button && mutation.attributeName === 'aria-pressed') value = mutation.oldValue;
-      }
-      if (value !== String(expected)) return false;
-      const first = records.find(record => record.target === button && record.attributeName === 'aria-pressed');
-      return first ? first.oldValue === String(initial) : initial === expected;
-    }
-    return pressedAtSkip('dislike', false, true) && pressedAtSkip('like', previous === 'LIKE', false);
-  }
-  const ratings = records.filter(record => record.target === renderer && record.attributeName === 'like-status');
-  const first = ratings[0];
-  if (!first || first.oldValue !== previous || records.indexOf(first) >= change) return false;
-  const value = ratings.length > 1 ? ratings[1].oldValue : ratingValue(renderer);
-  return value === 'DISLIKE';
-}
-
 export function queueRoute(command, details, { bar, ambiguous }) {
   if (isMini(bar)) {
-    const route = choose([...bar.querySelectorAll(miniControls[command])]);
-    const { button, status, count, disabledBy } = route;
-    Object.assign(details, { button: status, buttonCount: count, disabledBy });
+    const route = chooseControl([...bar.querySelectorAll(miniControls[command])]);
+    const { button } = route;
+    Object.assign(details, controlDiagnostic(route));
     if (!button) return null;
     const site = siteController(apiFor(bar), mediaFor(bar));
     const queue = site && site.controller.queue?.store === site.controller.store ? site.state?.queue : undefined;

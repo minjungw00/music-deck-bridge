@@ -1,5 +1,6 @@
-import { resolveBar, activeBar, mediaFor, volumeControlTarget, ratingControl, foldedClassicVolume,
-  isVolumeSlider, displayedVolume, songLabels, observeRating, dislikedBeforeSkip, ratingValue } from './dom.mjs';
+import { resolveBar, activeBar, controlDiagnostic, mediaFor, volumeControlTarget, foldedClassicVolume,
+  isVolumeSlider, displayedVolume, songLabels } from './dom.mjs';
+import { readRatings, ratingSnapshot, observeRating, dislikedBeforeSkip } from './rating-controls.mjs';
 import { createArtworkReader } from './artwork.mjs';
 
 // A document owns one playlist selection. The first list may arrive
@@ -35,27 +36,12 @@ export function create({ document, window, location, navigator }) {
   }
   function siteVolume(bar = activeBar(), diagnostic = {}) {
     const route = volumeControlTarget(bar);
-    Object.assign(diagnostic, describe(route).diagnostic);
+    Object.assign(diagnostic, controlDiagnostic(route));
     if (route.status === 'hidden' && foldedClassicVolume(bar)) diagnostic.button = 'missing';
     const value = displayedVolume(route.button);
     return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
   }
 
-  function describe({ button, renderer, rendererOnly, status, count, disabledBy }) {
-    return { button, renderer, rendererOnly, disabled: status !== 'enabled',
-      diagnostic: { button: status, buttonCount: count, disabledBy } };
-  }
-  const ratingButton = (kind, bar) => describe(ratingControl(kind, bar));
-  function ratingState(like, dislike) {
-    if (like.disabled && dislike.disabled) return null;
-    const value = ratingValue((like.disabled ? dislike : like).renderer);
-    if (value) return value;
-    const liked = like.button?.getAttribute('aria-pressed');
-    const disliked = dislike.button?.getAttribute('aria-pressed');
-    if (liked === 'true') return 'LIKE';
-    if (disliked === 'true') return 'DISLIKE';
-    return liked === 'false' && disliked === 'false' ? 'INDIFFERENT' : null;
-  }
   // Only status publication needs artwork, slider and media details.
   // A command reads its target and, for a rating, the current button state.
   function track(bar = activeBar()) {
@@ -64,14 +50,10 @@ export function create({ document, window, location, navigator }) {
     return { title: title || meta?.title || '', artist: artist || meta?.artist || '',
       trackConfirmed: Boolean(title), trackId: new URL(location.href).searchParams.get('v') || '' };
   }
-  function rating({ bar, ambiguous } = resolveBar()) {
-    const like = ratingButton('like', bar), dislike = ratingButton('dislike', bar);
-    const issues = {};
-    if (like.disabled) issues.like = ambiguous ? 'ambiguous' : like.diagnostic.button;
-    if (dislike.disabled) issues.dislike = ambiguous ? 'ambiguous' : dislike.diagnostic.button;
-    const rendererRating = like.rendererOnly && dislike.rendererOnly && ratingValue(like.renderer);
-    return { rating: ratingState(like, dislike), ...(rendererRating && { rendererRating }),
-      ...(Object.keys(issues).length && { controlIssues: issues }) };
+  function ratingInput(kind) {
+    const { value, [kind]: route } = readRatings(activeBar());
+    return { value, renderer: route.renderer, available: route.status === 'enabled' || !!route.rendererOnly,
+      diagnostic: controlDiagnostic(route) };
   }
   function current() {
     const scope = resolveBar();
@@ -79,7 +61,7 @@ export function create({ document, window, location, navigator }) {
     const el = media(bar);
     return {
       pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,
-      ...track(bar), ...getCoverWithFallback(bar), ...rating(scope),
+      ...track(bar), ...getCoverWithFallback(bar), ...ratingSnapshot(scope),
       ...playlist.current(),
       playing: el ? !el.paused && !el.ended : false,
       playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),
@@ -93,6 +75,6 @@ export function create({ document, window, location, navigator }) {
         window.matchMedia('(display-mode: window-controls-overlay)').matches,
     };
   }
-  return { current, track, rating, playlist, isVolumeSlider, observeRating, dislikedBeforeSkip,
-    activeBar, media, siteVolume, ratingControl: ratingButton };
+  return { current, track, ratingInput, playlist, isVolumeSlider, observeRating, dislikedBeforeSkip,
+    activeBar, media, siteVolume };
 }

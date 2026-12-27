@@ -64,6 +64,18 @@
     return credit && credit !== artist ? null : id;
   }
 
+  // Resolve a buttonless rating before computing both the guard's last
+  // rating and the live snapshot. Neither world can enable it alone.
+  function reconcileRating(snapshot, handlerRating) {
+    if (!snapshot?.rendererRating) return snapshot;
+    const { rendererRating, ...visible } = snapshot;
+    const issues = visible.controlIssues;
+    if (rendererRating !== handlerRating || !['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(rendererRating) ||
+        issues?.like !== 'missing' || issues?.dislike !== 'missing') return visible;
+    const { like, dislike, ...other } = issues;
+    return { ...visible, rating: rendererRating, controlIssues: other };
+  }
+
   function resolveTrack(previous, snapshot, observation, nextEpoch) {
     const { title, artist, trackId: url } = normalizeTrackIdentity(snapshot);
     const api = normalizeTrackId(observation?.observedTrackId);
@@ -236,19 +248,7 @@
       // Older work may contribute evidence, but cannot publish its target.
       if (started <= cleared || started <= (latest.get(tabId) ?? 0)) return null;
       latest.set(tabId, started);
-      // An isolated renderer without buttons is only a candidate. Require
-      // agreement from MAIN before retaining or publishing its rating.
-      if (snapshot?.rendererRating || observation?.handlerRating) {
-        const { rendererRating, ...visible } = snapshot ?? {};
-        const { handlerRating, ...player } = observation ?? {};
-        snapshot = visible;
-        if (observation) observation = player;
-        if (rendererRating === handlerRating && ['LIKE', 'DISLIKE', 'INDIFFERENT'].includes(rendererRating) &&
-            visible.controlIssues?.like === 'missing' && visible.controlIssues?.dislike === 'missing') {
-          const { like, dislike, ...issues } = visible.controlIssues;
-          snapshot = { ...visible, rating: rendererRating, controlIssues: issues };
-        }
-      }
+      snapshot = reconcileRating(snapshot, observation?.handlerRating);
       const pageId = snapshot?.pageId;
       const remember = scripting && pageId;
       const initial = entries.get(tabId);

@@ -35,6 +35,34 @@ function orders(fields) {
   if (!fields) return [''];
   return [...new Set(fields)].flatMap(key => orders(fields.replace(key, '')).map(rest => key + rest));
 }
+
+test('a renderer without buttons needs agreement on the song and rating and cannot override a lock', async () => {
+  const memory = trackMemory.create();
+  const snapshot = { title: 'a', trackId: id('a'), rating: null, rendererRating: 'LIKE',
+    controlIssues: { like: 'missing', dislike: 'missing' } };
+  async function read(handlerRating, song = 'a', issues = snapshot.controlIssues) {
+    const result = await memory.observe(1, 'document', { ...snapshot, controlIssues: issues }, memory.begin(), {
+      observedTrackId: id(song), observedTitle: song, handlerRating, controlIssues: { volume: 'hidden' },
+    });
+    assert.equal('rendererRating' in result || 'handlerRating' in result, false);
+    return result;
+  }
+  const enabled = await read('LIKE');
+  confirmed(enabled, 'a');
+  assert.deepEqual(enabled.controlIssues, { volume: 'hidden' });
+  for (const candidate of [undefined, 'DISLIKE']) {
+    const state = await read(candidate);
+    assert.equal(state.rating, null);
+    assert.equal(state.controlIssues.like, 'missing');
+  }
+  const locked = await read('LIKE', 'a', { like: 'disabled', dislike: 'missing' });
+  assert.equal(locked.rating, null);
+  assert.equal(locked.controlIssues.like, 'disabled');
+  const changed = await read('LIKE', 'b');
+  assert.equal(changed.rating, null);
+  assert.equal(changed.displayOnly, true);
+});
+
 // T = player bar title, U = watch URL, I = player ID. Exercise every
 // ordering and every subset of IDs for which the API supplies a title.
 for (const [fields, count] of [['TUI', 6], ['TI', 2], ['TTUUII', 90], ['TTII', 6]]) {
