@@ -60,7 +60,12 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
       return true;
     },
     pair(body, origin) {
-      return pairing.redeem(body, origin, browser => {
+      return pairing.redeem(body, origin, (browser, specified) => {
+        // An automatically detected Chromium brand can be shared by multiple
+        // browsers. Never replace a registration on that evidence alone.
+        if (body.autoBrowser === true && !specified && pairings.has(browser)) {
+          return { status: 409, data: { error: 'Browser already paired', errorCode: 'browser-conflict' } };
+        }
         const previous = current();
         const target = runtime(browser);
         const result = target.session.acceptPair(body, origin, browser);

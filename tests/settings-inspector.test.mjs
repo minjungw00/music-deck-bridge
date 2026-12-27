@@ -533,3 +533,26 @@ test('hidden controls explain how to recover before input only on the correspond
     }
   }
 });
+
+test('a browser override applies to one PIN without changing the guide or control target', async () => {
+  const pi = makeInspector();
+  await pi.ready();
+  const { pinBrowser, pinOptions, generatePin, guideBrowser, pairHint, pairState, targetBrowser } = pi.elems;
+  const report = fields => pi.subscribers.connection({ payload: { type: 'connection', paired: true,
+    browser: 'chrome', targets: [{ browser: 'chrome' }, { browser: 'firefox' }], ...fields } });
+  report({});
+  assert.deepEqual(Array.from(pinBrowser.options, o => o.value), ['', ...guideBrowser.options.map(o => o.value)]);
+  pinOptions.open = true;
+  pinBrowser.value = 'vivaldi';
+  generatePin.listeners.click();
+  assert.deepEqual({ ...pi.calls.at(-1).payload }, { type: 'generate-pin', browser: 'vivaldi' });
+  report({ pin: '123456', pinBrowser: 'vivaldi' });
+  assert.match(pairState.textContent, /^Vivaldi/);
+  assert.match(pairHint.textContent, /Vivaldi/);
+  assert.equal(guideBrowser.value, 'chrome');
+  assert.equal(targetBrowser.value, 'chrome');
+  assert.equal(pinBrowser.value, '');
+  assert.equal(pinOptions.open, false);
+  generatePin.listeners.click();
+  assert.deepEqual({ ...pi.calls.at(-1).payload }, { type: 'generate-pin' });
+});

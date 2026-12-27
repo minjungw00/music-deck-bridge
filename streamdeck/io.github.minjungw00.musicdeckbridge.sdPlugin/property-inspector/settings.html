@@ -17,7 +17,7 @@
     #pinOutput:empty { display: none; }
     .inline { display: flex; align-items: center; gap: 8px; }
     .connection-actions { flex-wrap: wrap; align-items: flex-start; }
-    #guideBrowser, #targetBrowser {
+    #guideBrowser, #targetBrowser, #pinBrowser {
       background: #414141; color: #eee; border: 1px solid #595959; border-radius: 3px;
       height: 28px; padding: 0 4px; font: inherit; min-width: 0; flex: 1 0 120px;
     }
@@ -30,7 +30,10 @@
       #guideBrowser { flex: none; }
       #installExtension[inert] { display: none; }
     }
-    #guideBrowser:focus-visible, #targetBrowser:focus-visible { outline: 2px solid #9e9e9e; }
+    #pinOptions { margin-top: 6px; margin-bottom: 8px; }
+    #pinOptions summary { cursor: pointer; }
+    #pinBrowser { width: 100%; margin-top: 5px; }
+    #guideBrowser:focus-visible, #targetBrowser:focus-visible, #pinBrowser:focus-visible { outline: 2px solid #9e9e9e; }
     #commandStatus:empty, #pairHint:empty { display: none; }
     #recentFailure { margin: 0 12px 14px 116px; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
     #recentFailure summary { cursor: pointer; color: #ffd18a; }
@@ -229,6 +232,11 @@
         <div><sdpi-button id="generatePin">Generate PIN</sdpi-button><output id="pinOutput" aria-live="polite"></output></div>
       </div>
     </sdpi-item>
+    <details id="pinOptions" class="hint">
+      <summary id="pinOptionsLabel">Specify browser</summary>
+      <select id="pinBrowser" aria-describedby="pinHint"></select>
+      <p id="pinHint"></p>
+    </details>
     <p id="pairState" class="status" role="status" aria-live="polite">Checking connection…</p>
     <p id="commandStatus" class="hint" role="status" aria-live="polite"></p>
     <details id="recentFailure" hidden>

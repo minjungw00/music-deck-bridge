@@ -28,6 +28,33 @@ function client(bridge, browser, token) {
   };
 }
 
+test('automatic pairing preserves an occupied browser until a browser-specific PIN authorizes replacement', async t => {
+  const bridge = await createBridgeFixture(t);
+  const chrome = client(bridge, 'chrome');
+  await chrome.pair();
+  await chrome.sync('Original');
+  await chrome.generate();
+  const auto = { pin, browser: 'chrome', autoBrowser: true };
+  const conflict = await bridge.post('/pair', auto);
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.errorCode, 'browser-conflict');
+  assert.equal((await chrome.post('/status')).body.track, 'Original');
+  const specify = browser => chrome.event('sendToPlugin', { type: 'generate-pin', browser });
+  await specify('vivaldi');
+  assert.equal((await bridge.post('/pair', { ...auto, browser: 'firefox' }, { origin: firefox })).status, 400);
+  const corrected = await bridge.post('/pair', auto);
+  assert.equal(corrected.status, 200);
+  const vivaldi = client(bridge, 'vivaldi', corrected.body.token);
+  assert.equal((await vivaldi.post('/status')).body.browser, 'vivaldi');
+  assert.equal((await chrome.post('/status')).body.track, 'Original');
+  await chrome.generate();
+  assert.equal((await bridge.post('/pair', auto)).status, 409);
+  await specify('chrome');
+  assert.equal((await bridge.post('/pair', auto)).status, 200);
+  assert.equal((await chrome.post('/status')).status, 401);
+  assert.equal((await vivaldi.post('/status')).status, 200);
+});
+
 test('same-origin browsers keep concurrent channels, switch Deck input, and isolate popup and delayed replies', async t => {
   const bridge = await createBridgeFixture(t);
   const chrome = client(bridge, 'chrome'), edge = client(bridge, 'edge');

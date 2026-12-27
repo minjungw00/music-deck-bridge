@@ -10,15 +10,19 @@ const PIN_LIFETIME_MS = 10 * 60 * 1000;
 // All browser slots share one single-use PIN and one failed-attempt budget.
 function createPairing({ testPin, now = Date.now } = {}) {
   let currentPin = '', pinExpiresAt = 0, failures = [];
-  function generatePin() {
+  let pinBrowser;
+  function generatePin(browser) {
+    if (browser !== undefined && !supportedBrowser(browser)) return;
+    pinBrowser = browser;
     currentPin = testPin ? testPin : String(crypto.randomInt(100000, 1000000));
     pinExpiresAt = now() + PIN_LIFETIME_MS;
     return currentPin;
   }
-  function clear() { currentPin = ''; pinExpiresAt = 0; }
+  function clear() { currentPin = ''; pinExpiresAt = 0; pinBrowser = undefined; }
   return {
     generatePin, clear,
     get pin() { return currentPin && now() < pinExpiresAt ? currentPin : ''; },
+    get pinBrowser() { return this.pin ? pinBrowser : undefined; },
     get expiresAt() { return currentPin && now() < pinExpiresAt ? pinExpiresAt : 0; },
     redeem(body, origin, accept) {
       failures = failures.filter(t => now() - t < 60000);
@@ -32,7 +36,12 @@ function createPairing({ testPin, now = Date.now } = {}) {
       if (!supportedBrowser(browser) || firefox !== (browser === 'firefox')) {
         return { status: 400, data: { error: 'Invalid browser selection' } };
       }
-      const result = accept(browser);
+      // Only the inspector can bind a PIN to a specific registration.
+      // A correction can never cross the Firefox/Chromium origin boundary.
+      if (pinBrowser && firefox !== (pinBrowser === 'firefox')) {
+        return { status: 400, data: { error: 'PIN is for a different browser', errorCode: 'pin-browser-mismatch' } };
+      }
+      const result = accept(pinBrowser ?? browser, pinBrowser !== undefined);
       if (result.status === 200) { clear(); failures = []; }
       return result;
     },
@@ -96,6 +105,7 @@ function createSessionService({ storage, activity, transitions, onChange, versio
         blocked: protocolBlocked(), errorCode: compatibility?.errorCode, updateRequired: compatibility?.updateRequired };
     },
     get pin() { return pairing.pin; },
+    get pinBrowser() { return pairing.pinBrowser; },
     get expiresAt() { return pairing.expiresAt; },
     contact() {
       // Older extensions can send status or player state before their first

@@ -121,6 +121,15 @@ function localize() {
   showGuide();
   setLabel('pinRow', t('pinRow'));
   $('generatePin').textContent = t('generate');
+  $('pinOptionsLabel').textContent = t('pinOptions');
+  $('pinHint').textContent = t('pinHint');
+  $('pinBrowser').setAttribute('aria-label', t('pinOptions'));
+  $('pinBrowser').replaceChildren(...[['', t('pinAuto')], ...browsers].map(([value, name]) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = name;
+    return option;
+  }));
   $('clearFailure').textContent = t('clearFailure');
   setLabel('portRow', t('portRow'));
   $('applyPort').textContent = t('applyPort');
@@ -228,7 +237,7 @@ targetBrowser.addEventListener('change', async () => {
   }
 });
 function showPairHint() {
-  const hints = [t('pairHint').replace('{browser}', browsers.get(guideBrowser.value))];
+  const hints = [t('pairHint').replace('{browser}', browsers.get(currentStatus?.pinBrowser) || browsers.get(guideBrowser.value))];
   if (currentStatus?.paired && currentStatus.pin) hints.push(t('switchHint'));
   const text = hints.join(' ');
   if ($('pairHint').textContent !== text) $('pairHint').textContent = text;
@@ -354,7 +363,8 @@ function showConnection(payload) {
     $('portStatus').textContent = `${t('portOffline')} ${payload.portError}`;
   }
   let status = connectionLabel(payload, error);
-  if (browser && !payload.pin) status = browsers.get(browser) + ' · ' + status;
+  const label = browsers.get(payload.pin ? payload.pinBrowser : browser);
+  if (label) status = label + ' · ' + status;
   if ($('pairState').textContent !== status) $('pairState').textContent = status;
   if (responseTimer) { clearTimeout(responseTimer); responseTimer = null; }
 }
@@ -395,7 +405,13 @@ $('installExtension').addEventListener('click', async () => {
   try { await client.send('sendToPlugin', { type: 'open-extension-store', browser }); }
   catch { storeFailed(browser); }
 });
-$('generatePin').addEventListener('click', () => { $('pinOutput').textContent = ''; void requestConnection('generate-pin'); });
+$('generatePin').addEventListener('click', () => {
+  const browser = $('pinOptions').open && $('pinBrowser').value;
+  $('pinOutput').textContent = '';
+  $('pinOptions').open = false;
+  $('pinBrowser').value = '';
+  void requestConnection('generate-pin', browsers.has(browser) ? { browser } : {});
+});
 $('clearFailure').addEventListener('click', () => {
   const id = currentStatus?.recentDeckFailure?.id;
   if (Number.isSafeInteger(id)) void requestConnection('clear-deck-failure', { id });

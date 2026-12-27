@@ -68,7 +68,7 @@ function createInspectorController({ displayed, current, browsers, ports, output
         ...(commands.siteAccessRequired && { siteAccessRequired: true }),
         playerStale: playerIdle,
         ...(!playerStale && chosen?.[1].controlIssues && { controlIssues: chosen[1].controlIssues }),
-        pin: session.pin, expiresAt: session.expiresAt,
+        pin: session.pin, pinBrowser: session.pinBrowser, expiresAt: session.expiresAt,
         serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error,
         lastCommandError: commands.errorFor(item), lastControlIssue: commands.controlIssueFor?.(item),
         recentDeckFailure: failure ? { id: failure.id, recovered: failure.recovered,
@@ -106,7 +106,7 @@ function createInspectorController({ displayed, current, browsers, ports, output
       handleConnectionRequest(context, { type: request, selectionFailed: !selected });
       return;
     }
-    if (request === 'generate-pin') current().session.generatePin();
+    if (request === 'generate-pin') current().session.generatePin(payload.browser);
     if (request === 'clear-deck-failure') browsers.clearDeckFailure(payload.id);
     if (request === 'volume-preview') {
       // Saved settings can arrive after the next key press or dial rotation.

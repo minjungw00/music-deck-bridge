@@ -159,6 +159,19 @@ test('real SDPI components localize their first rendered labels without changing
       if (action === 'nowplaying' && settings !== saved && settings !== legacyTrack) {
         const guide = page.locator('#guideBrowser');
         await page.setViewportSize({ width: 320, height: 900 });
+        const override = page.locator('#pinBrowser');
+        assert.equal(await override.isVisible(), false);
+        await page.locator('#pinOptionsLabel').click();
+        assert.equal(await override.inputValue(), '');
+        await override.selectOption('vivaldi');
+        assert.ok(await page.locator('#pinOptions').evaluate(el => el.scrollWidth <= el.clientWidth), language);
+        await page.locator('#generatePin').click();
+        await override.waitFor({ state: 'hidden' });
+        assert.equal(await override.inputValue(), '');
+        assert.equal(await guide.inputValue(), 'chrome');
+        const issued = () => messages.slice(before).find(m => m.payload?.type === 'generate-pin');
+        for (let i = 0; i < 25 && !issued(); i++) await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(issued()?.payload.browser, 'vivaldi', language);
         const narrow = (await guide.boundingBox()).width;
         const store = await page.locator('#installExtension').boundingBox();
         assert.ok(store.x + store.width <= 320, language + ': narrow store button');
