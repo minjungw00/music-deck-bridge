@@ -1,3 +1,4 @@
+export { pageNow } from './timing.mjs';
 import { resolveBar, activeBar, controlDiagnostic, mediaFor, volumeControlTarget, foldedClassicVolume,
   isVolumeSlider, displayedVolume, songLabels } from './dom.mjs';
 import { readRatings, ratingSnapshot, observeRating, dislikedBeforeSkip } from './rating-controls.mjs';

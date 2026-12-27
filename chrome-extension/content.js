@@ -13,7 +13,7 @@
     // Re-read the queue on every command, even if no navigation event fired.
     window.__MUSIC_DECK_BRIDGE_BIND__ = () => {
       const { playlistEpoch } = metadata.playlist.current();
-      return { pageId, firstEpoch: metadata.playlist.firstEpoch, playlistEpoch };
+      return { pageId, pageTicks: globalThis.performance?.now?.(), firstEpoch: metadata.playlist.firstEpoch, playlistEpoch };
     };
   }
   return window.__MUSIC_DECK_BRIDGE_BIND__?.();

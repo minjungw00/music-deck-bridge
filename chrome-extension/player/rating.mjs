@@ -1,3 +1,4 @@
+import { pageNow } from './timing.mjs';
 import { activeBar } from './dom.mjs';
 import { buttonlessRating, classicRenderer, ratingControl, ratingValue } from './rating-controls.mjs';
 import { matchesTitle, selectionActive } from './selection.mjs';
@@ -61,7 +62,7 @@ export function checkRatingResult(player, target) {
   return state.videoId === trackId ? { ok: true } : changed;
 }
 
-export function rateCurrentTrack(player, kind, target, dispatchBy) {
+export function rateCurrentTrack(player, kind, target, { dispatchBy, pageClock }) {
   const bar = activeBar();
   const unavailable = { ok: false, retry: true };
   if (!bar) return unavailable;
@@ -87,7 +88,7 @@ export function rateCurrentTrack(player, kind, target, dispatchBy) {
   if (handler && previous !== target.rating) return changed;
   // Recheck the original selection immediately before the single input.
   if (target.checkId && !selectionActive(target.checkId)) return changed;
-  if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
+  if (dispatchBy && pageNow(pageClock) >= dispatchBy) return { ok: false, reason: 'command-timeout' };
   if (handler) {
     handler.updateLikeStatus(kind.toUpperCase());
     if (kind === 'dislike' && previous !== 'DISLIKE') return { ok: true, verifyDislike: true };

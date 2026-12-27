@@ -97,10 +97,10 @@ function watchMenuClose(menu, interrupt) {
 function currentPlaylist() {
   return globalThis.location ? new URLSearchParams(location.search).get('list') || '' : '';
 }
-export function scheduleQueueChange(player, control, { type, playlistId, expiresAt, dispatchBy, queueStartup }) {
+export function scheduleQueueChange(player, control, { type, playlistId, expiresAt, dispatchBy, queueStartup, pageClock }) {
   // Both commands share one menu. Bind the target now but read the mode
   // only once any earlier transaction has finished cleaning up.
-  const beforeDeadline = deadlineGuard();
+  const beforeDeadline = deadlineGuard(pageClock);
   const target = player.read();
   target.playlistId = playlistId ?? currentPlaylist();
   if (!target.playlistId && !target.videoId) target.pendingTrack = pendingTrack(target.bar);

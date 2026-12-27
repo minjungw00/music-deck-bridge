@@ -23,10 +23,11 @@
         respond({ ok });
         return false;
       }
-      if (Number.isFinite(message.expiresAt) && Date.now() >= message.expiresAt) {
+      const now = root.MusicDeckContentMetadata.pageNow(message.pageClock);
+      if (Number.isFinite(message.expiresAt) && now >= message.expiresAt) {
         respond({ ok: false }); return false;
       }
-      if (message.type !== 'bridge-command-result' && Date.now() >= message.dispatchBy) {
+      if (message.type !== 'bridge-command-result' && now >= message.dispatchBy) {
         respond({ ok: false, reason: 'command-timeout' }); return false;
       }
       if (message.type === 'bridge-refresh') {
@@ -62,7 +63,9 @@
         return true;
       }
       if (!request) {
-        const receipt = command({ ...input, dispatchBy: message.dispatchBy, expiresAt: message.expiresAt, dispatchOnly: Boolean(id) && message.dispatchOnly === true }).catch(() => ({ ok: false }));
+        const receipt = command({ ...input, pageClock: message.pageClock, dispatchBy: message.dispatchBy,
+          expiresAt: message.expiresAt, dispatchOnly: Boolean(id) && message.dispatchOnly === true })
+          .catch(() => ({ ok: false }));
         request = { receipt, result: null };
         if (id) {
           browserRequests.set(id, request);

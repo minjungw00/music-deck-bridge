@@ -1,3 +1,4 @@
+import { pageNow } from './timing.mjs';
 import { resolveBar, inspectBar } from './dom.mjs';
 import { ratingControl } from './rating-controls.mjs';
 import { observe, started, transportRoute, playbackTime } from './state.mjs';
@@ -22,9 +23,9 @@ export async function execute(request) {
   if (originTime && originTime !== globalThis.performance?.timeOrigin) {
     return { ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } };
   }
-  if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
+  if (dispatchBy && pageNow(request.pageClock) >= dispatchBy) return { ok: false, reason: 'command-timeout' };
   if (type === 'rating-result') return checkRatingResult(player, request.identity);
-  if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, request.identity, dispatchBy);
+  if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, request.identity, request);
   if (type === 'state' || type === 'inspect') return playerSnapshot(player, type === 'inspect');
   const key = Symbol.for('music-deck-bridge.playback');
   const control = globalThis[key] ||= { sequence: 0, latest: 0, interrupt: 0,

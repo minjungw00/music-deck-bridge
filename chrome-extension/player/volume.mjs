@@ -7,7 +7,7 @@ import { mediaMuteState, muteSnapshot, consistentMuteSnapshot, volumeRoutes } fr
 // and are not visible through the content script's isolated DOM wrappers.
 export async function controlPlayerVolume(player, request) {
   const { type, amount, dispatchBy, originTime, moreVolume } = request;
-  const beforeDeadline = deadlineGuard();
+  const beforeDeadline = deadlineGuard(request.pageClock);
   const inTime = (until = Infinity) => ticks() < until && beforeDeadline(dispatchBy || Infinity) &&
     (!player.guarded || player.matches(player.read()));
   if ((originTime && originTime !== globalThis.performance?.timeOrigin) || !inTime()) return { ok: false };

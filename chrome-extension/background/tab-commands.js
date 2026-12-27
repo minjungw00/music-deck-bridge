@@ -305,6 +305,7 @@
         // Injection can fail harmlessly while a tab is loading. Do not retry an
         // ambiguously delivered input. Missing receivers and explicit not-ready
         // replies are safe to retry because neither has performed the input.
+        let timing;
         try {
           const frame = { target: { tabId: tab.id, frameIds: [0] }, world: 'ISOLATED' };
           // A live command already has a document ID. Ask the installed reader
@@ -321,6 +322,7 @@
           }
           if (slot.canceled) return false;
           if (!input.bind(binding)) return changedDocument();
+          timing = deadlines(deadline, slot.target.pageId && binding?.pageTicks);
         } catch {
           if (slot.canceled) return false;
           if (!await retryUndelivered('injection-unavailable')) return false;
@@ -330,7 +332,7 @@
         if (command.refreshPlayer) {
           if (!command.pageId || !command.playerKey) return failWithoutTrace('player-not-ready');
           const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId,
-            ...deadlines(deadline) }, { frameId: 0 }).catch(() => null);
+            ...timing }, { frameId: 0 }).catch(() => null);
           if (slot.canceled) return false;
           if (!refreshed?.ok) return failWithoutTrace(refreshed?.reason || 'player-not-ready');
         }
@@ -353,7 +355,7 @@
         try {
           slot.delivering = true;
           result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
-            ...deadlines(deadline), dispatchOnly: true, command: payload }, { frameId: 0 });
+            ...timing, dispatchOnly: true, command: payload }, { frameId: 0 });
           if (slot.canceled) return false;
           if (result?.pending) {
             // Receipt starts an ordered MAIN-world dispatch operation. Keep its
@@ -362,7 +364,7 @@
             diagnostics.recordTrace(traceId, 'player-received', { type });
             onAccepted();
             result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command-result', pageId,
-              id: command.id, expiresAt: deadlines(deadline).expiresAt }, { frameId: 0 });
+              id: command.id, ...timing }, { frameId: 0 });
           }
         } catch (error) {
           if (slot.canceled) return false;

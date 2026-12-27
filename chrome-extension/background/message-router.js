@@ -20,6 +20,12 @@
       return typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
     }
 
+    function pageTiming({ pageClock, originTime }) {
+      if (!Number.isFinite(originTime) || !Number.isFinite(pageClock?.wall) ||
+          !Number.isFinite(pageClock.ticks)) return {};
+      return { pageClock: { wall: pageClock.wall, ticks: pageClock.ticks } };
+    }
+
     function handleRating(target, msg, respond) {
       const trackId = root.MusicDeckTrackIdentity.normalizeTrackId(msg.trackId);
       const checking = msg.type === 'player-rating-result';
@@ -37,13 +43,13 @@
         }
         identity.checkId = msg.checkId;
       }
-      return runPlayback(target, { type: checking ? 'rating-result' : msg.command, identity,
+      return runPlayback(target, { type: checking ? 'rating-result' : msg.command, identity, ...pageTiming(msg),
         dispatchBy: checking ? null : msg.dispatchBy ?? null, originTime: msg.originTime ?? null }, respond);
     }
 
     function handlePlayback(target, msg, respond, selection) {
       if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
-      const request = { type: msg.command, expiresAt: msg.expiresAt ?? null,
+      const request = { type: msg.command, ...pageTiming(msg), expiresAt: msg.expiresAt ?? null,
         dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null };
       if (isQueueControl(msg.command)) {
         request.queueStartup = msg.queueStartup === true;
@@ -73,7 +79,7 @@
         respond({ ok: false, error: 'Invalid volume command' });
         return false;
       }
-      const request = { type: msg.command, amount: msg.command === 'mute' ? 0 : msg.amount,
+      const request = { type: msg.command, ...pageTiming(msg), amount: msg.command === 'mute' ? 0 : msg.amount,
         dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null, moreVolume: msg.moreVolume === true };
       if (msg.command === 'mute' && typeof msg.initialMuted === 'boolean') request.initialMuted = msg.initialMuted;
       if (msg.command !== 'mute' && validCheckId(msg.volumeWaitId)) request.volumeWaitId = msg.volumeWaitId;

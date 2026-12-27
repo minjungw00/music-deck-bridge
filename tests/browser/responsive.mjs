@@ -406,6 +406,30 @@ test('a rendered compact menu can proceed with throttled timers or without anima
   }
 });
 
+test('a bound compact menu keeps one elapsed deadline through a clock correction', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(799);
+  const runMenu = (offset, budget) => page.evaluate(async ([offset, budget]) => {
+    const original = Date.now;
+    const pageClock = { wall: Date.now(), ticks: performance.now() };
+    menu.hidden = true;
+    openerButton.onclick = () => {
+      if (!menu.hidden) { menu.hidden = true; log.push('close'); return; }
+      log.push('open');
+      Date.now = () => original() + offset;
+      setTimeout(() => { menu.hidden = false; }, 120);
+    };
+    try {
+      return await run({ type: 'repeat', pageClock, dispatchBy: pageClock.wall + budget,
+        expiresAt: pageClock.wall + 4000 });
+    } finally { Date.now = original; }
+  }, [offset, budget]);
+  assert.equal((await runMenu(2800, 1000)).ok, true);
+  assert.deepEqual(await logs(), ['open', 'expand-repeat', 'close']);
+  assert.equal((await runMenu(-2800, 45)).reason, 'command-timeout');
+  assert.deepEqual(await logs(), ['open']);
+});
+
 test('compact controls tolerate clock changes without clicking after expiry', async t => {
   const { page, width, logs } = await openPlayer(t);
   await width(799);

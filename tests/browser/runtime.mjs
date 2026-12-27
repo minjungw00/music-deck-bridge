@@ -3,6 +3,43 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRuntime, musicURL, until } from '../helpers/browser-runtime.mjs';
 
+test('document-bound commands follow elapsed time across isolated and MAIN wall clock changes', async t => {
+  const { browser, worker, watch, postEvent, selectedTrack } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await until(selectedTrack, 'live player');
+  // Vary only the destination clocks. An actual delay must still expire
+  // before a write even if both clocks run behind the sending worker.
+  await worker.evaluate(() => {
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    chrome.tabs.sendMessage = async (id, message, ...rest) => {
+      if (message.type === 'bridge-command' && globalThis.deliveryDelay) {
+        await new Promise(resolve => setTimeout(resolve, deliveryDelay));
+      }
+      return send(id, message, ...rest);
+    };
+  });
+  for (const [main, isolated, delay, volume] of [
+    [2800, 0, 0, 54], [2800, 2800, 0, 58], [-2800, -2800, 1100, 58], [31000, 0, 0, 58],
+  ]) {
+    const index = await worker.evaluate(async ([main, isolated, delay]) => {
+      const [tab] = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+      for (const [world, jump] of [['MAIN', main], ['ISOLATED', isolated]]) {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, world, args: [jump], func: offset => {
+          const original = globalThis.originalNow ??= Date.now;
+          Date.now = () => original() + offset;
+        } });
+      }
+      globalThis.deliveryDelay = delay;
+      return acknowledgments.length;
+    }, [main, isolated, delay]);
+    await postEvent('volume_delta');
+    const ack = await until(() => worker.evaluate(i => acknowledgments[i], index), 'dial receipt');
+    assert.equal(ack.ok, !delay && main < 30000, JSON.stringify({ main, isolated, delay, ack }));
+    assert.equal(await page.evaluate(() => Number(slider.value)), volume);
+  }
+});
+
 test('Deck volume traces distinguish an ignored unmute from a deliberate adjustment', async t => {
   const { browser, bridge, worker, watch, postEvent, selectedTrack, playbackTracing } = await createRuntime(t);
   const page = await browser.newPage();

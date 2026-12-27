@@ -101,9 +101,13 @@
       if (Date.now() - received >= 30000) return expiresAt;
       return received + (ticks() - start);
     }
-    function deadlines(dispatchBy) {
-      const offset = Date.now() - current();
-      return { expiresAt: expiresAt + offset, dispatchBy: dispatchBy + offset };
+    function deadlines(dispatchBy, pageTicks) {
+      const wall = Date.now();
+      const offset = wall - current();
+      // The document took its sample before this response arrived. Counting
+      // the return trip twice is conservative and needs no shared origin.
+      return { expiresAt: expiresAt + offset, dispatchBy: dispatchBy + offset,
+        ...(Number.isFinite(pageTicks) && { pageClock: { wall, ticks: pageTicks } }) };
     }
     return { current, deadlines, issued, expiresAt };
   }

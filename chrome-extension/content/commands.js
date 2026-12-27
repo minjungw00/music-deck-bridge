@@ -2,6 +2,7 @@
 (function (root) {
   const { observedId, normalizePlaylistId, normalizeTrackId, normalizeTrackIdentity, trackKey, artistStatus, restoreStatus } = root.MusicDeckTrackIdentity;
   const { ticks, followsPlaylist, matchesTarget, targetFields, isQueueControl, isRatingCommand, isPlaybackCommand, isVolumeCommand } = root.MusicDeckCommandPolicy;
+  const { pageNow } = root.MusicDeckContentMetadata;
   const keyFor = state => trackKey(normalizeTrackIdentity(state));
   function createCommandExecutor({ chrome, metadata, isActive, scheduleSync }) {
     const { track, media, siteVolume, ratingInput } = metadata;
@@ -88,7 +89,7 @@
         const queueTrackId = queue && !playlistId && observedId(guard);
         const request = message.type === 'playback-result'
           ? { type: 'player-playback-result', originTime, pending: message.pending }
-          : { type: 'player-playback', originTime, command: message.type, dispatchBy: message.dispatchBy,
+          : { type: 'player-playback', originTime, command: message.type, pageClock: message.pageClock, dispatchBy: message.dispatchBy,
               expiresAt: message.expiresAt, dispatchOnly: message.dispatchOnly === true,
               ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
               ...(queueTrackId && { queueTrackId }), ...(playlistId && { playlistId }),
@@ -150,12 +151,12 @@
         return { ok: false, reason: 'command-superseded' };
       }
       const expected = rating === target ? 'INDIFFERENT' : target;
-      const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
+      const until = ticks() + Math.min((message.expiresAt || Infinity) - pageNow(message.pageClock), 1200);
       function ratingRequest(type, verifyDislike) {
         return sendForSelection({ type, command: message.type, trackId, title, apiOnly: !urlId,
           ...(verifyDislike && { verifyDislike: true }),
           rating, originTime: globalThis.performance?.timeOrigin,
-          dispatchBy: message.dispatchBy ?? message.expiresAt }, type === 'player-rating' && guard);
+          pageClock: message.pageClock, dispatchBy: message.dispatchBy ?? message.expiresAt }, type === 'player-rating' && guard);
       }
       // Music may skip immediately after acknowledging Dislike. Latch the
       // first result on the original song before the next polling tick.
@@ -210,9 +211,9 @@
       const slot = volumeTail = {};
       slot.result = prior.result.then(async () => {
         if (!isActive()) return { ok: false };
-        if (Date.now() >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
+        if (pageNow(message.pageClock) >= message.dispatchBy) return { ok: false, reason: 'command-timeout' };
         const response = await sendForSelection({
-          originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
+          originTime: globalThis.performance?.timeOrigin, pageClock: message.pageClock, dispatchBy: message.dispatchBy,
           type: 'player-volume', command: message.type, amount: message.amount,
           ...(message.volumeWaitId && { volumeWaitId: message.volumeWaitId }),
           ...(initialState !== undefined && { initialMuted: initialState }),
@@ -220,7 +221,7 @@
           ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
           ...((slot.moreVolume || message.moreVolume) && message.type !== 'mute' && { moreVolume: true }),
         }, saved);
-        if (!response?.ok && !response?.retry && !response?.reason && Date.now() >= message.dispatchBy) {
+        if (!response?.ok && !response?.retry && !response?.reason && pageNow(message.pageClock) >= message.dispatchBy) {
           return { ...response, ok: false, reason: 'command-timeout' };
         }
         return response ?? { ok: false };

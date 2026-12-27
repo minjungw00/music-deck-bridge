@@ -1,19 +1,19 @@
 import { transportButton, resolveBar, usable } from './dom.mjs';
 import { sameOwner, samePlayer, started, transportRoute } from './state.mjs';
-import { ticks, wait } from './timing.mjs';
+import { pageNow, ticks, wait } from './timing.mjs';
 import { createDiagnostics, createPlayerEvents } from './diagnostics.mjs';
 import { registerPlayback } from './playback-order.mjs';
 import { navigationPauseGuard, observePlayback, observeNavigation, canRecoverStartup } from './confirmation.mjs';
 
-export async function transport(player, control, { type, expiresAt, dispatchBy, dispatchOnly, trace }) {
+export async function transport(player, control, { type, expiresAt, dispatchBy, dispatchOnly, trace, pageClock }) {
   const order = registerPlayback(control, type);
   const { navigation, held } = order;
   const actionButton = () => transportButton(type).button;
   let readinessRetries = 0, waitingPlayer = null;
   const pausedBeforeNavigation = navigationPauseGuard();
   const expires = Number(expiresAt) || Infinity;
-  const tickStart = ticks(), wallStart = Date.now();
-  const currentTime = () => Date.now() - wallStart >= 30000 ? Infinity : wallStart + (ticks() - tickStart);
+  const fallback = { ticks: ticks(), wall: Date.now() };
+  const currentTime = () => pageNow(pageClock || fallback);
   let deadline = Math.min(expires, dispatchBy || Infinity, currentTime() + (dispatchOnly ? 30000 : 10000));
   const diagnostic = createDiagnostics(type, held);
   const events = createPlayerEvents(diagnostic, navigation);
