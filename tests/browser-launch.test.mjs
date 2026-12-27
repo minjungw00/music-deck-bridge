@@ -542,6 +542,21 @@ test('popup diagnostics separate local and bridge failures and discard untrusted
   assert.equal((await h.send({ type: 'diagnostics' }, { tab: { id: 7 } })).ok, false);
 });
 
+test('retries preserve the first mute or rating observation even when it is false or unreadable', async () => {
+  for (const [type, initialState] of [['mute', false], ['like', null], ['dislike', 'LIKE']]) {
+    const received = [];
+    const h = harness({ tabs: [{ id: 7 }], pageId: 'doc', response({ command }) {
+      received.push(command.initialState);
+      if (received.length === 1) return { retry: true, initialState };
+      if (received.length === 2) return { retry: true, initialState: type === 'mute' ? true : 'DISLIKE' };
+      return { ok: true };
+    } });
+    const input = { type, preferredTabId: 7, pageId: 'doc', trackKey: 'aaaaaaaaaaa' };
+    assert.equal(await h.api.performBrowserCommand(input), true);
+    assert.deepEqual(received, [undefined, initialState, initialState]);
+  }
+});
+
 test('a retry or queued command cannot move to another document in the same tab', async () => {
   for (const queued of [false, true]) {
     let page = queued ? 'replacement' : 'original';
