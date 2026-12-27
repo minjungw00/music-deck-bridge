@@ -6,6 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Minimized windows](#december-27-minimized-windows) | Physical playback worked after 16 minutes. Repeat failed on folded classic menus in both browsers. One preview Shuffle change went unconfirmed. | Windows Chrome app and tab, Firefox tab and miniplayer preview. |
 | [Signed-in ratings](#december-27-signed-in-ratings) | Like, Dislike and both removals returned HTTP 200 in each browser. Both songs ended unrated. | Classic bar in Windows Chrome and Firefox. Direct page code from `a4751ce`. |
 | [Compact controls](#december-27-compact-controls) | Previous, Repeat, Shuffle, Mute and volume worked on both compact layouts. CSS-folded rating tests covered apply and undo. | Offline Music client and browser fixtures. These changes postdate the 1.4.0.2 XPI. |
 | [Signed Firefox upgrade](#december-27-signed-firefox-upgrade) | Firefox accepted the public 1.4.0 XPI and its 1.4.0.2 development upgrade. Restart, removal and reinstallation passed. | Separate Windows Firefox 162.0.2 profile, local XPI files, no pairing or Music login. |
@@ -38,6 +39,25 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 27 minimized windows
+
+Windows ran 1.4.1-dev from `59cd278` with Stream Deck 8.0.0.24582, an unpacked extension in Chrome 159.0.8154.113 and a temporary extension in Firefox 162.0.2. All three test payloads matched the staged files. Tests used signed-in players, physical Stream Deck + inputs by the maintainer and Virtual Stream Deck clicks. Windows `IsIconic` checks distinguished actual minimization from a narrow viewport. The plugin log, saved state changes and browser UI provided separate observations.
+
+| Window | Observations |
+| --- | --- |
+| Minimized Chrome app alongside a visible tab | The dial moved 19 → 23 → 19%. Play and Pause advanced the app from 8 to 17 seconds. The tab stayed at 61 seconds. Nearly six minutes after minimization, Play, Next, Previous and Pause returned to the original song at 8 seconds. Volume, mute and Like changes were reversed. |
+| Same Chrome app restored without resizing | Repeat cycled Off → All → One → Off and Shuffle toggled both ways. While minimized, Repeat had failed twice with `repeat-unavailable`. The first diagnostic reported two buttons and an enabled route. The popup later reported both commands hidden. Shuffle produced a warning without changing state. |
+| Wide minimized Chrome and Firefox tabs | With the app closed, each browser completed mute, unmute, volume up and down, Repeat, Shuffle and Like with undo. Chrome returned to 19% and Firefox to 26%. Physical Play, Next, Previous and Pause in Firefox returned to the original song at 8 seconds. |
+| Narrow minimized Chrome tab | Once Repeat and Shuffle were in the expansion menu, Repeat failed with `repeat-unavailable` and Shuffle stayed off. Restoring the window revealed the expanded controls. |
+| Narrow Firefox classic bar | Both modes cycled in the foreground. After minimizing, the second of three Repeat inputs failed. Behind another tab both modes worked with the menu already expanded. Starting with it closed, the second Repeat again failed with `repeat-unavailable`. The menu was visible on return. Widening allowed restoration to Off. |
+| Minimized Firefox miniplayer preview | Repeat cycled and mute restored 26% at 0.07 gain. The plugin recorded Shuffle switching off despite a `playback-unconfirmed` result. Two more toggles five seconds apart while minimized and two after restoration logged no further failure. |
+
+**Chrome idle.** The regular tab stayed minimized for over 16 minutes. During a four-minute sample the inspector stayed connected but alternated between ready and idle on roughly a one-minute cycle. Three complete idle periods lasted 24–27 seconds. The maintainer pressed Play when the inspector showed ready, then Pause. Both succeeded without restoring the window. The page later showed 72 seconds, up from 61.
+
+These results warrant separate checks of [menu readiness and post-input confirmation](../../chrome-extension/player/queue.mjs). The exact cause of the delays remains open. The preview changed the rendered bar on a classic account. Tests did not establish server-assigned miniplayer behavior, Dislike while minimized, rating persistence after reload or the original queue order after Shuffle.
+
+The original 1.4.0 plugin, Chrome extension and pairing file were restored, the temporary Firefox extension was removed and all 97 original profile files matched the backup. Both players remained paused. Reopening the Chrome app reset its position to zero.
 
 ### December 27 signed-in ratings
 
