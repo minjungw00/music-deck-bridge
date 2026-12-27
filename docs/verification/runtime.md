@@ -6,6 +6,7 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
 | [Installed Windows build](#december-28-installed-windows-build) | All 34 traced commands succeeded. No automatic restart was observed for over a minute after pause in each browser. | Chrome app, minimized signed Firefox, Edge tab and a temporary Firefox miniplayer preview. The preview lacked rating buttons. |
 | [Background dial and clock corrections](#december-28-background-dial-and-clock-corrections) | All 13 physical dial adjustments succeeded after the fix. The Chrome app previously lost the third step in both directions. | Signed-in Chrome app and minimized Firefox tab. Clock steps and timer throttling reproduced separately in fixtures. |
 | [Control response times](#december-28-control-response-times) | Popup Play/Pause refreshed in 82 ms at the median. Dial steps spaced 25 ms apart reached the player in 17 ms. | Local Chromium player model and simulated Deck events. Three earlier inputs timed out during clock jumps. |
@@ -44,6 +45,14 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 28 volume dial follow-up
+
+The Windows installation retained `b875361` (1.4.1-dev). Only the plugin bundle differed from the installed `2f46b69` payloads. The signed Firefox 1.4.0.6 package and both Chromium extensions were unchanged. Package checksums, Elgato validation, project checks and 752 Node tests passed after restricting rotation metadata to dial turns. The SDK fixture sent repeated and grouped ticks through the bundled plugin and checked that the browser received only the computed change without the diagnostic tick field.
+
+The maintainer turned the Stream Deck + volume dial three steps right and three left in four runs with the Chrome app paused. The first run spaced out the steps, the second used rapid turns with a pause between directions, and two more reversed immediately. Each run logged three +1 and three −1 ticks in order, requested four percentage points per tick and moved 19% → 31% → 19% without correction. All 24 command IDs had one delivery and one successful result, 56–151 ms from queue to result. The original profile and Chrome selection were restored.
+
+The previous seven-command sequence did not recur. Its logs cannot establish the directions or tick counts. The new trace measures queued SDK input and cannot independently count physical detents. No time-based filtering was added.
 
 ### December 28 installed Windows build
 

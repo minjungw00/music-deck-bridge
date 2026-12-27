@@ -13,15 +13,16 @@ See the [installation guides](installation.en.md) and [changelog](../CHANGELOG.m
 
 ## Current validation
 
-- **1.4.1-dev** has [draft changes](../CHANGELOG.md) and [store update notes](../store-assets/drafts/v1.4.1/README.md). The [long idle and Shuffle checks](verification/runtime.md#december-28-long-idle-and-shuffle) and [local upgrade checks](verification/runtime.md#december-28-development-upgrades) precede the popup and pairing changes. Signed development XPI 1.4.0.4 does not include those changes. No stable 1.4.1 packages have been published.
+- **1.4.1-dev** has [draft changes](../CHANGELOG.md) and [store update notes](../store-assets/drafts/v1.4.1/README.md). No stable 1.4.1 packages have been published.
+- [Volume dial follow-up](verification/runtime.md#december-28-volume-dial-follow-up) at `b875361` passed 24 physical adjustments in the Chrome app. The earlier count discrepancy did not recur. Only the plugin bundle changed from the installation below.
+- [Installed Windows build](verification/runtime.md#december-28-installed-windows-build) at `2f46b69` covered the Chrome app, a minimized Firefox tab and an Edge tab. Stream Deck + and Virtual Stream Deck controlled the selected browser. Firefox upgraded to signed development XPI 1.4.0.6 with pairing and Music access intact. The [long idle and Shuffle checks](verification/runtime.md#december-28-long-idle-and-shuffle) and [local upgrade checks](verification/runtime.md#december-28-development-upgrades) predate the popup and pairing changes.
 - Tag `v1.4.0` resolves to `9fdb99b281b5`. Windows and Ubuntu CI passed. The plugin and Chromium ZIP use Windows CI bytes. The signed XPI matches the maintainer-supplied package. [Checksums and download checks](verification/releases.md#v140)
-- Development testing covered signed-in Chrome and Firefox sessions, Virtual Stream Deck and maintainer-operated Stream Deck + controls. [Runtime scope](verification/runtime.md#current-evidence)
 - Windows Firefox 162.0.2 passed [local installation of 1.4.0 and upgrade to the signed 1.4.1-dev build](verification/runtime.md#december-27-signed-firefox-upgrade) (manifest 1.4.0.2), including restart, removal and reinstallation.
 - The installed 1.4.1-dev build at `3c55df7` passed [physical playback and site pause checks](verification/runtime.md#december-27-installed-miniplayer-preview) in both signed-in browser previews. The [installed volume retest](verification/runtime.md#december-27-installed-volume-retest) at `6b02d75` passed on classic and preview layouts, including the compact Firefox miniplayer.
 
 ## Remaining work
 
-- Live playback and ratings on an account assigned the new bar remain unverified. Reserve an uninterrupted input session for live checks.
+- Check playback and ratings on an account assigned the new bar. The temporary Firefox preview supported playback and track changes but had no rating controls. Verify the original report with the affected user after publication.
 - Verify the final signed 1.4.1 XPI when available. Windows plugin checks cover one local installation, upgrade and removal configuration. Reset and additional configurations remain open.
 - Track store assets, privacy declarations, submissions, reviews and public versions independently. [Store verification](verification/stores.md)
 - Verify the Maker Console processed installer on Windows and record its provenance. [Marketplace DRM](verification/marketplace-drm.md)
