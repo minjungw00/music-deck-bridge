@@ -1,5 +1,7 @@
 # Store submission guide
 
+The [1.4.1 update notes](drafts/v1.4.1/README.md) are drafts for the upcoming patch. They do not describe a published update.
+
 The [1.3.0 submission index](drafts/v1.3.0/README.md) contains the verified release packages, store copy and gallery images. Track actual submissions and public versions in the [store record](../docs/verification/stores.md).
 
 | Store | Upload files |

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.4.1-dev — Unreleased
+
+- Recognize YouTube Music's centered miniplayer. Playback controls can work even when the extension can read the song and artwork but cannot find the classic player buttons.
+- Cancel a pending Play/Pause input if playback changes before dispatch. Keep ratings tied to the original song when a Dislike advances the queue.
+- Preserve the player's volume curve and pre-mute level across wide and compact layouts.
+- Use YouTube Music's own queue controls when a narrow, background or minimized window cannot display the expansion menu. Check Repeat and Shuffle changes without waiting for the button to redraw. Recognize a one-time shuffle even when the miniplayer's Shuffle button stays off.
+- Reduce idle warnings for paused background players that can refresh on request. Commands still recheck stale state after 35 seconds.
+- Include the current player layout, available controls and supported player methods in Copy diagnostics. Distinguish a disabled button from a disabled container. The snapshot excludes page markup, song titles and account identifiers.
+
+Update both components for the playback and status improvements. The bridge protocol remains at version 1. If YouTube Music omits a control entirely, widening its window may still be necessary.
+
 ## v1.4.0 — 2026-12-26
 
 ### Browser selection and setup
