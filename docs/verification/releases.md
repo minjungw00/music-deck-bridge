@@ -1,6 +1,21 @@
 # Release verification
 
-Publication evidence updated December 26, 2026 (Asia/Seoul). [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest) and [store availability](stores.md) are tracked separately.
+Publication evidence updated December 28, 2026 (Asia/Seoul). [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest) and [store availability](stores.md) are tracked separately.
+
+## v1.4.1
+
+[Published on GitHub](https://github.com/minjungw00/music-deck-bridge/releases/tag/v1.4.1) as the latest stable release on December 28, 2026 at 03:57:54 KST. Annotated tag `dd38eae73511f1d2c2593f58a9504bfa3260c4b8` resolves to `648d7709b5a9c4666d4b3a10b31b06dcef986dcf`. Both extensions report 1.4.1, the plugin manifest reports 1.4.1.0 and the bridge protocol remains at 1.
+
+[Windows and Ubuntu CI](https://github.com/minjungw00/music-deck-bridge/actions/runs/52155151499) passed on that commit. Local checks passed 752 Node, 154 Chromium and 16 Python tests, npm audit, Elgato validation and Firefox lint. Both CI archives matched their GitHub digests, metadata and internal checksums. Their 118 plugin and 60 Chromium files matched the local packages. Of 62 unsigned Firefox files, only two generated Windows files had CRLF differences. The plugin and Chromium ZIP use Windows CI bytes. The maintainer-signed unlisted XPI matched all 62 signing candidate files.
+
+| Public file | Bytes | SHA-256 |
+| --- | --- | --- |
+| `SHA256SUMS.txt` | 323 | `073fb8b7521353722a7f5d6a977094c56fa6f3cad05e05f5105941ad242a7e76` |
+| `io.github.minjungw00.musicdeckbridge.streamDeckPlugin` | 769434 | `f3ff7a5c47769672d9423a38dcaf23f9f7a4f460beb57a006fb1b1c4d17309bf` |
+| `music-deck-bridge-chrome-1.4.1.zip` | 265555 | `97171b10785516f6c05f3da395998604f7572d77ae99b7f58b6ff8427ca3aa67` |
+| `music-deck-bridge-firefox-1.4.1.xpi` | 287060 | `e0f7101d34108053c4ebaa7c57703d426f714dc66c3c178624543a2e352caabf` |
+
+Draft and public downloads matched all four files. The tag archive matched all 428 source files. Windows Firefox 162.0.2 installed signed 1.4.0 in a separate headless profile with signature enforcement enabled, upgraded to 1.4.1 and restarted. The add-on retained its installation date, signed state and active status. The installed XPI matched the release bytes. The [physical and virtual controls](runtime.md#december-28-installed-windows-build) and [dial follow-up](runtime.md#december-28-volume-dial-follow-up) used development builds. Server-assigned miniplayer ratings, additional Windows installation configurations and Marketplace processing remain open.
 
 ## v1.4.0
 

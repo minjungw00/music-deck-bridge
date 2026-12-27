@@ -9,6 +9,10 @@ Public listings checked November 30, 2026 (Asia/Seoul).
 | Elgato Marketplace | **1.2** in Details, **1.2.0** in What's new | **November 23, 2026** | [Music Deck Bridge](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) · `044e81d9-9671-4277-bcb9-ce8b6d38c3fd` |
 | Chrome Web Store | **1.2.0** in English and Korean | Updated **November 14, 2026** | [Music Deck Bridge](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) · `ldipcjgadbppphalmibkofhigjffnlca` |
 
+## 1.4.1 package preparation
+
+The [GitHub release inventory](releases.md#v141) identifies the plugin and Chromium packages. The Firefox XPI is for direct installation. On December 28 the separate listed AMO candidate `1.4.1.1` passed lint and a rebuild from the reviewer source ZIP. All 62 payload files matched the signed release after accounting for the manifest version. SHA-256 for the extension ZIP was `76b26bf1255e1a402204a8ccb74f869a0ba65c18a060dec8f4d5c2e81014e277` and for the source ZIP was `02d8d46134a3b263d9774502dfe7c98e93cba7f48c2e3c2c20cc6890c1183d1b`. The [update notes](../../store-assets/drafts/v1.4.1/README.md) are drafts. No store submissions were made as part of this GitHub release.
+
 ## 1.3.0 package preparation
 
 The verified [1.3.0 GitHub packages and checksum inventory](releases.md#v130) are available for submission. The [submission index](../../store-assets/drafts/v1.3.0/README.md) links the exact packages, accepted gallery images and prepared copy. Both submissions, the Chrome privacy form and Windows validation of the Maker Console processed installer remain pending.
