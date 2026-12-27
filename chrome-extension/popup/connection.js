@@ -27,6 +27,7 @@
     let portRevision = 0;
     let pendingActions = 0;
     let statusRequests = 0;
+    let refreshPending = false;
     let initialExpansionPending = true;
     let unpairPending = false;
     $('settingsSummary').addEventListener('click', () => { initialExpansionPending = false; });
@@ -109,9 +110,14 @@
       });
     });
 
+    function refreshLatest() {
+      if (statusRequests) refreshPending = true;
+      else void refresh();
+    }
     async function refresh(automatic = true) {
       const { closed, revision } = selection();
       if (closed || (automatic && (pendingActions || statusRequests || document.hidden))) return;
+      refreshPending = false;
       // Background reads cannot supersede a user action, including a pending write.
       const request = automatic ? latestRequest : ++latestRequest;
       if (!automatic) info('');
@@ -136,7 +142,7 @@
         }
       } finally {
         statusRequests--;
-        if (request === latestRequest && revision !== selection().revision) void refresh();
+        if (!statusRequests && (refreshPending || (request === latestRequest && revision !== selection().revision))) void refresh();
       }
     }
     $('refresh').addEventListener('click', () => refresh(false));
@@ -169,7 +175,7 @@
       } catch {}
     })();
 
-    return { refresh, setBridgeStatus, showConnectedStatus, get busy() { return pendingActions > 0; } };
+    return { refresh, refreshLatest, setBridgeStatus, showConnectedStatus, get busy() { return pendingActions > 0; } };
   }
   root.MusicDeckPopupConnection = Object.freeze({ create });
 })(globalThis);

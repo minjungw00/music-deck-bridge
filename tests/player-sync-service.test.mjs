@@ -25,7 +25,7 @@ function localCache(scripting) {
   return { cache: open(), restart: open };
 }
 
-function harness({ page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
+function harness({ runtime, page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
   const context = vm.createContext({ MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], closures = [];
@@ -47,7 +47,7 @@ function harness({ page = {}, lastPlayer, observe = async () => [], paired = tru
   } };
   lastPlayer ??= localCache(scripting).cache;
   const players = context.MusicDeckPlayerSyncService.create({
-    chrome: { scripting }, lastPlayer,
+    chrome: { scripting, runtime }, lastPlayer,
     client: { pairedToken: async () => token, blocked: () => false,
       post(route, body) {
         if (route === '/sync') {
@@ -498,4 +498,39 @@ test('a failed final snapshot stays bound to its original selection and pairing 
       assert.equal(trackIdentity.restorableTrackId(state), '');
     } else assert.equal(state, undefined);
   }
+});
+
+test('only the popup receives a tab hint after successful publication of changed controls', async () => {
+  let connect;
+  const received = [];
+  const runtime = { onConnect: { addListener(fn) { connect = fn; } }, getURL: name => 'chrome-extension://fixture/' + name };
+  const h = harness({ runtime });
+  assert.equal(typeof connect, 'function');
+  let disconnect;
+  const popup = { name: 'player-updates', sender: { url: runtime.getURL('popup.html') },
+    onDisconnect: { addListener(fn) { disconnect = fn; } }, postMessage: data => received.push(data) };
+  connect({ ...popup, sender: { ...popup.sender, tab: { id: 7 } } });
+  connect({ ...popup, sender: { url: runtime.getURL('other.html') } });
+  connect(popup);
+  async function publish(playing, fail = false) {
+    const pending = h.sync('Fixture song', { playing });
+    await h.waitForPublication();
+    const request = h.requests.at(-1);
+    if (fail) {
+      request.reject(Error('offline'));
+      await assert.rejects(pending, /offline/);
+    } else {
+      request.resolve();
+      await pending;
+    }
+  }
+  await publish(false, true);
+  assert.deepEqual(received, []);
+  await publish(false);
+  await publish(false);
+  await publish(true);
+  assert.deepEqual(received, [7, 7]);
+  disconnect();
+  await publish(false);
+  assert.deepEqual(received, [7, 7]);
 });

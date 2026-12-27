@@ -5,6 +5,26 @@
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
     const removedTabs = new Set(), tabs = new Map(), closing = new Set(), unacknowledged = new Set();
+    const popups = new Set();
+    chrome.runtime?.onConnect?.addListener(port => {
+      if (port.name !== 'player-updates' || port.sender?.tab ||
+          port.sender?.url !== chrome.runtime.getURL('popup.html')) return;
+      popups.add(port);
+      port.onDisconnect.addListener(() => popups.delete(port));
+    });
+    function notifyControlChange(tab, id, state) {
+      if (!popups.size) { tab.controls = undefined; return; }
+      // Ignore heartbeat and progress updates. Only the plugin can choose
+      // the active player, so send a refresh hint, never a player snapshot.
+      const controls = JSON.stringify([state.pageId, state.trackId, state.playing, state.muted,
+        state.volume, state.rating, state.repeatMode, state.shuffleEnabled]);
+      if (tab.controls === controls) return;
+      tab.controls = controls;
+      for (const port of popups) {
+        try { port.postMessage(id); }
+        catch { popups.delete(port); }
+      }
+    }
     let lastForegroundTime = 0;
     const idle = { paired: false, commands: [] };
     const pairedIdle = { paired: true, commands: [], idle: true };
@@ -103,7 +123,11 @@
         const snapshot = { state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) };
         tab.inFlight = forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
           ...snapshot });
-        try { return await tab.inFlight; }
+        try {
+          const result = await tab.inFlight;
+          if (!tab.closed) notifyControlChange(tab, source.id, state);
+          return result;
+        }
         catch (error) {
           if (input.captured) input.failed = { token, snapshot };
           throw error;

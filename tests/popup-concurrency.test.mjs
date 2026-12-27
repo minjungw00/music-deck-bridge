@@ -5,7 +5,7 @@ import { loadPopup } from './helpers/popup.mjs';
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 const compatibility = { pluginVersion: '1.1.2-dev', extensionVersion: '1.1.2-dev', negotiatedProtocolVersion: 1 };
 
-function harness({ navigator, location, local = { ok: true, active: false, mode: 'local' } } = {}) {
+function harness({ navigator, location, connect, local = { ok: true, active: false, mode: 'local' } } = {}) {
   let localState = local;
   const nodes = new Map(), requests = [];
   const timers = new Map(), windowHandlers = {};
@@ -21,7 +21,7 @@ function harness({ navigator, location, local = { ok: true, active: false, mode:
   }
   const chrome = {
     i18n: { getUILanguage: () => 'en', getMessage: key => key },
-    runtime: { sendMessage(message) {
+    runtime: { connect, sendMessage(message) {
       if (message.type === 'player-status') return Promise.resolve(localState);
       return new Promise((resolve, reject) => requests.push({ ...message, resolve, reject }));
     } },
@@ -875,4 +875,47 @@ test('the popup keeps unpair available until local cleanup succeeds after revoca
   h.take('unpair').resolve({ ok: true });
   await retry;
   assert.equal(h.element('forget').hidden, true);
+});
+
+test('sync hints refresh the displayed bridge tab after confirmation, coalescing racing reads', async () => {
+  let notify, disconnect;
+  const h = harness({ connect: () => ({
+    onMessage: { addListener(fn) { notify = fn; } },
+    onDisconnect: { addListener(fn) { disconnect = fn; } },
+    disconnect() { disconnect(); },
+  }) });
+  const live = { ok: true, active: true, popupControls: true, popupVolume: true, compatibility,
+    player: { id: '7', key: 'aaaaaaaaaaa', title: 'Song', playing: false } };
+  h.take('get-port').resolve({ ok: true, port: 17864 });
+  h.take('check').resolve(live);
+  await flush();
+  assert.equal(typeof notify, 'function');
+  notify(8);
+  const input = h.element('playPause').click();
+  notify(7);
+  h.take('control').resolve({ ok: true });
+  assert.equal(h.requests.length, 0);
+  await input;
+  const old = h.take('check');
+  notify(7);
+  notify(7);
+  assert.equal(h.requests.length, 0);
+  old.resolve(live);
+  await flush();
+  h.take('check').resolve({ ...live, player: { ...live.player, playing: true } });
+  await flush();
+  assert.equal(h.element('playIcon').hidden, true);
+  await h.visible(false);
+  notify(7);
+  assert.equal(h.requests.length, 0);
+  await h.visible(true);
+  h.take('check').resolve(live);
+  await flush();
+  disconnect();
+  await h.tick();
+  h.take('check').resolve(live);
+  await flush();
+  h.close();
+  notify(7);
+  assert.equal(h.requests.length, 0);
 });

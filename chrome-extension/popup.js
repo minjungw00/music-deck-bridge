@@ -191,7 +191,24 @@ const connection = MusicDeckPopupConnection.create({
     applyPlayback();
   },
 });
+let updates;
+function watchPlayer() {
+  if (updates || closed || document.hidden || !extensionApi.runtime.connect) return;
+  try {
+    const port = extensionApi.runtime.connect({ name: 'player-updates' });
+    port.onDisconnect.addListener(() => {
+      if (updates === port) updates = null;
+    });
+    port.onMessage.addListener(tabId => {
+      const player = playback.player;
+      if (updates === port && !closed && !document.hidden && !pendingControls.size &&
+          player?.mode === 'bridge' && player.id === String(tabId)) connection.refreshLatest();
+    });
+    updates = port;
+  } catch { /* The regular status timer also retries after a worker restart. */ }
+}
 function refreshPlayers() {
+  watchPlayer();
   void connection.refresh();
   void refreshLocalPlayer();
 }
@@ -225,7 +242,7 @@ async function executeControl(command, player, extra = {}) {
     if (['prev', 'next', 'dislike'].includes(command)) selectionRevision++;
     pendingControls.delete(request);
     updateControls();
-    if (!closed) refreshPlayers();
+    if (!closed) { connection.refreshLatest(); void refreshLocalPlayer(); }
   }
 }
 for (const [id, command] of Object.entries(controlButtons)) {
@@ -256,6 +273,7 @@ $('openPlayer').addEventListener('click', async () => {
 });
 clearArtwork();
 showPlayer(null);
+watchPlayer();
 $('refresh').click();
 void refreshLocalPlayer();
 const statusTimer = setInterval(refreshPlayers, 1000);
@@ -273,6 +291,7 @@ document.addEventListener?.('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => {
   closed = true;
+  updates?.disconnect();
   volume.close();
   clearInterval(statusTimer);
 }, { once: true });
