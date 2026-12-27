@@ -986,6 +986,21 @@ test('a cold Deck rating captures the saved song once and requires target suppor
   }
 });
 
+test('a delivery reports only the time held by its own poll, even across a clock step', async () => {
+  let offset = 0;
+  const h = harness({ wallOffset: () => offset });
+  h.channel(true);
+  await h.advance(500);
+  const poll = h.channel(true);
+  offset = 2800;
+  await h.advance(6500);
+  const result = h.commands.request('volume_delta', 4);
+  const [command] = poll.replies[0].data.commands;
+  assert.equal(command.pollWaitMs, 6500);
+  h.commands.acknowledge(command.id, true);
+  assert.equal(await result, true);
+});
+
 test('clock corrections cannot consume or extend a queued command or change the launch decision', async () => {
   for (const jump of [0, 2503, -2503]) {
     let offset = 0;

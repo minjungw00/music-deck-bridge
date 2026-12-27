@@ -61,7 +61,8 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     // An idle long poll can outlive the contact grace period. Count from
     // delivery while the channel is still attached.
     browserWaiter.onDelivery?.();
-    browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount,
+    const pollWaitMs = Math.max(0, at - browserWaiter.started);
+    browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount, pollWaitMs,
       ...plan.fields, issuedAt: sent - (at - request.issuedAt), expiresAt: sent + remainingMs, remainingMs, nativeLaunched,
       ...(checkResume && { resumeFromPageId: request.target.pageId }) }] });
   }
@@ -83,7 +84,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       browserWaiter = null;
       if (interrupted && capabilities.concurrent) lifecycle.disconnect();
     }, { setTimeout, clearTimeout });
-    browserWaiter = { ...capabilities, clientIds, restarted, reply: poll.reply, onDelivery: channel.onDelivery };
+    browserWaiter = { ...capabilities, clientIds, restarted, started: now(), reply: poll.reply, onDelivery: channel.onDelivery };
     poll.start();
     flushBrowserRequest();
   }

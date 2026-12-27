@@ -1,6 +1,27 @@
 'use strict';
 (function (root) {
   const { musicTabs } = root.MusicDeckTabCommands;
+  const { ticks } = root.MusicDeckCommandPolicy;
+
+  // A long poll includes idle time before the input. Charge both network
+  // legs and any worker delay, excluding only the plugin's measured hold.
+  function receivedCommand(command, poll) {
+    const { pollWaitMs, remainingMs, expiresAt, issuedAt } = command;
+    if (![pollWaitMs, remainingMs, expiresAt, issuedAt].every(Number.isFinite) || pollWaitMs < 0) return command;
+    const now = Date.now();
+    const elapsed = ticks() - poll.start;
+    const wallElapsed = now - poll.wall;
+    if (wallElapsed >= 30000 || elapsed < 0 || pollWaitMs > elapsed + 2) {
+      return { ...command, remainingMs: 0 };
+    }
+    const sent = expiresAt - remainingMs;
+    // Only correct an observed clock step. Otherwise retain the absolute
+    // cutoff, including time spent in transit after a long poll.
+    if (Math.abs(wallElapsed - elapsed) < 2) return command;
+    const transit = Math.max(0, Math.ceil(elapsed - pollWaitMs) + 1);
+    const offset = now - transit - sent;
+    return { ...command, issuedAt: issuedAt + offset, expiresAt: expiresAt + offset };
+  }
   function createBrowserChannel({ chrome, client, tabCommands }) {
     const { post, pairedToken } = client;
     // Ephemeral and local to this worker. A poll retry keeps the same ID.
@@ -68,9 +89,10 @@
             await post('/status', { token: '' }).catch(() => {});
             return;
           }
-          let result;
+          let result, poll;
           try {
             const tabs = await musicTabs(chrome);
+            poll = { start: ticks(), wall: Date.now() };
             result = await post('/browser-listen', { token, workerId,
               siteAccess: tabs !== null, ...(tabs && { clientIds: tabs.map(tab => tab.id) }),
               ...root.MusicDeckProtocol.browserCapabilities }, 15500);
@@ -86,7 +108,7 @@
           for (const command of result.commands) {
             let release;
             const accepted = new Promise(resolve => { release = resolve; });
-            const execution = executeCommand(token, command, release);
+            const execution = executeCommand(token, receivedCommand(command, poll), release);
             active.add(execution);
             void execution.then(() => active.delete(execution), error => {
               executionFailure = error; active.delete(execution);

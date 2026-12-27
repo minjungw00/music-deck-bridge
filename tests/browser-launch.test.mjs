@@ -676,6 +676,43 @@ test('only an empty browser permits a Deck transport or volume input to release 
   }
 });
 
+test('an elapsed long poll separates clock corrections from bridge transit and queued age', async () => {
+  for (const [jump, age, transit, ok] of [
+    [2800, 50, 8, true], [2800, 50, 960, false], [-2800, 50, 960, false],
+    [2800, 995, 8, false], [31000, 50, 8, false],
+  ]) {
+    const h = harness({ tabs: [{ id: 7 }] });
+    await new Promise(resolve => setImmediate(resolve));
+    h.storage.bridgeToken = 'paired-token';
+    const start = h.context.Date.now();
+    let elapsed = 0, ack;
+    h.context.performance = { now: () => elapsed };
+    h.context.Date.now = () => start + elapsed + (elapsed ? jump : 0);
+    h.context.fetch = async (url, options) => {
+      if (url.endsWith('/browser-listen')) {
+        if (elapsed) return { ok: true, json: async () => ({}) };
+        const held = 6500;
+        elapsed = held + transit;
+        const sent = start + held;
+        return { ok: true, json: async () => ({ commands: [{ id: 'turn', type: 'volume_delta', amount: 4,
+          preferredTabId: 7, pollWaitMs: held, issuedAt: sent - age, expiresAt: sent + 45000 - age,
+          remainingMs: 45000 - age }] }) };
+      }
+      if (url.endsWith('/browser-result')) {
+        ack = JSON.parse(options.body);
+        h.storage.bridgeToken = '';
+      }
+      return { ok: true, json: async () => ({ ok: true }) };
+    };
+    await h.api.startBrowserListener();
+    assert.equal(ack.ok, ok, JSON.stringify({ jump, age, transit, ack }));
+    const sent = h.calls.filter(([kind]) => kind === 'message');
+    assert.equal(sent.length, Number(ok));
+    if (ok) assert.ok(sent[0][2].dispatchBy - h.context.Date.now() <= 1000 - age - transit);
+    else assert.equal(ack.reason, 'command-timeout');
+  }
+});
+
 test('worker retains the live dispatch budget across a clock step and spends it during tab lookup', async () => {
   for (const [jump, elapsed] of [[2503, 40], [-2503, 2100], [0, 2100]]) {
     const h = harness({ tabs: [{ id: 3 }] });
