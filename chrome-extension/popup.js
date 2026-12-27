@@ -9,10 +9,6 @@ function t(key) {
   if (!messages.has(key)) messages.set(key, extensionApi.i18n.getMessage(key));
   return messages.get(key);
 }
-const coverMessages = new Map([
-  ['missing', 'coverMissing'], ['blocked', 'coverBlocked'], ['ready', 'coverReady'],
-  ['downloading', 'coverDownloading'], ['waiting', 'coverWaiting'], ['failed', 'coverFailed'],
-].map(([code, key]) => [code, t(key)]));
 document.documentElement.lang = t('uiLanguageCode') || 'en';
 document.title = t('extensionName');
 for (const id of ['heading', 'subtitle', 'companionHint', 'guide', 'connect', 'refresh', 'forget',
@@ -20,20 +16,10 @@ for (const id of ['heading', 'subtitle', 'companionHint', 'guide', 'connect', 'r
   'likeLabel', 'dislikeLabel', 'openPlayer', 'copyDiagnostics']) {
   $(id).textContent = t(id);
 }
-$('installPluginLabel').textContent = t('installPlugin');
-$('openStreamDeckLabel').textContent = t('openStreamDeck');
-$('pinLabel').textContent = t('pin');
 
-let latestRequest = 0;
-let portRevision = 0;
-let pendingActions = 0;
-let statusRequests = 0;
 let closed = false;
 let playback = describePlayer(null);
 let openingPlayer = false;
-let settingsInitialized = false;
-let settingsTouched = false;
-let unpairPending = false;
 let artworkKey = '';
 let artworkRevision = 0;
 let latestControl = 0;
@@ -62,7 +48,7 @@ function updateControls() {
   const { player: currentPlayer, controlsAvailable, volumeSupported } = playback;
   $('openPlayer').disabled = openingPlayer || closed || localStatus?.reason === 'site-access-required';
   $('openPlayer').setAttribute('aria-busy', String(openingPlayer));
-  const enabled = controlsAvailable && currentPlayer && !pendingActions;
+  const enabled = controlsAvailable && currentPlayer && !connection.busy;
   const pending = new Set(pendingControls.values());
   const displayedRevision = currentPlayer?.mode === 'bridge' ? bridgeRevision : localRevision;
   for (const [id, command] of Object.entries(controlButtons)) {
@@ -164,7 +150,7 @@ function showPlayer(result) {
 }
 function applyPlayback() {
   showPlayer(selectStatus(bridgeStatus, localStatus));
-  if (bridgeStatus?.ok) showConnectedStatus(bridgeStatus);
+  if (bridgeStatus?.ok) connection.showConnectedStatus(bridgeStatus);
 }
 async function refreshLocalPlayer() {
   if (closed || localRequests || document.hidden) return;
@@ -185,156 +171,30 @@ async function refreshLocalPlayer() {
   }
 }
 $('artwork').addEventListener('error', clearArtwork);
-$('settingsSummary').addEventListener('click', () => { settingsTouched = true; });
 function display(id, message, ok = false) {
   if ($(id).textContent !== message) $(id).textContent = message;
   $(id).style.color = ok === null ? '#bac0ce' : ok ? '#8ceba2' : '#fbabb6';
 }
-function info(message, ok = false) { display('feedback', message, ok); }
-function showPairing(paired, revoked = false) {
-  for (const id of ['companionHint', 'installPlugin', 'pinLabel', 'guide', 'pin', 'connect']) $(id).hidden = paired;
-  // A failed local cleanup can be retried even after revocation succeeded.
-  $('forget').hidden = !paired && !revoked && !unpairPending && !localStatus?.savedPlayer;
-}
-function setBridgeStatus(result) {
-  if (result?.ok || typeof result?.paired === 'boolean') showPairing(result.ok || result.paired, result.revoked);
-  bridgeStatus = result;
-  applyPlayback();
-  if (result?.ok) return;
-  if (result?.reason === 'bridge-access-unconfirmed') return display('status', t('bridgeAccessCheck'));
-  if (result?.paired === false) {
-    const message = result.revoked ? result.error || t('notPaired') : t('notConnected');
-    return display('status', $('feedback').textContent ? '' : message, result.revoked ? false : null);
-  }
-  display('status', result?.error || t('unknown'));
-}
-function showConnectedStatus(r) {
-  const browser = browserNames.get(r.browser);
-  const prefix = browser ? browser + ' · ' : '';
-  if (r.justPaired || r.siteAccessRequired || localStatus?.reason === 'site-access-required' || (!r.active && localStatus?.active)) {
-    return display('status', prefix + t('player'), true);
-  }
-  if (!r.active) return display('status', prefix + t('paired'), true);
-  const cover = coverMessages.get(r.coverStatus) || coverMessages.get('waiting');
-  const data = `${prefix}${t('player')} · ${r.standalone ? t('app') : t('tab')}` +
-    (r.coverStatus === 'ready' ? '' : `\n${t('artwork')}: ${cover}`) +
-    (r.popupControls === true || localStatus?.active ? '' : `\n${t('controlUpdate')}`);
-  const idle = r.playerIdle ?? r.playerStale;
-  display('status', idle ? `${data}\n${t('stale')}` : data, !idle);
-}
-function actionFailure(result) {
-  if (result?.reason !== 'bridge-access-unconfirmed') return info(result?.error || t('fail'));
-  // Keep the warning in live status so the next check can clear it.
-  info('');
-  setBridgeStatus(result);
-}
-function onSettingsAction(id, handler) {
-  $(id).addEventListener('click', async () => {
-    const request = ++latestRequest;
-    latestControl++;
-    pendingActions++;
+// Connection reads and player reads have separate queues. A new selection
+// invalidates both, but a settings write only supersedes bridge reads.
+const connection = MusicDeckPopupConnection.create({
+  runtime: extensionApi.runtime, element: $, translate: t, display,
+  selection: () => ({ revision: selectionRevision, local: localStatus, closed }),
+  onActivity(starting) {
+    if (starting) latestControl++;
     updateControls();
-    async function send(message, onSuccess) {
-      const result = await extensionApi.runtime.sendMessage(message);
-      if (request !== latestRequest) return;
-      // A rejected pairing can still report a protocol mismatch.
-      if (message.type === 'pair') showVersions(result?.compatibility);
-      if (!result?.ok) return actionFailure(result);
-      onSuccess(result);
-    }
-    try { await handler(send); }
-    catch (error) { if (request === latestRequest) info(error.message); }
-    finally { pendingActions--; updateControls(); }
-  });
-}
-function showVersions(value) {
-  const versions = value ? `${t('pluginLabel')} ${value.pluginVersion || '—'} · ${t('extensionLabel')} ${value.extensionVersion || '—'}` : '';
-  const protocol = value?.legacy || value?.compatible === false ?
-    `\n${t('protocolLabel')}: ${value.negotiatedProtocolVersion || '—'}${value.legacy ? ` (${t('legacyProtocol')})` : ''}` : '';
-  $('versions').textContent = versions + protocol;
-}
-const browserNames = new Map([['chrome', 'Chrome'], ['edge', 'Edge'], ['brave', 'Brave'],
-  ['vivaldi', 'Vivaldi'], ['opera', 'Opera'], ['firefox', 'Firefox']]);
-function detectBrowser() {
-  if (globalThis.location?.protocol === 'moz-extension:') return 'firefox';
-  const nav = globalThis.navigator;
-  const brands = nav?.userAgentData?.brands?.map(item => item.brand) || [];
-  const agent = nav?.userAgent || '';
-  if (brands.includes('Microsoft Edge') || agent.includes('Edg/')) return 'edge';
-  if (brands.includes('Opera') || agent.includes('OPR/')) return 'opera';
-  if (brands.includes('Vivaldi') || agent.includes('Vivaldi/')) return 'vivaldi';
-  if (brands.includes('Brave') || nav?.brave) return 'brave';
-  return 'chrome';
-}
-onSettingsAction('connect', send => {
-  const pin = $('pin').value.trim();
-  if (!/^\d{6}$/.test(pin)) return info(t('invalid'));
-  info(t('checking'));
-  return send({ type: 'pair', pin, browser: detectBrowser(), autoBrowser: true }, () => {
-    $('pin').value = '';
-    unpairPending = false;
-    info('');
-    $('connectionSettings').open = false;
-    settingsInitialized = true;
-    setBridgeStatus({ ok: true, justPaired: true });
-  });
-});
-async function refreshStatus(automatic = false) {
-  if (closed || (automatic && (pendingActions || statusRequests || document.hidden))) return;
-  // Background reads cannot supersede a user action, including a pending write.
-  const request = automatic ? latestRequest : ++latestRequest;
-  if (!automatic) info('');
-  const revision = selectionRevision;
-  statusRequests++;
-  try {
-    const r = await extensionApi.runtime.sendMessage({ type:'check' });
-    if (closed || request !== latestRequest || revision !== selectionRevision) return;
-    showVersions(r?.compatibility);
-    bridgeRevision = revision;
-    setBridgeStatus(r);
-    if (!settingsInitialized) {
-      if (!settingsTouched) $('connectionSettings').open = !r?.ok && !localStatus?.active;
-      settingsInitialized = true;
-    }
-  } catch (e) {
-    if (!closed && request === latestRequest && revision === selectionRevision) { bridgeStatus = null; applyPlayback(); display('status', e.message); }
-  }
-  finally {
-    statusRequests--;
-    if (request === latestRequest && revision !== selectionRevision) void refreshStatus(true);
-  }
-}
-$('refresh').addEventListener('click', () => refreshStatus());
-onSettingsAction('forget', send => {
-  unpairPending = true;
-  return send({ type: 'unpair' }, () => {
-    unpairPending = false;
-    showVersions(null);
-    bridgeStatus = null;
-    if (localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
+  },
+  onStatus({ result, revision, unpaired }) {
+    bridgeStatus = result;
+    if (revision !== undefined) bridgeRevision = revision;
+    if (unpaired && localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
     applyPlayback();
-    showPairing(false);
-    display('status', '');
-    info(t('removed'), true);
-  });
+  },
 });
-$('port').addEventListener('input', () => { portRevision++; });
-onSettingsAction('savePort', send => {
-  const revision = ++portRevision;
-  const port = Number($('port').value);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) return info(t('portInvalid'));
-  return send({ type: 'set-port', port }, result => {
-    if (revision === portRevision) $('port').value = String(result.port);
-    info(result.localOnly ? t('portLocal') : `${t('portSaved')} ${result.port}`, !result.localOnly);
-  });
-});
-(async () => {
-  const revision = portRevision;
-  try {
-    const saved = await extensionApi.runtime.sendMessage({ type: 'get-port' });
-    if (saved?.ok && revision === portRevision) $('port').value = String(saved.port);
-  } catch {}
-})();
+function refreshPlayers() {
+  void connection.refresh();
+  void refreshLocalPlayer();
+}
 async function executeControl(command, player, extra = {}) {
   const request = ++latestControl;
   pendingControls.set(request, command);
@@ -347,7 +207,7 @@ async function executeControl(command, player, extra = {}) {
       playerId: player.id, trackKey: player.key, ...fields(command, player), ...extra });
     if (closed || request !== latestControl) return result;
     if (!result?.ok) {
-      if (result?.reason === 'bridge-access-unconfirmed') setBridgeStatus(result);
+      if (result?.reason === 'bridge-access-unconfirmed') connection.setBridgeStatus(result);
       if (result?.reason === 'site-access-required') {
         display('accessNotice', t('siteAccessRequired'));
         return result;
@@ -365,7 +225,7 @@ async function executeControl(command, player, extra = {}) {
     if (['prev', 'next', 'dislike'].includes(command)) selectionRevision++;
     pendingControls.delete(request);
     updateControls();
-    if (!closed) { void refreshStatus(true); void refreshLocalPlayer(); }
+    if (!closed) refreshPlayers();
   }
 }
 for (const [id, command] of Object.entries(controlButtons)) {
@@ -391,14 +251,14 @@ $('openPlayer').addEventListener('click', async () => {
     if (!closed && request === latestControl) display('controlFeedback', t('openPlayerFailed'));
   } finally {
     openingPlayer = false;
-    if (!closed) { updateControls(); void refreshStatus(true); void refreshLocalPlayer(); }
+    if (!closed) { updateControls(); refreshPlayers(); }
   }
 });
 clearArtwork();
 showPlayer(null);
 $('refresh').click();
 void refreshLocalPlayer();
-const statusTimer = setInterval(() => { void refreshStatus(true); void refreshLocalPlayer(); }, 1000);
+const statusTimer = setInterval(refreshPlayers, 1000);
 // A browser may keep the toolbar document alive while it is hidden.
 // Drop the displayed target until a fresh read establishes the selection.
 document.addEventListener?.('visibilitychange', () => {
@@ -408,8 +268,7 @@ document.addEventListener?.('visibilitychange', () => {
     bridgeStatus = localStatus = null;
     applyPlayback();
   } else {
-    void refreshStatus(true);
-    void refreshLocalPlayer();
+    refreshPlayers();
   }
 });
 window.addEventListener('pagehide', () => {
