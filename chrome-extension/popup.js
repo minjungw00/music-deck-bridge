@@ -204,7 +204,8 @@ function showConnectedStatus(r) {
   const data = `${t('player')} · ${r.standalone ? t('app') : t('tab')}` +
     (r.coverStatus === 'ready' ? '' : `\n${t('artwork')}: ${cover}`) +
     (r.popupControls === true || localStatus?.active ? '' : `\n${t('controlUpdate')}`);
-  display('status', r.playerStale ? `${data}\n${t('stale')}` : data, !r.playerStale);
+  const idle = r.playerIdle ?? r.playerStale;
+  display('status', idle ? `${data}\n${t('stale')}` : data, !idle);
 }
 function actionFailure(result) {
   if (result?.reason !== 'bridge-access-unconfirmed') return info(result?.error || t('fail'));

@@ -72,6 +72,8 @@ With protocol 1, `browserCommands: true` on `/sync` tells the plugin to wait for
 
 `refreshPlayer: true` on `/browser-listen` lets the plugin request a fresh observation for a bound popup or queue command after 35 seconds without a media update. The plugin reports this ability as `canRefreshPlayer` on `/status`. A command marked `refreshPlayer` requires the original document to publish a confirmed track before the extension rechecks the selected tab and song. Missing, changed or expired targets fail without input.
 
+The optional `playerIdle` field in `/status` controls the warning. A paused player with refresh support can go 75 seconds between media updates before the warning appears. Other players use 35 seconds. The separate `playerStale` flag still takes effect after 35 seconds for selection and command validation. A poll alone never updates the media timestamp. Extensions receiving no `playerIdle` field use `playerStale` for the warning.
+
 ### Optional concurrent command delivery
 
 `/browser-listen` accepts optional `concurrent: true` to allow up to eight delivered requests awaiting separate final acknowledgments. The default remains serial, and older plugins can ignore the flag. Request IDs, final `/browser-result` semantics and authentication are unchanged; a local extension/page receipt is not a successful final result. See [dispatch and confirmation](architecture.md#command-dispatch-and-confirmation) for ordering, cancellation and mixed-component behavior.

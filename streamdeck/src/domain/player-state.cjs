@@ -4,9 +4,18 @@ const { normalizeVolume, normalizePlayerControls } = require('../../../chrome-ex
 const { normalizeTrackIdentity, trackKey, normalizeControlIssues, observedVolume } = require('../../../chrome-extension/track-identity.js');
 const { choosePlayer, LIVE_MS } = require('../../../chrome-extension/player-priority.js');
 const PLAYER_STALE_MS = 35000;
+// Paused background pages can report once a minute. Allow scheduling
+// jitter for the warning only, well inside the 90-second player lease.
+const PAUSED_IDLE_MS = 75000;
 // Polls keep a tab alive even when it has stopped reporting media.
 function isPlayerStale(state, now = monotonicNow()) {
   return now - state?.lastMediaSyncAt >= PLAYER_STALE_MS;
+}
+function playerFreshness(state, canRefresh, now = monotonicNow()) {
+  const playerStale = isPlayerStale(state, now);
+  const paused = canRefresh && state?.playing === false;
+  const playerIdle = playerStale && (!paused || now - state.lastMediaSyncAt >= PAUSED_IDLE_MS);
+  return { playerStale, playerIdle };
 }
 function normalizePlaybackTime({ positionSeconds, durationSeconds }) {
   if (!Number.isFinite(positionSeconds) || positionSeconds < 0 || !Number.isFinite(durationSeconds) ||
@@ -44,4 +53,4 @@ function selectPlayer(candidates, now = monotonicNow(), foregroundId, previousId
   const eligible = [...candidates].filter(([, state]) => now - state.lastSeen < LIVE_MS);
   return choosePlayer(eligible, foregroundId, previousId);
 }
-module.exports = { isPlayerStale, normalizeState, normalizePlayerControls, normalizePlaybackTime, selectPlayer, trackKey, LIVE_MS, PLAYER_STALE_MS };
+module.exports = { isPlayerStale, playerFreshness, normalizeState, normalizePlayerControls, normalizePlaybackTime, selectPlayer, trackKey, LIVE_MS, PLAYER_STALE_MS };

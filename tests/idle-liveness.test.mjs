@@ -3,8 +3,45 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import { LIVE_MS, selectPlayer } from '../streamdeck/src/domain/player-state.cjs';
+import { LIVE_MS, selectPlayer, isPlayerStale } from '../streamdeck/src/domain/player-state.cjs';
 import { createPlayerRegistry } from '../streamdeck/src/application/player-registry.cjs';
+import { createInspectorController } from '../streamdeck/src/application/inspector-controller.cjs';
+
+test('minute-spaced paused updates keep the inspector steady without extending command freshness', () => {
+  let time = 0, payload;
+  const now = () => time;
+  const players = createPlayerRegistry({ now, onChange() {} });
+  const session = { paired: true, access: { browser: 'chrome' }, extensionOnline: () => true };
+  const commands = { canRefreshPlayer: true, errorFor: () => '' };
+  const inspector = createInspectorController({ now, current: () => ({ players, session, commands }),
+    output: { send: message => { payload = message.payload; } }, displayed: new Map(), ports: {} });
+  function read(at) {
+    time = at;
+    inspector.handleRequest({ action: 'io.github.minjungw00.musicdeckbridge.repeat',
+      context: 'key', payload: { type: 'get-connection' } });
+    return payload;
+  }
+  const paused = { title: 'Song', playing: false, pageId: 'a'.repeat(36), controlIssues: { repeat: 'hidden' } };
+  players.sync('1', paused);
+  assert.equal(read(34000).controlIssues.repeat, 'hidden');
+  for (const at of [35000, 61000]) {
+    assert.equal(read(at).playerStale, false);
+    assert.equal(payload.controlIssues, undefined);
+    assert.equal(isPlayerStale(players.selected()[1], at), true);
+  }
+  players.sync('1', paused);
+  assert.equal(read(121000).playerStale, false);
+  commands.canRefreshPlayer = false;
+  assert.equal(read(121000).playerStale, true);
+  commands.canRefreshPlayer = true;
+  players.touch('1');
+  assert.equal(read(136000).playerStale, true, 'polling alone never renews media freshness');
+  players.sync('1', { ...paused, playing: true });
+  assert.equal(read(171000).playerStale, true);
+  players.remove('1');
+  assert.equal(read(172000).playerActive, false);
+});
+
 test('idle player stays selected for up to 90 seconds instead of dropping after 3.5s',()=>{
   const candidates=new Map([['123',{lastSeen:100000,playing:false,standalone:true,title:'Paused song'}]]);
   assert.equal(selectPlayer(candidates,160000)[1].title,'Paused song');

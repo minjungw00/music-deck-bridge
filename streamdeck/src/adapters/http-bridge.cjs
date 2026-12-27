@@ -4,7 +4,7 @@ const protocol = require('../../../chrome-extension/protocol.js');
 const { matchesLivePlayer, isPopupCommand, isRatingCommand, isVolumeAdjustment } = require('../../../chrome-extension/command-policy.js');
 const { normalizeTrackId } = require('../../../chrome-extension/track-identity.js');
 const { validOrigin } = require('../domain/credentials.cjs');
-const { isPlayerStale, trackKey } = require('../domain/player-state.cjs');
+const { playerFreshness, trackKey } = require('../domain/player-state.cjs');
 const LOCALHOST = '127.0.0.1';
 
 function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = false }) {
@@ -96,13 +96,14 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
 
   function playerStatus({ players, session, commands, covers }) {
     const chosen = players.selected();
+    const { canRefreshPlayer } = commands;
     return { paired: true, browser: session.access.browser, compatibility: session.compatibility, active: !!chosen,
       popupControls: true, popupVolume: true, popupQueueControls: true, player: chosen ? playerInfo(chosen) : null,
       track: chosen ? chosen[1].title : '', standalone: chosen ? chosen[1].standalone : false,
       extensionOnline: session.extensionOnline(),
       ...(commands.siteAccessRequired && { siteAccessRequired: true }),
-      playerStale: isPlayerStale(chosen?.[1]),
-      canRefreshPlayer: commands.canRefreshPlayer,
+      ...playerFreshness(chosen?.[1], canRefreshPlayer),
+      canRefreshPlayer,
       coverDetected: Boolean(chosen?.[1].cover),
       coverStatus: covers.status(chosen?.[1].cover) };
   }

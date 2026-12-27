@@ -1,7 +1,7 @@
 'use strict';
 const protocol = require('../../../chrome-extension/protocol.js');
 const { PLUGIN_ID, VOLUME_ACTION_NAMES, actionName } = require('../domain/actions.cjs');
-const { isPlayerStale } = require('../domain/player-state.cjs');
+const { playerFreshness } = require('../domain/player-state.cjs');
 const { validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
 const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'clear-deck-failure', 'set-linked-fit', 'set-linked-gap']);
@@ -59,14 +59,14 @@ function createInspectorController({ displayed, current, browsers, ports, output
     const chosen = players.selected();
     const access = session.access;
     const failure = browsers?.recentDeckFailure;
-    const playerStale = isPlayerStale(chosen?.[1], now());
+    const { playerStale, playerIdle } = playerFreshness(chosen?.[1], commands.canRefreshPlayer, now());
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,
         targets: browsers?.targets, selectionFailed: request.selectionFailed,
         browser: session.paired ? access.browser : null, pairingRequired: access?.pairingRequired === true,
         extensionOnline: session.extensionOnline(), playerActive: Boolean(chosen),
         ...(commands.siteAccessRequired && { siteAccessRequired: true }),
-        playerStale,
+        playerStale: playerIdle,
         ...(!playerStale && chosen?.[1].controlIssues && { controlIssues: chosen[1].controlIssues }),
         pin: session.pin, expiresAt: session.expiresAt,
         serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error,

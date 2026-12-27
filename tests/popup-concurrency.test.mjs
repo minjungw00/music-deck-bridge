@@ -249,6 +249,17 @@ async function showState(h, state = playerState()) {
   await h.tick(); h.take('check').resolve(state); await flush();
 }
 
+test('the popup separates the idle warning from stale routing and understands older bridges', async () => {
+  const h = harness(); await h.ready();
+  const stale = { ...playerState({ playing: false }), playerStale: true, canRefreshPlayer: true };
+  await showState(h, { ...stale, playerIdle: false });
+  assert.doesNotMatch(h.element('status').textContent, /stale/);
+  await showState(h, { ...stale, playerIdle: true });
+  assert.match(h.element('status').textContent, /stale/);
+  await showState(h, stale);
+  assert.match(h.element('status').textContent, /stale/);
+});
+
 test('a local refresh keeps live legacy bridge metadata ahead of a saved track', async () => {
   const h = harness({ local: { ok: true, active: false, mode: 'local', popupControls: true, popupVolume: true,
     savedPlayer: { title: 'Saved song', key: 'saved-song', volume: 30 } } });
