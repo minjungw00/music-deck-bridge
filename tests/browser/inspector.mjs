@@ -34,10 +34,12 @@ test('real SDPI components localize their first rendered labels without changing
       if (event.event === 'getSettings') socket.send(JSON.stringify({ event: 'didReceiveSettings',
         action: fixture.action, context: fixture.context, device: fixture.device, payload: { settings: fixture.settings } }));
       if (event.event === 'sendToPlugin') {
+        if (event.payload.type === 'generate-pin') fixture.pinBrowser = event.payload.browser;
         if (event.payload.type === 'select-browser') fixture.browser = event.payload.browser;
         if (event.payload.type === 'clear-deck-failure' && event.payload.id === 17) fixture.cleared = true;
         socket.send(JSON.stringify({ event: 'sendToPropertyInspector',
           payload: { type: 'connection', paired: Boolean(fixture.browser), browser: fixture.browser,
+            ...(fixture.pinBrowser && { pin: '123456', pinBrowser: fixture.pinBrowser }),
             recentDeckFailure: fixture.browser && !fixture.cleared ?
               { id: 17, recovered: !!fixture.recovered, browser: 'firefox', at: 1760000000000,
                 label: 'Now Playing · Play / Pause', error: 'autoplay-blocked' } : null,
@@ -159,19 +161,6 @@ test('real SDPI components localize their first rendered labels without changing
       if (action === 'nowplaying' && settings !== saved && settings !== legacyTrack) {
         const guide = page.locator('#guideBrowser');
         await page.setViewportSize({ width: 320, height: 900 });
-        const override = page.locator('#pinBrowser');
-        assert.equal(await override.isVisible(), false);
-        await page.locator('#pinOptionsLabel').click();
-        assert.equal(await override.inputValue(), '');
-        await override.selectOption('vivaldi');
-        assert.ok(await page.locator('#pinOptions').evaluate(el => el.scrollWidth <= el.clientWidth), language);
-        await page.locator('#generatePin').click();
-        await override.waitFor({ state: 'hidden' });
-        assert.equal(await override.inputValue(), '');
-        assert.equal(await guide.inputValue(), 'chrome');
-        const issued = () => messages.slice(before).find(m => m.payload?.type === 'generate-pin');
-        for (let i = 0; i < 25 && !issued(); i++) await new Promise(resolve => setTimeout(resolve, 20));
-        assert.equal(issued()?.payload.browser, 'vivaldi', language);
         const narrow = (await guide.boundingBox()).width;
         const store = await page.locator('#installExtension').boundingBox();
         assert.ok(store.x + store.width <= 320, language + ': narrow store button');
@@ -199,6 +188,33 @@ test('real SDPI components localize their first rendered labels without changing
           }
           assert.deepEqual(requests().map(m => m.payload.browser), ['edge', 'brave', 'opera', 'vivaldi', 'chrome']);
           assert.equal(messages.slice(before).some(m => m.event === 'openUrl'), false);
+        }
+        await page.setViewportSize({ width: 320, height: 900 });
+        const pin = page.locator('#pinOutput');
+        assert.equal(await pin.isVisible(), false);
+        const override = page.locator('#pinBrowser');
+        assert.equal(await override.isVisible(), false);
+        await page.locator('#pinOptionsLabel').click();
+        assert.equal(await override.inputValue(), '');
+        await override.selectOption('vivaldi');
+        assert.ok(await page.locator('#pinOptions').evaluate(el => el.scrollWidth <= el.clientWidth), language);
+        await page.locator('#generatePin').click();
+        await override.waitFor({ state: 'hidden' });
+        assert.equal(await override.inputValue(), '');
+        assert.equal(await guide.inputValue(), 'chrome');
+        const issued = () => messages.slice(before).find(m => m.payload?.type === 'generate-pin');
+        for (let i = 0; i < 25 && !issued(); i++) await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(issued()?.payload.browser, 'vivaldi', language);
+        await pin.waitFor({ state: 'visible', timeout: 2500 });
+        assert.equal(await pin.textContent(), '123456');
+        for (const width of [320, 380]) {
+          await page.setViewportSize({ width, height: 900 });
+          const button = await page.locator('#generatePin').boundingBox();
+          const code = await pin.boundingBox();
+          assert.ok(code.x > button.x + button.width && code.x + code.width <= width, language + ': PIN fits to the right');
+          assert.ok(Math.abs(code.y + code.height / 2 - button.y - button.height / 2) < 2, language + ': PIN centered');
+          const port = await page.locator('#portStatus').boundingBox();
+          assert.ok(port.y + port.height <= (await guide.boundingBox()).y, language + ': port hint precedes setup');
         }
       }
       assert.deepEqual(messages.slice(before).filter(message => message.event === 'setSettings'), [], 'localization must not save defaults or change settings');

@@ -13,7 +13,7 @@
     .hidden { display: none !important; }
     .hint { margin: -3px 12px 14px 116px; color: #bbb; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
     .status { padding-left: 116px; margin: 7px 10px 10px 0; line-height: 1.45; font-size: 11px; color: #e6e6e6; overflow-wrap: anywhere; }
-    #pinOutput { display: block; color: #fff; font: 600 15px ui-monospace, Consolas, monospace; letter-spacing: .12em; padding-top: 6px; }
+    #pinOutput { flex: none; color: #fff; font: 600 15px ui-monospace, Consolas, monospace; letter-spacing: .12em; }
     #pinOutput:empty { display: none; }
     .inline { display: flex; align-items: center; gap: 8px; }
     .connection-actions { flex-wrap: wrap; align-items: flex-start; }
@@ -228,8 +228,9 @@
       <p id="targetHint" class="hint" role="status"></p>
     </div>
     <sdpi-item id="pinRow" label="Connection">
-      <div class="inline connection-actions">
-        <div><sdpi-button id="generatePin">Generate PIN</sdpi-button><output id="pinOutput" aria-live="polite"></output></div>
+      <div class="inline">
+        <sdpi-button id="generatePin">Generate PIN</sdpi-button>
+        <output id="pinOutput" aria-live="polite"></output>
       </div>
     </sdpi-item>
     <details id="pinOptions" class="hint">
@@ -245,6 +246,13 @@
       <sdpi-button id="clearFailure">Clear record</sdpi-button>
     </details>
     <p id="versionInfo" class="hint"></p>
+    <sdpi-item id="portRow" label="Local server port">
+      <div class="inline">
+        <sdpi-textfield id="serverPort" class="port-input" placeholder="17864" maxlength="5"></sdpi-textfield>
+        <sdpi-button id="applyPort">Apply</sdpi-button>
+      </div>
+    </sdpi-item>
+    <p id="portStatus" class="hint" aria-live="polite">Shared by every Stream Deck action. The browser follows automatically when connected.</p>
     <sdpi-item id="guideRow" label="Setup guide">
       <div class="inline connection-actions">
         <select id="guideBrowser" aria-label="Setup guide" aria-describedby="companionHint pairHint">
@@ -260,13 +268,6 @@
     </sdpi-item>
     <p id="companionHint" class="hint" aria-live="polite"></p>
     <p id="pairHint" class="hint"></p>
-    <sdpi-item id="portRow" label="Local server port">
-      <div class="inline">
-        <sdpi-textfield id="serverPort" class="port-input" placeholder="17864" maxlength="5"></sdpi-textfield>
-        <sdpi-button id="applyPort">Apply</sdpi-button>
-      </div>
-    </sdpi-item>
-    <p id="portStatus" class="hint" aria-live="polite">Shared by every Stream Deck action. The browser follows automatically when connected.</p>
   </section>
   <script src="language.js"></script>
   <script src="locales.js"></script>
