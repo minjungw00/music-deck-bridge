@@ -86,8 +86,11 @@ test('MAIN playback and volume target the sending document when Chrome identifie
 
 // Observed in Music: the player retains gain 7 across mute, but renders 25
 // when unmuting a slider previously set to 26 or 27.
+// Use the same elapsed clock for slider timers and synthetic deadlines.
+// The explicit clock-step tests inject their own wall clock below.
+const sliderClock = { now: () => performance.timeOrigin + performance.now() };
 function roundedPlayer(options) {
-  const p = playerHarness(options);
+  const p = playerHarness({ date: sliderClock, ...options });
   const gain = n => n <= 25 ? 6 : n <= 27 ? 7 : n <= 30 ? 8 : 9;
   let media = Object.assign(new EventTarget(), p.audio, { volume: 0.07 });
   const api = { isMuted: () => media.muted, getVolume: () => Math.round(media.volume * 100),
@@ -213,7 +216,7 @@ test('unmute cannot claim restoration when only the written property changed', a
   await p.send();
   reported = 25;
   p.slider.dispatchEvent = () => {};
-  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 160 });
+  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: sliderClock.now() + 160 });
   assert.equal(result.ok, false);
   assert.equal(p.media.muted, false);
   assert.equal(p.state.muteClicks, 2);
@@ -284,7 +287,7 @@ for (const [command, amount] of [['volume_delta', -4], ['volume_set', 0]]) {
 }
 
 const volumeRequest = (p, command, amount, budget = 250) =>
-  p.request({ type: 'player-volume', command, amount, dispatchBy: Date.now() + budget });
+  p.request({ type: 'player-volume', command, amount, dispatchBy: sliderClock.now() + budget });
 
 test('a deliberate step from mute still starts at zero', async () => {
   const p = roundedPlayer();
@@ -465,7 +468,7 @@ test('a failed unmute preserves the exact level for a later explicit retry only'
     const click = p.button.click;
     p.button.click = () => { p.state.muteClicks++; };
     for (let attempt = 0; attempt < 2; attempt++) {
-      const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 80 });
+      const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: sliderClock.now() + 80 });
       assert.equal(result.ok, false);
       assert.equal(p.media.muted, true);
       assert.equal(p.state.muteClicks, 2 + attempt);
@@ -530,7 +533,7 @@ test('a late slider and a second rounding settle before the next dial step', asy
     change(event);
     if (p.state.changes.length === 1) setTimeout(() => p.display(25), 250);
   };
-  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 1000 });
+  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: sliderClock.now() + 1000 });
   assert.equal(result.ok, true);
   await p.send('volume_delta', 4);
   assert.deepEqual(p.state.changes, [27, 27, 31]);
@@ -587,7 +590,7 @@ test('restoration never keeps writing a rejected value', async () => {
   const p = roundedPlayer();
   await p.send();
   p.slider.dispatchEvent = () => { p.state.changes.push(p.slider.value); p.display(25); };
-  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 180 });
+  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: sliderClock.now() + 180 });
   assert.equal(result.ok, false);
   assert.equal(p.media.muted, false);
   assert.equal(p.state.muteClicks, 2);
@@ -615,7 +618,7 @@ test('a slider that renders after the deadline receives no correction', async ()
   const p = roundedPlayer();
   await p.send();
   p.button.click = () => { p.media.muted = false; };
-  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 120 });
+  const result = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: sliderClock.now() + 120 });
   assert.equal(result.ok, false);
   p.display(25);
   await new Promise(resolve => setTimeout(resolve, 60));
@@ -679,7 +682,7 @@ test('a visible button with incomplete metadata requires a real mute transition'
   p.api.getVolume = () => { throw Error('gain unavailable'); };
   const click = p.button.click;
   p.button.click = () => { p.state.muteClicks++; };
-  const ignored = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: Date.now() + 180 });
+  const ignored = await p.request({ type: 'player-volume', command: 'mute', dispatchBy: sliderClock.now() + 180 });
   assert.equal(ignored.ok, false);
   assert.equal(p.state.muteClicks, 1);
   assert.equal(p.media.muted, false);
