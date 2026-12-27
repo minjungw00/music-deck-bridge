@@ -158,6 +158,30 @@ test('copy probes only the displayed Music tab and filters untrusted page data',
   assert.equal((await copy('7')).currentPlayer, null);
 });
 
+test('playlist evidence is bounded, dev-only and excludes names, links and IDs even from hostile page results', async () => {
+  const h = harness();
+  h.chrome.tabs = { query: async () => [{ id: 7 }] };
+  for (const dev of [true, false]) {
+    h.chrome.runtime.getManifest = () => ({ version: '1.0.0', version_name: dev ? '1.0.0-dev' : undefined });
+    let observed;
+    h.chrome.scripting = { async executeScript({ args }) {
+      observed = args[0].inspectPlaylist;
+      return [{ result: { bar: {}, api: {}, controls: {}, playlist: {
+        menuButton: 'private', menus: -1, dialogs: 1, options: 2, selectionSignals: 1.5,
+        distinctIds: 1001, saveItems: 'private', queueItems: 0, playlistId: 'private', name: 'private', url: 'private',
+      } } }];
+    } };
+    const { report } = await h.send({ type: 'diagnostics', playerId: '7' });
+    assert.equal(observed, dev);
+    assert.doesNotMatch(JSON.stringify(report), /private|playlistId/);
+    if (dev) assert.deepEqual({ ...report.currentPlayer.playlist }, {
+      menuButton: null, menus: null, dialogs: 1, options: 2, selectionSignals: null,
+      distinctIds: null, saveItems: null, queueItems: 0,
+    });
+    else assert.equal('playlist' in report.currentPlayer, false);
+  }
+});
+
 test('a temporary outage keeps setup hidden while a revoked or absent token permits pairing', async () => {
   for (const [config, paired] of [[{ offline: true }, true], [{ response: 500 }, true], [{ response: 401 }, false]]) {
     const h = harness(config);

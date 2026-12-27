@@ -103,6 +103,10 @@ On 1.4.0 or later, reproduce one failed action, then choose **Copy diagnostics**
 
 1.4.0 이상에서 실패하는 버튼을 한 번 누른 뒤 확장 프로그램 팝업의 **진단 정보 복사**를 선택하세요. 자동 복사가 차단되면 표시된 내용을 직접 복사하세요. 해당 버튼 이름과 브라우저 버전을 함께 알려 주세요. `bridge`는 플러그인 경유, `standalone`은 확장 단독 경로의 마지막 실패입니다. `ageSeconds`와 `command`로 방금 발생한 오류인지 확인하세요. 명령이 전달되기 전에 실패했거나 백그라운드가 재시작되면 기록이 없을 수 있습니다.
 
+In development builds, open the current song's menu or its **Save to playlist** chooser yourself, then use **Copy diagnostics** while it is visible. Do not select a playlist. `currentPlayer.playlist` counts visible menus, dialogs, options, distinct ID candidates and selection indicators. Menu label checks cover English and Korean. A null count means no reliable measurement. If the menu closes on focus change, the snapshot can miss it. Diagnostics never click a control or copy playlist names or IDs.
+
+개발 빌드에서는 현재 곡의 메뉴 또는 **재생목록에 저장** 선택창을 직접 연 상태에서 **진단 정보 복사**를 누르세요. 목록은 선택할 필요가 없습니다. `currentPlayer.playlist`에 화면에 보이는 메뉴·선택창·항목 수와 구별 가능한 ID 및 선택 표시 개수가 기록됩니다. 메뉴 이름은 한국어와 영어만 구분합니다. 측정할 수 없는 값은 `null`이며, 팝업으로 초점이 이동해 메뉴가 닫히면 감지되지 않을 수 있습니다. 진단은 버튼을 누르거나 목록 이름과 ID를 복사하지 않습니다.
+
 In 1.4.1, copy while the problem is visible. `currentPlayer` describes the displayed Music tab at copy time, which may differ from the earlier failure. It includes the bar type, available controls and API methods. A null snapshot means the tab could not be inspected. If the layout is `compact`, widen the Music window and check which controls return.
 
 1.4.1에서는 문제가 보이는 상태에서 복사하세요. `currentPlayer`에는 복사 시점에 팝업에 표시된 Music 탭의 재생바 종류, 버튼 상태, API 지원 여부가 담깁니다. 앞선 오류 발생 시점과 다를 수 있으며, 탭을 확인할 수 없으면 `null`입니다. 레이아웃이 `compact`라면 Music 창을 넓힌 뒤 어떤 버튼이 다시 나타나는지 확인하세요.

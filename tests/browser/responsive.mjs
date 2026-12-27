@@ -1905,3 +1905,38 @@ test('folded classic volume uses the controller through the content command and 
   assert.equal(results.locked, false);
   assert.deepEqual(results.log, [[19, true], [19, false], [23, false], [19, false]]);
 });
+
+test('playlist inspection distinguishes Save from queue and only counts visible chooser evidence', async t => {
+  const { page } = await openPlayer(t);
+  const snapshot = () => page.evaluate(async () => (await run({ type: 'inspect', inspectPlaylist: true })).playlist);
+  await page.evaluate(() => {
+    window.clicks = 0;
+    document.addEventListener('click', () => clicks++, true);
+    bar.insertAdjacentHTML('beforeend', '<ytmusic-menu-renderer class="menu"><button>Menu</button></ytmusic-menu-renderer>');
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-menu-popup-renderer id="actions">
+        <ytmusic-menu-service-item-renderer>현재 재생목록에 추가</ytmusic-menu-service-item-renderer>
+        <ytmusic-menu-service-item-renderer hidden>재생목록에 저장</ytmusic-menu-service-item-renderer>
+        <ytmusic-menu-service-item-renderer aria-disabled="true">Save to playlist</ytmusic-menu-service-item-renderer>
+        <ytmusic-menu-service-item-renderer>재생목록에 저장 취소</ytmusic-menu-service-item-renderer>
+      </ytmusic-menu-popup-renderer>
+      <ytmusic-add-to-playlist-renderer id="chooser" hidden>
+        <ytmusic-playlist-add-to-option-renderer playlist-id="private_a" aria-pressed="false">Private title</ytmusic-playlist-add-to-option-renderer>
+        <ytmusic-playlist-add-to-option-renderer><a href="/playlist?list=private_b">Private title</a></ytmusic-playlist-add-to-option-renderer>
+        <ytmusic-playlist-add-to-option-renderer data-playlist-id="private_a">Same ID</ytmusic-playlist-add-to-option-renderer>
+        <ytmusic-playlist-add-to-option-renderer><a href="https://example.org/playlist?list=other">Outside</a></ytmusic-playlist-add-to-option-renderer>
+        <ytmusic-playlist-add-to-option-renderer aria-hidden="true" aria-checked="true">Stale</ytmusic-playlist-add-to-option-renderer>
+      </ytmusic-add-to-playlist-renderer>`);
+  });
+  assert.deepEqual(await snapshot(), { menuButton: 'enabled', menus: 1, dialogs: 0, saveItems: 0, queueItems: 1 });
+  await page.evaluate(() => { actions.children[1].hidden = false; });
+  assert.equal((await snapshot()).saveItems, 1);
+  await page.evaluate(() => { actions.hidden = true; chooser.hidden = false; });
+  assert.deepEqual(await snapshot(), { menuButton: 'enabled', menus: 0, dialogs: 1,
+    options: 4, distinctIds: 2, selectionSignals: 1 });
+  await page.evaluate(() => document.body.append(chooser.cloneNode(true)));
+  assert.deepEqual(await snapshot(), { menuButton: 'enabled', menus: 0, dialogs: 2 });
+  assert.equal(await page.evaluate(async () => 'playlist' in await run({ type: 'state', inspectPlaylist: true })), false);
+  assert.equal(await page.evaluate(async () => 'playlist' in await run({ type: 'inspect' })), false);
+  assert.equal(await page.evaluate(() => clicks), 0);
+});

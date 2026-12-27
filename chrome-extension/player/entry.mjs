@@ -1,3 +1,4 @@
+import { inspectPlaylist } from './playlist-inspection.mjs';
 import { pageNow } from './timing.mjs';
 import { resolveBar, inspectBar } from './dom.mjs';
 import { ratingControl } from './rating-controls.mjs';
@@ -26,7 +27,7 @@ export async function execute(request) {
   if (dispatchBy && pageNow(request.pageClock) >= dispatchBy) return { ok: false, reason: 'command-timeout' };
   if (type === 'rating-result') return checkRatingResult(player, request.identity);
   if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, request.identity, request);
-  if (type === 'state' || type === 'inspect') return playerSnapshot(player, type === 'inspect');
+  if (type === 'state' || type === 'inspect') return playerSnapshot(player, type === 'inspect', request.inspectPlaylist);
   const key = Symbol.for('music-deck-bridge.playback');
   const control = globalThis[key] ||= { sequence: 0, latest: 0, interrupt: 0,
     dispatch: Promise.resolve(), results: new Map() };
@@ -38,7 +39,7 @@ export async function execute(request) {
   return transport(player, control, request);
 }
 
-function playerSnapshot(player, diagnostics) {
+function playerSnapshot(player, diagnostics, includePlaylist) {
   const scope = resolveBar();
   const state = player.read(scope);
   const issues = {};
@@ -67,7 +68,8 @@ function playerSnapshot(player, diagnostics) {
     for (const name of ['playVideo', 'pauseVideo', 'previousVideo', 'nextVideo', 'mute', 'unMute', 'getVolume', 'setVolume']) {
       api[name] = observe(() => typeof state.api?.[name] === 'function', false);
     }
-    return { bar: inspectBar(scope), controls, api };
+    return { bar: inspectBar(scope), controls, api,
+      ...(includePlaylist && { playlist: observe(() => inspectPlaylist(scope), null) }) };
   }
   return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
     ...(handlerRating && { handlerRating }),

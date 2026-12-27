@@ -19,12 +19,19 @@
 
   // MAIN shares the site's environment. Rebuild the clipboard report from
   // known fields only, even if an injected script returns arbitrary data.
-  function normalizeInspection(data) {
+  function normalizeInspection(data, includePlaylist) {
     if (!data?.bar || !data.api || !data.controls) return null;
     const { bar } = data;
     const api = { source: allowed(data.api.source, ['none', 'player-bar', 'movie-player']) };
     for (const key of ['playVideo', 'pauseVideo', 'previousVideo', 'nextVideo', 'mute', 'unMute', 'getVolume', 'setVolume']) {
       api[key] = flag(data.api[key]);
+    }
+    const playlist = {};
+    if (includePlaylist && data.playlist) {
+      playlist.menuButton = allowed(data.playlist.menuButton, ['enabled', 'missing', 'ambiguous', 'hidden', 'disabled']);
+      for (const key of ['menus', 'dialogs', 'saveItems', 'queueItems', 'options', 'distinctIds', 'selectionSignals']) {
+        playlist[key] = count(data.playlist[key], 1000);
+      }
     }
     const controls = {};
     for (const key of ['prev', 'toggle', 'next', 'like', 'dislike', 'shuffle', 'repeat', 'mute', 'volume']) {
@@ -35,7 +42,8 @@
       toggles: count(bar.toggles, 100),
       excluded: allowed(bar.excluded, ['hidden', 'aria-hidden', 'inert', 'detached', 'layout']),
       display: allowed(bar.display, ['block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'contents', 'none']),
-      hasClientRects: flag(bar.hasClientRects), openShadow: flag(bar.openShadow) }, api, controls };
+      hasClientRects: flag(bar.hasClientRects), openShadow: flag(bar.openShadow) }, api, controls,
+      ...(includePlaylist && { playlist: data.playlist ? playlist : null }) };
   }
 
   async function inspect(chrome, playerId) {
@@ -45,13 +53,15 @@
       const tabs = await root.MusicDeckTabCommands.musicTabs(chrome);
       const tab = tabs?.find(tab => String(tab.id) === playerId);
       if (!tab || tab.discarded || tab.frozen) return null;
+      const version = root.MusicDeckBuildVersion || chrome.runtime.getManifest().version_name;
+      const includePlaylist = version?.endsWith('-dev') === true;
       // A suspended tab must not prevent copying the retained failure.
       const result = await Promise.race([
         chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, world: 'MAIN',
-          func: root.MusicDeckPageControls.playerPlayback, args: [{ type: 'inspect' }] }),
+          func: root.MusicDeckPageControls.playerPlayback, args: [{ type: 'inspect', inspectPlaylist: includePlaylist }] }),
         new Promise(resolve => { timer = setTimeout(resolve, 1000); }),
       ]);
-      return normalizeInspection(result?.[0]?.result);
+      return normalizeInspection(result?.[0]?.result, includePlaylist);
     } catch { return null; }
     finally { if (timer) clearTimeout(timer); }
   }

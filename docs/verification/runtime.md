@@ -6,6 +6,7 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Playlist saving](#december-28-playlist-saving) | A private list held one track after a second selection and reload. The temporary list was deleted. | Signed-in Chrome via Windows accessibility controls. Firefox chooser unconfirmed. Development diagnostics tested separately on local pages. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
 | [Installed Windows build](#december-28-installed-windows-build) | All 34 traced commands succeeded. No automatic restart was observed for over a minute after pause in each browser. | Chrome app, minimized signed Firefox, Edge tab and a temporary Firefox miniplayer preview. The preview lacked rating buttons. |
 | [Background dial and clock corrections](#december-28-background-dial-and-clock-corrections) | All 13 physical dial adjustments succeeded after the fix. The Chrome app previously lost the third step in both directions. | Signed-in Chrome app and minimized Firefox tab. Clock steps and timer throttling reproduced separately in fixtures. |
@@ -45,6 +46,17 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 28 playlist saving
+
+**1.4.2-dev feasibility check.** The following site actions used Windows UI Automation on a paused song. The extension did not issue a save command. No Stream Deck playlist action was installed.
+
+- In the Korean player menu, `현재 재생목록에 추가` appends to the playback queue. An initial substring match invoked that command in error. After comparing the trailing copies against the current song, the test removed two copies from the temporary Chrome window, one from the existing Chrome app and four from Firefox. The resulting queues had one, one and two entries respectively. The two distinct leading Firefox entries were preserved. There was no pre-test queue snapshot to prove exact restoration. The original player panels were closed and Firefox was minimized again.
+- The exact `재생목록에 저장` command opened a chooser in Chrome. It initially showed one option. A uniquely named test playlist was created only after changing the default public visibility to private. The chooser showed two options and the test row reported zero tracks. Selecting that row closed the dialog and the list showed one track. Reopening the chooser showed one track on the test row. Selecting it again left one track after reload. No duplicate override was pressed. The transient notification was not captured in full. This does not establish a reliable duplicate signal or preflight membership check.
+- The test playlist was deleted through its own header menu and confirmation dialog. Its entry disappeared and the original Chrome app's chooser again showed only the initial option. The temporary browser window was closed. In a separate check with the Chrome app minimized, the save item was not identified after 1.25 seconds. Restoring the window exposed 13 menu items. Selecting the exact save command then showed one option. Closing the dialog left zero menus and zero dialogs. On Firefox the exact save command dismissed the menu but no chooser was identified through accessibility in either the minimized or restored window. The cause is unknown.
+- Chromium and Firefox fixtures exercised the read-only probe against separate queue and save labels, hidden and disabled controls, duplicate IDs, multiple dialogs and partial selection evidence. A Chromium extension worker injected the bundled function into a local Music page. The clipboard filter rejected arbitrary names, URLs, IDs and invalid counts. These tests do not verify live DOM coverage.
+
+**Decision.** Keep writes disabled. A one-key action still needs a reliable playlist identity scoped to the intended account, a binding between the popup and the confirmed song, distinct duplicate and success signals, and safe interruption and cleanup in background windows. Establish these before enabling saves or promoting the development version.
 
 ### December 28 volume dial follow-up
 

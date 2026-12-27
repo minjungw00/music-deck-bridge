@@ -703,6 +703,27 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
   assert.equal(await awake.evaluate(() => playing), false);
 });
 
+test('the worker injects the playlist probe only in development diagnostics', async t => {
+  const { browser, worker, watch, selectedTrack } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await until(selectedTrack, 'live player');
+  const inspect = () => worker.evaluate(async () => {
+    const { player } = await management.check();
+    return MusicDeckCommandDiagnostics.inspect(chrome, player.id);
+  });
+  const dev = await worker.evaluate(() => chrome.runtime.getManifest().version_name?.endsWith('-dev'));
+  if (dev) {
+    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend',
+      '<ytmusic-add-to-playlist-renderer><ytmusic-playlist-add-to-option-renderer playlist-id="private_list">' +
+      'private name</ytmusic-playlist-add-to-option-renderer></ytmusic-add-to-playlist-renderer>'));
+    const report = await inspect();
+    assert.equal(report.playlist.options, 1);
+    assert.equal(report.playlist.distinctIds, 1);
+    assert.doesNotMatch(JSON.stringify(report), /private/);
+  } else assert.equal('playlist' in await inspect(), false);
+});
+
 test('paired Deck and standalone popup follow the active miniplayer through a responsive redraw', async t => {
   const { browser, settings, watch, worker, selectedTrack, postEvent } = await createRuntime(t);
   settings.followPlayback = true;
