@@ -22,9 +22,9 @@ Use **Control browser** to switch between paired browsers without a PIN. **Setup
 
 **제어 대상**에서 연결한 브라우저를 PIN 없이 전환하세요. **설치 안내**는 스토어를 열 때 사용합니다. 목록에 없는 브라우저는 별도 PIN으로 연결하세요. 1.4.0에서는 같은 브라우저 이름으로 다시 연결하면 해당 연결과 저장된 곡이 초기화되므로 PIN 입력 전에 확장 팝업의 브라우저 이름을 확인하세요.
 
-**1.4.1-dev** detects the browser automatically. If the popup shows the wrong name after pairing, unpair that profile first. If pairing was refused because a name was taken, leave the existing connection in place. In the Stream Deck action settings, open **Specify browser**, select the actual browser and generate a new PIN. Pairing with this PIN replaces any existing connection and saved track for the specified browser only. Use matching builds for conflict protection.
+**1.4.1** detects the browser automatically. If the popup shows the wrong name after pairing, unpair that profile first. If pairing was refused because a name was taken, leave the existing connection in place. In the Stream Deck action settings, open **Specify browser**, select the actual browser and generate a new PIN. Pairing with this PIN replaces any existing connection and saved track for the specified browser only. Use matching builds for conflict protection.
 
-**1.4.1-dev**에서는 브라우저를 자동으로 감지합니다. 연결 후 이름이 잘못 표시됐다면 해당 프로필의 연결을 먼저 해제하세요. 이름이 겹쳐 연결이 거부된 경우에는 기존 연결을 유지하세요. Stream Deck 액션 설정의 **브라우저 직접 지정**에서 실제 브라우저를 선택하고 새 PIN을 발급하세요. 이 PIN으로 연결에 성공하면 지정한 브라우저의 기존 연결과 저장된 곡만 초기화됩니다. 자동 감지 시 기존 연결을 보호하려면 양쪽 모두 업데이트해야 합니다.
+**1.4.1**에서는 브라우저를 자동으로 감지합니다. 연결 후 이름이 잘못 표시됐다면 해당 프로필의 연결을 먼저 해제하세요. 이름이 겹쳐 연결이 거부된 경우에는 기존 연결을 유지하세요. Stream Deck 액션 설정의 **브라우저 직접 지정**에서 실제 브라우저를 선택하고 새 PIN을 발급하세요. 이 PIN으로 연결에 성공하면 지정한 브라우저의 기존 연결과 저장된 곡만 초기화됩니다. 자동 감지 시 기존 연결을 보호하려면 양쪽 모두 업데이트해야 합니다.
 
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |
@@ -103,9 +103,9 @@ On 1.4.0 or later, reproduce one failed action, then choose **Copy diagnostics**
 
 1.4.0 이상에서 실패하는 버튼을 한 번 누른 뒤 확장 프로그램 팝업의 **진단 정보 복사**를 선택하세요. 자동 복사가 차단되면 표시된 내용을 직접 복사하세요. 해당 버튼 이름과 브라우저 버전을 함께 알려 주세요. `bridge`는 플러그인 경유, `standalone`은 확장 단독 경로의 마지막 실패입니다. `ageSeconds`와 `command`로 방금 발생한 오류인지 확인하세요. 명령이 전달되기 전에 실패했거나 백그라운드가 재시작되면 기록이 없을 수 있습니다.
 
-In 1.4.1-dev, copy while the problem is visible. `currentPlayer` describes the displayed Music tab at copy time, which may differ from the earlier failure. It includes the bar type, available controls and API methods. A null snapshot means the tab could not be inspected. If the layout is `compact`, widen the Music window and check which controls return.
+In 1.4.1, copy while the problem is visible. `currentPlayer` describes the displayed Music tab at copy time, which may differ from the earlier failure. It includes the bar type, available controls and API methods. A null snapshot means the tab could not be inspected. If the layout is `compact`, widen the Music window and check which controls return.
 
-1.4.1-dev에서는 문제가 보이는 상태에서 복사하세요. `currentPlayer`에는 복사 시점에 팝업에 표시된 Music 탭의 재생바 종류, 버튼 상태, API 지원 여부가 담깁니다. 앞선 오류 발생 시점과 다를 수 있으며, 탭을 확인할 수 없으면 `null`입니다. 레이아웃이 `compact`라면 Music 창을 넓힌 뒤 어떤 버튼이 다시 나타나는지 확인하세요.
+1.4.1에서는 문제가 보이는 상태에서 복사하세요. `currentPlayer`에는 복사 시점에 팝업에 표시된 Music 탭의 재생바 종류, 버튼 상태, API 지원 여부가 담깁니다. 앞선 오류 발생 시점과 다를 수 있으며, 탭을 확인할 수 없으면 `null`입니다. 레이아웃이 `compact`라면 Music 창을 넓힌 뒤 어떤 버튼이 다시 나타나는지 확인하세요.
 
 `hostPermissions` shows the grants **when you copy the report**. `music` covers `music.youtube.com` and `bridge` covers `127.0.0.1`. Values are `true` (granted), `false` (withheld) or `null` (unknown). A working bridge can report `false`. If the connection also fails, check that Stream Deck is running, both ports match and the extension has access to the local address.
 

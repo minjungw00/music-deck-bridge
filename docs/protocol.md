@@ -6,7 +6,7 @@
 
 Protocol 1 accepts an optional `browser` on `/pair`. Chromium clients can select `chrome` (legacy default), `edge`, `brave`, `vivaldi` or `opera`. Firefox extension origins select `firefox`. The authenticated `/status` response includes the saved choice. Older plugins ignore this field and retain Chrome startup behavior. The field never accepts paths, flags or URLs.
 
-The 1.4.1-dev popup sends `autoBrowser: true` with the detected browser. The updated plugin returns HTTP 409 (`browser-conflict`) if that slot is occupied. **Specify browser** binds one new PIN to the chosen slot and explicitly allows replacement of that slot on successful pairing. A PIN cannot override the Firefox/Chromium origin boundary (HTTP 400, `pin-browser-mismatch`). Generating another PIN discards the previous binding. Older plugins ignore `autoBrowser` and older extensions omit it, so mixed installations can still replace a matching registration automatically.
+The 1.4.1 popup sends `autoBrowser: true` with the detected browser. The updated plugin returns HTTP 409 (`browser-conflict`) if that slot is occupied. **Specify browser** binds one new PIN to the chosen slot and explicitly allows replacement of that slot on successful pairing. A PIN cannot override the Firefox/Chromium origin boundary (HTTP 400, `pin-browser-mismatch`). Generating another PIN discards the previous binding. Older plugins ignore `autoBrowser` and older extensions omit it, so mixed installations can still replace a matching registration automatically.
 
 The packaged `chrome-extension/protocol.js` is the single negotiation implementation. The classic MV3 worker uses `importScripts`. The Firefox event page loads the same modules in order. The plugin bundles the code through esbuild.
 

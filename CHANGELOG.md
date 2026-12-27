@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.4.1-dev — Unreleased
+## v1.4.1 — 2026-12-28
 
 - Enter a PIN in the browser you want to pair. The extension detects the browser. The updated plugin protects existing registrations and lets you specify the browser for one PIN in Stream Deck.
 - Hide setup prompts after pairing and show a single connection status with a compact Copy diagnostics button. The report includes the negotiated protocol version when available.

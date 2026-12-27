@@ -1,6 +1,6 @@
 # Privacy
 
-This policy describes Music Deck Bridge 1.4.0 and the development change noted below. Published packages retain the policy included with their own revision.
+This policy describes Music Deck Bridge 1.4.1. Published packages retain the policy included with their own revision.
 
 Music Deck Bridge connects the YouTube Music web player in your browser to a Stream Deck plugin on the same computer. It has no project-operated server, analytics, advertising or telemetry. It does not read Google passwords, account tokens, payment information or browser history. Normal YouTube Music and browser network activity is governed by their providers' policies.
 
@@ -26,7 +26,7 @@ Music Deck Bridge connects the YouTube Music web player in your browser to a Str
 
 On Windows, pairing credentials (`auth.json`, containing the registered browsers, their tokens and extension origins, and the selected browser), bridge port configuration (`config.json`) and last-track data (`last-track.json` and browser-specific `last-track-<browser>.json` files) are stored under `%APPDATA%\MusicDeckBridge\`. The installed plugin program and resources are stored separately under `%APPDATA%\Elgato\StreamDeck\Plugins\io.github.minjungw00.musicdeckbridge.sdPlugin\`.
 
-For pairing, the 1.4.1-dev popup detects a supported browser name locally and sends that name and an automatic detection flag to the local plugin. It does not send the user agent string.
+For pairing, the 1.4.1 popup detects a supported browser name locally and sends that name and an automatic detection flag to the local plugin. It does not send the user agent string.
 
 Chromium uses restricted `chrome.storage.local`. Firefox uses extension-origin IndexedDB for the same data. Neither uses sync storage. Stream Deck separately stores action settings in its profiles, including the key artwork and group name, dial step size and display mode, song/artist visibility, text background and scrolling mode.
 
@@ -50,7 +50,7 @@ The plugin fetches album artwork over HTTPS from `i.ytimg.com`, `img.youtube.com
 
 No listening data is sent to the project maintainer or sold. Diagnostic logs may contain connection details, artwork URLs or errors; review logs before sharing them. The project does not define a retention policy for logs maintained by Stream Deck or your browser.
 
-The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Choosing Copy diagnostics copies these records along with their age, the extension version, browser engine family and major version, and the current permission status for Music and the local bridge. In 1.4.1-dev, the report includes the negotiated protocol version when available. Copy diagnostics also checks the displayed Music tab once for the player layout, control availability and supported player API methods. This snapshot uses only bounded counts, flags and predefined categories. It excludes page markup, labels and tab identifiers and is not retained in the failure records. Sharing is manual. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
+The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Choosing Copy diagnostics copies these records along with their age, the extension version, browser engine family and major version, and the current permission status for Music and the local bridge. In 1.4.1, the report includes the negotiated protocol version when available. Copy diagnostics also checks the displayed Music tab once for the player layout, control availability and supported player API methods. This snapshot uses only bounded counts, flags and predefined categories. It excludes page markup, labels and tab identifiers and is not retained in the failure records. Sharing is manual. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
 
 ## Permissions
 

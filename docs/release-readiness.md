@@ -13,7 +13,7 @@ See the [installation guides](installation.en.md) and [changelog](../CHANGELOG.m
 
 ## Current validation
 
-- **1.4.1-dev** has [draft changes](../CHANGELOG.md) and [store update notes](../store-assets/drafts/v1.4.1/README.md). No stable 1.4.1 packages have been published.
+- **1.4.1** has a [changelog](../CHANGELOG.md) and [draft store update notes](../store-assets/drafts/v1.4.1/README.md). See the [publication record](verification/releases.md) for verified packages.
 - [Volume dial follow-up](verification/runtime.md#december-28-volume-dial-follow-up) at `b875361` passed 24 physical adjustments in the Chrome app. The earlier count discrepancy did not recur. Only the plugin bundle changed from the installation below.
 - [Installed Windows build](verification/runtime.md#december-28-installed-windows-build) at `2f46b69` covered the Chrome app, a minimized Firefox tab and an Edge tab. Stream Deck + and Virtual Stream Deck controlled the selected browser. Firefox upgraded to signed development XPI 1.4.0.6 with pairing and Music access intact. The [long idle and Shuffle checks](verification/runtime.md#december-28-long-idle-and-shuffle) and [local upgrade checks](verification/runtime.md#december-28-development-upgrades) predate the popup and pairing changes.
 - Tag `v1.4.0` resolves to `9fdb99b281b5`. Windows and Ubuntu CI passed. The plugin and Chromium ZIP use Windows CI bytes. The signed XPI matches the maintainer-supplied package. [Checksums and download checks](verification/releases.md#v140)
