@@ -4,18 +4,12 @@ const { createCommandPoll } = require('./command-poll.cjs');
 const { createBrowserLaunch } = require('./browser-launch.cjs');
 const { createCommandLifecycle } = require('./command-lifecycle.cjs');
 const crypto = require('node:crypto');
-const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeCommand, isVolumeAdjustment, isQueueControl } =
+const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeCommand, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
 const { captureTarget, restoringPlayer, restoreBatch, deliveryPlan } = require('../domain/command-target.cjs');
 const { isPlayerStale } = require('../domain/player-state.cjs');
 const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
-const { ACTION_NAMES, actionName } = require('../domain/actions.cjs');
-const COMMAND_ERRORS = new Set(['target-ambiguous', 'target-update-required', 'pairing-required', 'extension-unavailable', 'command-timeout',
-  'authorization-lost', 'injection-unavailable', 'receiver-unavailable', 'delivery-uncertain',
-  'player-rejected', 'player-not-ready', 'site-access-required', 'browser-api-failed', 'bridge-unavailable', 'command-failed',
-  'autoplay-blocked', 'player-error', 'playback-unconfirmed', 'command-superseded', 'protocol-incompatible',
-  'invalid-protocol', 'player-changed', 'repeat-update-required', 'repeat-unavailable',
-  'shuffle-update-required', 'shuffle-unavailable']);
+const { createCommandResults } = require('./command-results.cjs');
 
 // A channel port supplies reply(data, status) and onClose(callback); no HTTP objects enter this service.
 function createCommandService({ getSession, selectedEntry, savedTrack = () => null, launch, log, history, tracePlayback = false,
@@ -32,11 +26,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
   let browserChannel = null;
   const stale = state => isPlayerStale(state, now());
   const canRefresh = state => Boolean(browserChannel?.refreshPlayer && state?.title && state.pageId);
-  let lastCommandError = '';
-  // The displayed action instance, not its UUID or an old recycled context,
-  // owns the inspector result. Popup requests have no displayed action.
-  let actionResults = new WeakMap();
-  let latestRequest = 0;
+  const results = createCommandResults({ getSession, history, wallNow, log, trace: playbackTrace });
   const supports = type => browserChannel?.[type];
   // After sleep, overdue callbacks may run in any order. A long wall gap
   // also closes the request on systems whose monotonic clock stops in sleep.
@@ -84,10 +74,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const restarted = previous?.concurrent && connectionId !== previous.connectionId;
     if (restarted) lifecycle.disconnect();
     // A poll gap or a legacy peer omitting the field cannot prove a grant.
-    if (capabilities.siteAccess === true) {
-      history?.confirmSiteAccess();
-      if (lastCommandError === 'site-access-required') lastCommandError = '';
-    }
+    if (capabilities.siteAccess === true) results.confirmSiteAccess();
     const source = { clientIds, workerId, restarted };
     restoreBatch(browserRequests.values(), source, startup.tabPending);
     const restoring = restoringPlayer(source, previous?.restoring, selectedEntry);
@@ -109,56 +96,29 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     if (!isBrowserCommand(type)) return false;
     const session = getSession();
     const popup = Boolean(playerKey);
-    const source = !popup && actionName(action?.action || '');
-    const deck = ACTION_NAMES.includes(source);
-    const result = { error: '' };
-    let issue;
-    function recordFailure(error, observedIssue = issue) {
-      // A session reset also settles pending requests. Those cancellations
-      // must not replace a real failure from another browser.
-      const current = getSession();
-      if (deck && current.paired && session.generation === current.generation) {
-        const unavailable = ['player-rejected', 'player-not-ready', 'repeat-unavailable', 'shuffle-unavailable'].includes(error);
-        if (observedIssue && unavailable) result.controlIssue = observedIssue;
-        result.recovery = history?.fail({ at: wallNow(), action: source, command: type, error,
-          ...(result.controlIssue && { controlIssue: result.controlIssue }),
-          updateRequired: current.updateRequired }, amount);
-      }
-      return error;
-    }
-    if (session.pairingRequired) { lastCommandError = recordFailure('pairing-required'); return false; }
-    if (session.blocked) { lastCommandError = recordFailure(session.errorCode); return false; }
-    if (action) actionResults.set(action, result);
+    const feedback = results.begin(type, amount, { session, popup, action });
+    if (session.pairingRequired) return feedback.reject('pairing-required');
+    if (session.blocked) return feedback.reject(session.errorCode);
     // Only a live poll can report a current denial. Never cache it across
     // disconnects, or a closed browser could no longer be launched.
-    if (browserWaiter?.siteAccess === false) {
-      result.error = lastCommandError = recordFailure('site-access-required');
-      return false;
-    }
+    if (browserWaiter?.siteAccess === false) return feedback.reject('site-access-required');
     const entry = selectedEntry();
-    const confirmRecovery = history?.begin(type, entry, deck, amount);
     const state = entry?.[1];
-    const control = isVolumeAdjustment(type) ? 'volume' : type;
-    if (state?.title && !stale(state)) issue = state.controlIssues?.[control];
-    if (popup && stale(state) && !canRefresh(state)) {
-      result.error = 'player-not-ready';
-      return false;
-    }
+    const playerStale = stale(state);
+    feedback.capture(entry, playerStale);
+    if (popup && playerStale && !canRefresh(state)) return feedback.failAction('player-not-ready');
     const isQueue = isQueueControl(type);
-    const target = captureTarget(type, entry, { popup, playerKey, savedTrack, stale: stale(state), listening: !!browserWaiter });
-    if (isRatingCommand(type) && !target.trackKey) {
-      result.error = lastCommandError = recordFailure('player-not-ready');
-      return false;
-    }
+    const target = captureTarget(type, entry, { popup, playerKey, savedTrack, stale: playerStale, listening: !!browserWaiter });
+    if (isRatingCommand(type) && !target.trackKey) return feedback.reject('player-not-ready');
     const { pageId, queueStartup } = target;
     if (isQueue) {
       const error = queueStartup ? (session.paired ? '' : 'pairing-required') : queueError(type, state);
-      if (error) { result.error = lastCommandError = recordFailure(error); return false; }
+      if (error) return feedback.reject(error);
     }
     // Keep existing controls available when paired with a legacy extension.
     if (type !== 'open' && !isQueue && !browserChannel && entry && !playerKey) {
       const accepted = legacy.add(type, amount);
-      if (!accepted) result.error = recordFailure('command-failed');
+      if (!accepted) feedback.failAction('command-failed');
       return accepted;
     }
     // A browser can exit after delivery but before opening its next poll.
@@ -175,11 +135,11 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       const existing = pending.findLast(request => request.type === 'open');
       if (existing && gapUntil && existing.state === 'delivered') duplicateOf = existing;
       else if (existing) {
-        if (action) actionResults.set(action, existing.result);
+        results.bind(action, existing.result);
         return existing.promise;
       }
     }
-    if (browserRequests.size >= 60) { result.error = recordFailure('command-failed'); return false; }
+    if (browserRequests.size >= 60) return feedback.failAction('command-failed');
     let resolve;
     const promise = new Promise(done => { resolve = done; });
     const issuedAt = now();
@@ -187,24 +147,14 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
     const timeout = isQueue && !queueStartup ? 4000 : 45000;
     const request = {
-      id: newId(), type, amount, promise, resolve, result, order: ++latestRequest,
+      id: newId(), type, amount, promise, resolve, result: feedback.queued(),
       target, issuedAt, duplicateOf, gapUntil,
       route: restoredTab ? 'restored' : target.cold ? 'startup' : 'live',
       restoredId: restoredTab ? target.tabId : undefined,
       live: waiting.length > 0 && !cold,
       expiresAt: issuedAt + timeout, wallLimit: wallNow() + 45000,
       onResult(ok, reason) {
-        const failure = COMMAND_ERRORS.has(reason) ? reason : 'command-failed';
-        playbackTrace(request, 'bridge-result', ok ? 'ok' : failure);
-        if (request.duplicateOf) {
-          Object.assign(result, request.duplicateOf.result);
-          if (request.order === latestRequest && ok !== null) lastCommandError = result.error;
-        } else if (reason !== 'command-superseded') {
-          result.error = ok ? '' : recordFailure(failure, request.issue);
-          if (ok) confirmRecovery?.();
-          if (request.order === latestRequest) lastCommandError = result.error;
-          if (!ok) log(`Browser command ${type} failed: ${failure}`);
-        }
+        feedback.finish(request, ok, reason);
         flushBrowserRequest();
       },
     };
@@ -226,24 +176,11 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     listen: legacy.listen, listenBrowser: listenForBrowser,
     // A modern extension can publish its first player before opening its poll.
     expectBrowserChannel() { browserChannel ??= { negotiated: false }; },
-    errorFor(action) {
-      const session = getSession();
-      if (session.blocked) return session.errorCode;
-      if (session.pairingRequired) return 'pairing-required';
-      const result = actionResults.get(action);
-      return result?.recovery?.recovered ? '' : result?.error || '';
-    },
-    controlIssueFor(action) {
-      const result = actionResults.get(action);
-      return result?.recovery?.recovered ? undefined : result?.controlIssue;
-    },
-    queueReorderedFor(action) { return actionResults.get(action)?.queueReordered === true; },
-    get lastError() { return lastCommandError; },
+    errorFor: results.errorFor, controlIssueFor: results.controlIssueFor, queueReorderedFor: results.queueReorderedFor,
+    get lastError() { return results.lastError; },
     get repeatError() { return queueError('repeat', selectedEntry()?.[1]); },
     get shuffleError() { return queueError('shuffle', selectedEntry()?.[1]); },
-    clearProtocolError() {
-      if (['protocol-incompatible', 'invalid-protocol'].includes(lastCommandError)) lastCommandError = '';
-    },
+    clearProtocolError: results.clearProtocolError,
     get canRefreshPlayer() { return canRefresh(selectedEntry()?.[1]); },
     get siteAccessRequired() { return browserWaiter?.siteAccess === false; },
     refreshBrowserPoll() { browserWaiter?.reply({ commands: [] }); },
@@ -255,11 +192,10 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       legacy.clearQueue();
     },
     shutdown() { cancel({ error: 'Bridge unavailable' }, 503, 'command-superseded'); },
-    reset() { cancel(); actionResults = new WeakMap(); lastCommandError = ''; history?.reset(); },
+    reset() { cancel(); results.clear(); history?.reset(); },
     block(compatibility) {
-      actionResults = new WeakMap();
       cancel({ error: 'Incompatible bridge protocol', errorCode: compatibility.errorCode, compatibility }, 409, compatibility.errorCode);
-      lastCommandError = compatibility.errorCode;
+      results.clear(compatibility.errorCode);
     },
     missingCredentials() {
       if (![...browserRequests.values()].some(request => request.state === 'delivered')) {

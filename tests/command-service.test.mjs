@@ -742,11 +742,13 @@ test('independent instances retain only their own latest failure until success o
   const first = send(left), second = send(right);
   await second('player-error');
   await first('player-not-ready');
+  assert.equal(h.commands.lastError, 'player-error');
   assert.equal(h.commands.errorFor(left), 'player-not-ready');
   assert.equal(h.commands.errorFor(right), 'player-error');
   const older = send(left);
   await send(left)();
   await older('playback-unconfirmed');
+  assert.equal(h.commands.lastError, '');
   assert.equal(h.commands.errorFor(left), '');
   assert.equal(h.commands.errorFor(right), 'player-error');
   await send(undefined, 'toggle')();
