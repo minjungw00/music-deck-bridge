@@ -212,13 +212,22 @@ function actionFailure(result) {
   info('');
   setBridgeStatus(result);
 }
-function onAction(id, handler) {
+function onSettingsAction(id, handler) {
   $(id).addEventListener('click', async () => {
     const request = ++latestRequest;
     latestControl++;
     pendingActions++;
     updateControls();
-    try { await handler(request); }
+    async function send(message, onSuccess) {
+      const result = await extensionApi.runtime.sendMessage(message);
+      if (request !== latestRequest) return;
+      // A rejected pairing can still report a protocol mismatch.
+      if (message.type === 'pair') showVersions(result?.compatibility);
+      if (!result?.ok) return actionFailure(result);
+      onSuccess(result);
+    }
+    try { await handler(send); }
+    catch (error) { if (request === latestRequest) info(error.message); }
     finally { pendingActions--; updateControls(); }
   });
 }
@@ -234,18 +243,14 @@ launcher.disabled = firefox;
 if (firefox) launcher.selectedOptions[0].hidden = false;
 let launcherTouched = false;
 launcher.addEventListener('change', () => { launcherTouched = true; });
-onAction('connect', async request => {
+onSettingsAction('connect', send => {
   const pin = $('pin').value.trim();
   if (!/^\d{6}$/.test(pin)) return info(t('invalid'));
   info(t('checking'));
-  try {
-    const response = await extensionApi.runtime.sendMessage({ type:'pair', pin, browser: launcher.value });
-    if (request !== latestRequest) return;
-    showVersions(response?.compatibility);
-    if (!response?.ok) return actionFailure(response);
+  return send({ type: 'pair', pin, browser: launcher.value }, () => {
     $('pin').value = '';
     info(t(localStatus?.reason === 'site-access-required' ? 'player' : 'connected'), true);
-  } catch (e) { if (request === latestRequest) info(e.message); }
+  });
 });
 async function refreshStatus(automatic = false) {
   if (closed || (automatic && (pendingActions || statusRequests || document.hidden))) return;
@@ -274,31 +279,25 @@ async function refreshStatus(automatic = false) {
   }
 }
 $('refresh').addEventListener('click', () => refreshStatus());
-onAction('forget', async request => {
-  try {
-    const result = await extensionApi.runtime.sendMessage({ type:'unpair' });
-    if (request !== latestRequest) return;
-    if (!result?.ok) return actionFailure(result);
+onSettingsAction('forget', send => {
+  return send({ type: 'unpair' }, () => {
     showVersions(null);
     bridgeStatus = null;
     if (localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
     applyPlayback();
     display('status', '');
     info(t('removed'), true);
-  } catch (error) { if (request === latestRequest) info(error.message); }
+  });
 });
 $('port').addEventListener('input', () => { portRevision++; });
-onAction('savePort', async request => {
+onSettingsAction('savePort', send => {
   const revision = ++portRevision;
   const port = Number($('port').value);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return info(t('portInvalid'));
-  try {
-    const result = await extensionApi.runtime.sendMessage({ type: 'set-port', port });
-    if (request !== latestRequest) return;
-    if (!result?.ok) return actionFailure(result);
+  return send({ type: 'set-port', port }, result => {
     if (revision === portRevision) $('port').value = String(result.port);
     info(result.localOnly ? t('portLocal') : `${t('portSaved')} ${result.port}`, !result.localOnly);
-  } catch (error) { if (request === latestRequest) info(error.message); }
+  });
 });
 (async () => {
   const revision = portRevision;

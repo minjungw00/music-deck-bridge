@@ -67,6 +67,20 @@ test('the popup shows the saved song and keeps playback and volume controls avai
   request.resolve({ ok: true }); await playing;
 });
 
+test('a pairing failure keeps its versions and PIN even when an older settings write rejects', async () => {
+  const h = harness(); await h.ready();
+  const pending = h.element('forget').click(), old = h.take('unpair');
+  h.element('pin').value = '654321';
+  const pair = h.element('connect').click();
+  h.take('pair').resolve({ ok: false, error: 'Incompatible protocol', compatibility });
+  await pair;
+  old.reject(new Error('Connection lost'));
+  await pending;
+  assert.equal(h.element('feedback').textContent, 'Incompatible protocol');
+  assert.ok(h.element('versions').textContent.includes(compatibility.pluginVersion));
+  assert.equal(h.element('pin').value, '654321');
+});
+
 test('a delayed pairing response cannot replace a newer unpair result or clear its input', async () => {
   const h = harness(); await h.ready();
   h.element('pin').value = '654321';
