@@ -19,7 +19,6 @@ export async function controlPlayerVolume(player, request) {
   const slot = Symbol.for('music-deck-bridge.volume');
   const owner = routes.before?.media || bar;
   const saved = owner[slot];
-  const wait = (ms = 16) => new Promise(resolve => setTimeout(resolve, ms));
   const trace = request.trace ? {
     before: control?.displayed, beforeMuted: mediaFor(bar)?.muted, writes: 0, action: 'blocked',
   } : null;
@@ -221,28 +220,43 @@ export async function controlPlayerVolume(player, request) {
       }
     }
   }
-  async function waitForAdjustment() {
-    if (moreVolume || !request.volumeWaitId) return wait(moreVolume ? 16 : 100);
-    // A hint is scoped to one write. Even an immediate hint must leave
-    // the full intermediate settling time and the actual value checks.
-    const event = 'mdb-volume-' + request.volumeWaitId;
-    let timer, wake;
-    const settled = new Promise(resolve => {
-      wake = resolve;
-      window.addEventListener(event, wake);
-      timer = setTimeout(resolve, 100);
+  function wait(ms = 16, allowNext = false) {
+    const id = request.volumeWaitId;
+    if (!id) return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise(resolve => {
+      const start = ticks();
+      const checkEvent = 'mdb-volume-check-' + id;
+      const nextEvent = 'mdb-volume-' + id;
+      let timer;
+      function finish() {
+        clearTimeout(timer);
+        window.removeEventListener(checkEvent, check);
+        if (allowNext) window.removeEventListener(nextEvent, next);
+        resolve();
+      }
+      function check() {
+        if (ticks() - start >= ms) finish();
+      }
+      function next() {
+        // Only a queued adjustment can shorten the rollback wait. The
+        // worker's timer alone cannot shorten either settling interval.
+        ms = 16;
+        clearTimeout(timer);
+        const remaining = ms - (ticks() - start);
+        if (remaining <= 0) finish();
+        else timer = setTimeout(finish, remaining);
+      }
+      window.addEventListener(checkEvent, check);
+      if (allowNext) window.addEventListener(nextEvent, next);
+      timer = setTimeout(finish, ms);
     });
-    try { await Promise.all([wait(), settled]); }
-    finally {
-      clearTimeout(timer);
-      window.removeEventListener(event, wake);
-    }
   }
+
   async function confirmAdjustment(initial, next, expectUnmuted) {
     // Check each step before advancing a queued dial burst. Wait for
     // delayed rollback on the last step only. Never retry a write.
     const until = ticks() + 120;
-    await waitForAdjustment();
+    await wait(moreVolume ? 16 : 100, !moreVolume);
     do {
       if (activeBar() !== bar) return false;
       const after = mediaMuteState(bar);

@@ -1631,6 +1631,40 @@ test('a delayed live popup input uses the displayed playlist, never a new playli
   assert.deepEqual(await page.evaluate(() => [document.body.dataset.repeatModes, document.body.dataset.shuffle]), [' ALL ONE', '2']);
 });
 
+test('throttled page timers cannot lose the third turn or bypass the final volume check', async t => {
+  const { context, worker, music, waitFor } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa');
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => {
+    initialized = true;
+    const schedule = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => schedule(fn, Math.max(1000, ms), ...args);
+    window.undoNext = () => slider.addEventListener('change', () => {
+      schedule(() => slider.setAttribute('aria-valuenow', slider.value = 50), 85);
+    }, { once: true });
+  });
+  await waitFor(() => worker.evaluate(async () => (await management.check()).player?.volume === 50));
+  const rotate = ticks => worker.evaluate(async ticks => post('/__test/event', { token: await pairedToken(),
+    event: { event: 'dialRotate', action: 'io.github.minjungw00.musicdeckbridge.volume',
+      context: 'volume', payload: { ticks } } }), ticks);
+  for (const ticks of [1, -1]) {
+    for (let i = 0; i < 3; i++) {
+      await rotate(ticks);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    const count = ticks === 1 ? 3 : 6;
+    await waitFor(() => worker.evaluate(n => results.length === n, count));
+    assert.deepEqual(await worker.evaluate(() => results), Array(count).fill('ok'));
+    assert.equal(await page.evaluate(() => Number(slider.value)), ticks === 1 ? 62 : 50);
+  }
+  await page.evaluate(() => undoNext());
+  await rotate(1);
+  await waitFor(() => worker.evaluate(() => results.length === 7));
+  assert.notEqual(await worker.evaluate(() => results[6]), 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.volume_delta), '7');
+});
+
 test('a dial step arriving during confirmation releases only its predecessor and still checks the final step', { timeout: 15000 }, async t => {
   const { context, worker, music, waitFor } = await pairedControlFixture(t);
   const page = await context.newPage();

@@ -5,15 +5,16 @@
     const command = createCommands({ isActive: () => active, scheduleSync });
     const browserRequests = new Map();
     chrome.runtime.onMessage.addListener((message, sender, respond) => {
-      if (!['bridge-command', 'bridge-toggle', 'bridge-command-result', 'bridge-refresh', 'bridge-guard', 'bridge-volume-next'].includes(message?.type) ||
+      if (!['bridge-command', 'bridge-toggle', 'bridge-command-result', 'bridge-refresh', 'bridge-guard', 'bridge-volume-next', 'bridge-volume-check'].includes(message?.type) ||
           sender.id !== chrome.runtime.id || sender.tab || !active) return;
       if (message.pageId && message.pageId !== pageId) {
         respond({ ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } });
         return false;
       }
-      if (message.type === 'bridge-volume-next') {
+      if (message.type === 'bridge-volume-next' || message.type === 'bridge-volume-check') {
         const ok = !!message.pageId && typeof message.volumeWaitId === 'string' && /^[a-f0-9-]{36}$/.test(message.volumeWaitId);
-        if (ok) events.dispatchEvent(new Event('mdb-volume-' + message.volumeWaitId));
+        const prefix = message.type === 'bridge-volume-next' ? 'mdb-volume-' : 'mdb-volume-check-';
+        if (ok) events.dispatchEvent(new Event(prefix + message.volumeWaitId));
         respond({ ok });
         return false;
       }

@@ -171,6 +171,40 @@
       if (replacements.size > 64) replacements.delete(replacements.keys().next().value);
     }
 
+    // A hidden tab can batch even 16 ms timers on whole seconds. While one
+    // volume operation is outstanding, let the worker wake its elapsed-time
+    // check. No wake can issue an input or confirm a value.
+    async function deliver(tabId, pageId, command, timing, slot, id) {
+      let timer;
+      if (pageId && timing.pageClock && isVolumeCommand(command.type)) {
+        const volumeWaitId = command.volumeWaitId = globalThis.crypto.randomUUID();
+        const until = ticks() + 1000;
+        const signal = type => {
+          void chrome.tabs.sendMessage(tabId, { type, pageId, volumeWaitId }, { frameId: 0 }).catch(() => {});
+        };
+        const check = () => {
+          if (slot.canceled || ticks() >= until) return;
+          signal('bridge-volume-check');
+          timer = setTimeout(check, 40);
+        };
+        if (slot.ordered && isVolumeAdjustment(command.type) && !slot.moreVolume) {
+          slot.notifyVolume = () => {
+            signal('bridge-volume-next');
+            clearTimeout(timer);
+            timer = setTimeout(check, 32);
+          };
+        }
+        timer = setTimeout(check, command.moreVolume || command.type === 'mute' ? 32 : 130);
+      }
+      try {
+        return await chrome.tabs.sendMessage(tabId, { type: 'bridge-command', id, pageId,
+          ...timing, dispatchOnly: true, command }, { frameId: 0 });
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+        slot.notifyVolume = undefined;
+      }
+    }
+
     async function execute({ command, stillPaired, diagnostic, onAccepted, budget, slot }) {
       const { current, deadlines, issued, expiresAt } = budget;
       const start = current();
@@ -340,22 +374,11 @@
         if (!await allowed(true)) return denied();
         const payload = input.payload(opened, slot.moreVolume);
         const { type } = payload;
-        if (slot.ordered && pageId && !slot.moreVolume && isVolumeAdjustment(type)) {
-          // A subsequent step may arrive after the payload has left. This
-          // hint can shorten a wait but cannot apply or retry either step.
-          const volumeWaitId = globalThis.crypto.randomUUID();
-          payload.volumeWaitId = volumeWaitId;
-          slot.notifyVolume = () => {
-            void chrome.tabs.sendMessage(tab.id, { type: 'bridge-volume-next', pageId, volumeWaitId },
-              { frameId: 0 }).catch(() => {});
-          };
-        }
         let result;
         let accepted = false;
         try {
           slot.delivering = true;
-          result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command', id: command.id, pageId,
-            ...timing, dispatchOnly: true, command: payload }, { frameId: 0 });
+          result = await deliver(tab.id, pageId, payload, timing, slot, command.id);
           if (slot.canceled) return false;
           if (result?.pending) {
             // Receipt starts an ordered MAIN-world dispatch operation. Keep its

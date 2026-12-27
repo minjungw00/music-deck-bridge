@@ -82,7 +82,7 @@
       const request = { type: msg.command, ...pageTiming(msg), amount: msg.command === 'mute' ? 0 : msg.amount,
         dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null, moreVolume: msg.moreVolume === true };
       if (msg.command === 'mute' && typeof msg.initialMuted === 'boolean') request.initialMuted = msg.initialMuted;
-      if (msg.command !== 'mute' && validCheckId(msg.volumeWaitId)) request.volumeWaitId = msg.volumeWaitId;
+      if (validCheckId(msg.volumeWaitId)) request.volumeWaitId = msg.volumeWaitId;
       if (msg.trace === true) request.trace = true;
       if (selection) request.selection = selection;
       inject(target, request).then(results => respond(results[0]?.result ?? { ok: false }))
