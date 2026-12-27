@@ -2,7 +2,7 @@
 
 ## v1.4.2-dev — Unreleased
 
-- Show track information directly below the extension name in the popup. Keep the “Last track” label when showing a saved track.
+- Show current and saved tracks directly below the extension name in the popup. Screen readers still distinguish between them.
 
 ## v1.4.1 — 2026-12-28
 

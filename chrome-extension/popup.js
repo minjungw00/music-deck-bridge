@@ -12,7 +12,7 @@ function t(key) {
 document.documentElement.lang = t('uiLanguageCode') || 'en';
 document.title = t('extensionName');
 for (const id of ['heading', 'companionHint', 'guide', 'connect', 'refresh', 'forget',
-  'portLabel', 'savePort', 'portHint', 'nowPlayingLabel', 'settingsSummary', 'connectionStatusLabel',
+  'portLabel', 'savePort', 'portHint', 'settingsSummary', 'connectionStatusLabel',
   'likeLabel', 'dislikeLabel', 'openPlayer', 'copyDiagnostics']) {
   $(id).textContent = t(id);
 }
@@ -133,9 +133,7 @@ async function loadArtwork(player, key, revision) {
 function showPlayer(result) {
   playback = describePlayer(result);
   const { player, saved, artworkKey: key } = playback;
-  const label = $('nowPlayingLabel');
-  label.textContent = saved ? t('lastTrackLabel') : t('nowPlayingLabel');
-  label.hidden = !saved;
+  $('playerSection').setAttribute('aria-label', t(saved ? 'lastTrackLabel' : 'nowPlayingLabel'));
   volume.observe(player);
   const denied = result?.reason === 'site-access-required';
   const title = playback.title || t('playerWaiting');

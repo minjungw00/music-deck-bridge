@@ -52,7 +52,7 @@ test('the popup shows the saved song and keeps playback and volume controls avai
     popupQueueControls: true, savedPlayer: { title: 'Restored song', artist: 'Artist', key: 'aaaaaaaaaaa',
       coverKey: 'https://i.ytimg.com/vi/a/cover.jpg', volume: 25, rating: 'LIKE', repeatMode: 'ALL', shuffleEnabled: false } } });
   await h.ready();
-  assert.equal(h.element('nowPlayingLabel').textContent, 'lastTrackLabel');
+  assert.equal(h.element('playerSection').getAttribute('aria-label'), 'lastTrackLabel');
   assert.equal(h.element('trackTitle').textContent, 'Restored song');
   assert.equal(h.element('playPause').disabled, false);
   assert.equal(h.element('openPlayer').hidden, false);
@@ -269,13 +269,12 @@ test('a local refresh keeps live legacy bridge metadata ahead of a saved track',
   const legacy = { ok: true, active: true, track: 'Legacy player song' };
   await showState(h, legacy);
   assert.equal(h.element('trackTitle').textContent, 'Legacy player song');
-  assert.equal(h.element('nowPlayingLabel').hidden, true);
+  assert.equal(h.element('playerSection').getAttribute('aria-label'), 'nowPlayingLabel');
   await h.tick();
   assert.equal(h.element('trackTitle').textContent, 'Legacy player song', 'local polling cannot replace active bridge metadata');
   h.take('check').resolve({ ...legacy, playerStale: true }); await flush();
   assert.equal(h.element('trackTitle').textContent, 'Saved song');
-  assert.equal(h.element('nowPlayingLabel').hidden, false);
-  assert.equal(h.element('nowPlayingLabel').textContent, 'lastTrackLabel');
+  assert.equal(h.element('playerSection').getAttribute('aria-label'), 'lastTrackLabel');
 });
 
 test('popup queue controls select the bridge or the matching standalone player', async () => {
