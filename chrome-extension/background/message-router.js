@@ -19,109 +19,138 @@
     function validCheckId(value) {
       return typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
     }
-    function onMessage(msg, sender, respond) {
-      const tabId = sender.tab?.id;
-      const target = sender.documentId && globalThis.location?.protocol !== 'moz-extension:' ?
-        { tabId, documentIds: [sender.documentId] } : { tabId, frameIds: [0] };
-      const musicTab = sender.tab && sender.url?.startsWith('https://music.youtube.com/');
-      const mainFrame = musicTab && Number.isInteger(tabId) && sender.frameId === 0;
-      if (client.blocked() && !localPlayer?.controlling(tabId) && ['player-playback', 'player-playback-result', 'player-volume', 'player-rating', 'player-rating-result'].includes(msg?.type)) {
-        respond({ ok: false, reason: 'protocol-incompatible' }); return false;
+
+    function handleRating(target, msg, respond) {
+      const trackId = root.MusicDeckTrackIdentity.normalizeTrackId(msg.trackId);
+      const checking = msg.type === 'player-rating-result';
+      if (!trackId || !isRatingCommand(msg.command) ||
+          ![null, 'LIKE', 'DISLIKE', 'INDIFFERENT'].includes(msg.rating)) {
+        respond({ ok: false }); return false;
       }
-      if (mainFrame && (msg?.type === 'player-rating' || msg?.type === 'player-rating-result')) {
-        const trackId = root.MusicDeckTrackIdentity.normalizeTrackId(msg.trackId);
-        const checking = msg.type === 'player-rating-result';
-        if (!trackId || !isRatingCommand(msg.command) ||
-            ![null, 'LIKE', 'DISLIKE', 'INDIFFERENT'].includes(msg.rating)) {
-          respond({ ok: false }); return false;
+      const identity = { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true };
+      if (checking && msg.verifyDislike === true && msg.command === 'dislike' &&
+          ['LIKE', 'INDIFFERENT'].includes(msg.rating)) identity.verifyDislike = true;
+      if (typeof msg.title === 'string') identity.title = msg.title.slice(0, 180);
+      if (!checking && msg.checkId !== undefined) {
+        if (!validCheckId(msg.checkId)) {
+          respond({ ok: false, reason: 'player-changed' }); return false;
         }
-        const identity = { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true };
-        if (checking && msg.verifyDislike === true && msg.command === 'dislike' &&
-            ['LIKE', 'INDIFFERENT'].includes(msg.rating)) identity.verifyDislike = true;
-        if (typeof msg.title === 'string') identity.title = msg.title.slice(0, 180);
-        if (!checking && msg.checkId !== undefined) {
-          if (!validCheckId(msg.checkId)) {
+        identity.checkId = msg.checkId;
+      }
+      return runPlayback(target, { type: checking ? 'rating-result' : msg.command, identity,
+        dispatchBy: checking ? null : msg.dispatchBy ?? null, originTime: msg.originTime ?? null }, respond);
+    }
+
+    function handlePlayback(target, msg, respond, selection) {
+      if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
+      const request = { type: msg.command, expiresAt: msg.expiresAt ?? null,
+        dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null };
+      if (isQueueControl(msg.command)) {
+        request.queueStartup = msg.queueStartup === true;
+        if (msg.playlistId != null) {
+          request.playlistId = root.MusicDeckTrackIdentity.normalizePlaylistId(msg.playlistId);
+          if (!request.playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
+        }
+        if (!selection && msg.checkId !== undefined) {
+          const id = root.MusicDeckTrackIdentity.normalizeTrackId(msg.queueTrackId);
+          if (!validCheckId(msg.checkId) || (msg.queueTrackId != null && !id)) {
             respond({ ok: false, reason: 'player-changed' }); return false;
           }
-          identity.checkId = msg.checkId;
+          selection = { checkId: msg.checkId, queueTrackId: id };
         }
-        return runPlayback(target, { type: checking ? 'rating-result' : msg.command, identity,
-          dispatchBy: checking ? null : msg.dispatchBy ?? null, originTime: msg.originTime ?? null }, respond);
+      } else {
+        request.dispatchOnly = msg.dispatchOnly === true;
+        request.trace = msg.trace === true;
       }
+      if (selection) request.selection = selection;
+      return runPlayback(target, request, respond);
+    }
+
+    function handleVolume(target, msg, respond, selection) {
+      if (!isVolumeCommand(msg.command) ||
+          (msg.command !== 'mute' && !Number.isFinite(msg.amount)) ||
+          (msg.command === 'volume_set' && (!Number.isInteger(msg.amount) || msg.amount < 0 || msg.amount > 100))) {
+        respond({ ok: false, error: 'Invalid volume command' });
+        return false;
+      }
+      const request = { type: msg.command, amount: msg.command === 'mute' ? 0 : msg.amount,
+        dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null, moreVolume: msg.moreVolume === true };
+      if (msg.command === 'mute' && typeof msg.initialMuted === 'boolean') request.initialMuted = msg.initialMuted;
+      if (msg.trace === true) request.trace = true;
+      if (selection) request.selection = selection;
+      inject(target, request).then(results => respond(results[0]?.result ?? { ok: false }))
+        .catch(() => respond({ ok: false }));
+      return true;
+    }
+
+    function forbidden(respond) {
+      respond({ ok: false, error: 'Forbidden message' });
+      return false;
+    }
+
+    const localActions = new Map([
+      ['player-status', () => localPlayer.check()],
+      ['open-player', () => localPlayer.open()],
+      ['saved-control', msg => localPlayer.savedControl(msg)],
+      ['local-control', msg => localPlayer.control(msg)],
+    ]);
+    function handlePopup(msg, respond) {
+      if (msg?.type === 'diagnostics') {
+        diagnostics(msg.playerId).then(report => respond({ ok: true, report }), () => respond({ ok: false }));
+        return true;
+      }
+      const action = localActions.get(msg?.type);
+      if (localPlayer && action) {
+        Promise.resolve().then(() => action(msg)).then(respond).catch(() => respond({ ok: false, reason: 'player-unavailable' }));
+        return true;
+      }
+      const method = managementMethods[msg?.type];
+      if (!method) return forbidden(respond);
+      Promise.resolve().then(() => management[method](msg)).then(respond).catch(error => respond(client.failure(error)));
+      return true;
+    }
+
+    function handleResult(target, msg, respond) {
+      if (!Number.isSafeInteger(msg.pending) || msg.pending <= 0) return forbidden(respond);
+      return runPlayback(target, { type: 'result', receipt: msg.pending, originTime: msg.originTime ?? null }, respond);
+    }
+    const playerActions = new Map([
+      ['player-playback', handlePlayback],
+      ['player-playback-result', handleResult],
+      ['player-volume', handleVolume],
+      ['player-rating', handleRating],
+      ['player-rating-result', handleRating],
+    ]);
+    function onMessage(msg, sender, respond) {
+      const tabId = sender.tab?.id;
+      const musicTab = sender.tab && sender.url?.startsWith('https://music.youtube.com/');
+      const mainFrame = musicTab && Number.isInteger(tabId) && sender.frameId === 0;
+      const type = msg?.type;
+      const action = playerActions.get(type);
+      if (action && client.blocked() && !localPlayer?.controlling(tabId)) {
+        respond({ ok: false, reason: 'protocol-incompatible' }); return false;
+      }
+      // Ratings carry their own identity, independent of saved playback.
       const savedId = msg?.savedTrackId;
       let selection;
-      if (savedId != null) {
+      if (savedId != null && (!mainFrame || action !== handleRating)) {
         if (!mainFrame || !root.MusicDeckTrackIdentity.normalizeTrackId(savedId) ||
             !validCheckId(msg.checkId) || typeof msg.title !== 'string' || !msg.title) {
           respond({ ok: false, reason: 'player-changed' }); return false;
         }
         selection = { trackId: savedId, title: msg.title.slice(0, 180), checkId: msg.checkId };
       }
-      if (msg?.type === 'player-playback' && mainFrame) {
-        if (!isPlaybackCommand(msg.command)) { respond({ ok: false }); return false; }
-        const request = { type: msg.command, expiresAt: msg.expiresAt ?? null,
-          dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null };
-        if (isQueueControl(msg.command)) {
-          request.queueStartup = msg.queueStartup === true;
-          if (msg.playlistId != null) {
-            request.playlistId = root.MusicDeckTrackIdentity.normalizePlaylistId(msg.playlistId);
-            if (!request.playlistId) { respond({ ok: false, reason: 'player-changed' }); return false; }
-          }
-          if (!selection && msg.checkId !== undefined) {
-            const id = root.MusicDeckTrackIdentity.normalizeTrackId(msg.queueTrackId);
-            if (!validCheckId(msg.checkId) || (msg.queueTrackId != null && !id)) {
-              respond({ ok: false, reason: 'player-changed' }); return false;
-            }
-            selection = { checkId: msg.checkId, queueTrackId: id };
-          }
-        } else {
-          request.dispatchOnly = msg.dispatchOnly === true;
-          request.trace = msg.trace === true;
-        }
-        if (selection) request.selection = selection;
-        return runPlayback(target, request, respond);
-      }
-      if (msg?.type === 'player-playback-result' && mainFrame && Number.isSafeInteger(msg.pending) && msg.pending > 0) {
-        return runPlayback(target, { type: 'result', receipt: msg.pending, originTime: msg.originTime ?? null }, respond);
-      }
-      if (msg?.type === 'player-volume' && mainFrame) {
-        if (!isVolumeCommand(msg.command) ||
-            (msg.command !== 'mute' && !Number.isFinite(msg.amount)) ||
-            (msg.command === 'volume_set' && (!Number.isInteger(msg.amount) || msg.amount < 0 || msg.amount > 100))) {
-          respond({ ok: false, error: 'Invalid volume command' });
-          return false;
-        }
-        const request = { type: msg.command, amount: msg.command === 'mute' ? 0 : msg.amount,
-          dispatchBy: msg.dispatchBy ?? null, originTime: msg.originTime ?? null, moreVolume: msg.moreVolume === true };
-        if (msg.command === 'mute' && typeof msg.initialMuted === 'boolean') request.initialMuted = msg.initialMuted;
-        if (msg.trace === true) request.trace = true;
-        if (selection) request.selection = selection;
-        inject(target, request).then(results => respond(results[0]?.result ?? { ok: false }))
-          .catch(() => respond({ ok: false }));
+      if (!sender.tab) return handlePopup(msg, respond);
+      if (!musicTab) return forbidden(respond);
+      if (type === 'sync' || type === 'listen') {
+        players.synchronize(type, msg.state, sender).then(respond).catch(() => respond({ paired: false, commands: [] }));
         return true;
       }
-      if (msg?.type === 'diagnostics' && !sender.tab) {
-        diagnostics(msg.playerId).then(report => respond({ ok: true, report }), () => respond({ ok: false }));
-        return true;
-      }
-      const managementMethod = managementMethods[msg?.type];
-      if (localPlayer && !sender.tab && ['player-status', 'local-control', 'saved-control', 'open-player'].includes(msg?.type)) {
-        const operation = msg.type === 'player-status' ? () => localPlayer.check() :
-          msg.type === 'open-player' ? () => localPlayer.open() :
-            msg.type === 'saved-control' ? () => localPlayer.savedControl(msg) : () => localPlayer.control(msg);
-        Promise.resolve().then(operation).then(respond).catch(() => respond({ ok: false, reason: 'player-unavailable' }));
-        return true;
-      }
-      if (managementMethod && !sender.tab) {
-        Promise.resolve().then(() => management[managementMethod](msg)).then(respond).catch(error => respond(client.failure(error)));
-        return true;
-      }
-      if (['sync', 'listen'].includes(msg?.type) && musicTab) {
-        players.synchronize(msg.type, msg.state, sender).then(respond).catch(() => respond({ paired: false, commands: [] }));
-        return true;
-      }
-      respond({ ok: false, error: 'Forbidden message' });
-      return false;
+      if (!mainFrame || !action) return forbidden(respond);
+
+      const target = sender.documentId && globalThis.location?.protocol !== 'moz-extension:' ?
+        { tabId, documentIds: [sender.documentId] } : { tabId, frameIds: [0] };
+      return action(target, msg, respond, selection);
     }
 
     return { onMessage, onRemoved: players.onRemoved };

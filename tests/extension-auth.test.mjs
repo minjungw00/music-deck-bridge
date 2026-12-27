@@ -118,29 +118,19 @@ for (const config of [{ offline: true }, { response: 500 }]) {
   });
 }
 
-test('content scripts cannot invoke unpair or read the token through messages', async () => {
+test('content scripts cannot invoke popup operations or read credentials through messages', async () => {
   const h = harness();
-  assert.equal((await h.send({ type: 'unpair' }, { tab: { id: 1 }, url: 'https://music.youtube.com/' })).ok, false);
+  for (const type of ['pair', 'unpair', 'check', 'get-port', 'set-port', 'control', 'artwork',
+    'diagnostics', 'player-status', 'local-control', 'saved-control', 'open-player']) {
+    for (const frameId of [0, undefined]) {
+      const response = await h.send({ type, command: 'toggle', playerId: '1', trackKey: 'aaaaaaaaaaa' },
+        { tab: { id: 1 }, frameId, url: 'https://music.youtube.com/' });
+      assert.equal(response.ok, false, type);
+      assert.equal(response.error, 'Forbidden message', type);
+    }
+  }
   assert.deepEqual(h.events, [['restrict', 'TRUSTED_CONTEXTS']]);
 });
-
-for (const type of ['control', 'artwork']) {
-  test(`content scripts cannot invoke popup ${type} operations`, async () => {
-    const h = harness();
-    const response = await h.send({ type, command: 'toggle', playerId: '1', trackKey: 'aaaaaaaaaaa' },
-      { tab: { id: 1 }, frameId: 0, url: 'https://music.youtube.com/' });
-    assert.equal(response.ok, false);
-    assert.ok(!h.events.some(event => event[0] === 'post'));
-  });
-}
-
-for (const type of ['player-status', 'local-control', 'open-player']) {
-  test(`content scripts cannot invoke standalone popup ${type}`, async () => {
-    const h = harness();
-    const response = await h.send({ type, command: 'toggle' }, { tab: { id: 1 }, frameId: 0, url: 'https://music.youtube.com/' });
-    assert.equal(response.ok, false);
-  });
-}
 
 test('copy probes only the displayed Music tab and filters untrusted page data', async () => {
   const h = harness();

@@ -992,11 +992,23 @@ for (const [config, reason] of [[{ blocked: true }, 'autoplay-blocked'], [{ erro
   });
 }
 
-test('untrusted senders cannot execute playback code', async () => {
+test('only the Music main frame may dispatch or query player actions', async () => {
   const h = harness();
+  const rating = { command: 'like', trackId: 'aaaaaaaaaaa', rating: 'INDIFFERENT' };
+  const requests = [
+    { type: 'player-playback', command: 'toggle' },
+    { type: 'player-playback-result', pending: 1 },
+    { type: 'player-volume', command: 'mute' },
+    { type: 'player-rating', ...rating },
+    { type: 'player-rating-result', ...rating },
+  ];
   for (const sender of [{}, { tab: { id: 1 }, frameId: 1, url: 'https://music.youtube.com/' },
     { tab: { id: 1 }, frameId: 0, url: 'https://example.com/' }]) {
-    assert.equal((await h.player.send({ type: 'player-playback', command: 'play' }, sender)).ok, false);
+    for (const request of requests) {
+      const response = await h.player.send(request, sender);
+      assert.equal(response.ok, false, request.type);
+      assert.equal(response.error, 'Forbidden message', request.type);
+    }
   }
   assert.equal(h.player.scriptCalls.length, 0);
 });
