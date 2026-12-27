@@ -6,6 +6,7 @@
 - Hide setup prompts after pairing and show a single connection status with a compact Copy diagnostics button. The report includes the negotiated protocol version when available.
 - Recognize YouTube Music's centered miniplayer. Playback controls can work even when the extension can read the song and artwork but cannot find the classic player buttons.
 - Cancel a pending Play/Pause input if playback changes before dispatch. Keep ratings tied to the original song when a Dislike advances the queue.
+- Refresh popup and Stream Deck controls sooner after the player changes. Respond faster to rapid volume dial turns and compact menu openings while keeping the final volume check.
 - Preserve the player's volume curve and pre-mute level across wide and compact layouts.
 - Use YouTube Music's own queue controls when a narrow, background or minimized window cannot display the expansion menu. Check Repeat and Shuffle changes without waiting for the button to redraw. Recognize a one-time shuffle even when the miniplayer's Shuffle button stays off.
 - Reduce idle warnings for paused background players that can refresh on request. Commands still recheck stale state after 35 seconds.

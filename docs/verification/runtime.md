@@ -6,6 +6,7 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Control response times](#december-28-control-response-times) | Popup Play/Pause refreshed in 82 ms at the median. Dial steps spaced 25 ms apart reached the player in 17 ms. | Local Chromium player model and simulated Deck events. Three earlier inputs timed out during clock jumps. |
 | [Long idle and Shuffle](#december-28-long-idle-and-shuffle) | After 16 minutes minimized, a Chrome tab completed five mode changes. A separate fix confirmed one-time reorders on the miniplayer. | Windows Virtual Stream Deck and a two-song queue. Twelve-item reorder tests ran offline in Chromium and Firefox. |
 | [Development upgrades](#december-28-development-upgrades) | Stream Deck updated, removed and reinstalled the plugin. Firefox retained the original extension identity through signed builds 1.4.0.3 and 1.4.0.4. | Local Windows installs. Firefox used a separate profile. |
 | [Minimized windows](#december-27-minimized-windows) | Physical playback worked after 16 minutes on the earlier build. The follow-up passed Repeat and Shuffle on the minimized Chrome app, folded Firefox tab and Firefox preview. | Windows, signed-in players. The follow-up used Virtual Stream Deck with playback paused. |
@@ -41,6 +42,29 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 28 control response times
+
+Compared 1.4.1-dev builds `6a0f664` and `45d050a` with the same input sequences in Chromium 159. The extension and plugin ran against a local player model. Monotonic timestamps measured toolbar clicks to icon changes, simulated Deck events to the plugin's SDK WebSocket output, and bridge test inputs to player changes or acknowledgements. These exploratory times depend on polling and rendering phase. They exclude hardware display time and live Music playback.
+
+All times are in milliseconds. Each dial interval used six bursts of eight steps.
+
+| Measured endpoint | Inputs per build | Median before | Median after | p95 before | p95 after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Popup Play/Pause icon | 10 | 675.3 | 82.3 | 845.3 | 86.4 |
+| Popup Like icon | 10 | 761.6 | 61.3 | 847.0 | 64.2 |
+| Deck Play/Pause image | 24 | 136.8 | 106.2 | 142.8 | 128.3 |
+| Deck Like image | 24 | 125.6 | 85.9 | 126.5 | 112.0 |
+| Deck volume dial feedback | 24 | 126.3 | 104.6 | 128.7 | 107.8 |
+| Compact Repeat input | 24 | 93.3 | 12.6 | 94.8 | 14.3 |
+| Dial steps 60 ms apart | 48 | 66.7 | 13.3 | 117.0 | 16.1 |
+| Dial steps 25 ms apart | 48 | 106.7 | 17.2 | 121.2 | 26.2 |
+| Single volume input | 24 | 12.2 | 11.2 | 17.9 | 14.2 |
+| Single volume acknowledgement | 24 | 116.6 | 115.2 | 123.6 | 118.2 |
+
+The table uses complete successful runs. On the changed build, one of 168 individual inputs and one of 192 burst inputs timed out on the first attempt. The next burst run also lost one of 192 inputs. Each timeout coincided with a wall-clock advance of about 2.8 seconds relative to the monotonic clock. None changed the volume. Unchanged reruns completed all 168 individual and 192 burst inputs. The dispatch deadlines and final volume confirmation remained in effect.
+
+The separate automated checks passed 750 Node, 16 Python, 151 Chromium and 54 Firefox responsive tests. Local Firefox package validation checked 62 files.
 
 ### December 28 long idle and Shuffle
 
