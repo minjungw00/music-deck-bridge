@@ -1503,6 +1503,31 @@ test('an owned queue can confirm a mini command before the button repaints, only
   assert.deepEqual(await logs(), ['shuffle', 'replace']);
 });
 
+test('a mini Shuffle can reorder the original queue without enabling shuffle mode', async t => {
+  const { page, logs } = await openPlayer(t);
+  await installCompactQueue(page);
+  const results = await page.evaluate(async () => {
+    const bar = document.querySelector('ytmusic-miniplayer');
+    bar.insertAdjacentHTML('beforeend', '<div class="ytmusicPlayerControlsShuffleButton"><button aria-pressed="false">Shuffle</button></div>');
+    const button = bar.querySelector('.ytmusicPlayerControlsShuffleButton button');
+    const host = document.querySelector('ytmusic-player');
+    const results = [];
+    for (const change of ['reorder', 'replace-item', 'replace-queue']) {
+      button.onclick = () => {
+        log.push(change);
+        if (change === 'replace-queue') host.playerController.queue = { ...queue };
+        if (change === 'replace-item') row(0).videoId = 'ddddddddddd';
+        items.reverse();
+      };
+      const result = await sendCompact('shuffle');
+      results.push([result.ok, result.queueReordered, model.queue.shuffleEnabled]);
+    }
+    return results;
+  });
+  assert.deepEqual(results, [[true, true, false], [false, undefined, false], [false, undefined, false]]);
+  assert.deepEqual(await logs(), ['reorder', 'replace-item', 'replace-queue']);
+});
+
 test('a throttled confirmation timer gets a final observation within the command deadline', async t => {
   const { page, logs } = await openPlayer(t);
   const result = await page.evaluate(async () => {

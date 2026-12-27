@@ -44,6 +44,7 @@ When Music folds its classic controls or omits the small miniplayer's queue butt
 
 - Previous uses Music's own restart or navigation decision. At the beginning of the first song, stop without a retry. After a shortcut, require movement to the expected destination before any Play request.
 - Repeat and Shuffle keep the existing transaction and confirmation checks. If the original queue supplied the starting mode, check the mode on that same controller and queue after dispatch, even when the button has not repainted. An overdue confirmation timer may take a last reading inside the sender deadline. Never resend the input.
+- Some Music queues shuffle once without switching modes. Report a reorder only when the same queue contains the same items, including duplicates, in a different order. A second Shuffle can reorder the items again. It does not guarantee restoration of the original order.
 - Like and Dislike can use a pair of native buttons folded by Music's CSS. Require a known rating and both buttons enabled. If the small miniplayer omits the entire group, suggest widening the window. Never borrow another bar's buttons or call private account endpoints.
 
 ### Classic rating handler

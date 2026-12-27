@@ -29,15 +29,20 @@ function confirmedMode(type, before) {
     if (after?.owner === before.owner) return after.mode;
   }
 }
-function queueItems(owner) {
+function queueItems(route, previous) {
   try {
-    const items = owner.queue?.getItems?.();
+    // A miniplayer exposes the queue through its verified controller,
+    // while a classic bar can own it directly.
+    const queue = route.site?.queue ?? route.owner.queue;
+    if (previous && queue !== previous.queue) return null;
+    const items = queue?.getItems?.();
     if (!Array.isArray(items) || items.length < 2 || items.length > 2048) return null;
     // getItems may allocate new wrappers on every read. Unidentified
     // items must retain their object identity to count as a reordering.
-    return items.map(item => item?.playlistPanelVideoRenderer?.videoId ??
+    const order = items.map(item => item?.playlistPanelVideoRenderer?.videoId ??
       item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer?.videoId ??
       item?.videoId ?? item);
+    return { queue, order };
   } catch { return null; }
 }
 function reordered(before, after) {
@@ -167,7 +172,7 @@ export function scheduleQueueChange(player, control, { type, playlistId, expires
         }
       }
       // Some player variants shuffle locally without retaining an on/off mode.
-      const order = type === 'shuffle' && !mode ? queueItems(owner) : null;
+      const initial = type === 'shuffle' && !mode ? queueItems(before) : null;
       if (!matches()) return changed;
       if (!beforeDeadline(dispatchLimit)) return timeout;
       dispatched = true;
@@ -179,7 +184,9 @@ export function scheduleQueueChange(player, control, { type, playlistId, expires
         const after = observe(() => confirmedMode(type, before));
         if (after != null) {
           if (after !== mode) return { ok: true };
-          if (order && reordered(order, queueItems(owner))) return { ok: true, queueReordered: true };
+          if (initial && reordered(initial.order, queueItems(before, initial)?.order)) {
+            return { ok: true, queueReordered: true };
+          }
         }
         // A throttled timer can wake after the observation budget. Take
         // that last reading, but never extend the sender's hard deadline.
