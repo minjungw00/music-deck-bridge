@@ -1,13 +1,33 @@
-import { resolveBar, hidden, disabled, collapsed, ownsMenu, queueRoute, songLabels } from './dom.mjs';
+import { resolveBar, hidden, disabled, collapsed, ownsMenu, queueRoute, songLabels, apiFor, mediaFor } from './dom.mjs';
+import { siteQueue, queueMode } from './site.mjs';
 import { observe, sameOwner, samePlayer } from './state.mjs';
 import { ticks, deadlineGuard, wait } from './timing.mjs';
 import { compactMode } from './compact.mjs';
 
 export function readQueueControl(command, details = {}, scope = resolveBar()) {
-  const route = observe(() => queueRoute(command, details, scope) ??
-    compactMode(command, scope.bar, details) ?? null);
+  const route = observe(() => queueRoute(command, details, scope));
   if (route === undefined) details.button = 'missing';
+  // Opening an expansion menu requires a paint that hidden tabs may never
+  // get. Prefer a verified queue shortcut before touching that menu.
+  if (route === null || route?.opener) {
+    return observe(() => compactMode(command, scope.bar, details, route)) ?? route;
+  }
   return route;
+}
+
+function confirmedMode(type, before) {
+  const { bar, site } = before;
+  if (site) {
+    // A button may still display the previous value after a successful
+    // write. Only trust the queue which also supplied the starting state.
+    const current = siteQueue(apiFor(bar), mediaFor(bar));
+    if (current?.controller === site.controller && current.queue === site.queue) {
+      return queueMode(type, current.modes);
+    }
+  } else {
+    const after = readQueueControl(type);
+    if (after?.owner === before.owner) return after.mode;
+  }
 }
 function queueItems(owner) {
   try {
@@ -72,17 +92,17 @@ export function scheduleQueueChange(player, control, { type, playlistId, expires
   if (!target.playlistId && !target.videoId) target.pendingTrack = pendingTrack(target.bar);
   // Latch departures even while waiting behind another menu operation.
   // MAIN may also run without an isolated selection on older receivers.
-  const observe = () => {
+  const observePlaylist = () => {
     if (currentPlaylist() !== target.playlistId) target.changed = true;
   };
   const events = player.guarded ? [] : [
     [globalThis.navigation, 'currententrychange'], [globalThis, 'popstate'], [document, 'yt-navigate-finish'],
   ];
-  for (const [source, name] of events) source?.addEventListener?.(name, observe);
+  for (const [source, name] of events) source?.addEventListener?.(name, observePlaylist);
   const next = (control.menuDispatch || Promise.resolve())
     .then(changeQueueControl)
     .finally(() => {
-      for (const [source, name] of events) source?.removeEventListener?.(name, observe);
+      for (const [source, name] of events) source?.removeEventListener?.(name, observePlaylist);
     });
   control.menuDispatch = next.catch(() => {});
   return next;
@@ -154,13 +174,16 @@ export function scheduleQueueChange(player, control, { type, playlistId, expires
       if (before.invoke) before.invoke();
       else button.click();
       const deadline = ticks() + 1200;
-      while (ticks() < deadline && beforeDeadline(expires)) {
+      while (beforeDeadline(expires)) {
         if (!matches(true)) return changed;
-        const after = readQueueControl(type);
-        if (after?.owner === owner) {
-          if (after.mode !== mode) return { ok: true };
+        const after = observe(() => confirmedMode(type, before));
+        if (after != null) {
+          if (after !== mode) return { ok: true };
           if (order && reordered(order, queueItems(owner))) return { ok: true, queueReordered: true };
         }
+        // A throttled timer can wake after the observation budget. Take
+        // that last reading, but never extend the sender's hard deadline.
+        if (ticks() >= deadline) break;
         await wait();
       }
       return beforeDeadline(expires) ? { ok: false, reason: 'playback-unconfirmed' } : timeout;

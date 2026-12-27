@@ -1,4 +1,4 @@
-import { siteController } from './site.mjs';
+import { queueMode, siteController } from './site.mjs';
 import { adShowing, apiFor, compactClassic, disabled, mediaFor, transportButton } from './dom.mjs';
 import { isMini, compactMini, miniQueueGroups } from './miniplayer.mjs';
 
@@ -11,14 +11,13 @@ function handler(queue, key) {
   if (typeof fn === 'function') return fn;
 }
 
-function responsiveLayout(bar, command) {
+function responsiveLayout(bar, command, menuRoute) {
   if (!bar || disabled(bar) || transportButton('toggle', { bar }).status !== 'enabled' ||
       transportButton('next', { bar }).status !== 'enabled') return;
   if (isMini(bar)) {
     if (!compactMini(bar) || bar.querySelector(miniQueueGroups[command] + ', .ytMusicSmallViewportMiniplayerSeekForwardButton')) return;
   } else {
-    // A collapsed classic menu is preferred. Only a responsive CSS
-    // collapse qualifies here, not a hidden/disabled site action.
+    // The desktop control must be folded by the site stylesheet.
     const selector = command === 'prev' ? '.previous-button' : 'yt-icon-button.' + command + ':not(#expand-' + command + ')';
     const buttons = bar.querySelectorAll(selector);
     const button = buttons[0];
@@ -27,7 +26,10 @@ function responsiveLayout(bar, command) {
     if (command !== 'prev') {
       const opener = bar.querySelector('.expand-button');
       const expanded = bar.querySelector('#expand-' + command);
-      if ((opener && (disabled(opener) || opener.getClientRects().length)) || (expanded && disabled(expanded))) return;
+      if (menuRoute) {
+        if (opener !== menuRoute.opener || expanded !== menuRoute.button ||
+            bar.querySelectorAll('#expand-' + command).length !== 1) return;
+      } else if ((opener && (disabled(opener) || opener.getClientRects().length)) || (expanded && disabled(expanded))) return;
     }
     const group = button.closest(command === 'prev' ? '.left-controls-buttons' : '#right-controls');
     if (getComputedStyle(button).display !== 'none' &&
@@ -40,8 +42,8 @@ function queueRow(item) {
   return item?.playlistPanelVideoRenderer ?? item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
 }
 
-function compactPlayer(bar, command) {
-  if (!responsiveLayout(bar, command)) return;
+function compactPlayer(bar, command, menuRoute) {
+  if (!responsiveLayout(bar, command, menuRoute)) return;
   const movie = apiFor(bar), media = mediaFor(bar);
   const { controller, state } = siteController(movie, media) || {};
   const queue = controller?.queue;
@@ -87,18 +89,18 @@ export function compactPrevious(state, status) {
   if (invoke) return { status: 'enabled', input: 'navigate-shortcut', invoke, destination };
 }
 
-export function compactMode(command, bar, details) {
-  if (!bar || details.button !== (isMini(bar) ? 'missing' : 'hidden') ||
-      (isMini(bar) && details.buttonCount !== 0)) return;
-  const site = compactPlayer(bar, command);
+export function compactMode(command, bar, details, menuRoute) {
+  if (!bar || (!menuRoute && (isMini(bar) ? details.button !== 'missing' || details.buttonCount !== 0 :
+    details.button !== 'hidden'))) return;
+  const site = compactPlayer(bar, command, menuRoute);
   if (!site) return;
   const repeat = command === 'repeat';
-  const mode = repeat ? site.modes.repeatMode : site.modes.shuffleEnabled;
-  if (repeat ? !['NONE', 'ALL', 'ONE'].includes(mode) || bar.isRepeatButtonDisabled || bar.isLoopDisabled :
-    typeof mode !== 'boolean' || bar.isShuffleDisabled || bar.isShuffleButtonDisabled) return;
+  const mode = queueMode(command, site.modes);
+  if (mode == null || (repeat ? bar.isRepeatButtonDisabled || bar.isLoopDisabled :
+    bar.isShuffleDisabled || bar.isShuffleButtonDisabled)) return;
   if (repeat && document.activeElement?.matches('input,textarea,[contenteditable="true"]')) return;
   const invoke = handler(site.queue, repeat ? 'r' : 's');
   if (!invoke) return;
   details.button = 'enabled';
-  return { bar, owner: site.controller, mode, invoke };
+  return { bar, owner: site.controller, mode, invoke, site };
 }

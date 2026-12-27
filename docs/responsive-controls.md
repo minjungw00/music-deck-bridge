@@ -40,10 +40,10 @@ Explicit disablement, unplayable media and applicable site restrictions take pre
 
 ### Compact alternatives
 
-When Music folds its classic controls or omits the small miniplayer's queue buttons, [compact.mjs](../chrome-extension/player/compact.mjs) can invoke the site's registered Previous, Repeat and Shuffle handlers. It sends no keyboard events. Require the local player, its store and selected queue row to agree. Reject ads, casting, seek replacements, site restrictions and ambiguous ownership. Preserve button and menu priority. A missing handler leaves only that action unavailable.
+When Music folds its classic controls or omits the small miniplayer's queue buttons, [compact.mjs](../chrome-extension/player/compact.mjs) can invoke the site's registered Previous, Repeat and Shuffle handlers. It sends no keyboard events. Require the local player, its store and selected queue row to agree. Reject ads, casting, seek replacements, site restrictions and ambiguous ownership. Prefer visible buttons. Before opening a folded classic menu, prefer the verified queue handler so a background tab can act without waiting for a paint. Keep the menu as the fallback when the handler cannot be established.
 
 - Previous uses Music's own restart or navigation decision. At the beginning of the first song, stop without a retry. After a shortcut, require movement to the expected destination before any Play request.
-- Repeat and Shuffle keep the existing transaction and confirmation checks. A handler call alone cannot confirm a mode change.
+- Repeat and Shuffle keep the existing transaction and confirmation checks. If the original queue supplied the starting mode, check the mode on that same controller and queue after dispatch, even when the button has not repainted. An overdue confirmation timer may take a last reading inside the sender deadline. Never resend the input.
 - Like and Dislike can use a pair of native buttons folded by Music's CSS. Require a known rating and both buttons enabled. If the small miniplayer omits the entire group, suggest widening the window. Never borrow another bar's buttons or call private account endpoints.
 
 ### Classic rating handler
@@ -59,7 +59,7 @@ Music may advance the queue before a Dislike becomes visible. After a verified h
 Use a visible enabled control first. If the user already opened the menu, use the visible item and leave the menu alone. For a closed menu, require an enabled opener on the active root, evidence of the matching menu action and a known starting state. A menu marked `hidden` or `aria-hidden="true"` can identify a possible route even while a CSS transition leaves it rendered. Only a visible, enabled target can receive the action.
 
 1. Bind the player and song when Repeat or Shuffle enters the document's shared queue. If the API has no track ID, also check the original URL track ID, title, byline and media element for changes. A newly reported ID must agree with the captured URL ID or the existing source key. Keep this evidence local to the page. Read the mode when the request reaches the front. Pause stays independent.
-2. Open once and allow up to 480 ms within the dispatch deadline for the menu and item to become visible. Observe both closure attributes so that closing and reopening between checks cancels the request. Recheck the root, track, baseline, locks and exact menu item before dispatch.
+2. If no verified shortcut is available, open once and allow up to 480 ms within the dispatch deadline for the menu and item to become visible. Observe both closure attributes so that closing and reopening between checks cancels the request. Recheck the root, track, baseline, locks and exact menu item before dispatch.
 3. Mark the action dispatched immediately before the single click or API call. Confirm by reading the resulting state, even if the menu closes. Never fall through to another route after an uncertain response. Keep the existing bounded startup and buffering exceptions independent of layout recovery.
 4. In cleanup, release observers and the shared queue. Close only the same still-open menu this request opened, while the document and owner match, the deadline permits and the user has not interacted with it. Never steal focus, send Escape, click outside the player or reopen a menu to clean up. A cleanup failure cannot replay the action.
 

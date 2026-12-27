@@ -16,3 +16,19 @@ export function siteController(api, media) {
     return { controller, state };
   } catch { /* An incomplete component supplies no alternative route. */ }
 }
+
+// A queue object can survive changes to the immutable store snapshot.
+// Remember the owners, then read the current snapshot on each observation.
+export function siteQueue(api, media) {
+  const site = siteController(api, media);
+  const controller = site?.controller;
+  const queue = controller?.queue;
+  if (!queue || !controller.store || queue.store !== controller.store || !site.state?.queue) return;
+  return { controller, queue, modes: site.state.queue };
+}
+
+export function queueMode(command, modes) {
+  if (command === 'repeat') {
+    if (['NONE', 'ALL', 'ONE'].includes(modes?.repeatMode)) return modes.repeatMode;
+  } else if (typeof modes?.shuffleEnabled === 'boolean') return modes.shuffleEnabled;
+}

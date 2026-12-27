@@ -1423,6 +1423,77 @@ async function installCompactQueue(page, classic = false) {
   }, classic);
 }
 
+test('a folded classic menu that never paints uses the verified queue without opening it', async t => {
+  const { page, logs } = await openPlayer(t);
+  await installCompactQueue(page, true);
+  const result = await page.evaluate(async () => {
+    const bar = document.querySelector('ytmusic-player-bar');
+    const group = bar.querySelector('#right-controls');
+    group.style.display = 'block';
+    const direct = group.querySelectorAll(':scope > yt-icon-button');
+    document.querySelector('style').textContent += '#right-controls > yt-icon-button {display:none}';
+    const menu = group.querySelector('#expanding-menu');
+    menu.style.display = 'none';
+    group.querySelector('.expand-button').onclick = () => log.push('open');
+    bar.queue = queue;
+    bar.repeatMode = 'NONE';
+    bar.shuffleOn = false;
+    const events = [];
+    for (const type of ['repeat', 'shuffle']) {
+      const result = await sendCompact(type);
+      events.push([result.ok, model.queue.repeatMode, model.queue.shuffleEnabled]);
+    }
+    // The queue can advance while the hidden bar is still showing its old mode.
+    events.push([(await run({ type: 'state' })).repeatMode, (await run({ type: 'state' })).shuffleEnabled]);
+    menu.querySelector('#expand-repeat').disabled = true;
+    direct[1].disabled = true;
+    events.push([(await sendCompact('repeat')).ok, (await sendCompact('shuffle')).ok]);
+    return events;
+  });
+  assert.deepEqual(result, [[true, 'ALL', false], [true, 'ALL', true], ['ALL', true], [false, false]]);
+  assert.deepEqual(await logs(), ['repeat', 'shuffle']);
+});
+
+test('an owned queue can confirm a mini command before the button repaints, only on the original player', async t => {
+  const { page, logs } = await openPlayer(t);
+  await installCompactQueue(page);
+  const outcomes = await page.evaluate(async () => {
+    const bar = document.querySelector('ytmusic-miniplayer');
+    bar.insertAdjacentHTML('beforeend', '<div class="ytmusicPlayerControlsShuffleButton"><button aria-pressed="false">Shuffle</button></div>');
+    const button = bar.querySelector('.ytmusicPlayerControlsShuffleButton button');
+    const host = document.querySelector('ytmusic-player');
+    button.onclick = () => { log.push('shuffle'); model.queue.shuffleEnabled = true; };
+    const first = await sendCompact('shuffle');
+    const second = await sendCompact('shuffle');
+    model.queue.shuffleEnabled = false;
+    button.onclick = () => {
+      log.push('replace');
+      host.playerController.queue = { ...queue };
+      model.queue.shuffleEnabled = true;
+      button.ariaPressed = 'true';
+    };
+    const replaced = await sendCompact('shuffle');
+    return [first.ok, second.ok, replaced.ok];
+  });
+  assert.deepEqual(outcomes, [true, false, false]);
+  assert.deepEqual(await logs(), ['shuffle', 'replace']);
+});
+
+test('a throttled confirmation timer gets a final observation within the command deadline', async t => {
+  const { page, logs } = await openPlayer(t);
+  const result = await page.evaluate(async () => {
+    const timer = window.setTimeout;
+    window.setTimeout = (callback, delay) => timer(callback, delay === 80 ? 1300 : delay);
+    bar.querySelector('.wide.shuffle').onclick = () => {
+      log.push('shuffle');
+      timer(() => { bar.shuffleOn = true; }, 20);
+    };
+    return run({ type: 'shuffle', expiresAt: Date.now() + 3000 });
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(await logs(), ['shuffle']);
+});
+
 for (const classic of [true, false]) test('compact ' + (classic ? 'classic' : 'mini') +
     ' uses the owning Music commands for restart, previous and queue modes', async t => {
   const { page, width, logs } = await openPlayer(t);

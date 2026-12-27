@@ -1,4 +1,4 @@
-import { siteController } from './site.mjs';
+import { siteQueue, queueMode } from './site.mjs';
 import { isMini, miniSelector, miniControls, miniTitle, miniArtist, miniMode } from './miniplayer.mjs';
 
 export const barSelector = 'ytmusic-player-bar, ' + miniSelector;
@@ -193,11 +193,10 @@ export function queueRoute(command, details, { bar, ambiguous }) {
     const { button } = route;
     Object.assign(details, controlDiagnostic(route));
     if (!button) return null;
-    const site = siteController(apiFor(bar), mediaFor(bar));
-    const queue = site && site.controller.queue?.store === site.controller.store ? site.state?.queue : undefined;
-    const mode = miniMode(command, button, queue);
+    const site = siteQueue(apiFor(bar), mediaFor(bar));
+    const mode = miniMode(command, button, site?.modes);
     if (mode == null) { details.button = 'missing'; return null; }
-    return { bar, button, owner: bar, mode };
+    return { bar, button, owner: bar, mode, site: queueMode(command, site?.modes) === mode ? site : undefined };
   }
   const buttons = [...(bar?.querySelectorAll(`yt-icon-button.${command}, #expand-${command}`) || [])];
   const visible = buttons.filter(item => !hidden(item));
@@ -217,7 +216,7 @@ export function queueRoute(command, details, { bar, ambiguous }) {
       opener = menuOpener(bar);
       if (!opener || hidden(opener)) continue;
     }
-    const lock = disabledBy(button) || (opener && disabledBy(opener));
+    const lock = disabledBy(button) || (opener && (disabledBy(opener) || buttons.some(disabled)));
     if (locked || lock) {
       details.button = 'disabled';
       details.disabledBy = locked || lock === 'button' ? 'button' : 'ancestor';
