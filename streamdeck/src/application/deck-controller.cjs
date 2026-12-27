@@ -13,7 +13,9 @@ function createDeckController({ displayed, commands, session, ports, players, br
   function controlPlayer(context, type, amount = 0, dialTicks) {
     const { commands } = current();
     const item = displayed.get(context);
-    void commands.request(type, amount, { action: item, dialTicks }).then(ok => {
+    const options = { action: item };
+    if (dialTicks !== undefined) options.dialTicks = dialTicks;
+    void commands.request(type, amount, options).then(ok => {
       if (ok === false && commands === current().commands && displayed.get(context) === item) output.send({ event: 'showAlert', context });
     });
   }
