@@ -35,7 +35,14 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
   }
   function playbackTrace(request, stage, result) {
     if (tracePlayback && (request.type === 'toggle' || isVolumeCommand(request.type))) {
-      log(`Playback trace ${JSON.stringify({ id: request.id, stage, type: request.type, ...(result ? { result } : {}) })}`);
+      const { id, type, dialTicks, amount } = request;
+      const trace = { id, stage, type };
+      if (stage === 'bridge-queued' && type === 'volume_delta' && Number.isSafeInteger(dialTicks)) {
+        trace.dialTicks = dialTicks;
+        trace.amount = amount;
+      }
+      if (result) trace.result = result;
+      log(`Playback trace ${JSON.stringify(trace)}`);
     }
   }
   function flushBrowserRequest() {
@@ -93,7 +100,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const available = type === 'repeat' ? Boolean(state?.repeatMode) : typeof state?.shuffleEnabled === 'boolean';
     return supports(type) && (stale(state) ? canRefresh(state) : available) ? '' : `${type}-unavailable`;
   }
-  async function requestPlayerCommand(type, amount = 0, { playerKey, action } = {}) {
+  async function requestPlayerCommand(type, amount = 0, { playerKey, action, dialTicks } = {}) {
     if (!isBrowserCommand(type)) return false;
     const session = getSession();
     const popup = Boolean(playerKey);
@@ -148,7 +155,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
     const timeout = isQueue && !queueStartup ? 4000 : 45000;
     const request = {
-      id: newId(), type, amount, promise, resolve, result: feedback.queued(),
+      id: newId(), type, amount, dialTicks, promise, resolve, result: feedback.queued(),
       target, issuedAt, duplicateOf, gapUntil,
       route: restoredTab ? 'restored' : target.cold ? 'startup' : 'live',
       restoredId: restoredTab ? target.tabId : undefined,

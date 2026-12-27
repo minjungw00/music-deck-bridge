@@ -10,10 +10,10 @@ function createDeckController({ displayed, commands, session, ports, players, br
   const current = () => browsers?.current ?? { commands, session, players };
   const inspector = createInspectorController({ displayed, current, browsers, ports, output, onChange, openStore, version, now });
 
-  function controlPlayer(context, type, amount = 0) {
+  function controlPlayer(context, type, amount = 0, dialTicks) {
     const { commands } = current();
     const item = displayed.get(context);
-    void commands.request(type, amount, { action: item }).then(ok => {
+    void commands.request(type, amount, { action: item, dialTicks }).then(ok => {
       if (ok === false && commands === current().commands && displayed.get(context) === item) output.send({ event: 'showAlert', context });
     });
   }
@@ -46,8 +46,8 @@ function createDeckController({ displayed, commands, session, ports, players, br
       if (type) controlPlayer(e.context, type);
     } else if (e.event === 'dialRotate') {
       const ticks = Number(e.payload?.ticks) || 0;
-      if (kind === 'volume' && ticks !== 0) {
-        controlPlayer(e.context, 'volume_delta', limit(ticks * volumeStep(e.context), -100, 100));
+      if (kind === 'volume' && Number.isSafeInteger(ticks) && ticks !== 0) {
+        controlPlayer(e.context, 'volume_delta', limit(ticks * volumeStep(e.context), -100, 100), ticks);
       }
       if (kind === 'trackdial' && Number.isSafeInteger(ticks) && ticks !== 0) {
         const count = Math.min(Math.abs(ticks), 5);

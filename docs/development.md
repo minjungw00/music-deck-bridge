@@ -127,9 +127,13 @@ Use matching development builds of both components for browser selection. The Wi
 
 ### Tracing volume inputs
 
+For a volume dial turn, the development plugin records signed SDK `dialTicks` and the requested percentage-point change (`amount`) on the `bridge-queued` line. One event can carry several ticks. Compare positive and negative tick totals separately, then check each command ID for delivery and result. These fields describe input reported by Stream Deck, not the physical movement itself.
+
 In matching development builds, correlate the command ID in the plugin's `Playback trace` lines with the extension background console's `extension-received` and `volume-result` events. The latter shows the action, mute flags, displayed levels, intended slider target and number of slider writes. An ignored unmute can have a target but zero writes. A blocked step does not run later. Check the current mute state before retrying the toggle, or set an explicit level.
 
-**한국어** 개발 버전에서 플러그인의 `Playback trace`와 확장 백그라운드 콘솔의 `extension-received`, `volume-result`를 같은 명령 ID로 대조하세요. `before`와 `after`는 표시 음량이고 `target`은 목표 음량, `writes`는 슬라이더에 쓴 횟수입니다. `blocked`로 거부된 증감은 나중에 실행되지 않습니다. 음소거 상태를 확인한 뒤 다시 해제하거나 음량을 직접 지정하세요.
+**한국어** 개발용 플러그인은 음량 다이얼을 돌리면 `bridge-queued`에 Stream Deck이 보고한 회전 방향과 칸 수(`dialTicks`), 요청한 음량 증감 폭(`amount`, %p)을 기록합니다. 여러 칸이 한 이벤트로 묶일 수 있으므로 양수와 음수의 합을 각각 비교한 뒤 명령 ID별 전달과 결과를 확인하세요. 실제 손으로 돌린 칸 수는 이 로그만으로 확인할 수 없습니다.
+
+플러그인의 `Playback trace`와 확장 백그라운드 콘솔의 `extension-received`, `volume-result`를 같은 명령 ID로 대조하세요. `before`와 `after`는 표시 음량이고 `target`은 목표 음량, `writes`는 슬라이더에 쓴 횟수입니다. `blocked`로 거부된 증감은 나중에 실행되지 않습니다. 음소거 상태를 확인한 뒤 다시 해제하거나 음량을 직접 지정하세요.
 
 ## Browser integration regression
 

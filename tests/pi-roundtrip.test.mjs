@@ -297,6 +297,30 @@ for (const protectedManifest of [false, true]) {
     }
     await browserCommand('open', 'open', 1);
     await browserCommand('toggle', 'toggle', 1);
+    // Equal adjacent turns are separate events. A multi-tick event is one command.
+    const turns = [1, 1, 1, 0, 0.5, -2, -1];
+    const start = output.length;
+    for (const ticks of turns) send('dialRotate', 'volume', { ticks });
+    send('dialDown', 'volume');
+    const expected = [];
+    for (const ticks of [1, 1, 1, -2, -1]) {
+      const { commands: [delta] } = await post('/browser-listen', { token });
+      assert.equal(delta.type, 'volume_delta');
+      assert.equal(delta.amount, ticks * 2);
+      assert.equal('dialTicks' in delta, false);
+      expected.push({ id: delta.id, stage: 'bridge-queued', type: delta.type, dialTicks: ticks, amount: delta.amount });
+      await post('/browser-result', { token, id: delta.id, ok: true });
+    }
+    const { commands: [press] } = await post('/browser-listen', { token });
+    assert.equal(press.type, 'mute');
+    await post('/browser-result', { token, id: press.id, ok: true });
+    const traces = () => [...output.slice(start).matchAll(/Playback trace (\{[^\n]+\})/g)].map(m => JSON.parse(m[1]));
+    if (JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version.endsWith('-dev')) {
+      await waitFor(() => traces().some(row => row.id === press.id && row.stage === 'bridge-result'));
+      assert.deepEqual(traces().filter(row => 'dialTicks' in row), expected);
+    } else {
+      assert.deepEqual(traces(), []);
+    }
     // A whole-browser exit may lose tab-close notifications. Reconnecting with
     // the current inventory must discard a formerly preferred PWA immediately.
     await post('/sync', { token, clientId: 99, state: { ...state, standalone: true, playing: false } });
