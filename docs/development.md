@@ -117,11 +117,11 @@ The review ZIP contains its own package files. After extraction, `npm ci` and `n
 
 Use matching development builds of both components for browser selection. The Windows plugin retains one pairing per browser. Select **Control browser** in any action’s settings to change the target for all keys and dials. Use an isolated test profile and bridge for comparisons.
 
-- Chrome, Edge, Brave, Vivaldi and Opera use the extracted Chromium ZIP or the `chrome-extension/` directory. Load it from the browser's extensions page. Before entering a PIN, verify **Browser to launch after pairing**. Some browsers identify themselves as Chrome. To correct a wrong browser identity, unpair that profile and pair it under the correct name.
+- Chrome, Edge, Brave, Vivaldi and Opera use the extracted Chromium ZIP or the `chrome-extension/` directory. Load it from the browser's extensions page. Enter the PIN in the extension running in the intended browser. Check the name shown after pairing. If the name is wrong, unpair that profile, use **Specify browser** in Stream Deck and generate a new PIN. Use the same option to replace a registration after reinstalling the extension.
 - Firefox 128+ uses the separate unsigned Firefox ZIP. Extract it and load its `manifest.json` through `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on**. Grant access to the Music site and loopback bridge. Temporary loading ends on browser restart. Use this build for development only.
 - The launcher checks standard Windows installation paths. Start the paired profile manually for a custom installation or a non-default profile. Check [runtime verification](verification/runtime.md#december-23-browser-compatibility) for tested configurations.
 
-**한국어** 브라우저별로 한 프로필씩 연결합니다. 모든 키와 다이얼이 공유하는 **제어 대상**은 액션 설정에서 전환합니다. Chromium 계열은 Chrome ZIP을 풀어 로드하고 PIN 입력 전에 **연결 후 실행할 브라우저**를 확인하세요. Firefox는 별도 ZIP을 풀고 `about:debugging#/runtime/this-firefox`에서 `manifest.json`을 임시로 로드하세요. 브라우저를 다시 시작하면 임시 설치가 종료됩니다.
+**한국어** 브라우저별로 한 프로필씩 연결합니다. 모든 키와 다이얼이 공유하는 **제어 대상**은 액션 설정에서 전환합니다. Chromium 계열은 Chrome ZIP을 풀어 로드하고 해당 브라우저에서 PIN을 입력하세요. 표시된 이름이 잘못됐다면 그 프로필의 연결을 해제한 뒤 Stream Deck의 **브라우저 직접 지정**에서 실제 브라우저를 선택하고 새 PIN을 발급하세요. Firefox는 별도 ZIP을 풀고 `about:debugging#/runtime/this-firefox`에서 `manifest.json`을 임시로 로드하세요. 브라우저를 다시 시작하면 임시 설치가 종료됩니다.
 
 ### Tracing volume inputs
 

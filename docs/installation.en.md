@@ -118,6 +118,8 @@ The files are written to `dist/` with the same names as release packages. Stream
 
 ## Pairing
 
+**1.4.1-dev builds** detect the browser. Enter the PIN in that browser’s popup. After pairing, the popup hides installation and PIN controls and shows the registered browser name. See [pairing help](troubleshooting.md#connection-and-pairing--연결과-pin) to correct the name or replace a pairing.
+
 **Multiple browsers in 1.4.0**
 
 - If you see `site-access-required`, open a YouTube Music tab and check the extension’s site access. In Firefox, right-click the Music Deck Bridge icon and allow access to **music.youtube.com** at all times. Once the browser confirms access, the active warning clears and the recent error stays in the history. A valid pairing needs no new PIN.
@@ -145,7 +147,7 @@ Reinstalling the Chrome extension removes its local pairing token even if the pl
 
 ### Version compatibility
 
-Connection status shows both application versions and the negotiated protocol. Different application versions can communicate when their protocols are compatible. If an incompatibility message appears, update the component named in the message. Compatible replacement reuses the existing credentials; protocol mismatch does not require a new PIN. See the [compatibility policy](protocol.md).
+In 1.4.0, connection status shows both application versions and the negotiated protocol. The 1.4.1-dev popup shows protocol details only for legacy or incompatible connections. Use **Copy diagnostics** to check the negotiated version on a working connection. Different application versions can communicate when their protocols are compatible. If an incompatibility message appears, update the component named in the message. Compatible replacement reuses the existing credentials; protocol mismatch does not require a new PIN. See the [compatibility policy](protocol.md).
 
 ### Custom port
 

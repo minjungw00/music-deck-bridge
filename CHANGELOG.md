@@ -2,6 +2,8 @@
 
 ## v1.4.1-dev — Unreleased
 
+- Enter a PIN in the browser you want to pair. The extension detects the browser. The updated plugin protects existing registrations and lets you specify the browser for one PIN in Stream Deck.
+- Hide setup prompts after pairing and show a single connection status with a compact Copy diagnostics button. The report includes the negotiated protocol version when available.
 - Recognize YouTube Music's centered miniplayer. Playback controls can work even when the extension can read the song and artwork but cannot find the classic player buttons.
 - Cancel a pending Play/Pause input if playback changes before dispatch. Keep ratings tied to the original song when a Dislike advances the queue.
 - Preserve the player's volume curve and pre-mute level across wide and compact layouts.

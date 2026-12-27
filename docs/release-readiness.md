@@ -13,7 +13,7 @@ See the [installation guides](installation.en.md) and [changelog](../CHANGELOG.m
 
 ## Current validation
 
-- **1.4.1-dev** has [draft changes](../CHANGELOG.md) and [store update notes](../store-assets/drafts/v1.4.1/README.md). The [long idle and Shuffle checks](verification/runtime.md#december-28-long-idle-and-shuffle) and [local upgrade checks](verification/runtime.md#december-28-development-upgrades) cover the latest changes. The current development XPI is 1.4.0.4. No stable 1.4.1 packages have been published.
+- **1.4.1-dev** has [draft changes](../CHANGELOG.md) and [store update notes](../store-assets/drafts/v1.4.1/README.md). The [long idle and Shuffle checks](verification/runtime.md#december-28-long-idle-and-shuffle) and [local upgrade checks](verification/runtime.md#december-28-development-upgrades) precede the popup and pairing changes. Signed development XPI 1.4.0.4 does not include those changes. No stable 1.4.1 packages have been published.
 - Tag `v1.4.0` resolves to `9fdb99b281b5`. Windows and Ubuntu CI passed. The plugin and Chromium ZIP use Windows CI bytes. The signed XPI matches the maintainer-supplied package. [Checksums and download checks](verification/releases.md#v140)
 - Development testing covered signed-in Chrome and Firefox sessions, Virtual Stream Deck and maintainer-operated Stream Deck + controls. [Runtime scope](verification/runtime.md#current-evidence)
 - Windows Firefox 162.0.2 passed [local installation of 1.4.0 and upgrade to the signed 1.4.1-dev build](verification/runtime.md#december-27-signed-firefox-upgrade) (manifest 1.4.0.2), including restart, removal and reinstallation.

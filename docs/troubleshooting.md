@@ -18,9 +18,13 @@ In 1.4.0, closing the browser stops extension contact. **Waiting for the browser
 
 1.4.0에서 브라우저를 닫으면 확장 프로그램의 응답이 끊깁니다. **응답 대기 중**이면 플러그인에 연결 정보가 남아 있으므로 새 PIN이 필요 없습니다. **YouTube Music 실행** 버튼으로 다시 여세요. 이미 열려 있다면 연결한 프로필, 확장 프로그램 활성화 여부와 포트를 확인하세요.
 
-Use **Control browser** to switch between paired browsers without a PIN. **Setup guide** opens the store. If a browser is missing, pair it with its own PIN. Check the browser name in the extension before pairing, as reusing an existing name replaces that pairing and clears its saved track.
+Use **Control browser** to switch between paired browsers without a PIN. **Setup guide** opens the store. If a browser is missing, pair it with its own PIN. In 1.4.0, check the browser name in the extension before pairing, as reusing an existing name replaces that pairing and clears its saved track.
 
-**제어 대상**에서 연결한 브라우저를 PIN 없이 전환하세요. **설치 안내**는 스토어를 열 때 사용합니다. 목록에 없는 브라우저는 별도 PIN으로 연결하세요. 같은 브라우저 이름으로 다시 연결하면 해당 연결과 저장된 곡이 초기화되므로 PIN 입력 전에 확장 팝업의 브라우저 이름을 확인하세요.
+**제어 대상**에서 연결한 브라우저를 PIN 없이 전환하세요. **설치 안내**는 스토어를 열 때 사용합니다. 목록에 없는 브라우저는 별도 PIN으로 연결하세요. 1.4.0에서는 같은 브라우저 이름으로 다시 연결하면 해당 연결과 저장된 곡이 초기화되므로 PIN 입력 전에 확장 팝업의 브라우저 이름을 확인하세요.
+
+**1.4.1-dev** detects the browser automatically. If the popup shows the wrong name after pairing, unpair that profile first. If pairing was refused because a name was taken, leave the existing connection in place. In the Stream Deck action settings, open **Specify browser**, select the actual browser and generate a new PIN. Pairing with this PIN replaces any existing connection and saved track for the specified browser only. Use matching builds for conflict protection.
+
+**1.4.1-dev**에서는 브라우저를 자동으로 감지합니다. 연결 후 이름이 잘못 표시됐다면 해당 프로필의 연결을 먼저 해제하세요. 이름이 겹쳐 연결이 거부된 경우에는 기존 연결을 유지하세요. Stream Deck 액션 설정의 **브라우저 직접 지정**에서 실제 브라우저를 선택하고 새 PIN을 발급하세요. 이 PIN으로 연결에 성공하면 지정한 브라우저의 기존 연결과 저장된 곡만 초기화됩니다. 자동 감지 시 기존 연결을 보호하려면 양쪽 모두 업데이트해야 합니다.
 
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |
