@@ -20,7 +20,7 @@ The isolated metadata reader and the self-contained MAIN function both use `play
 
 ## State and available actions
 
-For each action compute an observed value, a route (`api`, `button`, `menu` or `none`) and a reason when unavailable. Polling, reconnection and popup rendering are read-only. Recompute the route immediately before input.
+For each action compute an observed value, a route (`api`, `button`, `menu`, `shortcut` or `none`) and a reason when unavailable. Polling, reconnection and popup rendering are read-only. Recompute the route immediately before input.
 
 | Action | Read and dispatch | Confirm |
 | --- | --- | --- |
@@ -32,21 +32,19 @@ For each action compute an observed value, a route (`api`, `button`, `menu` or `
 | Mute, volume keys and dial | Prefer the same Music percentage controller across layouts. Keep the classic slider and compact menu paths. Resolve the miniplayer hover range only through an enabled trigger. | Confirm the percentage and mute state. Bind restoration to the same media, track and gain. |
 | Open | Keep the existing browser and tab selection policy. | Tab open or focus only. Never issue Play. |
 
-Only MAIN can resolve Music's player controller. Require one matching player API and a consistent store when available. On the compact miniplayer without volume controls, use the store percentage only with an enabled transport group, a ready controller, a single loaded media target and consistent mute evidence. Publish zero while muted and retain the underlying level. Otherwise an absent, hidden or ambiguous slider leaves the live percentage unknown.
+Only MAIN can resolve Music's player controller. Require one matching player API and a consistent store when available. On the compact miniplayer without volume controls and the classic mobile layout with a folded volume group, use the store percentage only with an enabled transport group, a ready controller, a single loaded media target and consistent mute evidence. Publish zero while muted and retain the underlying level. Otherwise an absent, hidden or ambiguous slider leaves the live percentage unknown.
 
 A raw range write requires an explicitly linear site configuration and a matching unmuted gain reading. A missing gain or one coincidentally matching percentage cannot establish a conversion. Keep the classic slider event separate from the native range input.
 
 Explicit disablement, unplayable media and applicable site restrictions take precedence over alternatives. Keep each action independent. A missing rating or queue control cannot block Pause.
 
-### Routes that need site validation
+### Compact alternatives
 
-| Missing control | Evidence required before enabling an alternative |
-| --- | --- |
-| Previous | Compare a candidate player API or compact navigation control with the normal button at the start and middle of a track and at the beginning of the queue. Require the same restart, navigation and disabled behavior. Seeking to zero alone does not implement Previous. |
-| Like or Dislike | Verify that a compact action belongs to the current song, exposes the current rating and supports both applying and undoing it. Reject unrelated list items and stale menus. Verify Dislike on a fixture that advances immediately. Do not call private account endpoints. |
-| Repeat or Shuffle without a menu opener | Require a verified operation on the active queue with the same mode transitions or reorder behavior. A readable property does not imply that assigning to it updates the queue. |
+When Music folds its classic controls or omits the small miniplayer's queue buttons, [compact.mjs](../chrome-extension/player/compact.mjs) can invoke the site's registered Previous, Repeat and Shuffle handlers. It sends no keyboard events. Require the local player, its store and selected queue row to agree. Reject ads, casting, seek replacements, site restrictions and ambiguous ownership. Preserve button and menu priority. A missing handler leaves only that action unavailable.
 
-Until a route passes these checks, report the affected action as unavailable and suggest widening the Music window only when the control is hidden. Keep unrelated controls usable.
+- Previous uses Music's own restart or navigation decision. At the beginning of the first song, stop without a retry. After a shortcut, require movement to the expected destination before any Play request.
+- Repeat and Shuffle keep the existing transaction and confirmation checks. A handler call alone cannot confirm a mode change.
+- Like and Dislike can use a pair of native buttons in a group folded by Music's CSS on the active bar. Require a known rating, both buttons enabled and the usual track and result checks. Reject explicit locks, conflicting renderer targets and incomplete pairs. If the small layout omits the entire group, suggest widening the window. Never borrow another bar's buttons or call private account endpoints.
 
 ## Compact menu transaction
 

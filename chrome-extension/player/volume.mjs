@@ -1,6 +1,6 @@
 import { adShowing, activeBar, mediaFor, apiFor, muteControl, transportButton,
-  volumeControlTarget, displayedVolume, isVolumeSlider } from './dom.mjs';
-import { isMini } from './miniplayer.mjs';
+  volumeControlTarget, displayedVolume, isVolumeSlider, foldedClassicVolume } from './dom.mjs';
+import { isMini, compactMini } from './miniplayer.mjs';
 import { ticks, deadlineGuard } from './timing.mjs';
 import { siteController } from './site.mjs';
 
@@ -49,8 +49,9 @@ function linearRange(state, base) {
 
 function compactVolume(bar, before, controller) {
   try {
-    return !!bar.querySelector('.ytMusicSmallViewportMiniplayerPlayPauseButton') &&
-      !bar.querySelector('.ytMusicMiniPlayerVolumePopup, .ytMusicMiniPlayerMuteButton') &&
+    const folded = isMini(bar) ? compactMini(bar) &&
+      !bar.querySelector('.ytMusicMiniPlayerVolumePopup, .ytMusicMiniPlayerMuteButton') : foldedClassicVolume(bar);
+    return folded &&
       transportButton('toggle', { bar }).status === 'enabled' &&
       !before.api.closest('[inert],[disabled],[aria-disabled="true"]') &&
       !adShowing() && !(before.api.getAdState?.() > 0) && controller.playerApi.isReady?.() === true &&
@@ -79,8 +80,9 @@ export function volumeRoutes(bar) {
   const mini = isMini(bar);
   // The small variant intentionally omits both controls. Require positive
   // ownership, a live player and the known compact layout for that exception.
-  const compact = consistent && mini && status === 'missing' && !route.count && !slider.count &&
-    compactVolume(bar, before, controller);
+  const folded = mini ? status === 'missing' && !route.count && !slider.count :
+    status === 'hidden' && volumeStatus === 'hidden';
+  const compact = consistent && folded && compactVolume(bar, before, controller);
   if (compact) {
     volumeStatus = 'enabled';
     if (level > 0) status = 'enabled';

@@ -1,4 +1,5 @@
 import { siteController } from './site.mjs';
+import { compactPrevious } from './compact.mjs';
 import { resolveBar, mediaFor, apiFor, adShowing, disabled, transportButton } from './dom.mjs';
 
 // The site mounts independent controls at different times. A property
@@ -156,7 +157,11 @@ export function transportRoute(type, state, held = false) {
   const match = transportButton(type, state);
   const { button } = match;
   const navigation = type === 'next' || type === 'prev';
-  if (navigation) return { ...match, input: 'navigate-button' };
+  if (navigation) {
+    const route = type === 'prev' && !button && observe(() => compactPrevious(state, match.status));
+    if (route) return route;
+    return { ...match, input: 'navigate-button' };
+  }
   const explicit = (button ? state.playing : match.barOnly ||
     (match.status === 'missing' && observe(() => independentPlayback(state), false))) && canUsePlaybackApi(state);
   if (!button && !explicit) return match;

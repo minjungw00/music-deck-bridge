@@ -77,11 +77,17 @@ export function observePlayback(type, before, recoverBufferedPause, currentTime)
 
 // Recovery is single-use per destination. Only record a Play after an
 // actual input. The monitor never clicks or calls a player API.
-export function observeNavigation(type, before) {
+export function observeNavigation(type, before, destination) {
   let navigated = false, recoveryStarted = false, observedPlaying = false;
   const paused = navigationPauseGuard(before);
   const played = new Set();
   return (after, { seeked, canPlay }) => {
+    // A shortcut may be ignored. A subsequent, unrelated navigation
+    // must never authorize Play on the user's new selection.
+    if (destination && after.videoId !== destination) {
+      if (after.videoId && after.videoId !== before.videoId) return 'player-changed';
+      return paused(after) ? 'command-superseded' : undefined;
+    }
     navigated ||= Boolean((before.key && after.key && before.key !== after.key) ||
       (Number.isInteger(before.index) && Number.isInteger(after.index) && before.index !== after.index) ||
       (before.key === after.key && type === 'prev' && after.time < 2 && (after.time < before.time || seeked)));
@@ -90,7 +96,7 @@ export function observeNavigation(type, before) {
     if (paused(after) || (observedPlaying && !after.playing && samePlayer(before, after))) {
       return 'command-superseded';
     }
-    if (after.playing || !after.ready || played.size >= 2) return;
+    if ((destination && !navigated) || after.playing || !after.ready || played.size >= 2) return;
     const key = JSON.stringify([after.key, after.index]);
     if (played.has(key) || !canPlay()) return;
     played.add(key);

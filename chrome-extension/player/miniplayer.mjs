@@ -3,21 +3,28 @@
 // titles, artwork controls, or the seek buttons used for podcasts.
 export const miniSelector = 'ytmusic-miniplayer[slot="player-bar"], ytmusic-miniplayer.top-player-bar';
 export const isMini = bar => bar?.localName === 'ytmusic-miniplayer';
+export const compactMini = bar => isMini(bar) &&
+  !!bar.querySelector('.ytMusicSmallViewportMiniplayerPlayPauseButton') &&
+  !bar.querySelector('.ytmusicPlayerControlsPlayPauseButton');
+export const miniQueueGroups = {
+  prev: '.ytmusicPlayerControlsPreviousButton',
+  repeat: '.ytmusicPlayerControlsRepeatButton',
+  shuffle: '.ytmusicPlayerControlsShuffleButton',
+};
 export const miniControls = {
   toggle: '.ytmusicPlayerControlsPlayPauseButton button, .ytMusicSmallViewportMiniplayerPlayPauseButton button',
-  prev: '.ytmusicPlayerControlsPreviousButton button',
+  prev: miniQueueGroups.prev + ' button',
   next: '.ytmusicPlayerControlsNextButton button, .ytMusicSmallViewportMiniplayerNextButton button',
   mute: '.ytMusicMiniPlayerMuteButton button',
   volume: '.ytMusicMiniPlayerVolumePopup input[type="range"]',
-  repeat: '.ytmusicPlayerControlsRepeatButton button',
-  shuffle: '.ytmusicPlayerControlsShuffleButton button',
+  repeat: miniQueueGroups.repeat + ' button',
+  shuffle: miniQueueGroups.shuffle + ' button',
 };
 export const miniTitle = '.ytmusicTrackInfoTitle';
 export const miniArtist = '.ytmusicTrackInfoBylineItem';
 export const miniActions = '.ytMusicMiniPlayerActionBar, yt-video-action-bar-view-model';
 
-// The queue is read-only here. An enabled Music button must still
-// authorize and perform the action, including remote playback rules.
+// Check the visible button against the queue without writing to the store.
 export function miniMode(command, button, queue) {
   const pressed = button.getAttribute('aria-pressed');
   if (pressed != null && !['true', 'false'].includes(pressed)) return;

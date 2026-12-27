@@ -1,9 +1,11 @@
 import { resolveBar, hidden, disabled, collapsed, ownsMenu, queueRoute, songLabels } from './dom.mjs';
 import { observe, sameOwner, samePlayer } from './state.mjs';
 import { ticks, deadlineGuard, wait } from './timing.mjs';
+import { compactMode } from './compact.mjs';
 
 export function readQueueControl(command, details = {}, scope = resolveBar()) {
-  const route = observe(() => queueRoute(command, details, scope));
+  const route = observe(() => queueRoute(command, details, scope) ??
+    compactMode(command, scope.bar, details) ?? null);
   if (route === undefined) details.button = 'missing';
   return route;
 }
@@ -149,7 +151,8 @@ export function scheduleQueueChange(player, control, { type, playlistId, expires
       if (!matches()) return changed;
       if (!beforeDeadline(dispatchLimit)) return timeout;
       dispatched = true;
-      button.click();
+      if (before.invoke) before.invoke();
+      else button.click();
       const deadline = ticks() + 1200;
       while (ticks() < deadline && beforeDeadline(expires)) {
         if (!matches(true)) return changed;

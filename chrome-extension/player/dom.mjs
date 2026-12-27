@@ -1,5 +1,5 @@
 import { siteController } from './site.mjs';
-import { isMini, miniSelector, miniControls, miniTitle, miniArtist, miniActions, miniMode } from './miniplayer.mjs';
+import { isMini, compactMini, miniSelector, miniControls, miniTitle, miniArtist, miniActions, miniMode } from './miniplayer.mjs';
 
 const barSelector = 'ytmusic-player-bar, ' + miniSelector;
 function exclusion(bar) {
@@ -89,6 +89,24 @@ export function transportButton(type, { bar } = resolveBar()) {
   return choose([...(bar?.querySelectorAll(selector) || [])]);
 }
 
+// The mobile-style classic bar keeps the desktop controls in the DOM
+// under folded groups. Identify it by the active replacement, not width.
+export function compactClassic(bar) {
+  return bar?.hasAttribute?.('is-mweb-player-bar-modernization-enabled') &&
+    transportButton('toggle', { bar }).button?.id === 'play-pause-button-mweb';
+}
+
+export function foldedClassicVolume(bar) {
+  if (!compactClassic(bar)) return false;
+  const group = bar.querySelector('#right-controls');
+  if (!group || getComputedStyle(group).display !== 'none') return false;
+  return ['#volume-slider', '.volume'].every(selector => {
+    const targets = group.querySelectorAll(selector);
+    return targets.length === 1 && !disabled(targets[0]) &&
+      !targets[0].closest('[hidden],[aria-hidden="true"],[inert]');
+  });
+}
+
 export function muteControl(bar) {
   const buttons = [...(bar?.querySelectorAll(isMini(bar) ? miniControls.mute : '.volume, #expand-volume') || [])];
   const route = choose(buttons);
@@ -136,6 +154,30 @@ export function collapsed(menu) {
   return menu?.hidden || menu?.getAttribute('aria-hidden') === 'true';
 }
 
+// Music's responsive rule removes the rating group from layout while
+// leaving both native buttons wired. Never generalize this to hidden roots,
+// incomplete renderers, or a button that the site itself has withdrawn.
+function foldedRating(bar, renderer, mini) {
+  const group = mini ? 'yt-video-action-bar-view-model.ytMusicMiniPlayerActionBar' :
+    'ytmusic-like-button-renderer#like-button-renderer.thumbs';
+  if (!renderer.matches?.(group) || bar.querySelectorAll(group).length !== 1 ||
+      renderer.closest(barSelector) !== bar || renderer.style.display ||
+      getComputedStyle(renderer).display !== 'none' || !ratingValue(renderer) ||
+      !songTitle(bar, true) || adShowing() || transportButton('toggle', { bar }).status !== 'enabled') return false;
+  for (const kind of ['like', 'dislike']) {
+    const buttons = renderer.querySelectorAll(mini ? kind + '-button-view-model button' : '#button-shape-' + kind + ' button');
+    if (buttons.length !== 1 || disabled(buttons[0]) ||
+        buttons[0].closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]')) return false;
+    for (let node = buttons[0]; node !== bar; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.visibility !== 'visible') return false;
+      if (node !== renderer && style.display === 'none' &&
+          !(node.matches('.middle-controls-buttons') && compactClassic(bar))) return false;
+    }
+  }
+  return true;
+}
+
 export function ratingControl(kind, bar = activeBar()) {
   const owners = new Map();
   const mini = isMini(bar);
@@ -153,6 +195,15 @@ export function ratingControl(kind, bar = activeBar()) {
     const owner = owners.get(button);
     return owner.disabled || owner.getAttribute('aria-disabled') === 'true' ? 'ancestor' : disabledBy(button);
   });
+  if (!route.count && compactMini(bar) && !bar.querySelector(miniActions)) {
+    // This layout omits the entire group. Offer the window-size guidance
+    // instead of retrying the vote after a subsequent layout change.
+    return { status: 'hidden', count: 0 };
+  }
+  if (route.status === 'hidden' && owners.size === 1) {
+    const [[button, renderer]] = owners;
+    if (foldedRating(bar, renderer, mini)) return { status: 'enabled', count: 1, renderer, button, folded: true };
+  }
   const renderer = owners.get(route.button);
   if (mini && renderer && !ratingValue(renderer)) return { status: 'ambiguous', count: route.count };
   return { ...route, renderer };

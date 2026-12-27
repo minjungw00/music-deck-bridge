@@ -1,4 +1,4 @@
-import { resolveBar, activeBar, mediaFor, volumeControlTarget, ratingControl,
+import { resolveBar, activeBar, mediaFor, volumeControlTarget, ratingControl, foldedClassicVolume,
   isVolumeSlider, displayedVolume, songLabels, observeRating, dislikedBeforeSkip, ratingValue } from './dom.mjs';
 import { createArtworkReader } from './artwork.mjs';
 
@@ -36,6 +36,7 @@ export function create({ document, window, location, navigator }) {
   function siteVolume(bar = activeBar(), diagnostic = {}) {
     const route = volumeControlTarget(bar);
     Object.assign(diagnostic, describe(route).diagnostic);
+    if (route.status === 'hidden' && foldedClassicVolume(bar)) diagnostic.button = 'missing';
     const value = displayedVolume(route.button);
     return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
   }

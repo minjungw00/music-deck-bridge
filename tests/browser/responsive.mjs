@@ -1369,3 +1369,235 @@ test('mini modes use the owned queue when labels disappear, and reject contradic
   });
   assert.deepEqual(states, [['ALL', false], [null, null], ['NONE', true], [null, null], [null, null]]);
 });
+
+async function installCompactQueue(page, classic = false) {
+  await page.evaluate(classic => {
+    document.body.innerHTML = '<ytmusic-player><div id="movie_player"><audio></audio></div></ytmusic-player>' +
+      (classic ? '<style>.left-controls-buttons,#right-controls{display:none} .previous-button{display:inline-block}</style>' +
+        '<ytmusic-player-bar is-mweb-player-bar-modernization-enabled>' +
+        '<div class="left-controls-buttons"><button class="previous-button"></button></div>' +
+        '<button class="next-button"></button><button class="play-pause-button" id="play-pause-button-mweb"></button>' +
+        '<div id="right-controls"><yt-icon-button class="repeat"></yt-icon-button><yt-icon-button class="shuffle"></yt-icon-button>' +
+        '<button class="expand-button"></button><div id="expanding-menu" aria-hidden="true">' +
+        '<yt-icon-button id="expand-repeat" class="repeat"></yt-icon-button><button id="expand-shuffle"></button></div></div></ytmusic-player-bar>' :
+        '<ytmusic-miniplayer slot="player-bar"><div class="ytMusicSmallViewportMiniplayerControls">' +
+        '<div class="ytMusicSmallViewportMiniplayerPlayPauseButton"><button>Play</button></div>' +
+        '<div class="ytMusicSmallViewportMiniplayerNextButton"><button>Next</button></div></div></ytmusic-miniplayer>');
+    const host = document.querySelector('ytmusic-player');
+    const api = host.firstChild;
+    window.pos = 8;
+    window.playing = true;
+    window.items = ['bbbbbbbbbbb', song, 'ccccccccccc'].map((videoId, index) =>
+      ({ playlistPanelVideoRenderer: { selected: index === 1, videoId } }));
+    window.row = index => items[index].playlistPanelVideoRenderer;
+    window.config = {};
+    window.model = { player: { adPlaying: false, playerResponse: { playabilityStatus: { transportControlsConfig: config } } },
+      castStatus: { castConnectionData: { castConnectionState: 'DISCONNECTED' } },
+      queue: { items, repeatMode: 'NONE', shuffleEnabled: false } };
+    const store = host.store = { getState: () => model };
+    window.shortcuts = new Map([
+      ['shift+p', () => {
+        log.push('previous');
+        if (pos > 5) { pos = 0; return; }
+        row(1).selected = false;
+        row(0).selected = true;
+        song = row(0).videoId;
+      }],
+      ['r', () => {
+        log.push('repeat');
+        model.queue.repeatMode = ({ NONE: 'ALL', ALL: 'ONE', ONE: 'NONE' })[model.queue.repeatMode];
+      }],
+      ['s', () => { log.push('shuffle'); model.queue.shuffleEnabled = !model.queue.shuffleEnabled; }],
+    ]);
+    window.queue = { store, getItems: () => items, getCurrentItemIndex: () => items.findIndex((_, i) => row(i).selected),
+      JSC$123_shortcutManager: { keyCombinationHandlers: shortcuts } };
+    host.playerController = { queue, store, playerApi: host.playerApi = api };
+    Object.assign(api, { getVideoData: () => ({ video_id: song }), getCurrentTime: () => pos, isReady: () => true,
+      getPlayerState: () => playing ? 1 : 2, playVideo() { log.push('play'); playing = true; } });
+    Object.defineProperties(api.firstChild, { readyState: { value: 4 }, paused: { get: () => !playing } });
+    window.sendCompact = type => run({ type, expiresAt: Date.now() + 500 });
+    window.available = async () => {
+      const { controls } = await run({ type: 'inspect' });
+      return ['prev', 'repeat', 'shuffle'].map(k => controls[k] === 'enabled');
+    };
+  }, classic);
+}
+
+for (const classic of [true, false]) test('compact ' + (classic ? 'classic' : 'mini') +
+    ' uses the owning Music commands for restart, previous and queue modes', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(540);
+  await installCompactQueue(page, classic);
+  assert.deepEqual(await page.evaluate(() => available()), [true, true, true]);
+  assert.deepEqual(await logs(), []);
+  const result = await page.evaluate(async () => {
+    const modes = [];
+    for (const type of ['repeat', 'repeat', 'repeat', 'shuffle', 'shuffle', 'prev', 'prev']) {
+      if (!(await sendCompact(type)).ok) throw Error(type);
+      const state = await run({ type: 'state' });
+      modes.push(type === 'repeat' ? state.repeatMode : type === 'shuffle' ? state.shuffleEnabled : [pos, song]);
+    }
+    const boundary = await sendCompact('prev');
+    return [modes, await available(), boundary.ok, !!boundary.retry];
+  });
+  assert.deepEqual(result, [['ALL', 'ONE', 'NONE', true, false, [0, 'aaaaaaaaaaa'], [0, 'bbbbbbbbbbb']], [false, true, true], false, false]);
+  assert.deepEqual(await logs(), ['repeat', 'repeat', 'repeat', 'shuffle', 'shuffle', 'previous', 'previous']);
+});
+
+test('compact shortcuts require matching queue, media, local playback and enabled site actions', async t => {
+  const { page, logs } = await openPlayer(t);
+  await installCompactQueue(page);
+  const checks = await page.evaluate(async () => {
+    if (read().controlIssues.like !== 'hidden' || read().controlIssues.dislike !== 'hidden') throw Error('missing resize guidance');
+    const states = [];
+    async function block(object, key, value) {
+      const previous = object[key];
+      object[key] = value;
+      states.push(await available());
+      for (const type of ['repeat', 'shuffle', 'prev']) await sendCompact(type);
+      object[key] = previous;
+      if (previous === undefined) delete object[key];
+    }
+    await block(row(1), 'videoId', 'xxxxxxxxxxx');
+    await block(row(2), 'selected', true);
+    await block(queue, 'store', {});
+    await block(queue, 'shortcutManager', queue.JSC$123_shortcutManager);
+    await block(model.player, 'adPlaying', true);
+    await block(model.castStatus.castConnectionData, 'castConnectionState', 'CONNECTED');
+    await block(config, 'seekBackwardStatus', { replaceDefault: true });
+    await block(document.querySelector('button'), 'disabled', true);
+    config.loopStatus = config.shuffleStatus = { disabled: true };
+    states.push(await available());
+    delete config.loopStatus;
+    delete config.shuffleStatus;
+    document.querySelector('ytmusic-miniplayer').insertAdjacentHTML('beforeend',
+      '<div class="ytmusicPlayerControlsRepeatButton"><button disabled></button></div>' +
+      '<div class="ytmusicPlayerControlsShuffleButton"><button hidden></button></div>' +
+      '<div class="ytmusicPlayerControlsPreviousButton"><button disabled></button></div>');
+    states.push(await available());
+    return states;
+  });
+  const blocked = [false, false, false];
+  assert.deepEqual(checks, [...Array(8).fill(blocked), [true, false, false], blocked]);
+  assert.deepEqual(await logs(), []);
+});
+
+test('a compact Previous never primes a paused track or retries an ignored shortcut', async t => {
+  const { page, logs } = await openPlayer(t);
+  await installCompactQueue(page);
+  const result = await page.evaluate(async () => {
+    playing = false;
+    const previous = shortcuts.get('shift+p');
+    shortcuts.set('shift+p', () => log.push('ignored'));
+    const first = await sendCompact('prev');
+    shortcuts.set('shift+p', previous);
+    const second = await sendCompact('prev');
+    playing = false;
+    shortcuts.set('shift+p', () => { song = row(2).videoId; });
+    const unexpected = await sendCompact('prev');
+    return [first.ok, first.retry, second.ok, unexpected.reason];
+  });
+  assert.deepEqual(result, [false, undefined, true, 'player-changed']);
+  assert.deepEqual(await logs(), ['ignored', 'previous', 'play']);
+});
+
+for (const mini of [true, false]) test('CSS-folded ratings on the ' + (mini ? 'mini' : 'classic') +
+    ' bar require a complete enabled pair and a confirmed result', async t => {
+  const { page, width } = await openPlayer(t);
+  await width(750);
+  const results = await page.evaluate(async mini => {
+    document.body.innerHTML = '<div id="movie_player"></div>' + (mini ?
+      '<style>.ytMusicMiniPlayerActionBar {display:none}</style><ytmusic-miniplayer slot="player-bar">' +
+      '<span class="ytmusicTrackInfoTitle">Song</span><div class="ytmusicPlayerControlsPlayPauseButton"><button>Play</button></div>' +
+      '<yt-video-action-bar-view-model class="ytMusicMiniPlayerActionBar">' +
+      '<like-button-view-model><button aria-pressed="false">Like</button></like-button-view-model>' +
+      '<dislike-button-view-model><button aria-pressed="false">Dislike</button></dislike-button-view-model>' +
+      '</yt-video-action-bar-view-model></ytmusic-miniplayer>' :
+      '<ytmusic-player-bar><span class="title">Song</span><button class="play-pause-button">Play</button>' +
+      '<ytmusic-like-button-renderer class="thumbs" id="like-button-renderer" like-status="INDIFFERENT">' +
+      '<div id="button-shape-like"><button>Like</button></div><div id="button-shape-dislike"><button>Dislike</button></div>' +
+      '</ytmusic-like-button-renderer></ytmusic-player-bar>');
+    const owner = document.querySelector('.thumbs, .ytMusicMiniPlayerActionBar');
+    const [like, dislike] = owner.querySelectorAll('button');
+    const api = document.querySelector('#movie_player');
+    Object.assign(api, { getPlayerState: () => 2, getVideoData: () => ({ video_id: song, title: 'Song' }) });
+    const metadata = MusicDeckContentMetadata.create({ window, document, navigator, location });
+    const command = MusicDeckContentCommands.create({ metadata, isActive: () => true, scheduleSync() {},
+      chrome: { runtime: { sendMessage: msg => run({ type: msg.type === 'player-rating' ? msg.command : 'rating-result',
+        identity: msg }) } } });
+    const rate = type => command({ type, playerTrackId: song, trackKey: JSON.stringify(['Song', '']), expiresAt: Date.now() + 300 });
+    for (const button of [like, dislike]) button.onclick = () => {
+      log.push(button.textContent);
+      const status = button.textContent.toUpperCase();
+      const pressed = read().rating !== status;
+      if (mini) button.ariaPressed = String(pressed);
+      else owner.setAttribute('like-status', pressed ? status : 'INDIFFERENT');
+    };
+    const votes = [];
+    for (const type of ['like', 'like', 'dislike', 'dislike']) {
+      const result = await rate(type);
+      votes.push([result.ok, read().rating]);
+    }
+    const blocked = [];
+    const check = async () => {
+      const info = await run({ type: 'inspect' });
+      blocked.push([read().rating, info.controls.like === 'enabled', (await rate('like')).ok]);
+    };
+    dislike.disabled = true;
+    await check();
+    dislike.disabled = false;
+    owner.hidden = true;
+    await check();
+    owner.hidden = false;
+    owner.setAttribute('aria-hidden', 'true');
+    await check();
+    owner.removeAttribute('aria-hidden');
+    owner.data = { target: { videoId: 'bbbbbbbbbbb' } };
+    const conflict = await rate('like');
+    delete owner.data;
+    like.onclick = () => log.push('unchanged');
+    const ignored = await rate('like');
+    dislike.remove();
+    await check();
+    return { votes, blocked, conflict: conflict.reason, ignored: ignored.reason, log };
+  }, mini);
+  assert.deepEqual(results.votes, ['LIKE', 'INDIFFERENT', 'DISLIKE', 'INDIFFERENT'].map(r => [true, r]));
+  assert.deepEqual(results.blocked, Array(4).fill([null, false, false]));
+  assert.equal(results.conflict, 'player-changed');
+  assert.equal(results.ignored, 'playback-unconfirmed');
+  assert.deepEqual(results.log, ['Like', 'Like', 'Dislike', 'Dislike', 'unchanged']);
+});
+
+test('folded classic volume uses the controller through the content command and honors explicit locks', async t => {
+  const { page } = await openPlayer(t);
+  await installCompactQueue(page, true);
+  const results = await page.evaluate(async () => {
+    const group = document.querySelector('#right-controls');
+    group.insertAdjacentHTML('beforeend', '<button class="volume"></button><div id="volume-slider"></div>');
+    const host = document.querySelector('ytmusic-player');
+    const api = host.firstChild, media = api.firstChild;
+    Object.assign(model.player, { muted: false, volume: 19 });
+    media.volume = 0.04;
+    Object.assign(api, { getVolume: () => Math.round(media.volume * 100), isMuted: () => media.muted });
+    host.playerController.updateVolume = (value, muted = false) => {
+      log.push([value, muted]);
+      model.player.muted = media.muted = muted;
+      if (!muted) model.player.volume = value;
+      media.volume = value === 19 ? 0.04 : 0.06;
+    };
+    const metadata = MusicDeckContentMetadata.create({ window, document, navigator, location });
+    const command = MusicDeckContentCommands.create({ metadata, isActive: () => true, scheduleSync() {},
+      chrome: { runtime: { sendMessage: request => run({ ...request, type: request.command }) } } });
+    const statuses = [];
+    for (const [type, amount] of [['mute'], ['mute'], ['volume_delta', 4], ['volume_set', 19]]) {
+      const result = await command({ type, amount });
+      statuses.push([result.ok, (await run({ type: 'state' })).volume, media.volume]);
+    }
+    group.querySelector('.volume').disabled = true;
+    const locked = await command({ type: 'volume_delta', amount: 4 });
+    return { statuses, locked: locked.ok, log };
+  });
+  assert.deepEqual(results.statuses, [[true, 0, 0.04], [true, 19, 0.04], [true, 23, 0.06], [true, 19, 0.04]]);
+  assert.equal(results.locked, false);
+  assert.deepEqual(results.log, [[19, true], [19, false], [23, false], [19, false]]);
+});

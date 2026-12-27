@@ -108,6 +108,10 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
       if (!navigation && canStart(state)) break;
       if (navigation && pausedBeforeNavigation(state)) return { result: failure('command-superseded') };
       if (navigation && !primed && !state.playing && (state.ready || canStart(state))) {
+        if (type === 'prev') {
+          const route = transportRoute(type, state);
+          if (route.invoke || route.boundary) break;
+        }
         if (!usable(actionButton())) return waitForButton(state);
         events.subscribe(state);
         if (!await requestPlay(state, true) && !dispatchOnly) return { result: { ok: false, retry: true } };
@@ -138,7 +142,8 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
       beginConfirmation();
       return { before };
     }
-    const { status, button, input, bufferingPause } = transportRoute(type, before, held);
+    const { status, button, input, bufferingPause, invoke, boundary, destination } = transportRoute(type, before, held);
+    if (boundary) return { result: failure('player-not-ready') };
     if (status !== 'enabled') return waitForButton(before, primed);
     if (!events.subscribed) events.subscribe(before);
     events.watchSeek(before.media);
@@ -150,14 +155,15 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
       diagnostic.capture(before);
       // Navigation deliberately leaves the original track at this point.
       if (navigation) player.release();
-      button.click();
+      if (invoke) invoke();
+      else button.click();
     }
     beginConfirmation();
-    return { before, bufferingPause };
+    return { before, bufferingPause, destination };
   }
 
-  async function confirm(before, bufferingPause) {
-    const observe = navigation ? observeNavigation(type, before) : observePlayback(type, before, bufferingPause, currentTime);
+  async function confirm({ before, bufferingPause, destination }) {
+    const observe = navigation ? observeNavigation(type, before, destination) : observePlayback(type, before, bufferingPause, currentTime);
     while (currentTime() < deadline) {
       const after = read();
       const reason = error(after);
@@ -194,7 +200,7 @@ export async function transport(player, control, { type, expiresAt, dispatchBy, 
         if (currentTime() >= deadline) return failure('player-not-ready');
         dispatched = await order.enqueue(prepareAndDispatch);
       }
-      return dispatched.result || await confirm(dispatched.before, dispatched.bufferingPause);
+      return dispatched.result || await confirm(dispatched);
     } catch (error) {
       diagnostic.recordFault('exception', null, error?.name);
       return failure(error?.name === 'NotAllowedError' && diagnostic.phase !== 'pause-api' ? 'autoplay-blocked' : 'player-error');

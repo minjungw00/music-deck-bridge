@@ -6,6 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Compact controls](#december-27-compact-controls) | Previous, Repeat, Shuffle, Mute and volume worked on both compact layouts. CSS-folded rating tests covered apply and undo. | Offline Music client and browser fixtures. These changes postdate the 1.4.0.2 XPI. |
 | [Signed Firefox upgrade](#december-27-signed-firefox-upgrade) | Firefox accepted the public 1.4.0 XPI and its 1.4.0.2 development upgrade. Restart, removal and reinstallation passed. | Separate Windows Firefox 162.0.2 profile, local XPI files, no pairing or Music login. |
 | [Installed volume retest](#december-27-installed-volume-retest) | 14 physical Stream Deck + inputs and four Firefox popup inputs succeeded. Both browsers returned to 19% at 0.04 through the layout change. | Development build `6b02d75`, installed plugin, unpacked Chrome extension and temporary Firefox extension. |
 | [UI dependency checks](#december-27-ui-dependency-checks) | Both layouts retained 19% at 0.04 after mute and unmute in Chrome and Firefox. | Direct development page code on paused signed-in Windows pages. Compact controller and changed markup checks used local players. |
@@ -36,6 +37,14 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 27 compact controls
+
+Chromium 159 and Firefox 159 ran the saved Music client offline at 550 CSS pixels with a three-song queue, simulated player API and no media source. The mobile-style classic bar folded entire control groups. The miniplayer omitted them. The development bundle used Music's own registered handlers in both layouts. Previous restarted at seven seconds, moved back at zero and stopped without retry at the first song's start. Repeat cycled through All, One and Off. Shuffle switched on and off. Mute, unmute and volume changes returned 19% to 0.04 gain after a step to 23% at 0.06. In a separate classic check an outdated player ID blocked Shuffle until it agreed with the selected row.
+
+At 730 CSS pixels the saved miniplayer accepted clicks on a CSS-folded pair of native rating buttons supplied with sample data. The data lacked account updates. A second Like did not clear the selection and conflicting pressed states blocked further input. Separate browser fixtures confirmed apply, undo, rejection of unchanged results and zero clicks on locked or incomplete controls. At 550 pixels the miniplayer omitted the rating group entirely. Its native rating shortcuts also depend on mounted buttons. No account votes were sent.
+
+These checks used the player bundle after the 1.4.0.2 signing run. They did not exercise an assigned miniplayer, signed-in compact commands or physical keys with this revision.
 
 ### December 27 signed Firefox upgrade
 

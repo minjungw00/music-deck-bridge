@@ -2,7 +2,7 @@
 (function (root) {
   const states = [-1, 0, 1, 2, 3, 5];
   const mediaStates = [0, 1, 2, 3, 4];
-  const actions = ['play-button', 'pause-button', 'play-api', 'pause-api', 'navigate-button'];
+  const actions = ['play-button', 'pause-button', 'play-api', 'pause-api', 'navigate-button', 'navigate-shortcut'];
   const phases = ['prepare', 'subscribe', ...actions, 'confirm', 'dispatch', 'result'];
   const faultSources = ['observation', 'site-event', 'media', 'play-rejection', 'pause-rejection', 'exception',
     'missing-result', 'script-execution', 'result-transport'];
