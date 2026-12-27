@@ -1423,6 +1423,30 @@ async function installCompactQueue(page, classic = false) {
   }, classic);
 }
 
+test('folded queue diagnostics distinguish disabled buttons from disabled containers', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(800);
+  for (const type of ['repeat', 'shuffle']) {
+    const results = await page.evaluate(async type => {
+      const direct = bar.querySelector('.wide.' + type);
+      const container = document.createElement('div');
+      direct.before(container);
+      container.append(direct);
+      const results = [];
+      for (const element of [direct, container, openerButton, menu, menu.querySelector('#expand-' + type)]) {
+        element.setAttribute('aria-disabled', 'true');
+        const { reason, diagnostic } = await run({ type });
+        results.push([reason, diagnostic?.button, diagnostic?.disabledBy]);
+        element.removeAttribute('aria-disabled');
+      }
+      return results;
+    }, type);
+    assert.deepEqual(results, ['button', 'ancestor', 'button', 'ancestor', 'button']
+      .map(source => [type + '-unavailable', 'disabled', source]));
+  }
+  assert.deepEqual(await logs(), []);
+});
+
 test('a folded classic menu that never paints uses the verified queue without opening it', async t => {
   const { page, logs } = await openPlayer(t);
   await installCompactQueue(page, true);

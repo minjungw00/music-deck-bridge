@@ -216,7 +216,14 @@ export function queueRoute(command, details, { bar, ambiguous }) {
       opener = menuOpener(bar);
       if (!opener || hidden(opener)) continue;
     }
-    const lock = disabledBy(button) || (opener && (disabledBy(opener) || buttons.some(disabled)));
+    let lock = disabledBy(button);
+    if (opener && !lock) {
+      lock = disabledBy(opener);
+      for (const other of buttons) {
+        if (lock) break;
+        if (other !== button) lock = disabledBy(other);
+      }
+    }
     if (locked || lock) {
       details.button = 'disabled';
       details.disabledBy = locked || lock === 'button' ? 'button' : 'ancestor';
