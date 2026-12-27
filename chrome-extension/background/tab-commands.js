@@ -144,6 +144,7 @@
       const run = () => !slot.canceled && execute({ command, stillPaired, diagnostic, onAccepted: release, budget, slot });
       if (prior) {
         prior.moreVolume = isVolumeAdjustment(type);
+        if (prior.moreVolume && prior.delivering) prior.notifyVolume?.();
         release();
       }
       slot.result = Promise.race([canceled, prior ? prior.result.then(run, run) : run()]);
@@ -326,6 +327,16 @@
         if (!await allowed(true)) return denied();
         const payload = input.payload(opened, slot.moreVolume);
         const { type } = payload;
+        if (slot.ordered && pageId && !slot.moreVolume && isVolumeAdjustment(type)) {
+          // A subsequent step may arrive after the payload has left. This
+          // hint can shorten a wait but cannot apply or retry either step.
+          const volumeWaitId = globalThis.crypto.randomUUID();
+          payload.volumeWaitId = volumeWaitId;
+          slot.notifyVolume = () => {
+            void chrome.tabs.sendMessage(tab.id, { type: 'bridge-volume-next', pageId, volumeWaitId },
+              { frameId: 0 }).catch(() => {});
+          };
+        }
         let result;
         let accepted = false;
         try {

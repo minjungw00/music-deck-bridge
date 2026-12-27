@@ -221,11 +221,28 @@ export async function controlPlayerVolume(player, request) {
       }
     }
   }
+  async function waitForAdjustment() {
+    if (moreVolume || !request.volumeWaitId) return wait(moreVolume ? 16 : 100);
+    // A hint is scoped to one write. Even an immediate hint must leave
+    // the full intermediate settling time and the actual value checks.
+    const event = 'mdb-volume-' + request.volumeWaitId;
+    let timer, wake;
+    const settled = new Promise(resolve => {
+      wake = resolve;
+      window.addEventListener(event, wake);
+      timer = setTimeout(resolve, 100);
+    });
+    try { await Promise.all([wait(), settled]); }
+    finally {
+      clearTimeout(timer);
+      window.removeEventListener(event, wake);
+    }
+  }
   async function confirmAdjustment(initial, next, expectUnmuted) {
     // Check each step before advancing a queued dial burst. Wait for
     // delayed rollback on the last step only. Never retry a write.
     const until = ticks() + 120;
-    await wait(moreVolume ? 16 : 100);
+    await waitForAdjustment();
     do {
       if (activeBar() !== bar) return false;
       const after = mediaMuteState(bar);

@@ -1630,3 +1630,42 @@ test('a delayed live popup input uses the displayed playlist, never a new playli
   }
   assert.deepEqual(await page.evaluate(() => [document.body.dataset.repeatModes, document.body.dataset.shuffle]), [' ALL ONE', '2']);
 });
+
+test('a dial step arriving during confirmation releases only its predecessor and still checks the final step', { timeout: 15000 }, async t => {
+  const { context, worker, music, waitFor } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa');
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => {
+    initialized = true;
+    window.checks = [];
+    const schedule = window.setTimeout;
+    // Hold only the final rollback checks. The short intermediate check
+    // and all extension and browser deadlines continue to run.
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 100) return schedule(fn, ms, ...args);
+      checks.push(fn);
+      return 0;
+    };
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await waitFor(() => worker.evaluate(async () => (await management.check()).player?.volume === 50));
+  const rotate = () => worker.evaluate(async () => post('/__test/event', { token: await pairedToken(),
+    event: { event: 'dialRotate', action: 'io.github.minjungw00.musicdeckbridge.volume',
+      context: 'volume', payload: { ticks: 1 } } }));
+  await rotate();
+  await page.waitForFunction(() => checks.length === 1 && slider.value === 54);
+  await rotate();
+  await page.waitForFunction(() => checks.length === 2 && slider.value === 58, null, { timeout: 1500 });
+  await waitFor(() => worker.evaluate(() => results.length === 1));
+  await page.evaluate(() => {
+    checks[0]();
+    slider.setAttribute('aria-valuenow', slider.value = 54);
+    checks[1]();
+  });
+  await waitFor(() => worker.evaluate(() => results.length === 2));
+  const outcomes = await worker.evaluate(() => results);
+  assert.equal(outcomes[0], 'ok');
+  assert.notEqual(outcomes[1], 'ok');
+  assert.equal(await page.evaluate(() => document.body.dataset.volume_delta), '2');
+});

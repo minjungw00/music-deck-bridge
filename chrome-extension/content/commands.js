@@ -214,6 +214,7 @@
         const response = await sendForSelection({
           originTime: globalThis.performance?.timeOrigin, dispatchBy: message.dispatchBy,
           type: 'player-volume', command: message.type, amount: message.amount,
+          ...(message.volumeWaitId && { volumeWaitId: message.volumeWaitId }),
           ...(initialState !== undefined && { initialMuted: initialState }),
           ...(message.trace === true && { trace: true }),
           ...(message.savedTrackId && { savedTrackId: message.savedTrackId }),
