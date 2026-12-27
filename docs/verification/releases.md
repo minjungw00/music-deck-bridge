@@ -17,7 +17,7 @@ The [first run](https://github.com/minjungw00/music-deck-bridge/actions/runs/518
 | `music-deck-bridge-chrome-1.4.0.zip` | 249800 | `c85459d4e2fe1464ef9aef33308dab1870ea23b710a9c6b4cb850b554d73febd` |
 | `music-deck-bridge-firefox-1.4.0.xpi` | 270297 | `b1f4b4c52375ebc381f6e8ca0a76dbff8d701f02d7d463a552d84ec9d90a9d87` |
 
-Draft and public downloads matched all four files. The source ZIP matched all 414 tagged files. The [live checks](runtime.md#volume-follow-up) used development builds. Installation of the final signed XPI, Windows upgrade and removal across configurations and Marketplace DRM verification remain separate checks.
+Draft and public downloads matched all four files. The source ZIP matched all 414 tagged files. The [live checks](runtime.md#volume-follow-up) used development builds. On December 27, Windows Firefox accepted the [public XPI and a local upgrade to a signed development build](runtime.md#december-27-signed-firefox-upgrade). Windows plugin upgrade and removal across configurations and Marketplace DRM verification remain separate checks.
 
 ## v1.3.0
 

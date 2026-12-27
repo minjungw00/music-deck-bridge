@@ -6,6 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Signed Firefox upgrade](#december-27-signed-firefox-upgrade) | Firefox accepted the public 1.4.0 XPI and its 1.4.0.2 development upgrade. Restart, removal and reinstallation passed. | Separate Windows Firefox 162.0.2 profile, local XPI files, no pairing or Music login. |
 | [Installed volume retest](#december-27-installed-volume-retest) | 14 physical Stream Deck + inputs and four Firefox popup inputs succeeded. Both browsers returned to 19% at 0.04 through the layout change. | Development build `6b02d75`, installed plugin, unpacked Chrome extension and temporary Firefox extension. |
 | [UI dependency checks](#december-27-ui-dependency-checks) | Both layouts retained 19% at 0.04 after mute and unmute in Chrome and Firefox. | Direct development page code on paused signed-in Windows pages. Compact controller and changed markup checks used local players. |
 | [Installed controls](#december-27-installed-miniplayer-preview) | Physical playback and site pause held on both previews. A classic mute cycle at 19% changed gain and could lead to a rejected miniplayer unmute. | Installed `3c55df7`, signed-in Windows Chrome and Firefox, maintainer-operated Stream Deck + and Virtual Stream Deck. Only the saved site UI exercised a completely absent classic bar. |
@@ -35,6 +36,14 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 27 signed Firefox upgrade
+
+The maintainer signed 1.4.1-dev from `c382e65` as unlisted Firefox version `1.4.0.2` (SHA-256 `2e2421fdecbf0eab1aebeee75489c27b63fe1d5cbebdf80d66b5ac25418090c7`). All 61 payload files matched the local candidate. The manifest matched [1.4.0](releases.md#v140) except for its version. The earlier installed volume test used the same scripts with a temporary manifest.
+
+Windows Firefox 162.0.2 installed the public 1.4.0 XPI in a new profile and accepted the upgrade from a local file. Both installed archives matched their signed originals. Firefox kept the original install date and internal extension UUID, advanced the update date and retained the pinned button. After restarting the test browser, the extension remained active with `signedState=2`. Removal cleared both the add-on entry and installed XPI. Reinstalling 1.4.0.2 succeeded. After restart and again after reinstallation, popup diagnostics reported 1.4.1-dev and both host permissions granted. The test profile was deleted. This run did not exercise AMO updates, pairing migration or playback.
+
+The same candidate scripts passed all 37 responsive player cases in each of Chromium 159 and Firefox 159, including conflicting ratings and a track change after Dislike. These were local models. The maintainer reported only the classic layout on available accounts, so playback and ratings on a server-assigned miniplayer remain open.
 
 ### December 27 installed volume retest
 

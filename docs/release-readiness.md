@@ -15,12 +15,13 @@ See the [installation guides](installation.en.md) and [changelog](../CHANGELOG.m
 
 - Tag `v1.4.0` resolves to `9fdb99b281b5`. Windows and Ubuntu CI passed. The plugin and Chromium ZIP use Windows CI bytes. The signed XPI matches the maintainer-supplied package. [Checksums and download checks](verification/releases.md#v140)
 - Development testing covered signed-in Chrome and Firefox sessions, Virtual Stream Deck and maintainer-operated Stream Deck + controls. [Runtime scope](verification/runtime.md#current-evidence)
+- Windows Firefox 162.0.2 passed [local installation of 1.4.0 and upgrade to the signed 1.4.1-dev build](verification/runtime.md#december-27-signed-firefox-upgrade) (manifest 1.4.0.2), including restart, removal and reinstallation.
 - The installed 1.4.1-dev build at `3c55df7` passed [physical playback and site pause checks](verification/runtime.md#december-27-installed-miniplayer-preview) in both signed-in browser previews. The [installed volume retest](verification/runtime.md#december-27-installed-volume-retest) at `6b02d75` passed on classic and preview layouts, including the compact Firefox miniplayer.
 
 ## Remaining work
 
 - Live playback and ratings on an account assigned the new bar remain unverified. Reserve an uninterrupted input session for live checks.
-- Verify installation of the final signed XPI and the Windows installation, upgrade, reset and removal paths across configurations.
+- Verify the final signed 1.4.1 XPI when available and the Windows plugin installation, upgrade, reset and removal paths across configurations.
 - Track store assets, privacy declarations, submissions, reviews and public versions independently. [Store verification](verification/stores.md)
 - Verify the Maker Console processed installer on Windows and record its provenance. [Marketplace DRM](verification/marketplace-drm.md)
 
