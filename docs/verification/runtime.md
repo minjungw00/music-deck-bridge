@@ -6,6 +6,7 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Background dial and clock corrections](#december-28-background-dial-and-clock-corrections) | All 13 physical dial adjustments succeeded after the fix. The Chrome app previously lost the third step in both directions. | Signed-in Chrome app and minimized Firefox tab. Clock steps and timer throttling reproduced separately in fixtures. |
 | [Control response times](#december-28-control-response-times) | Popup Play/Pause refreshed in 82 ms at the median. Dial steps spaced 25 ms apart reached the player in 17 ms. | Local Chromium player model and simulated Deck events. Three earlier inputs timed out during clock jumps. |
 | [Long idle and Shuffle](#december-28-long-idle-and-shuffle) | After 16 minutes minimized, a Chrome tab completed five mode changes. A separate fix confirmed one-time reorders on the miniplayer. | Windows Virtual Stream Deck and a two-song queue. Twelve-item reorder tests ran offline in Chromium and Firefox. |
 | [Development upgrades](#december-28-development-upgrades) | Stream Deck updated, removed and reinstalled the plugin. Firefox retained the original extension identity through signed builds 1.4.0.3 and 1.4.0.4. | Local Windows installs. Firefox used a separate profile. |
@@ -42,6 +43,23 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 28 background dial and clock corrections
+
+A worker fixture rejected an input aged 50 ms after 8 ms in transit when the wall clock advanced 2.8 seconds. A separate Chromium test reproduced early rejection in the page. Builds `259197c` and `8b1cf2a` accounted for poll and document elapsed time. Delayed inputs still expired after a backward adjustment. These cases explain possible causes of the earlier timeouts without proving which clock changed for each input.
+
+On Windows, the maintainer turned the Stream Deck + volume dial three steps each way. With `8b1cf2a`, Chrome returned results near whole seconds and timed out on both third steps. Delaying page timers to one second in Chromium reproduced the same sequence. With `c479e1c`, all six fixture steps succeeded and a rollback at 85 ms still failed confirmation.
+
+| Signed-in player with `c479e1c` | Physical rotation commands | Plugin queue to result | Mute and unmute |
+| --- | --- | --- | --- |
+| Chrome app | 6 of 6 succeeded, 19% → 31% → 19% | 59–155 ms | Two key and two dial presses succeeded. |
+| Minimized Firefox tab | 7 of 7 succeeded, 26% → 38% → 22% | 57–151 ms | Both key presses succeeded. The popup restored 26%. |
+
+The logs count bridge commands. The Firefox sequence included four downward adjustments. No extra playback checks were made. Original installation files, profiles, Chrome selection and volume levels were verified after testing. Removing the temporary Firefox build left signed 1.4.0.5 without site access or pairing. Regranting Music access and issuing a Firefox PIN restored both.
+
+In the Chromium model all 168 individual commands, 192 burst steps and 30 toolbar clicks completed. Median times were 12.8 ms for a dial step spaced 25 ms apart and 80.4 ms for the Play/Pause icon. With the popup open and 48 steps over 8.7 seconds, `6a0f664` made 57 status requests and 48 full script loads per run. The final build made 75 requests and zero full loads. Aggregate browser and plugin CPU time was 2.05 seconds against 1.89–1.98 seconds in two baseline runs. End-of-run proportional memory varied too much to establish a trend.
+
+Automated checks passed 752 Node, 16 Python, 154 Chromium and 55 Firefox tests plus five selected Windows Edge cases. One late-slider fixture initially missed a correction. Its timer and deadline now use the same elapsed clock, with separate clock-step coverage. Firefox 1.4.0.6 passed local package validation only.
 
 ### December 28 control response times
 

@@ -75,6 +75,8 @@ See [code boundaries](architecture.md#code-boundaries) for module ownership, [pl
 
 ## Firefox signing
 
+Use a separate Firefox profile for temporary builds when a signed copy with the same extension ID is installed. Removing a temporary build can clear the signed copy's site grant and pairing. Verify both after switching back.
+
 `npm run check:firefox` stages the Firefox files in a temporary directory, runs Mozilla's linter with warnings treated as errors and checks the files in the ZIP produced by `web-ext`. CI only runs this local check. To test a specific AMO version locally, run `npm run check:firefox -- 1.3.0.1`. Neither command needs credentials or uploads files.
 
 For a development build, choose an unused four-part Firefox version above the previous Firefox build and below the future release. For example, `1.3.0.1` sorts below `1.4.0`. Only the submission manifest changes. The bridge still reports `1.4.0-dev`. Check the [AMO Developer Hub](https://addons.mozilla.org/developers/) for earlier submissions, including pending ones. After release promotion the signing command uses the release version.
