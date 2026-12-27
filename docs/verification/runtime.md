@@ -6,6 +6,7 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Installed Windows build](#december-28-installed-windows-build) | All 34 traced commands succeeded. No automatic restart was observed for over a minute after pause in each browser. | Chrome app, minimized signed Firefox, Edge tab and a temporary Firefox miniplayer preview. The preview lacked rating buttons. |
 | [Background dial and clock corrections](#december-28-background-dial-and-clock-corrections) | All 13 physical dial adjustments succeeded after the fix. The Chrome app previously lost the third step in both directions. | Signed-in Chrome app and minimized Firefox tab. Clock steps and timer throttling reproduced separately in fixtures. |
 | [Control response times](#december-28-control-response-times) | Popup Play/Pause refreshed in 82 ms at the median. Dial steps spaced 25 ms apart reached the player in 17 ms. | Local Chromium player model and simulated Deck events. Three earlier inputs timed out during clock jumps. |
 | [Long idle and Shuffle](#december-28-long-idle-and-shuffle) | After 16 minutes minimized, a Chrome tab completed five mode changes. A separate fix confirmed one-time reorders on the miniplayer. | Windows Virtual Stream Deck and a two-song queue. Twelve-item reorder tests ran offline in Chromium and Firefox. |
@@ -43,6 +44,22 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 28 installed Windows build
+
+Windows retained 1.4.1-dev from `2f46b69`. All 118 plugin files and all 60 extension files in each of Chrome and Edge matched staging. Firefox upgraded from 1.4.0.5 to the maintainer-signed unlisted 1.4.0.6 with Music access and pairing intact. Its 62 payload files passed comparison and the active default-profile XPI matched the signed download. All 22 Stream Deck profiles remained. Both devices returned to their original profiles with Chrome selected.
+
+The maintainer used the Stream Deck + Play/Pause key in the Chrome app, a minimized Firefox tab and an Edge tab. All three players remained paused for over a minute. Virtual Stream Deck clicks in each classic layout toggled mute, raised and lowered volume, cycled Repeat, toggled Shuffle and applied and removed Like. Each selected player returned to its original volume, unrated, with Repeat and Shuffle off. Queue order and server persistence after reload were not checked.
+
+| Target | Physical volume input | Observed result |
+| --- | --- | --- |
+| Chrome app | Rapid turn in each direction | 19% → 31% → 15% → 19%. Seven adjustments were logged for a requested three steps each way. The logs omit raw dial ticks, so the count discrepancy remains unresolved. |
+| Minimized Firefox | One step each way | 26% → 30% → 26% |
+| Edge | Two dial presses | 27% → muted → 27% |
+
+In Firefox a temporary page setting replaced the classic bar with the centered miniplayer. The maintainer started playback, moved to the next track and back, then paused on the page. Saved state showed both track changes. The player was still paused at six seconds over a minute later, including through virtual mute, volume and Repeat changes. The miniplayer had no rating group or Like or Dislike buttons. The popup disabled both and re-enabled them when the classic bar returned. Ratings on a server-assigned miniplayer remain unverified.
+
+Across both devices each of 34 distinct traced requests had one delivery and one successful result (17 volume adjustments, 10 mute toggles and 7 playback toggles). Other actions were checked through player state and UI. The state sampler stopped during the minimized Firefox Shuffle and Like checks. Individual post-click reads captured both changes and reversals.
 
 ### December 28 background dial and clock corrections
 
