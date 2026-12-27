@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { createBridgeFixture } from '../helpers/bridge.mjs';
 
 const extension = fileURLToPath(new URL('../../chrome-extension/', import.meta.url));
 const { UUID: pluginId } = JSON.parse(await readFile(new URL(
@@ -20,6 +21,10 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
       browser = await chromium.launchPersistentContext(profile, { channel: 'chromium', headless: true, locale: language,
         args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, `--lang=${language}`] });
       const worker = browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker');
+      if (language === 'ko') {
+        const bridge = await createBridgeFixture(t);
+        await worker.evaluate(port => setLocalPort(port), bridge.port);
+      }
       const catalog = await worker.evaluate(() => Object.fromEntries(['uiLanguageCode','connect','refresh','forget','portLabel',
         'settingsSummary','previous','next','play','mute','openPlayer','installPlugin','openStreamDeck','repeatLabel','shuffleLabel'].map(key => [key, chrome.i18n.getMessage(key)])));
       assert.equal(catalog.uiLanguageCode, language);
@@ -53,7 +58,7 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
       }
       let ready;
       for (let attempt = 0; attempt < 100 && !ready; attempt++) {
-        ready = await evaluate(`document.documentElement.lang === ${JSON.stringify(language)} && !!document.getElementById('connect')`);
+        ready = await evaluate(`document.documentElement.lang === ${JSON.stringify(language)} && document.getElementById('connectionSettings')?.open`);
         if (!ready) await delay(20);
       }
       assert.ok(ready, language);
@@ -73,9 +78,13 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
             radii:controls.map(control=>parseFloat(getComputedStyle(control).borderTopLeftRadius)),
             backgrounds:controls.map(control=>getComputedStyle(control).backgroundImage)};
         }),
+        hasSelection:!!document.querySelector('select'),
+        copyWidth:document.getElementById('copyDiagnostics').getBoundingClientRect().width,
         clipped:[...document.querySelectorAll('button:not(.media-button)')].filter(button=>button.scrollWidth>button.clientWidth).map(button=>button.id),
         overflow:document.documentElement.scrollWidth>innerWidth}))()`);
       assert.equal(ui.lang, language);
+      assert.equal(ui.hasSelection, false);
+      assert.ok(ui.copyWidth > 0 && ui.copyWidth < ui.viewport / 2, language);
       for (const [key, value] of Object.entries(ui.labels)) assert.equal(value, catalog[key], `${language}/${key}`);
       const controlLabels = { playPause: 'play', repeat: 'repeatLabel', shuffle: 'shuffleLabel' };
       for (const [key, value] of Object.entries(ui.controls)) assert.equal(value, catalog[controlLabels[key] || key]);
@@ -144,6 +153,25 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
         assert.equal(button.background, actions.open.background);
         assert.equal(button.radius, actions.open.radius);
         assert.equal(button.icon, true);
+      }
+      if (language === 'ko') {
+        const waitFor = async expression => {
+          for (let i = 0; i < 150; i++) {
+            if (await evaluate(expression)) return;
+            await delay(20);
+          }
+          assert.fail(expression);
+        };
+        await evaluate(`document.getElementById('pin').value = '654321'; document.getElementById('connect').click()`);
+        await waitFor(`!document.getElementById('connectionSettings').open && document.getElementById('status').textContent.includes('Chrome')`);
+        assert.equal(await evaluate(`document.getElementById('feedback').textContent`), '');
+        await evaluate(`document.getElementById('settingsSummary').click()`);
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('details a, details button, details input')]
+          .filter(el => el.getClientRects().length).map(el => el.id)`),
+        ['openStreamDeck', 'refresh', 'forget', 'port', 'savePort']);
+        await evaluate(`document.getElementById('forget').click()`);
+        await waitFor(`!document.getElementById('installPlugin').hidden && !document.getElementById('pin').hidden`);
+        assert.equal(await worker.evaluate(() => pairedToken()), '');
       }
       if (language === 'en') {
         await browser.route('https://music.youtube.com/**', route => route.fulfill({

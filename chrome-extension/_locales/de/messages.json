@@ -53,8 +53,8 @@
   "fail": {
     "message": "Verbindung fehlgeschlagen."
   },
-  "connected": {
-    "message": "Verbunden · YouTube Music öffnen oder neu laden."
+  "notConnected": {
+    "message": "Nicht gekoppelt"
   },
   "unknown": {
     "message": "Verbindung konnte nicht geprüft werden."
@@ -242,8 +242,11 @@
   "copyManually": {
     "message": "Kopiere den folgenden Text manuell."
   },
-  "launchBrowser": {
-    "message": "Browser nach der Kopplung"
+  "pairBrowserHint": {
+    "message": "Browser bereits gekoppelt oder PIN passt nicht. Wählen Sie in Stream Deck unter „Browser festlegen“ diesen Browser aus und erstellen Sie eine neue PIN."
+  },
+  "bridgeUnavailable": {
+    "message": "Kopplung gespeichert. Prüfen Sie, ob Stream Deck läuft und beide Ports übereinstimmen."
   },
   "bridgeAccessCheck": {
     "message": "Stream Deck ist nicht erreichbar. Prüfe, ob die App läuft und beide Ports übereinstimmen. Erlaube in den Website-Zugriffseinstellungen der Erweiterung den Zugriff auf 127.0.0.1."

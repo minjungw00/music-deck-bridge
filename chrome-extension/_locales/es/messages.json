@@ -53,8 +53,8 @@
   "fail": {
     "message": "Error de conexión."
   },
-  "connected": {
-    "message": "Conectado · Abre o recarga YouTube Music."
+  "notConnected": {
+    "message": "Sin vincular"
   },
   "unknown": {
     "message": "No se pudo comprobar la conexión."
@@ -242,8 +242,11 @@
   "copyManually": {
     "message": "Copia el texto de abajo manualmente."
   },
-  "launchBrowser": {
-    "message": "Navegador al vincular"
+  "pairBrowserHint": {
+    "message": "El navegador ya está vinculado o no coincide con el PIN. En Stream Deck, abre «Especificar navegador», selecciona este navegador y genera un PIN nuevo."
+  },
+  "bridgeUnavailable": {
+    "message": "Vinculación guardada. Comprueba que Stream Deck esté en ejecución y que los puertos coincidan."
   },
   "bridgeAccessCheck": {
     "message": "No se pudo conectar con Stream Deck. Comprueba que la aplicación esté abierta y que ambos puertos coincidan. Permite el acceso a 127.0.0.1 en la configuración de acceso a sitios de la extensión."

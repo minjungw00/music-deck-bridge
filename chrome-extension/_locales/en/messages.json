@@ -53,8 +53,8 @@
   "fail": {
     "message": "Connection failed."
   },
-  "connected": {
-    "message": "Connected · Open or refresh YouTube Music."
+  "notConnected": {
+    "message": "Not paired"
   },
   "unknown": {
     "message": "Unable to check connection."
@@ -242,8 +242,11 @@
   "copyManually": {
     "message": "Select and copy the text below."
   },
-  "launchBrowser": {
-    "message": "Browser to launch after pairing"
+  "pairBrowserHint": {
+    "message": "Browser already paired or PIN mismatch. In Stream Deck, open “Specify browser”, select this browser and generate a new PIN."
+  },
+  "bridgeUnavailable": {
+    "message": "Pairing saved. Check that Stream Deck is running and both ports match."
   },
   "bridgeAccessCheck": {
     "message": "Couldn’t reach Stream Deck. Check that the app is running and both ports match. Allow 127.0.0.1 in the extension’s site access settings."

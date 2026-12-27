@@ -72,17 +72,20 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
     assert.equal(element('connectionStatusLabel').textContent, catalog.connectionStatusLabel.message);
     assert.equal(element('settingsSummary').textContent, catalog.settingsSummary.message);
     assert.equal(element('playPause').attrs['aria-label'], catalog.play.message);
+    assert.equal(element('installPlugin').hidden, true);
+    status = { ok: false, paired: false };
+    await element('refresh').click();
+    assert.equal(element('status').textContent, catalog.notConnected.message);
+    assert.equal(element('installPlugin').hidden, false);
     element('pin').value = '12';
     await element('connect').click();
     assert.equal(element('feedback').textContent, catalog.invalid.message);
     assert.ok(!calls.some(call => call.type === 'pair'));
-    assert.equal(element('launchBrowser').value, 'edge');
-    element('launchBrowser').value = 'vivaldi';
-    element('launchBrowser').handlers.change();
     element('pin').value = '123456';
     await element('connect').click();
     assert.equal(element('pin').value, '');
-    assert.equal(calls.find(call => call.type === 'pair').browser, 'vivaldi');
+    assert.deepEqual({ ...calls.find(call => call.type === 'pair') },
+      { type: 'pair', pin: '123456', browser: 'edge', autoBrowser: true });
     await element('copyDiagnostics').click();
     assert.deepEqual(JSON.parse(copied), report);
     assert.equal(element('copyStatus').textContent, catalog.diagnosticsCopied.message);
@@ -90,7 +93,8 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
     await element('copyDiagnostics').click();
     assert.equal(element('diagnosticText').selected, true);
     assert.equal(element('diagnosticText').value, copied);
-    assert.equal(element('feedback').textContent, catalog.connected.message);
+    assert.equal(element('feedback').textContent, '');
+    assert.equal(element('status').textContent, catalog.player.message);
     unpairFailed = true;
     await element('forget').click();
     assert.equal(element('feedback').textContent, catalog.unpairFailed.message);

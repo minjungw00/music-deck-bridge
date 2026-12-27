@@ -2,7 +2,7 @@ import { loadExtension } from './helpers/extension.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-function harness({ access = Promise.resolve(), response = 200, offline = false } = {}) {
+function harness({ access = Promise.resolve(), response = 200, offline = false, errorCode } = {}) {
   let listener;
   const saved = { bridgeToken: 'dummy-pairing-token', bridgePort: 17864 };
   const events = [];
@@ -22,7 +22,7 @@ function harness({ access = Promise.resolve(), response = 200, offline = false }
   const fetch = async (url, options) => {
     events.push(['post', url, JSON.parse(options.body)]);
     if (offline) throw Error('Offline');
-    return { ok: response === 200, status: response, async json() { return response === 200 ? { ok: true } : { error: 'Failed' }; } };
+    return { ok: response === 200, status: response, async json() { return response === 200 ? { ok: true } : { error: 'Failed', errorCode }; } };
   };
   loadExtension({ chrome, fetch, AbortSignal, setTimeout, clearTimeout });
   return { chrome, saved, events, permissions: chrome.permissions,
@@ -166,4 +166,39 @@ test('copy probes only the displayed Music tab and filters untrusted page data',
   h.permissions.contains = async () => true;
   h.chrome.scripting.executeScript = async () => { throw Error('tab closed'); };
   assert.equal((await copy('7')).currentPlayer, null);
+});
+
+test('a temporary outage keeps setup hidden while a revoked or absent token permits pairing', async () => {
+  for (const [config, paired] of [[{ offline: true }, true], [{ response: 500 }, true], [{ response: 401 }, false]]) {
+    const h = harness(config);
+    h.chrome.i18n = { getMessage: key => key };
+    const status = await h.send({ type: 'check' });
+    assert.equal(status.paired, paired);
+    if (config.offline) assert.equal(status.error, 'bridgeUnavailable');
+    assert.equal(!!status.revoked, config.response === 401);
+    delete h.saved.bridgeToken;
+    assert.equal((await h.send({ type: 'check' })).paired, false);
+  }
+});
+
+test('automatic PIN conflicts reach the popup with guidance and preserve credentials', async () => {
+  for (const [response, errorCode] of [[409, 'browser-conflict'], [400, 'pin-browser-mismatch']]) {
+    const h = harness({ response, errorCode });
+    h.chrome.i18n = { getMessage: key => key };
+    const result = await h.send({ type: 'pair', browser: 'chrome', pin: '123456', autoBrowser: true });
+    assert.equal(result.error, 'pairBrowserHint');
+    assert.equal(h.events.find(e => e[0] === 'post')[2].autoBrowser, true);
+    assert.equal(h.saved.bridgeToken, 'dummy-pairing-token');
+  }
+});
+
+test('diagnostics include the last negotiated protocol without making another bridge request', async () => {
+  const h = harness();
+  const result = await h.send({ type: 'check' });
+  assert.equal(result.compatibility.negotiatedProtocolVersion, 1);
+  const posts = () => h.events.filter(e => e[0] === 'post').length;
+  const before = posts();
+  const { report } = await h.send({ type: 'diagnostics' });
+  assert.equal(report.protocolVersion, 1);
+  assert.equal(posts(), before);
 });

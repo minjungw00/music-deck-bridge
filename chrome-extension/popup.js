@@ -23,7 +23,6 @@ for (const id of ['heading', 'subtitle', 'companionHint', 'guide', 'connect', 'r
 $('installPluginLabel').textContent = t('installPlugin');
 $('openStreamDeckLabel').textContent = t('openStreamDeck');
 $('pinLabel').textContent = t('pin');
-$('launchLabel').textContent = t('launchBrowser');
 
 let latestRequest = 0;
 let portRevision = 0;
@@ -34,6 +33,7 @@ let playback = describePlayer(null);
 let openingPlayer = false;
 let settingsInitialized = false;
 let settingsTouched = false;
+let unpairPending = false;
 let artworkKey = '';
 let artworkRevision = 0;
 let latestControl = 0;
@@ -188,20 +188,35 @@ $('artwork').addEventListener('error', clearArtwork);
 $('settingsSummary').addEventListener('click', () => { settingsTouched = true; });
 function display(id, message, ok = false) {
   if ($(id).textContent !== message) $(id).textContent = message;
-  $(id).style.color = ok ? '#8ceba2' : '#fbabb6';
+  $(id).style.color = ok === null ? '#bac0ce' : ok ? '#8ceba2' : '#fbabb6';
 }
 function info(message, ok = false) { display('feedback', message, ok); }
+function showPairing(paired, revoked = false) {
+  for (const id of ['companionHint', 'installPlugin', 'pinLabel', 'guide', 'pin', 'connect']) $(id).hidden = paired;
+  // A failed local cleanup can be retried even after revocation succeeded.
+  $('forget').hidden = !paired && !revoked && !unpairPending && !localStatus?.savedPlayer;
+}
 function setBridgeStatus(result) {
+  if (result?.ok || typeof result?.paired === 'boolean') showPairing(result.ok || result.paired, result.revoked);
   bridgeStatus = result;
   applyPlayback();
-  if (!result?.ok) display('status', result?.reason === 'bridge-access-unconfirmed' ?
-    t('bridgeAccessCheck') : result?.error || t('unknown'));
+  if (result?.ok) return;
+  if (result?.reason === 'bridge-access-unconfirmed') return display('status', t('bridgeAccessCheck'));
+  if (result?.paired === false) {
+    const message = result.revoked ? result.error || t('notPaired') : t('notConnected');
+    return display('status', $('feedback').textContent ? '' : message, result.revoked ? false : null);
+  }
+  display('status', result?.error || t('unknown'));
 }
 function showConnectedStatus(r) {
-  if (r.siteAccessRequired || localStatus?.reason === 'site-access-required') return display('status', t('player'), true);
-  if (!r.active) return display('status', t('paired'), true);
+  const browser = browserNames.get(r.browser);
+  const prefix = browser ? browser + ' · ' : '';
+  if (r.justPaired || r.siteAccessRequired || localStatus?.reason === 'site-access-required' || (!r.active && localStatus?.active)) {
+    return display('status', prefix + t('player'), true);
+  }
+  if (!r.active) return display('status', prefix + t('paired'), true);
   const cover = coverMessages.get(r.coverStatus) || coverMessages.get('waiting');
-  const data = `${t('player')} · ${r.standalone ? t('app') : t('tab')}` +
+  const data = `${prefix}${t('player')} · ${r.standalone ? t('app') : t('tab')}` +
     (r.coverStatus === 'ready' ? '' : `\n${t('artwork')}: ${cover}`) +
     (r.popupControls === true || localStatus?.active ? '' : `\n${t('controlUpdate')}`);
   const idle = r.playerIdle ?? r.playerStale;
@@ -233,24 +248,35 @@ function onSettingsAction(id, handler) {
   });
 }
 function showVersions(value) {
-  $('versions').textContent = value ? `${t('pluginLabel')} ${value.pluginVersion || '—'} · ${t('extensionLabel')} ${value.extensionVersion || '—'}\n${t('protocolLabel')}: ${value.negotiatedProtocolVersion || '—'}${value.legacy ? ` (${t('legacyProtocol')})` : ''}` : '';
+  const versions = value ? `${t('pluginLabel')} ${value.pluginVersion || '—'} · ${t('extensionLabel')} ${value.extensionVersion || '—'}` : '';
+  const protocol = value?.legacy || value?.compatible === false ?
+    `\n${t('protocolLabel')}: ${value.negotiatedProtocolVersion || '—'}${value.legacy ? ` (${t('legacyProtocol')})` : ''}` : '';
+  $('versions').textContent = versions + protocol;
 }
-const launcher = $('launchBrowser');
-const agent = globalThis.navigator?.userAgent || '';
-const firefox = globalThis.location?.protocol === 'moz-extension:';
-launcher.value = firefox ? 'firefox' : agent.includes('Edg/') ? 'edge' : agent.includes('OPR/') ? 'opera' :
-  agent.includes('Vivaldi/') ? 'vivaldi' : globalThis.navigator?.brave ? 'brave' : 'chrome';
-launcher.disabled = firefox;
-if (firefox) launcher.selectedOptions[0].hidden = false;
-let launcherTouched = false;
-launcher.addEventListener('change', () => { launcherTouched = true; });
+const browserNames = new Map([['chrome', 'Chrome'], ['edge', 'Edge'], ['brave', 'Brave'],
+  ['vivaldi', 'Vivaldi'], ['opera', 'Opera'], ['firefox', 'Firefox']]);
+function detectBrowser() {
+  if (globalThis.location?.protocol === 'moz-extension:') return 'firefox';
+  const nav = globalThis.navigator;
+  const brands = nav?.userAgentData?.brands?.map(item => item.brand) || [];
+  const agent = nav?.userAgent || '';
+  if (brands.includes('Microsoft Edge') || agent.includes('Edg/')) return 'edge';
+  if (brands.includes('Opera') || agent.includes('OPR/')) return 'opera';
+  if (brands.includes('Vivaldi') || agent.includes('Vivaldi/')) return 'vivaldi';
+  if (brands.includes('Brave') || nav?.brave) return 'brave';
+  return 'chrome';
+}
 onSettingsAction('connect', send => {
   const pin = $('pin').value.trim();
   if (!/^\d{6}$/.test(pin)) return info(t('invalid'));
   info(t('checking'));
-  return send({ type: 'pair', pin, browser: launcher.value }, () => {
+  return send({ type: 'pair', pin, browser: detectBrowser(), autoBrowser: true }, () => {
     $('pin').value = '';
-    info(t(localStatus?.reason === 'site-access-required' ? 'player' : 'connected'), true);
+    unpairPending = false;
+    info('');
+    $('connectionSettings').open = false;
+    settingsInitialized = true;
+    setBridgeStatus({ ok: true, justPaired: true });
   });
 });
 async function refreshStatus(automatic = false) {
@@ -264,7 +290,6 @@ async function refreshStatus(automatic = false) {
     const r = await extensionApi.runtime.sendMessage({ type:'check' });
     if (closed || request !== latestRequest || revision !== selectionRevision) return;
     showVersions(r?.compatibility);
-    if (!launcherTouched && r?.browser && !firefox) launcher.value = r.browser;
     bridgeRevision = revision;
     setBridgeStatus(r);
     if (!settingsInitialized) {
@@ -281,11 +306,14 @@ async function refreshStatus(automatic = false) {
 }
 $('refresh').addEventListener('click', () => refreshStatus());
 onSettingsAction('forget', send => {
+  unpairPending = true;
   return send({ type: 'unpair' }, () => {
+    unpairPending = false;
     showVersions(null);
     bridgeStatus = null;
     if (localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
     applyPlayback();
+    showPairing(false);
     display('status', '');
     info(t('removed'), true);
   });

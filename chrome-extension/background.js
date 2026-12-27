@@ -39,6 +39,7 @@ const router = MusicDeckMessageRouter.create({ chrome: extensionApi, client: bri
     ]);
     return { extension: globalThis.MusicDeckBuildVersion || manifest.version_name || manifest.version,
       engine: isFirefox ? 'Firefox' : 'Chromium', engineMajor: Number(agent.match(/(?:Chrome|Firefox)\/(\d+)/)?.[1]) || null,
+      protocolVersion: bridgeClient.compatibility?.negotiatedProtocolVersion ?? null,
       hostPermissions: { music, bridge },
       currentPlayer: music ? await MusicDeckCommandDiagnostics.inspect(extensionApi, playerId) : null,
       bridge: report(tabCommands.lastFailure), standalone: report(localCommands.lastFailure) };

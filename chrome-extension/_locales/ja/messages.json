@@ -53,8 +53,8 @@
   "fail": {
     "message": "接続に失敗しました。"
   },
-  "connected": {
-    "message": "接続済み · YouTube Music を開くか再読み込みしてください。"
+  "notConnected": {
+    "message": "未接続"
   },
   "unknown": {
     "message": "接続を確認できません。"
@@ -242,8 +242,11 @@
   "copyManually": {
     "message": "以下の内容を手動でコピーしてください。"
   },
-  "launchBrowser": {
-    "message": "接続後に起動するブラウザー"
+  "pairBrowserHint": {
+    "message": "登録済みのブラウザか、PIN とブラウザが一致しません。Stream Deck の「ブラウザを指定」で現在のブラウザを選択し、新しい PIN を発行してください。"
+  },
+  "bridgeUnavailable": {
+    "message": "ペアリング情報は保存されています。Stream Deck が起動しているか、両方のポートが一致しているか確認してください。"
   },
   "bridgeAccessCheck": {
     "message": "Stream Deck に接続できません。アプリが起動していて双方のポートが一致していることを確認し、拡張機能のサイトアクセス設定で 127.0.0.1 へのアクセスを許可してください。"

@@ -53,8 +53,8 @@
   "fail": {
     "message": "连接失败。"
   },
-  "connected": {
-    "message": "已连接 · 请打开或刷新 YouTube Music。"
+  "notConnected": {
+    "message": "未配对"
   },
   "unknown": {
     "message": "无法检查连接。"
@@ -242,8 +242,11 @@
   "copyManually": {
     "message": "请手动复制以下内容。"
   },
-  "launchBrowser": {
-    "message": "配对后启动的浏览器"
+  "pairBrowserHint": {
+    "message": "浏览器已配对或与 PIN 不匹配。请在 Stream Deck 的“指定浏览器”中选择当前浏览器并生成新 PIN。"
+  },
+  "bridgeUnavailable": {
+    "message": "配对信息已保存。请检查 Stream Deck 是否正在运行且两端端口一致。"
   },
   "bridgeAccessCheck": {
     "message": "无法连接到 Stream Deck。请检查应用是否正在运行、两端的端口是否一致，并在扩展程序的网站访问设置中允许访问 127.0.0.1。"

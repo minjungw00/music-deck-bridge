@@ -53,8 +53,8 @@
   "fail": {
     "message": "Échec de la connexion."
   },
-  "connected": {
-    "message": "Connecté · Ouvrez ou actualisez YouTube Music."
+  "notConnected": {
+    "message": "Non associé"
   },
   "unknown": {
     "message": "Impossible de vérifier la connexion."
@@ -242,8 +242,11 @@
   "copyManually": {
     "message": "Copiez le texte ci-dessous."
   },
-  "launchBrowser": {
-    "message": "Navigateur à ouvrir après association"
+  "pairBrowserHint": {
+    "message": "Navigateur déjà associé ou PIN incompatible. Dans Stream Deck, ouvrez « Préciser le navigateur », sélectionnez ce navigateur et générez un nouveau PIN."
+  },
+  "bridgeUnavailable": {
+    "message": "Association enregistrée. Vérifiez que Stream Deck est ouvert et que les deux ports sont identiques."
   },
   "bridgeAccessCheck": {
     "message": "Stream Deck est inaccessible. Vérifiez que l’application est ouverte et que les ports sont identiques. Autorisez 127.0.0.1 dans les paramètres d’accès aux sites de l’extension."

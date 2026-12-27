@@ -5,7 +5,7 @@ import { loadPopup } from './helpers/popup.mjs';
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 const compatibility = { pluginVersion: '1.1.2-dev', extensionVersion: '1.1.2-dev', negotiatedProtocolVersion: 1 };
 
-function harness({ local = { ok: true, active: false, mode: 'local' } } = {}) {
+function harness({ navigator, location, local = { ok: true, active: false, mode: 'local' } } = {}) {
   let localState = local;
   const nodes = new Map(), requests = [];
   const timers = new Map(), windowHandlers = {};
@@ -27,7 +27,7 @@ function harness({ local = { ok: true, active: false, mode: 'local' } } = {}) {
     } },
   };
   const document = { hidden: false, addEventListener(type, run) { windowHandlers[type] = run; }, documentElement: {}, getElementById: element };
-  loadPopup({ chrome, document,
+  loadPopup({ chrome, document, navigator, location,
     setInterval(run, delay) { assert.equal(delay, 1000); timers.set(++nextTimer, run); return nextTimer; },
     clearInterval(id) { timers.delete(id); },
     window: { addEventListener(type, run) { windowHandlers[type] = run; } },
@@ -105,7 +105,8 @@ for (const rejected of [false, true]) {
     if (rejected) oldStatus.reject(Error('old failure'));
     else oldStatus.resolve({ ok: false, error: 'old failure', compatibility: { pluginVersion: '9.9.9' } });
     await flush();
-    assert.equal(h.element('feedback').textContent, 'connected');
+    assert.equal(h.element('feedback').textContent, '');
+    assert.equal(h.element('status').textContent, 'player');
     assert.equal(h.element('versions').textContent, versions);
   });
 }
@@ -185,7 +186,8 @@ for (const [button, type, response] of [
     assert.equal(h.requests.length, 0);
     reply.resolve(response); await operation;
     const feedback = h.element('feedback').textContent;
-    assert.ok(feedback);
+    if (type === 'pair') assert.equal(feedback, '');
+    else assert.ok(feedback);
     await h.tick();
     h.take('check').resolve({ ok: true, active: true, track: 'Current song', compatibility }); await flush();
     assert.equal(h.element('trackTitle').textContent, 'Current song');
@@ -777,7 +779,7 @@ test('Music and bridge guidance clear independently and a bridge outage leaves l
   await h.tick();
   h.take('check').resolve({ ok: true, active: false });
   await flush();
-  assert.equal(h.element('status').textContent, 'paired');
+  assert.equal(h.element('status').textContent, 'player', 'a local player is already open');
   assert.equal(h.element('feedback').textContent, '');
   assert.equal(h.requests.length, 0);
 });
@@ -800,4 +802,77 @@ test('missing site access overrides a live bridge selection and clears when gran
   await flush();
   assert.equal(h.element('accessNotice').textContent, '');
   for (const id of ['openPlayer', 'playPause', 'mute', 'volumeSlider']) assert.equal(h.element(id).disabled, false);
+});
+
+test('setup follows pairing across initial outage, recovery, revocation and unpair', async () => {
+  const h = harness();
+  h.take('get-port').resolve({ ok: true, port: 17864 });
+  const reply = async (result, paired) => {
+    h.take('check').resolve(result);
+    await flush();
+    for (const id of ['companionHint', 'installPlugin', 'pinLabel', 'pin', 'guide', 'connect']) {
+      assert.equal(h.element(id).hidden, paired, id);
+    }
+    for (const id of ['openStreamDeck', 'refresh', 'port', 'copyDiagnostics']) assert.equal(h.element(id).hidden, false);
+    assert.equal(h.element('forget').hidden, !paired && !result.revoked);
+  };
+  await reply({ ok: false, paired: true, error: 'offline' }, true);
+  assert.equal(h.element('status').textContent, 'offline');
+  await h.tick();
+  await reply({ ok: true, browser: 'edge', compatibility }, true);
+  assert.equal(h.element('status').textContent, 'Edge · paired');
+  assert.doesNotMatch(h.element('versions').textContent, /protocolLabel/);
+  await h.tick();
+  await reply({ ok: true, compatibility: { ...compatibility, legacy: true } }, true);
+  assert.match(h.element('versions').textContent, /protocolLabel: 1 .*legacyProtocol/);
+  await h.tick();
+  await reply({ ok: false, paired: false, revoked: true, error: 'Pair again' }, false);
+  assert.equal(h.element('status').textContent, 'Pair again');
+  const forget = h.element('forget').click();
+  h.take('unpair').resolve({ ok: true });
+  await forget;
+  await h.tick();
+  await reply({ ok: false, paired: false }, false);
+  assert.equal(h.element('feedback').textContent, 'removed');
+  assert.equal(h.element('status').textContent, '');
+});
+
+test('pairing identifies the running extension without sending user agent data', async () => {
+  for (const [browser, navigator, protocol = 'chrome-extension:'] of [
+    ['chrome', { userAgent: 'Chrome/159' }], ['opera', { userAgent: 'Chrome/159 OPR/78' }],
+    ['brave', { brave: {} }], ['vivaldi', { userAgent: 'Chrome/159 Vivaldi/8' }],
+    ['edge', { userAgentData: { brands: [{ brand: 'Chromium' }, { brand: 'Microsoft Edge' }] } }],
+    ['firefox', { userAgent: 'Chrome/159' }, 'moz-extension:'],
+  ]) {
+    const h = harness({ navigator, location: { protocol } });
+    h.take('get-port').resolve({ ok: true, port: 17864 });
+    h.take('check').resolve({ ok: false, paired: false });
+    await flush();
+    h.element('pin').value = '123456';
+    const click = h.element('connect').click();
+    const { resolve, reject, ...message } = h.take('pair');
+    assert.deepEqual(message, { type: 'pair', pin: '123456', browser, autoBrowser: true });
+    resolve({ ok: true, compatibility });
+    await click;
+    assert.equal(h.element('connectionSettings').open, false);
+    assert.equal(h.element('pin').hidden, true);
+    assert.equal(h.element('installPlugin').hidden, true);
+  }
+});
+
+test('the popup keeps unpair available until local cleanup succeeds after revocation', async () => {
+  const h = harness();
+  await h.ready();
+  const failed = h.element('forget').click();
+  h.take('unpair').resolve({ ok: false, error: 'clearLastTrackFailed' });
+  await failed;
+  await h.tick();
+  h.take('check').resolve({ ok: false, paired: false });
+  await flush();
+  assert.equal(h.element('feedback').textContent, 'clearLastTrackFailed');
+  assert.equal(h.element('forget').hidden, false);
+  const retry = h.element('forget').click();
+  h.take('unpair').resolve({ ok: true });
+  await retry;
+  assert.equal(h.element('forget').hidden, true);
 });

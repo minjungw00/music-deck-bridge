@@ -12,9 +12,9 @@
       };
     }
     const operations = {
-      async pair({ pin, browser }) {
+      async pair({ pin, browser, autoBrowser }) {
         if (!/^\d{6}$/.test(pin)) throw new Error((translate('invalid') || 'Enter a six-digit PIN.'));
-        const result = await post('/pair', { pin, browser });
+        const result = await post('/pair', { pin, browser, ...(autoBrowser === true && { autoBrowser }) });
         await client.saveToken(result.token);
         void browserChannel.start();
         return { ok: true, compatibility: client.compatibility };
@@ -24,16 +24,17 @@
         if (!token) {
           try { await post('/status', { token: '' }); }
           catch (error) {
-            if (error.code === 'bridge-access-unconfirmed') throw error;
+            if (error.code === 'bridge-access-unconfirmed') return { ...client.failure(error), paired: false };
           }
-          return { ok: false, error: (translate('notPaired') || 'Not paired yet.') };
+          return { ok: false, paired: false, error: (translate('notPaired') || 'Not paired yet.') };
         }
         let result;
         try { result = await post('/status', { token }); }
         catch (error) {
-          if (error.httpStatus === 401) throw new Error(translate('notPaired') ||
-            'Pair again with a new PIN from the Stream Deck action settings.');
-          throw error;
+          if (error.httpStatus === 401) return { ok: false, paired: false, revoked: true,
+            error: translate('notPaired') || 'Pair again with a new PIN from the Stream Deck action settings.' };
+          // A sleeping plugin or a missing site grant does not revoke a pairing.
+          return { ...client.failure(error), paired: true };
         }
         void browserChannel.start();
         return { ok: true, ...result, compatibility: client.compatibility };

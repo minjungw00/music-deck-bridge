@@ -16,11 +16,13 @@ test('two concurrent MV3 workers with the same origin obey the Deck browser sele
     });
     profiles.push(context);
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    const token = await worker.evaluate(async ({ port, browser }) => {
+    const token = await worker.evaluate(async port => {
       await setLocalPort(port);
-      await management.pair({ pin: '654321', browser });
+      // Both Chromium profiles report Chrome. Only the second PIN specifies Edge.
+      await management.pair({ pin: '654321', browser: 'chrome', autoBrowser: true });
       return pairedToken();
-    }, { port: bridge.port, browser });
+    }, bridge.port);
+    assert.equal(await worker.evaluate(async () => (await management.check()).browser), browser);
     assert.ok(token);
     const music = await context.newPage();
     await music.route('**/*', route => route.request().url() === 'https://music.youtube.com/' ?
@@ -39,7 +41,7 @@ test('two concurrent MV3 workers with the same origin obey the Deck browser sele
   }
   try {
     const a = await pair('chrome');
-    await a.deck('toggle', { type: 'generate-pin' });
+    await a.deck('toggle', { type: 'generate-pin', browser: 'edge' });
     const b = await pair('edge');
     assert.equal(a.origin, b.origin);
     await a.deck('toggle');

@@ -53,8 +53,8 @@
   "fail": {
     "message": "연결에 실패했습니다."
   },
-  "connected": {
-    "message": "연결됨 · YouTube Music 앱을 열거나 새로고침하세요."
+  "notConnected": {
+    "message": "연결 안 됨"
   },
   "unknown": {
     "message": "확인할 수 없습니다."
@@ -242,8 +242,11 @@
   "copyManually": {
     "message": "아래 내용을 직접 복사하세요."
   },
-  "launchBrowser": {
-    "message": "연결 후 실행할 브라우저"
+  "pairBrowserHint": {
+    "message": "이미 등록된 브라우저이거나 PIN과 브라우저가 일치하지 않습니다. Stream Deck의 ‘브라우저 직접 지정’에서 현재 브라우저를 선택하고 새 PIN을 발급하세요."
+  },
+  "bridgeUnavailable": {
+    "message": "연결 정보가 저장되어 있습니다. Stream Deck 실행 여부와 양쪽 포트를 확인하세요."
   },
   "bridgeAccessCheck": {
     "message": "Stream Deck에 연결할 수 없습니다. 앱 실행 여부와 양쪽 포트를 확인하고, 확장 프로그램의 사이트 접근 설정에서 127.0.0.1을 허용하세요."

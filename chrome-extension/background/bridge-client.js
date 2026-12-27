@@ -79,6 +79,10 @@
         if (await hasBridgeAccess() === false) {
           throw Object.assign(new Error('Bridge access unconfirmed', { cause }), { code: 'bridge-access-unconfirmed' });
         }
+        if (endpoint === '/status' && payload.token) {
+          const hint = chrome.i18n?.getMessage?.('bridgeUnavailable');
+          if (hint) throw new Error(hint, { cause });
+        }
         throw cause;
       });
       const data = await response.json();
@@ -97,7 +101,9 @@
         }
       }
       if (!response.ok) {
-        const error = new Error(data.error || `HTTP ${response.status}`);
+        const correction = endpoint === '/pair' && ['browser-conflict', 'pin-browser-mismatch'].includes(data.errorCode);
+        const hint = correction && chrome.i18n?.getMessage?.('pairBrowserHint');
+        const error = new Error(hint || data.error || `HTTP ${response.status}`);
         error.httpStatus = response.status;
         throw error;
       }

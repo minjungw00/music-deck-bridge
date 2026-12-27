@@ -24,8 +24,7 @@
     button.secondary { background: #414759; }
     button:disabled { opacity: .4; cursor: default; }
     button[aria-pressed="true"] { background: #653054; color: #ffb9ec; }
-    select { width: 100%; padding: 6px; color: inherit; background: #252b3a; border: 1px solid #555; border-radius: 6px; }
-    select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #f72575; outline-offset: 2px; }
+    input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #f72575; outline-offset: 2px; }
     .port-row { display: flex; gap: 8px; }
     .port-row input { flex: 1; min-width: 0; font-size: 13px; letter-spacing: 0; padding: 8px; }
     .small-hint { font-size: 11px; line-height: 1.45; color: #abb3c5; margin: 4px 0 10px; }
@@ -85,7 +84,11 @@
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .connection-status { border-top: 1px solid #303747; margin-top: 14px; }
     #status, #feedback, #accessNotice, #controlFeedback { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
-    #feedback:empty, #accessNotice:empty, #controlFeedback:empty, #trackArtist:empty { display: none; }
+    .status-heading { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; }
+    .status-heading h2 { margin: 0; overflow-wrap: anywhere; }
+    #copyDiagnostics { flex: none; max-width: 48%; min-height: 26px; padding: 4px 8px; font-size: 11px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+    #companionHint[hidden] + .companion-actions { margin-top: 10px; }
+    #status:empty, #versions:empty, #copyStatus:empty, #feedback:empty, #accessNotice:empty, #controlFeedback:empty, #trackArtist:empty { display: none; }
   </style>
 </head>
 <body>
@@ -123,7 +126,7 @@
     <p id="accessNotice" role="status" aria-live="polite"></p>
     <p id="controlFeedback" role="status" aria-live="polite"></p>
   </section>
-  <details id="connectionSettings" open>
+  <details id="connectionSettings">
     <summary id="settingsSummary" class="popup-action">Stream Deck connection settings</summary>
     <p id="companionHint" class="small-hint">Install the Stream Deck plugin to use Stream Deck controls.</p>
     <div class="companion-actions">
@@ -136,33 +139,26 @@
         <span id="openStreamDeckLabel">Open Stream Deck</span>
       </a>
     </div>
-    <label id="launchLabel" for="launchBrowser">Browser to launch after pairing</label>
-    <select id="launchBrowser">
-      <option value="chrome">Google Chrome</option>
-      <option value="edge">Microsoft Edge</option>
-      <option value="brave">Brave</option>
-      <option value="vivaldi">Vivaldi</option>
-      <option value="opera">Opera</option>
-      <option value="firefox" hidden>Firefox</option>
-    </select>
     <label id="pinLabel" for="pin">Connection PIN</label>
     <p id="guide" class="small-hint">Generate a PIN in Stream Deck action settings and enter it here.</p>
     <input id="pin" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="000000" aria-describedby="guide" />
     <div class="controls">
       <button id="connect">Connect</button>
       <button id="refresh" class="secondary">Status</button>
-      <button id="forget" class="secondary">Unpair</button>
+      <button id="forget" class="secondary" hidden>Unpair</button>
     </div>
     <label id="portLabel" for="port">Local server port</label>
     <p id="portHint" class="small-hint">Use the same port as Stream Deck. When connected, changing it here also updates the server.</p>
     <div class="port-row"><input id="port" type="number" min="1024" max="65535" inputmode="numeric" value="17864" aria-describedby="portHint"/><button id="savePort" class="secondary">Apply</button></div>
   </details>
   <section class="connection-status" aria-labelledby="connectionStatusLabel">
-    <h2 id="connectionStatusLabel">Stream Deck connection status</h2>
+    <div class="status-heading">
+      <h2 id="connectionStatusLabel">Stream Deck connection status</h2>
+      <button id="copyDiagnostics" class="secondary">Copy diagnostics</button>
+    </div>
     <div id="feedback" role="status" aria-live="polite"></div>
     <div id="status" role="status" aria-live="polite"></div>
     <p id="versions" class="small-hint"></p>
-    <button id="copyDiagnostics" class="popup-action">Copy diagnostics</button>
     <p id="copyStatus" role="status" class="small-hint"></p>
     <textarea hidden readonly id="diagnosticText" aria-labelledby="copyDiagnostics" rows="5" style="width:100%"></textarea>
   </section>

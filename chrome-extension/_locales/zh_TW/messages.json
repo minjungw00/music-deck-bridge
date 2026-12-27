@@ -53,8 +53,8 @@
   "fail": {
     "message": "連線失敗。"
   },
-  "connected": {
-    "message": "已連線 · 請開啟或重新整理 YouTube Music。"
+  "notConnected": {
+    "message": "尚未配對"
   },
   "unknown": {
     "message": "無法檢查連線。"
@@ -242,8 +242,11 @@
   "copyManually": {
     "message": "請手動複製以下內容。"
   },
-  "launchBrowser": {
-    "message": "配對後啟動的瀏覽器"
+  "pairBrowserHint": {
+    "message": "瀏覽器已配對或與 PIN 不符。請在 Stream Deck 的「指定瀏覽器」中選擇目前的瀏覽器並產生新 PIN。"
+  },
+  "bridgeUnavailable": {
+    "message": "配對資訊已儲存。請確認 Stream Deck 正在執行且兩端連接埠一致。"
   },
   "bridgeAccessCheck": {
     "message": "無法連線至 Stream Deck。請確認應用程式正在執行且兩端的連接埠一致，並在擴充功能的網站存取設定中允許存取 127.0.0.1。"
