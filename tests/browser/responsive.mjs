@@ -1530,17 +1530,27 @@ test('a mini Shuffle can reorder the original queue without enabling shuffle mod
 
 test('a throttled confirmation timer gets a final observation within the command deadline', async t => {
   const { page, logs } = await openPlayer(t);
-  const result = await page.evaluate(async () => {
-    const timer = window.setTimeout;
-    window.setTimeout = (callback, delay) => timer(callback, delay === 80 ? 1300 : delay);
-    bar.querySelector('.wide.shuffle').onclick = () => {
-      log.push('shuffle');
-      timer(() => { bar.shuffleOn = true; }, 20);
-    };
-    return run({ type: 'shuffle', expiresAt: Date.now() + 3000 });
-  });
-  assert.equal(result.ok, true);
-  assert.deepEqual(await logs(), ['shuffle']);
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 30000);
+  for (const elapsed of [1300, 3000]) {
+    await page.evaluate(() => {
+      window.outcome = null;
+      bar.shuffleOn = false;
+      bar.querySelector('.wide.shuffle').onclick = () => {
+        log.push('shuffle');
+        setTimeout(() => { bar.shuffleOn = true; }, 20);
+      };
+      run({ type: 'shuffle', expiresAt: Date.now() + 3000 }).then(result => { window.outcome = result; });
+    });
+    await page.clock.runFor(20);
+    assert.deepEqual(await page.evaluate(() => [bar.shuffleOn, outcome]), [true, null]);
+    // Wake the pending observation once, after its soft budget or at expiry.
+    await page.clock.fastForward(elapsed - 20);
+    assert.deepEqual(await page.evaluate(() => outcome),
+      elapsed < 3000 ? { ok: true } : { ok: false, reason: 'command-timeout' });
+    assert.deepEqual(await logs(), ['shuffle']);
+  }
 });
 
 for (const classic of [true, false]) test('compact ' + (classic ? 'classic' : 'mini') +
