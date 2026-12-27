@@ -1,11 +1,13 @@
 # Runtime verification
 
-Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Long idle and Shuffle](#december-28-long-idle-and-shuffle) | After 16 minutes minimized, a Chrome tab completed five mode changes. A separate fix confirmed one-time reorders on the miniplayer. | Windows Virtual Stream Deck and a two-song queue. Twelve-item reorder tests ran offline in Chromium and Firefox. |
+| [Development upgrades](#december-28-development-upgrades) | Stream Deck updated, removed and reinstalled the plugin. Firefox retained the original extension identity through signed builds 1.4.0.3 and 1.4.0.4. | Local Windows installs. Firefox used a separate profile. |
 | [Minimized windows](#december-27-minimized-windows) | Physical playback worked after 16 minutes on the earlier build. The follow-up passed Repeat and Shuffle on the minimized Chrome app, folded Firefox tab and Firefox preview. | Windows, signed-in players. The follow-up used Virtual Stream Deck with playback paused. |
 | [Signed-in ratings](#december-27-signed-in-ratings) | Like, Dislike and both removals returned HTTP 200 in each browser. Both songs ended unrated. | Classic bar in Windows Chrome and Firefox. Direct page code from `a4751ce`. |
 | [Compact controls](#december-27-compact-controls) | Previous, Repeat, Shuffle, Mute and volume worked on both compact layouts. CSS-folded rating tests covered apply and undo. | Offline Music client and browser fixtures. These changes postdate the 1.4.0.2 XPI. |
@@ -39,6 +41,31 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 28 long idle and Shuffle
+
+With the Chrome app closed, the signed-in regular tab was minimized at 00:39:16. The inspector was sampled about every three seconds from 00:39:36 until restoration at 00:55:50. Of 325 reads, 322 showed ready and three failed to read the UI. No successful read showed the idle warning. After 16 minutes the Virtual Stream Deck cycled Repeat from Off through All and One back to Off and toggled Shuffle on and off without restoring the window. The two loaded items ended in the same order, paused at 72 seconds and 19% volume.
+
+This long run used `529d7a0`. A second, shorter minimized run on `f905354` reproduced all five changes and the same final state. The only staged file that changed in either extension was `background/page-controls.js`. The plugin files matched across both builds.
+
+**One-time Shuffle.** The saved Music client with a simulated player and a 12-item local queue reordered the same songs without enabling shuffle mode. A second invocation reordered them again. Both Music's own shortcut and extension commands produced this behavior. Before the fix the miniplayer reported `playback-unconfirmed` for both changes in each browser. After the fix the classic and mini layouts confirmed both changes in Chromium and Firefox. Fixtures rejected item substitution and queue replacement. The two-song live result does not imply that a second press restores every queue.
+
+**Regression checks.** The folded controls now distinguish direct and inherited locks on Repeat and Shuffle. One Firefox run failed a real-time delayed-confirmation test that passed three isolated reruns. The cause was not established. The revised test in `8442c75` advances the browser clock to check both late confirmation at 1.3 seconds and rejection at the three-second deadline. Full reruns passed 148 Chromium and 53 Firefox responsive tests. The product build passed 743 Node tests, 16 Python tests, static checks, Firefox lint and npm audit.
+
+### December 28 development upgrades
+
+The local development build `1.4.1-dev+gf90535416ecf.local20261227154546179` came from a clean Linux checkout. Its checksum inventory passed. These hashes identify the test artifacts only.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Stream Deck installer | `1747ccd4b4ec7dac7c22c3a61fb4abd97e43c105e6c63c5453c5d51399d6aeee` |
+| Chromium ZIP | `ee14f9cebafdabb88c4b124224d08d3b5386f15a4ffc6a41705c1ed0efd13ec2` |
+| Firefox ZIP | `30018d71a67737f3496f82fee24a52d7a581d27fd017339e5548a74ef6cb928d` |
+| Signed Firefox 1.4.0.4 XPI | `6bba431ba268c3f6c3ae9960f50f78f6d11e3b9e5ccaa93f8fe98cd7f1c39f22` |
+
+On Windows, Stream Deck upgraded the installed 1.4.0.0 plugin to 1.4.1.0 using the `529d7a0` installer. Uninstalling through Preferences removed the plugin directory. Installing the `f905354` package from disk then restored all 118 expected plugin files. The Chrome extension matched all 59 staged files. The original 1.4.0 installations and settings were restored. All 97 original profile files and the pairing file matched the backup.
+
+Firefox accepted the public 1.4.0 XPI in a separate profile, then the maintainer-signed unlisted revisions 1.4.0.3 (`529d7a0`) and 1.4.0.4 (`f905354`). Both matched all 61 expected files after applying the signing manifest settings. The installed XPIs matched the downloads byte for byte. Each upgrade retained the installation date and profile extension UUID. After restart 1.4.0.4 remained active, signed and non-temporary. The test profile was removed. This check covered installation and persistence only.
 
 ### December 27 minimized windows
 
