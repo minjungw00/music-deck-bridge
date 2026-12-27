@@ -75,10 +75,7 @@
     return { bind, remember, payload };
   }
 
-  function createTabCommandExecutor({ chrome, contentScripts, lastPlayer, blocked = () => false }) {
-    const diagnostics = root.MusicDeckCommandDiagnostics.create();
-    const development = (globalThis.MusicDeckBuildVersion || chrome.runtime.getManifest?.().version_name)?.endsWith('-dev');
-    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  function createCommandQueue(execute, diagnostics) {
     // Playback ordering is owned by the MAIN player queue. Serialize only
     // related controls here, so a missing rating cannot hold up Pause.
     const pending = new Map(), active = new Set();
@@ -93,16 +90,8 @@
     function onUpdated(id, change) {
       if (change.discarded || (change.url && !change.url.startsWith(MUSIC_URL))) invalidate(id);
     }
-    // An outstanding poll can still target the ID that Chromium discarded.
-    // A replacement event alone is insufficient (e.g. prerender activation).
-    const replacements = new Map();
-    function onReplaced(added, removed) {
-      replacements.set(removed, { added, at: ticks() });
-      if (replacements.size > 64) replacements.delete(replacements.keys().next().value);
-    }
-    async function performBrowserCommand(command, stillPaired = async () => true, diagnostic = {}, onAccepted = () => {}) {
-      if (!isBrowserCommand(command?.type)) return false;
-      const budget = receiveBudget(command);
+
+    function queueKey(command) {
       const type = command.type;
       const group = isRatingCommand(type) ? 'rating' : isVolumeCommand(type) ? 'volume' :
         isQueueControl(type) ? type : null;
@@ -111,7 +100,14 @@
         (restoring && restoring.target.tabId === command.preferredTabId));
       const live = group && Number.isInteger(command.preferredTabId) && !command.nativeLaunched &&
         !command.startup && !command.queueStartup;
-      const key = followsRestore ? 'saved-rating' : live ? [command.preferredTabId, command.pageId, group].join('/') : null;
+      return followsRestore ? 'saved-rating' : live ? [command.preferredTabId, command.pageId, group].join('/') : null;
+    }
+
+    async function performBrowserCommand(command, stillPaired = async () => true, diagnostic = {}, onAccepted = () => {}) {
+      if (!isBrowserCommand(command?.type)) return false;
+      const budget = receiveBudget(command);
+      const { type } = command;
+      const key = queueKey(command);
       let released = false;
       function release() {
         if (released) return;
@@ -123,7 +119,16 @@
       // none of them can start a second restore after a close or reload.
       const target = prior && savedDeckTarget(command) ? prior.target :
         { tabId: command.preferredTabId, pageId: command.pageId, lost: new Set() };
-      const slot = { key, target };
+      const slot = { ordered: !!key, target };
+      slot.bindTab = (tabId, pageId) => {
+        target.tabId = tabId;
+        target.pageId = pageId;
+        if (slot.canceled) return false;
+        if (!target.lost.has(tabId)) return true;
+        // The tab disappeared while create() was in flight.
+        for (const other of active) if (other.target === target) other.cancel();
+        return false;
+      };
       const canceled = new Promise(resolve => {
         slot.cancel = () => {
           if (slot.canceled) return;
@@ -136,7 +141,7 @@
         };
       });
       active.add(slot);
-      const run = () => !slot.canceled && execute(command, stillPaired, diagnostic, release, budget, slot);
+      const run = () => !slot.canceled && execute({ command, stillPaired, diagnostic, onAccepted: release, budget, slot });
       if (prior) {
         prior.moreVolume = isVolumeAdjustment(type);
         release();
@@ -149,7 +154,23 @@
         if (pending.get(key) === slot) pending.delete(key);
       }
     }
-    async function execute(command, stillPaired, diagnostic, onAccepted, budget, slot) {
+
+    return { perform: performBrowserCommand, invalidate, onUpdated };
+  }
+
+  function createTabCommandExecutor({ chrome, contentScripts, lastPlayer, blocked = () => false }) {
+    const diagnostics = root.MusicDeckCommandDiagnostics.create();
+    const development = (globalThis.MusicDeckBuildVersion || chrome.runtime.getManifest?.().version_name)?.endsWith('-dev');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    // An outstanding poll can still target the ID that Chromium discarded.
+    // A replacement event alone is insufficient (e.g. prerender activation).
+    const replacements = new Map();
+    function onReplaced(added, removed) {
+      replacements.set(removed, { added, at: ticks() });
+      if (replacements.size > 64) replacements.delete(replacements.keys().next().value);
+    }
+
+    async function execute({ command, stillPaired, diagnostic, onAccepted, budget, slot }) {
       const { current, deadlines, issued, expiresAt } = budget;
       const start = current();
       const origin = commandOrigin(command.source);
@@ -244,13 +265,7 @@
         tab = await chrome.tabs.create({ url, active: true });
         opened = true;
       }
-      slot.target.tabId = tab.id;
-      slot.target.pageId = initialPage;
-      if (slot.canceled) return false;
-      if (slot.target.lost.has(tab.id)) {
-        for (const other of active) if (other.target === slot.target) other.cancel();
-        return false;
-      }
+      if (!slot.bindTab(tab.id, initialPage)) return false;
       const resuming = tab.discarded || tab.frozen || tab.status === 'loading';
       if (command.type === 'open' || resuming) {
         if (!await allowed(true)) return denied();
@@ -266,7 +281,7 @@
       }
       if (!opened && !resuming && !queueStartup && !command.startup) {
         deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
-        if (slot.key) onAccepted();
+        if (slot.ordered) onAccepted();
       }
       async function retryUndelivered(reason) {
         // Navigation away can hide the new URL from onUpdated. Recheck
@@ -366,7 +381,7 @@
       return reportFailure(diagnostic.reason || 'command-timeout');
     }
 
-    return { perform: performBrowserCommand, onReplaced, invalidate, onUpdated,
+    return { ...createCommandQueue(execute, diagnostics), onReplaced,
       get lastFailure() { return diagnostics.lastFailure; },
       get playbackTrace() { return diagnostics.playbackTrace; } };
   }
