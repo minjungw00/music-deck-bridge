@@ -6,7 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Minimized windows](#december-27-minimized-windows) | Physical playback worked after 16 minutes. Repeat failed on folded classic menus in both browsers. One preview Shuffle change went unconfirmed. | Windows Chrome app and tab, Firefox tab and miniplayer preview. |
+| [Minimized windows](#december-27-minimized-windows) | Physical playback worked after 16 minutes on the earlier build. The follow-up passed Repeat and Shuffle on the minimized Chrome app, folded Firefox tab and Firefox preview. | Windows, signed-in players. The follow-up used Virtual Stream Deck with playback paused. |
 | [Signed-in ratings](#december-27-signed-in-ratings) | Like, Dislike and both removals returned HTTP 200 in each browser. Both songs ended unrated. | Classic bar in Windows Chrome and Firefox. Direct page code from `a4751ce`. |
 | [Compact controls](#december-27-compact-controls) | Previous, Repeat, Shuffle, Mute and volume worked on both compact layouts. CSS-folded rating tests covered apply and undo. | Offline Music client and browser fixtures. These changes postdate the 1.4.0.2 XPI. |
 | [Signed Firefox upgrade](#december-27-signed-firefox-upgrade) | Firefox accepted the public 1.4.0 XPI and its 1.4.0.2 development upgrade. Restart, removal and reinstallation passed. | Separate Windows Firefox 162.0.2 profile, local XPI files, no pairing or Music login. |
@@ -58,6 +58,16 @@ Windows ran 1.4.1-dev from `59cd278` with Stream Deck 8.0.0.24582, an unpacked e
 These results warrant separate checks of [menu readiness and post-input confirmation](../../chrome-extension/player/queue.mjs). The exact cause of the delays remains open. The preview changed the rendered bar on a classic account. Tests did not establish server-assigned miniplayer behavior, Dislike while minimized, rating persistence after reload or the original queue order after Shuffle.
 
 The original 1.4.0 plugin, Chrome extension and pairing file were restored, the temporary Firefox extension was removed and all 97 original profile files matched the backup. Both players remained paused. Reopening the Chrome app reset its position to zero.
+
+**Follow-up with `a6f2dd8`.** The test plugin, unpacked Chrome extension and temporary Firefox source matched the clean development build (118, 59 and 61 files respectively). On Windows, Virtual Stream Deck cycled Repeat from Off through All and One back to Off and toggled Shuffle on and off in each run. Saved state showed all 25 changes and the plugin logged no command failure.
+
+- The minimized Chrome app with the regular tab open, both initially and after 6½ minutes.
+- The narrow Firefox classic bar, first minimized and then behind another tab. The expansion menu was closed before and after both runs.
+- The minimized Firefox miniplayer preview. The site returned to the classic bar at 8 seconds and 26% volume with no recorded play event.
+
+After switching back to Chrome the inspector showed ready at three-second intervals from 20:31:21 through the final mode cycle. This covered the app crossing five minutes minimized. The earlier 16-minute regular-tab case was not repeated. The 1.4.0 installations, pairing file and original profiles were restored and the temporary Firefox extension was removed. All 97 profile files matched the backup. Both modes ended off. Queue order was not measured.
+
+The offline Music client with menu opening suppressed failed all five mode inputs before the change and passed them without opening the menu afterwards in Chromium and Firefox. Fixtures also covered delayed rendering, queue replacement, overdue timers and paused updates at one-minute intervals. All 743 Node tests, 146 Chromium tests and 51 Firefox responsive tests passed. These tests do not establish the exact timing of the earlier intermittent failures.
 
 ### December 27 signed-in ratings
 
