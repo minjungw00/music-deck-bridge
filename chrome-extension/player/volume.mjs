@@ -1,103 +1,7 @@
-import { adShowing, activeBar, mediaFor, apiFor, muteControl, transportButton,
-  volumeControlTarget, displayedVolume, isVolumeSlider, foldedClassicVolume } from './dom.mjs';
-import { isMini, compactMini } from './miniplayer.mjs';
+import { activeBar, mediaFor, isVolumeSlider } from './dom.mjs';
+import { isMini } from './miniplayer.mjs';
 import { ticks, deadlineGuard } from './timing.mjs';
-import { siteController } from './site.mjs';
-
-function supportsMute(api) {
-  return typeof api?.mute === 'function' && typeof api?.unMute === 'function';
-}
-function muteState(bar) {
-  const media = mediaFor(bar);
-  const api = apiFor(bar);
-  let apiMuted;
-  try { apiMuted = api?.isMuted?.(); } catch { /* optional */ }
-  return { media, api, muted: media?.muted, apiMuted };
-}
-
-// The slider and player use different scales. Capture the exact UI value,
-// never infer a percentage from the media gain or the player's integer.
-function readMute(bar) {
-  const state = muteState(bar);
-  if (typeof state.muted !== 'boolean') return null;
-  const { media, api } = state;
-  state.source = media.currentSrc;
-  state.volume = media.volume;
-  // A visible button can still be verified from the media element alone.
-  // Only a complete player observation permits writing a saved percentage.
-  state.conflict = typeof state.apiMuted === 'boolean' && state.apiMuted !== state.muted;
-  try {
-    state.track = api?.getVideoData?.()?.video_id;
-    state.gain = api?.getVolume?.();
-  } catch { /* optional */ }
-  state.complete = state.apiMuted === state.muted && Boolean(state.track) &&
-    Number.isFinite(state.gain) && Number.isFinite(state.volume);
-  return state;
-}
-function muteObservation(bar) {
-  const state = readMute(bar);
-  return state?.conflict ? null : state;
-}
-// Raw range events use player gain on some Music clients. A matching
-// value at a single point (especially 0 or 100) cannot establish the curve.
-function linearRange(state, base) {
-  try {
-    return globalThis.ytcfg?.get?.('EXPERIMENT_FLAGS')?.music_web_enable_exponential_volume_control === false &&
-      state && !state.muted && !state.conflict && Number.isFinite(state.gain) && state.gain === base;
-  } catch { return false; }
-}
-
-function compactVolume(bar, before, controller) {
-  try {
-    const folded = isMini(bar) ? compactMini(bar) &&
-      !bar.querySelector('.ytMusicMiniPlayerVolumePopup, .ytMusicMiniPlayerMuteButton') : foldedClassicVolume(bar);
-    return folded &&
-      transportButton('toggle', { bar }).status === 'enabled' &&
-      !before.api.closest('[inert],[disabled],[aria-disabled="true"]') &&
-      !adShowing() && !(before.api.getAdState?.() > 0) && controller.playerApi.isReady?.() === true &&
-      before.media.readyState > 0 && !before.media.error &&
-      ![...document.querySelectorAll('video, audio')].some(el => el !== before.media && el.readyState > 0);
-  } catch { return false; }
-}
-
-export function volumeRoutes(bar) {
-  const before = readMute(bar);
-  const route = muteControl(bar);
-  const slider = volumeControlTarget(bar);
-  let status = route.status, volumeStatus = slider.status;
-  if (status === 'enabled') {
-    if (!before || before.conflict) status = 'missing';
-    else if (route.compact && (!before.complete || !before.media.readyState || !supportsMute(before.api))) {
-      status = 'hidden';
-    }
-  }
-  const site = before && siteController(before.api, before.media);
-  const controller = typeof site?.controller.updateVolume === 'function' ? site.controller : null;
-  const state = site?.state?.player;
-  const level = state?.volume;
-  const consistent = controller && before.complete && !before.conflict &&
-    state?.muted === before.muted && Number.isInteger(level) && level >= 0 && level <= 100;
-  const mini = isMini(bar);
-  // The small variant intentionally omits both controls. Require positive
-  // ownership, a live player and the known compact layout for that exception.
-  const folded = mini ? status === 'missing' && !route.count && !slider.count :
-    status === 'hidden' && volumeStatus === 'hidden';
-  const compact = consistent && folded && compactVolume(bar, before, controller);
-  if (compact) {
-    volumeStatus = 'enabled';
-    if (level > 0) status = 'enabled';
-  }
-  const displayed = compact ? (before.muted ? 0 : level) : displayedVolume(slider.button);
-  if (volumeStatus === 'enabled' && mini && !controller && !linearRange(before, displayed)) volumeStatus = 'disabled';
-  const current = compact ? displayed : Number(slider.button?.value);
-  const control = Number.isFinite(current) ? { slider: slider.button, current, displayed } : null;
-  if (volumeStatus === 'enabled' && (!control || !Number.isFinite(displayed) || displayed < 0 || displayed > 100)) {
-    volumeStatus = 'missing';
-  }
-  if (volumeStatus === 'enabled' && consistent && !before.muted && level !== displayed) volumeStatus = 'ambiguous';
-  return { route, before, status, volumeStatus, control, controller,
-    level: consistent ? level : null, compact: !!compact };
-}
+import { mediaMuteState, muteSnapshot, consistentMuteSnapshot, volumeRoutes } from './volume-routes.mjs';
 
 // Runs in the page's MAIN world: Polymer slider properties belong to the site,
 // and are not visible through the content script's isolated DOM wrappers.
@@ -191,7 +95,7 @@ export async function controlPlayerVolume(player, request) {
       else before.api.unMute();
       while ((!entry || owner[slot] === entry) && inTime(until)) {
         if (entry?.sawUnmute && before.media.muted) break;
-        const after = before.media.muted === muting && muteObservation(bar);
+        const after = before.media.muted === muting && consistentMuteSnapshot(bar);
         if (after) {
           if (!samePlayer(after)) return false;
           if (muting) {
@@ -210,7 +114,7 @@ export async function controlPlayerVolume(player, request) {
         } else renderedSince = undefined;
         await wait();
       }
-      const final = muteObservation(bar);
+      const final = consistentMuteSnapshot(bar);
       if (!samePlayer(final) || final.muted !== muting) return false;
       if (muting) return !direct || sameMute(before, final);
       if (restore && owner[slot] === entry) {
@@ -221,10 +125,10 @@ export async function controlPlayerVolume(player, request) {
     } finally {
       // Both ignored and rolled-back clicks leave the player muted. Only an
       // uninterrupted mute may retain its exact level for an explicit retry.
-      if (!muting && owner[slot] === entry && before.media.muted && samePlayer(muteState(bar))) {
+      if (!muting && owner[slot] === entry && before.media.muted && samePlayer(mediaMuteState(bar))) {
         entry.restoring = false;
         entry.unmuteFailed = true;
-        if (entry.sawUnmute || !sameMute(entry, readMute(bar))) entry.value = null;
+        if (entry.sawUnmute || !sameMute(entry, muteSnapshot(bar))) entry.value = null;
         keep = true;
       }
       if (entry && !keep) entry.cancel();
@@ -277,11 +181,11 @@ export async function controlPlayerVolume(player, request) {
     const base = control.displayed;
     if (!Number.isFinite(base) || base < 0 || base > 100) return false;
     const next = Math.max(0, Math.min(100, type === 'volume_set' ? amount : base + amount));
-    const initial = muteState(bar);
+    const initial = mediaMuteState(bar);
     if (type === 'volume_delta') {
       if (saved?.restoring) return false;
       if (saved?.unmuteFailed && initial.muted) {
-        const current = muteObservation(bar);
+        const current = consistentMuteSnapshot(bar);
         if (saved.media === initial.media && saved.source === initial.media.currentSrc &&
             !(saved.track && current?.track && saved.track !== current.track)) return false;
         saved.cancel();
@@ -289,7 +193,7 @@ export async function controlPlayerVolume(player, request) {
       // A late zero after unmute is not a usable base. A deliberate mute
       // or a genuine zero level can still be raised from zero.
       if (base === 0) {
-        const state = muteObservation(bar);
+        const state = consistentMuteSnapshot(bar);
         if (!state || (!state.muted && !rendered(state))) return false;
       }
     } else if (saved?.restoring) saved.cancel();
@@ -311,7 +215,7 @@ export async function controlPlayerVolume(player, request) {
       // Keep the original percentage only for an ignored write during
       // the same mute. Never re-arm a snapshot cancelled by user input.
       if (saved && owner[slot] === saved) {
-        const current = muteObservation(bar);
+        const current = consistentMuteSnapshot(bar);
         if (accepted || activeBar() !== bar || !current?.muted || !sameMute(saved, current) ||
             volumeControl()?.displayed !== base) saved.cancel();
       }
@@ -324,7 +228,7 @@ export async function controlPlayerVolume(player, request) {
     await wait(moreVolume ? 16 : 100);
     do {
       if (activeBar() !== bar) return false;
-      const after = muteState(bar);
+      const after = mediaMuteState(bar);
       if (after.media !== initial.media || after.api !== initial.api) return false;
       if (confirmed(volumeControl(), next) && !(expectUnmuted && (after.muted || after.apiMuted))) return true;
       if (!inTime(until)) break;
