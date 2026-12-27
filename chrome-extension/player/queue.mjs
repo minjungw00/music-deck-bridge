@@ -70,6 +70,15 @@ function samePendingTrack(target, current) {
   if (current.videoId && before.id) return current.videoId === before.id;
   return target.key === current.key;
 }
+// A visible player can finish layout on the next frame. A minimized
+// player may never paint, so keep a timer and cancel whichever loses.
+function waitForMenuFrame() {
+  if (typeof requestAnimationFrame !== 'function') return wait();
+  return new Promise(resolve => {
+    const frame = requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+    const timer = setTimeout(() => { cancelAnimationFrame(frame); resolve(); }, 80);
+  });
+}
 function watchMenuClose(menu, interrupt) {
   const observer = new MutationObserver(records => {
     // Reconstruct each transition backwards. Open, close and reopen
@@ -155,15 +164,17 @@ export function scheduleQueueChange(player, control, { type, playlistId, expires
         menuObserver = watchMenuClose(menu, interrupt);
         if (!beforeDeadline(dispatchLimit)) return timeout;
         opener.click();
-        // Give the site a render turn. Never toggle the opener to retry.
+        // Only the first probe needs a frame. Keep slow openings bounded
+        // without repeatedly reading the entire player on every repaint.
+        await waitForMenuFrame();
         for (;;) {
-          await wait();
           if (!beforeDeadline(dispatchLimit)) return timeout;
           if (interrupted || !matches() || !button.isConnected || !menu.contains(button) ||
               !ownsMenu(before)) return changed;
           if (collapsed(menu) || hidden(button)) {
-            if (ticks() < until && !disabled(button)) continue;
-            return unavailable;
+            if (ticks() >= until || disabled(button)) return unavailable;
+            await wait();
+            continue;
           }
           const route = readQueueControl(type, diagnostic);
           if (route?.owner !== owner || route.button !== button || route.mode !== mode ||

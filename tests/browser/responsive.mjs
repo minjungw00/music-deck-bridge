@@ -387,6 +387,25 @@ test('a queue request with no initial API track ID cannot follow another song', 
   }
 });
 
+test('a rendered compact menu can proceed with throttled timers or without animation frames', async t => {
+  const { page, width, logs } = await openPlayer(t);
+  await width(799);
+  for (const blocked of ['setTimeout', 'requestAnimationFrame']) {
+    const result = await page.evaluate(async blocked => {
+      const original = window[blocked];
+      const deadline = window.setTimeout;
+      // Withhold one scheduling source for the whole transaction.
+      window[blocked] = () => 0;
+      try {
+        return await Promise.race([run({ type: 'repeat' }),
+          new Promise(resolve => deadline(() => resolve('stalled'), 1000))]);
+      } finally { window[blocked] = original; }
+    }, blocked);
+    assert.deepEqual(result, { ok: true }, blocked);
+    assert.deepEqual(await logs(), ['open', 'expand-repeat', 'close']);
+  }
+});
+
 test('compact controls tolerate clock changes without clicking after expiry', async t => {
   const { page, width, logs } = await openPlayer(t);
   await width(799);
@@ -538,6 +557,9 @@ test('responsive controls stay on one bar and serialize compact menu interaction
   assert.deepEqual(await logs(), ['open', 'ignored', 'close']);
   await page.evaluate(() => {
     menu.hidden = true;
+    // Make the menu ready only after the dispatch deadline, independently
+    // of the refresh rate or the timer used to check visibility.
+    openerButton.onclick = () => { log.push('open'); setTimeout(() => { menu.hidden = false; }, 70); };
     window.pending = run({ type: 'repeat', expiresAt: Date.now() + 2000, queueStartup: true, dispatchBy: Date.now() + 30 });
   });
   await page.waitForFunction(() => log.length > 0);
