@@ -38,7 +38,7 @@ function log(message) {
 }
 
 const storage = createFileStore({ testPort: isTest ? process.env.MUSIC_DECK_BRIDGE_TEST_PORT : undefined });
-function createRuntime(storage, pairing, history) {
+function createRuntime(storage, history) {
   const lastTrack = createLastTrack({ storage, onChange: drawSoon,
     onError: () => log('Unable to update the saved last track.') });
   const players = createPlayerRegistry({ onChange: drawSoon, onObserved: entry => {
@@ -58,8 +58,7 @@ function createRuntime(storage, pairing, history) {
     getSession: () => session.access, launch: isTest ? async () => {} : launchBrowser });
   const covers = createCoverStore({ selectedSource: () => players.selected()?.[1].cover,
     onChange: drawSoon, onLoaded: lastTrack.observeArtwork });
-  const session = createSessionCoordinator({ storage, commands, players, covers, lastTrack, version, onChange: drawSoon,
-    pairing });
+  const session = createSessionCoordinator({ storage, commands, players, covers, lastTrack, version, onChange: drawSoon });
   return { session, players, commands, covers, lastTrack };
 }
 const browsers = createBrowserSessions({ storage, createRuntime,
@@ -112,7 +111,7 @@ function shutdown() {
 }
 
 try {
-  if (isTest) browsers.current.session.generatePin();
+  if (isTest) browsers.generatePin();
   void ports.start();
   marqueeTimer = setInterval(() => {
     if (needsMarquee(displayed, actionName)) drawSoon();

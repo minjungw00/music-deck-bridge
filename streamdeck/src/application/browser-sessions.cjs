@@ -1,10 +1,10 @@
 'use strict';
-const { createPairing } = require('./session-service.cjs');
+const { createPairing } = require('./pairing.cjs');
 const { createDeckHistory } = require('./deck-history.cjs');
 
 // Each browser has its own token, command channels, registry and artwork.
-function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin }) {
-  const pairing = createPairing({ testPin });
+function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin, now }) {
+  const pairing = createPairing({ testPin, now });
   const saved = storage.readPairings();
   const { baseBrowser } = saved;
   let { pairings, selected } = saved;
@@ -31,7 +31,7 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
         readLastTrack: () => storage.readLastTrack(track),
         saveLastTrack: record => storage.saveLastTrack(record, track),
       };
-      runtimes.set(browser, createRuntime(scoped, pairing, history.forBrowser(browser)));
+      runtimes.set(browser, createRuntime(scoped, history.forBrowser(browser)));
     }
     return runtimes.get(browser);
   }
@@ -44,6 +44,8 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
   for (const browser of pairings.keys()) runtime(browser);
 
   return {
+    generatePin: pairing.generatePin,
+    get pendingPin() { return pairing.snapshot; },
     get current() { return current(); },
     get recentDeckFailure() { return history.latest; },
     clearDeckFailure: history.clear,
@@ -83,6 +85,7 @@ function createBrowserSessions({ storage, createRuntime, onTargetChange, testPin
     unpair(target) {
       const active = target === current();
       target.session.unpair();
+      pairing.clear();
       if (active) switched(target);
     },
     authenticate(body, origin) {
