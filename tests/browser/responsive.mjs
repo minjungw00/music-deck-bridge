@@ -1568,6 +1568,134 @@ for (const mini of [true, false]) test('CSS-folded ratings on the ' + (mini ? 'm
   assert.deepEqual(results.log, ['Like', 'Like', 'Dislike', 'Dislike', 'unchanged']);
 });
 
+async function classicRatingPlayer(t) {
+  const { page } = await openPlayer(t);
+  await page.addScriptTag({ path: resolve(process.env.MDB_TEST_EXTENSION || 'chrome-extension', 'background/message-router.js') });
+  await page.evaluate(() => {
+    document.body.innerHTML = '<ytmusic-app><ytmusic-player-bar id="bar"><span class="title">Song</span>' +
+      '<button class="play-pause-button">Play</button>' +
+      '<ytmusic-like-button-renderer id="like-button-renderer" class="thumbs" like-status="INDIFFERENT">' +
+      '<yt-button-shape id="button-shape-like" class="like"></yt-button-shape>' +
+      '<yt-button-shape id="button-shape-dislike" class="dislike"></yt-button-shape>' +
+      '</ytmusic-like-button-renderer></ytmusic-player-bar></ytmusic-app>';
+    window.renderer = bar.querySelector('.thumbs');
+    window.model = { target: { videoId: song }, likeStatus: 'INDIFFERENT',
+      serviceEndpoints: ['LIKE', 'DISLIKE', 'INDIFFERENT'].map(status => ({ likeEndpoint: { status, target: { videoId: song } } })) };
+    window.store = { likeStatus: { videos: {} }, player: { playerResponse: { videoDetails: { videoId: song } } },
+      playerPage: { playerOverlay: { playerOverlayRenderer: { actions: [{ likeButtonRenderer: model }] } } } };
+    document.querySelector('ytmusic-app').store = { getState: () => store };
+    bar.polymerController = { likeButtonRenderer: model };
+    bar.playerApi = { getVideoData: () => ({ video_id: song, title: 'Song' }), getPlayerState: () => 2 };
+    renderer.onclick = () => log.push('unexpected click');
+    renderer.polymerController = { data: model, likeStatus: model.likeStatus, updateLikeStatus(action) {
+      log.push(action);
+      const next = this.likeStatus === action ? 'INDIFFERENT' : action;
+      store.likeStatus.videos[song] = this.likeStatus = next;
+      renderer.setAttribute('like-status', next);
+    } };
+    const metadata = MusicDeckContentMetadata.create({ window, document, navigator, location });
+    const router = MusicDeckMessageRouter.create({ players: {}, client: { blocked: () => false }, pageControls: MusicDeckPageControls,
+      chrome: { scripting: { executeScript: async ({ func, args }) => [{ result: await func(...args) }] } } });
+    const sendMessage = msg => new Promise(resolve => router.onMessage(msg, { tab: { id: 1 }, frameId: 0, url: location.href }, resolve));
+    const command = MusicDeckContentCommands.create({ metadata, chrome: { runtime: { sendMessage } }, isActive: () => true, scheduleSync() {} });
+    window.rate = type => command({ type, playerTrackId: song, trackKey: JSON.stringify(['Song', '']), expiresAt: Date.now() + 350 });
+    const memory = MusicDeckTrackMemory.create();
+    window.live = async (snapshot = read()) => memory.observe(1, 'page', snapshot, memory.begin(), await run({ type: 'state' }));
+  });
+  return page;
+}
+
+test('classic shortcuts work without buttons only after both worlds agree, and never replay an uncertain vote', async t => {
+  const page = await classicRatingPlayer(t);
+  const rows = await page.evaluate(async () => {
+    const votes = [];
+    for (const type of ['like', 'like', 'dislike', 'dislike']) {
+      const snapshot = read();
+      const result = await rate(type);
+      const fresh = await live();
+      const stale = await live(snapshot);
+      votes.push([result.ok, fresh.rating, fresh.controlIssues?.like, stale.rating, stale.controlIssues.like,
+        'rendererRating' in fresh || 'handlerRating' in fresh]);
+    }
+    renderer.polymerController.updateLikeStatus = () => log.push('ignored');
+    const ignored = await rate('like');
+    return { votes, reason: ignored.reason, log };
+  });
+  assert.deepEqual(rows.votes, ['LIKE', 'INDIFFERENT', 'DISLIKE', 'INDIFFERENT'].map(status =>
+    [true, status, undefined, null, 'missing', false]));
+  assert.equal(rows.reason, 'playback-unconfirmed');
+  assert.deepEqual(rows.log, ['LIKE', 'LIKE', 'DISLIKE', 'DISLIKE', 'ignored']);
+});
+
+test('classic handler rejects a partial pair, locks, stale owners, login prompts and inconsistent commands', async t => {
+  const page = await classicRatingPlayer(t);
+  const result = await page.evaluate(async () => {
+    const check = async (change, undo) => {
+      change();
+      if ((await live()).rating || (await run({ type: 'inspect' })).controls.like === 'enabled' ||
+          (await rate('like')).ok) throw Error(String(change));
+      undo();
+    };
+    const owner = renderer.polymerController;
+    const other = 'bbbbbbbbbbb';
+    const shape = renderer.querySelector('.like');
+    await check(() => shape.hidden = true, () => shape.hidden = false);
+    await check(() => renderer.inert = true, () => renderer.inert = false);
+    await check(() => shape.innerHTML = '<button disabled></button>', () => shape.replaceChildren());
+    await check(() => bar.append(renderer.cloneNode(true)), () => bar.lastElementChild.remove());
+    await check(() => model.likeCommand = {}, () => delete model.likeCommand);
+    await check(() => bar.polymerController.likeButtonRenderer = {}, () => bar.polymerController.likeButtonRenderer = model);
+    await check(() => owner.likeStatus = 'LIKE', () => owner.likeStatus = 'INDIFFERENT');
+    const undo = model.serviceEndpoints[2].likeEndpoint;
+    await check(() => undo.target.videoId = other, () => undo.target.videoId = song);
+    await check(() => undo.status = 'LIKE', () => undo.status = 'INDIFFERENT');
+    await check(() => model.target.videoId = other, () => model.target.videoId = song);
+    const handler = owner.updateLikeStatus;
+    await check(() => delete owner.updateLikeStatus, () => owner.updateLikeStatus = handler);
+    shape.innerHTML = '<button>Like</button>';
+    model.target.videoId = other;
+    return [(await rate('like')).reason, log];
+  });
+  assert.deepEqual(result, ['player-changed', []]);
+});
+
+test('an immediate skip needs a new Dislike recorded against the original ID', async t => {
+  const page = await classicRatingPlayer(t);
+  const result = await page.evaluate(async () => {
+    const votes = [];
+    for (const original of [false, true]) {
+      song = 'aaaaaaaaaaa';
+      bar.querySelector('.title').textContent = 'Song';
+      renderer.setAttribute('like-status', 'INDIFFERENT');
+      renderer.polymerController.updateLikeStatus = action => {
+        log.push(action);
+        store.likeStatus.videos[original ? song : 'bbbbbbbbbbb'] = action;
+        song = 'bbbbbbbbbbb';
+        bar.querySelector('.title').textContent = 'Next';
+        renderer.setAttribute('like-status', action);
+      };
+      const response = await rate('dislike');
+      votes.push(response.ok || response.reason);
+    }
+    return { votes, log };
+  });
+  assert.deepEqual(result, { votes: ['player-changed', true], log: ['DISLIKE', 'DISLIKE'] });
+});
+
+test('a classic handler failure cannot trigger the visible button as a second input', async t => {
+  const page = await classicRatingPlayer(t);
+  const result = await page.evaluate(async () => {
+    for (const shape of renderer.querySelectorAll('yt-button-shape')) shape.innerHTML = '<button></button>';
+    renderer.polymerController.updateLikeStatus = action => {
+      log.push(action);
+      throw Error('delivery uncertain');
+    };
+    const response = await rate('like');
+    return [response.reason, response.retry, log];
+  });
+  assert.deepEqual(result, ['playback-unconfirmed', undefined, ['LIKE']]);
+});
+
 test('folded classic volume uses the controller through the content command and honors explicit locks', async t => {
   const { page } = await openPlayer(t);
   await installCompactQueue(page, true);

@@ -41,8 +41,8 @@ export function create({ document, window, location, navigator }) {
     return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
   }
 
-  function describe({ button, renderer, status, count, disabledBy }) {
-    return { button, renderer, disabled: status !== 'enabled',
+  function describe({ button, renderer, rendererOnly, status, count, disabledBy }) {
+    return { button, renderer, rendererOnly, disabled: status !== 'enabled',
       diagnostic: { button: status, buttonCount: count, disabledBy } };
   }
   const ratingButton = (kind, bar) => describe(ratingControl(kind, bar));
@@ -69,7 +69,9 @@ export function create({ document, window, location, navigator }) {
     const issues = {};
     if (like.disabled) issues.like = ambiguous ? 'ambiguous' : like.diagnostic.button;
     if (dislike.disabled) issues.dislike = ambiguous ? 'ambiguous' : dislike.diagnostic.button;
-    return { rating: ratingState(like, dislike), ...(Object.keys(issues).length && { controlIssues: issues }) };
+    const rendererRating = like.rendererOnly && dislike.rendererOnly && ratingValue(like.renderer);
+    return { rating: ratingState(like, dislike), ...(rendererRating && { rendererRating }),
+      ...(Object.keys(issues).length && { controlIssues: issues }) };
   }
   function current() {
     const scope = resolveBar();

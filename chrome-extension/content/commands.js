@@ -72,7 +72,8 @@
       }
       let result, initialState = message.initialState;
       if (isRatingCommand(message.type)) {
-        const { rating } = metadata.rating();
+        const observed = metadata.rating();
+        const rating = observed.rendererRating ?? observed.rating;
         if (initialState === undefined && guard?.phase === 'confirmed') {
           initialState = rating ?? guard.lastRating ?? (message.restoringRating ? undefined : null);
         }
@@ -134,8 +135,8 @@
         const filledArtist = !urlId && message.trackKey === trackKey({ title, artist: '' });
         if (!message.restoringRating || (!switchedFormat && !filledArtist)) return changed;
       }
-      const { button, renderer, disabled, diagnostic } = ratingControl(message.type);
-      if (!button || disabled) return unavailableButton(diagnostic, state.trackConfirmed);
+      const { button, renderer, rendererOnly, disabled, diagnostic } = ratingControl(message.type);
+      if (!rendererOnly && (!button || disabled)) return unavailableButton(diagnostic, state.trackConfirmed);
       // A later ID cannot identify the song shown when this input was sent.
       if (!trackId) return { ok: false, reason: 'player-not-ready' };
       if (message.trackEpoch && message.trackEpoch !== guard?.confirmed?.epoch) return { ok: false, reason: 'player-changed' };
@@ -151,8 +152,9 @@
       }
       const expected = rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - Date.now(), 1200);
-      function ratingRequest(type) {
+      function ratingRequest(type, verifyDislike) {
         return sendForSelection({ type, command: message.type, trackId, title, apiOnly: !urlId,
+          ...(verifyDislike && { verifyDislike: true }),
           rating, originTime: globalThis.performance?.timeOrigin,
           dispatchBy: message.dispatchBy ?? message.expiresAt }, type === 'player-rating' && guard);
       }
@@ -165,11 +167,11 @@
         if (keyFor(after) !== key) {
           const beforeSkip = expected === 'DISLIKE' && metadata.dislikedBeforeSkip(records, renderer, rating);
           outcome = beforeSkip ? { ok: true } : { ok: false, reason: 'player-changed' };
-        } else if (after.rating === expected && after.rating !== rating) outcome = { ok: true };
+        } else if ((after.rendererRating ?? after.rating) === expected && expected !== rating) outcome = { ok: true };
       }
       const observer = metadata.observeRating(renderer, expected === 'DISLIKE', observe);
       try {
-        // Only MAIN can check the player API in the same task as the click.
+        // Only MAIN can check the player API in the same task as the input.
         const response = await ratingRequest('player-rating');
         if (!response?.ok) return response || { ok: false, reason: 'delivery-uncertain' };
         observe(observer?.takeRecords());
@@ -179,9 +181,11 @@
         }
         // A successor can render its rating before its title. Always check
         // a known ID, even for an apparent Dislike followed by a skip.
-        if (outcome?.ok) {
-          const result = await ratingRequest('player-rating-result');
+        const verifyDislike = expected === 'DISLIKE' && response.verifyDislike === true && isActive();
+        if (outcome?.ok || verifyDislike) {
+          const result = await ratingRequest('player-rating-result', verifyDislike);
           if (!result?.ok) return { ok: false, reason: result?.reason || 'playback-unconfirmed', diagnostic };
+          return { ok: true };
         }
         return outcome || { ok: false, reason: 'playback-unconfirmed', diagnostic };
       } finally { observer?.disconnect(); }

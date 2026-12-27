@@ -1,7 +1,7 @@
-import { activeBar, resolveBar, inspectBar, ratingControl } from './dom.mjs';
+import { activeBar, resolveBar, inspectBar, ratingControl, ratingValue, buttonlessRating } from './dom.mjs';
 import { observe, started, transportRoute, playbackTime } from './state.mjs';
 import { createPlayer } from './selection.mjs';
-import { checkRatingTarget, rateCurrentTrack } from './rating.mjs';
+import { checkRatingTarget, rateCurrentTrack, ratingHandler } from './rating.mjs';
 import { volumeRoutes, controlPlayerVolume } from './volume.mjs';
 import { readQueueControl, scheduleQueueChange } from './queue.mjs';
 import { readCompletion } from './playback-order.mjs';
@@ -21,7 +21,10 @@ export async function execute(request) {
     return { ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } };
   }
   if (dispatchBy && Date.now() >= dispatchBy) return { ok: false, reason: 'command-timeout' };
-  if (type === 'rating-result') return checkRatingTarget(player, request.identity, activeBar(), false);
+  if (type === 'rating-result') {
+    const bar = activeBar();
+    return checkRatingTarget(bar && player.read({ bar }), request.identity, false);
+  }
   if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, request.identity, dispatchBy);
   if (type === 'state' || type === 'inspect') return playerSnapshot(player, type === 'inspect');
   const key = Symbol.for('music-deck-bridge.playback');
@@ -57,8 +60,12 @@ function playerSnapshot(player, diagnostics) {
   const volume = observe(() => volumeRoutes(scope.bar));
   inspect('volume', () => volume?.volumeStatus ?? 'missing');
   inspect('mute', () => volume?.status ?? 'missing');
+  const handlerRating = observe(() => {
+    const renderer = buttonlessRating(scope.bar);
+    if (renderer && ratingHandler(state, renderer)) return ratingValue(renderer);
+  });
   if (diagnostics) {
-    for (const kind of ['like', 'dislike']) inspect(kind, () => ratingControl(kind, scope.bar).status);
+    for (const kind of ['like', 'dislike']) inspect(kind, () => handlerRating ? 'enabled' : ratingControl(kind, scope.bar).status);
     const api = { source: state.apiSource };
     for (const name of ['playVideo', 'pauseVideo', 'previousVideo', 'nextVideo', 'mute', 'unMute', 'getVolume', 'setVolume']) {
       api[name] = observe(() => typeof state.api?.[name] === 'function', false);
@@ -66,6 +73,7 @@ function playerSnapshot(player, diagnostics) {
     return { bar: inspectBar(scope), controls, api };
   }
   return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
+    ...(handlerRating && { handlerRating }),
     playing: state.playing, playbackConfirmed: state.playable && started(state), muted: state.muted,
     ...(volume?.volumeStatus === 'enabled' && { volume: volume.control.displayed }),
     repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),

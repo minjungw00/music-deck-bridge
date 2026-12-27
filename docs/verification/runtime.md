@@ -46,6 +46,12 @@ At 730 CSS pixels the saved miniplayer accepted clicks on a CSS-folded pair of n
 
 These checks used the player bundle after the 1.4.0.2 signing run. They did not exercise an assigned miniplayer, signed-in compact commands or physical keys with this revision.
 
+**Rating handlers.** Read-only checks in signed-in Windows Chrome 159 and Firefox 162 found the classic renderer's `updateLikeStatus` method. Its Like, Dislike and undo targets all matched the player ID. Neither session exposed `toggleLikeStatus` on the inspected desktop player objects. The saved client's miniplayer shortcuts still needed mounted buttons. No account rating or playback was changed during inspection.
+
+Offline Chromium 159 and Firefox 159 ran the saved classic client at 550 and 1,450 CSS pixels with synthetic song and rating data. After removal of both buttons the empty shapes accepted clicks without sending a rating. The updated bundle used the renderer to request Like, undo and Dislike once each. The harness intercepted service events before transmission and simulated Music's per-song updates. Dislike moved the queue from its second to third item. The original ID's updated status confirmed the input. Withholding the Like update yielded an unconfirmed result and one request. Separate fixtures covered Dislike undo and rejection when only the successor acquired Dislike. These checks do not establish server persistence.
+
+In the offline miniplayer, a probe counted calls to the Like and Dislike buttons without forwarding clicks. In both engines at 730 and 1,450 CSS pixels, the extension and Music's corresponding shortcut each called the button once per input. At 550 the group was absent and neither path called a button. The extension reported both actions as hidden.
+
 ### December 27 signed Firefox upgrade
 
 The maintainer signed 1.4.1-dev from `c382e65` as unlisted Firefox version `1.4.0.2` (SHA-256 `2e2421fdecbf0eab1aebeee75489c27b63fe1d5cbebdf80d66b5ac25418090c7`). All 61 payload files matched the local candidate. The manifest matched [1.4.0](releases.md#v140) except for its version. The earlier installed volume test used the same scripts with a temporary manifest.

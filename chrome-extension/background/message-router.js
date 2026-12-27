@@ -36,6 +36,8 @@
           respond({ ok: false }); return false;
         }
         const identity = { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true };
+        if (checking && msg.verifyDislike === true && msg.command === 'dislike' &&
+            ['LIKE', 'INDIFFERENT'].includes(msg.rating)) identity.verifyDislike = true;
         if (typeof msg.title === 'string') identity.title = msg.title.slice(0, 180);
         if (!checking && msg.checkId !== undefined) {
           if (!validCheckId(msg.checkId)) {

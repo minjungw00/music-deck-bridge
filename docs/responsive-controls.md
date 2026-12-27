@@ -28,7 +28,7 @@ For each action compute an observed value, a route (`api`, `button`, `menu`, `sh
 | Previous, Next | Use the active enabled navigation control. If absent, admit an alternative only after verifying equivalent queue and restart behavior. | Track or queue movement, or the existing same-song seek evidence for Previous. |
 | Repeat | Use the active repeat button or its classic menu equivalent. In the miniplayer, reconcile the owned queue mode, translated label and pressed state. | A valid mode change on the same queue. |
 | Shuffle | Read explicit pressed state or the classic owner's `shuffleOn`. In the miniplayer, check the owned queue flag when available. Recognize both `.shuffle` and `#expand-shuffle`. | A boolean transition or the existing verified same-item queue permutation. Preserve one-shot shuffle semantics. |
-| Like, Dislike | Read the scoped renderer when either rating is available. Use the requested enabled button on the confirmed song. | Expected rating or undo on the original track. Preserve the Dislike-before-skip observation. |
+| Like, Dislike | Use the verified classic renderer handler or the requested enabled button on the confirmed song. | Confirm the expected rating or undo on the original song. For an immediate skip, check the original ID as described below. |
 | Mute, volume keys and dial | Prefer the same Music percentage controller across layouts. Keep the classic slider and compact menu paths. Resolve the miniplayer hover range only through an enabled trigger. | Confirm the percentage and mute state. Bind restoration to the same media, track and gain. |
 | Open | Keep the existing browser and tab selection policy. | Tab open or focus only. Never issue Play. |
 
@@ -44,7 +44,15 @@ When Music folds its classic controls or omits the small miniplayer's queue butt
 
 - Previous uses Music's own restart or navigation decision. At the beginning of the first song, stop without a retry. After a shortcut, require movement to the expected destination before any Play request.
 - Repeat and Shuffle keep the existing transaction and confirmation checks. A handler call alone cannot confirm a mode change.
-- Like and Dislike can use a pair of native buttons in a group folded by Music's CSS on the active bar. Require a known rating, both buttons enabled and the usual track and result checks. Reject explicit locks, conflicting renderer targets and incomplete pairs. If the small layout omits the entire group, suggest widening the window. Never borrow another bar's buttons or call private account endpoints.
+- Like and Dislike can use a pair of native buttons folded by Music's CSS. Require a known rating and both buttons enabled. If the small miniplayer omits the entire group, suggest widening the window. Never borrow another bar's buttons or call private account endpoints.
+
+### Classic rating handler
+
+[Rating dispatch](../chrome-extension/player/rating.mjs) can use the same `updateLikeStatus` method as Music's classic keyboard shortcuts. Require the active renderer, bar and app to share the model, the player and all three actions to target the confirmed song, and the current rating to agree. Pass Like or Dislike once. Music chooses whether to apply or undo it. Never follow an attempted call with a click.
+
+When both buttons are absent, the isolated reader reports a candidate value. Publish it only if `MAIN` independently verifies the handler and the same value. Empty button shapes have no click action. Explicit locks and partially mounted pairs cannot authorize this alternative.
+
+Music may advance the queue before a Dislike becomes visible. After a verified handler applies a new Dislike, require Music's per-song state to show Dislike for the original ID. For button clicks retain the mutation-order and final player ID checks. A successor's rating cannot confirm the input.
 
 ## Compact menu transaction
 
@@ -67,7 +75,7 @@ Keep [protocol 1](protocol.md#optional-repeat-and-shuffle-controls), the current
 
 - Publish `repeatMode` and `shuffleEnabled` only when known and usable. A verified menu route counts as usable while closed. Publish `rating` when known and at least one rating action is usable. Check Like and Dislike independently before dispatch. Otherwise keep the legacy value `null`.
 - Add optional `controlIssues` to live `/sync` state, `/status` player and standalone popup snapshots. Keys are limited to `prev`, `next`, `toggle`, `mute`, `volume`, `like`, `dislike`, `repeat` and `shuffle`. Values are limited to `hidden`, `disabled`, `missing` and `ambiguous`. An omitted entry provides no additional information. Replace the map on each snapshot. Ignore unknown entries. Never persist it in last-track data or infer support from a saved player.
-- Merge issues by action after the existing identity check in `track-identity.js`. The isolated world owns ratings. `MAIN` owns the other actions. Preserve both sets when merging. Attach live issues after standalone last-track normalization. Include them in the plugin registry's change signature and HTTP player projection.
+- The isolated reader owns rating issues, with the classic handler check above. `MAIN` owns the other actions. Merge both sets in `track-identity.js`. Attach live issues after standalone last-track normalization. Include them in the plugin registry's change signature and HTTP player projection.
 - Apply the same decision to fresh Deck inputs, paired popups and standalone popups. Preserve stale refresh and cold-start preparation. A missing control may wait within the preparation budget. A confirmed layout restriction on a ready player fails promptly. Only an attempt with no input and no menu interaction may report a retryable preparation failure.
 - Keep existing command failure codes for older peers. Use the bound live issue to explain the affected control in the popup and inspector. Capture the issue with its browser, action and failure record so changing targets cannot rewrite the explanation. If a command discovers a new restriction, schedule a fresh observation. Never attach a later unrelated snapshot to an old failure. Omitted fields retain the existing behavior.
 

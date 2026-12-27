@@ -154,40 +154,70 @@ export function collapsed(menu) {
   return menu?.hidden || menu?.getAttribute('aria-hidden') === 'true';
 }
 
-// Music's responsive rule removes the rating group from layout while
-// leaving both native buttons wired. Never generalize this to hidden roots,
-// incomplete renderers, or a button that the site itself has withdrawn.
-function foldedRating(bar, renderer, mini) {
+// Only the site's responsive fold may hide this group or its parent.
+function ratingGroup(bar, renderer, mini) {
   const group = mini ? 'yt-video-action-bar-view-model.ytMusicMiniPlayerActionBar' :
     'ytmusic-like-button-renderer#like-button-renderer.thumbs';
   if (!renderer.matches?.(group) || bar.querySelectorAll(group).length !== 1 ||
       renderer.closest(barSelector) !== bar || renderer.style.display ||
-      getComputedStyle(renderer).display !== 'none' || !ratingValue(renderer) ||
+      disabled(renderer) || renderer.closest('[hidden], [inert], [aria-hidden="true"]') || !ratingValue(renderer) ||
       !songTitle(bar, true) || adShowing() || transportButton('toggle', { bar }).status !== 'enabled') return false;
+  for (let node = renderer; node !== bar; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.visibility !== 'visible') return false;
+    if (node !== renderer && style.display === 'none' &&
+        !(node.matches('.middle-controls-buttons') && compactClassic(bar))) return false;
+  }
+  return true;
+}
+
+function foldedRating(bar, renderer, mini) {
+  if (!ratingGroup(bar, renderer, mini) || getComputedStyle(renderer).display !== 'none') return false;
   for (const kind of ['like', 'dislike']) {
     const buttons = renderer.querySelectorAll(mini ? kind + '-button-view-model button' : '#button-shape-' + kind + ' button');
     if (buttons.length !== 1 || disabled(buttons[0]) ||
         buttons[0].closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]')) return false;
-    for (let node = buttons[0]; node !== bar; node = node.parentElement) {
+    for (let node = buttons[0]; node !== renderer; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.visibility !== 'visible') return false;
-      if (node !== renderer && style.display === 'none' &&
-          !(node.matches('.middle-controls-buttons') && compactClassic(bar))) return false;
+      if (style.visibility !== 'visible' || style.display === 'none') return false;
     }
   }
   return true;
 }
 
+// Empty yt-button-shape wrappers do not handle clicks. Only consider a
+// complete pair of empty shapes or a renderer with neither button.
+export function buttonlessRating(bar, groups = bar?.querySelectorAll('ytmusic-like-button-renderer')) {
+  if (isMini(bar) || groups?.length !== 1) return;
+  const renderer = groups[0];
+  if (renderer.querySelector('button, [role="button"], #like-button, #dislike-button, [hidden], [inert], ' +
+      '[disabled], [aria-disabled="true"], [aria-hidden="true"]') || !ratingGroup(bar, renderer, false)) return;
+  const shapes = renderer.querySelectorAll('yt-button-shape, .like, .dislike, #button-shape-like, #button-shape-dislike');
+  if (shapes.length) {
+    if (shapes.length !== 2 || !['like', 'dislike'].every(kind =>
+      renderer.querySelector('yt-button-shape#button-shape-' + kind + '.' + kind))) return;
+    for (const shape of shapes) {
+      for (let node = shape; node !== renderer; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (disabled(node) || style.visibility !== 'visible' || style.display === 'none') return;
+      }
+    }
+  }
+  return renderer;
+}
+
 export function ratingControl(kind, bar = activeBar()) {
   const owners = new Map();
   const mini = isMini(bar);
-  for (const renderer of bar?.querySelectorAll(mini ? miniActions : 'ytmusic-like-button-renderer') || []) {
+  const groups = bar?.querySelectorAll(mini ? miniActions : 'ytmusic-like-button-renderer') || [];
+  for (const renderer of groups) {
     if (mini) {
       for (const button of renderer.querySelectorAll(kind + '-button-view-model button')) owners.set(button, renderer);
       continue;
     }
     const buttons = renderer.querySelectorAll(`#button-shape-${kind} button, #${kind}-button button, .${kind} button`);
     for (const button of buttons.length ? buttons : renderer.querySelectorAll(`#${kind}-button, .${kind}`)) {
+      if (button.localName === 'yt-button-shape') continue;
       owners.set(button, renderer);
     }
   }
@@ -195,6 +225,10 @@ export function ratingControl(kind, bar = activeBar()) {
     const owner = owners.get(button);
     return owner.disabled || owner.getAttribute('aria-disabled') === 'true' ? 'ancestor' : disabledBy(button);
   });
+  // A classic renderer can own the shortcut handler without either
+  // button. Its status alone never authorizes a vote. MAIN must verify it.
+  const candidate = !route.count && buttonlessRating(bar, groups);
+  if (candidate) return { ...route, renderer: candidate, rendererOnly: true };
   if (!route.count && compactMini(bar) && !bar.querySelector(miniActions)) {
     // This layout omits the entire group. Offer the window-size guidance
     // instead of retrying the vote after a subsequent layout change.
