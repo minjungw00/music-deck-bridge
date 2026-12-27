@@ -306,10 +306,21 @@
         // ambiguously delivered input. Missing receivers and explicit not-ready
         // replies are safe to retry because neither has performed the input.
         try {
-          const injected = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] },
-            files: contentScripts, world: 'ISOLATED' });
+          const frame = { target: { tabId: tab.id, frameIds: [0] }, world: 'ISOLATED' };
+          // A live command already has a document ID. Ask the installed reader
+          // for a fresh binding before falling back to the full module list.
+          let binding;
+          if (slot.target.pageId) {
+            const injected = await chrome.scripting.executeScript({ ...frame,
+              func: () => window.__MUSIC_DECK_BRIDGE_BIND__?.() ?? null });
+            binding = injected?.[0]?.result;
+          }
+          if (!binding && !slot.canceled) {
+            const injected = await chrome.scripting.executeScript({ ...frame, files: contentScripts });
+            binding = injected?.[0]?.result;
+          }
           if (slot.canceled) return false;
-          if (!input.bind(injected?.[0]?.result)) return changedDocument();
+          if (!input.bind(binding)) return changedDocument();
         } catch {
           if (slot.canceled) return false;
           if (!await retryUndelivered('injection-unavailable')) return false;

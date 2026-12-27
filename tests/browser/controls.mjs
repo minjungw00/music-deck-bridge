@@ -1669,3 +1669,41 @@ test('a dial step arriving during confirmation releases only its predecessor and
   assert.notEqual(outcomes[1], 'ok');
   assert.equal(await page.evaluate(() => document.body.dataset.volume_delta), '2');
 });
+
+test('live commands reuse the isolated reader but reject the old document after reload', async t => {
+  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+  const page = await context.newPage();
+  await page.goto(music + 'watch?v=aaaaaaaaaaa&list=PLfirst');
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; });
+  await waitFor(() => worker.evaluate(async () => (await management.check()).player?.key === 'aaaaaaaaaaa'));
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+    const options = { target: { tabId: tab.id }, world: 'ISOLATED' };
+    globalThis.checkReader = () => chrome.scripting.executeScript({ ...options,
+      func: () => globalThis.previousReader === globalThis.MusicDeckContentMetadata });
+    await chrome.scripting.executeScript({ ...options,
+      func: () => { globalThis.previousReader = globalThis.MusicDeckContentMetadata; } });
+  });
+  assert.equal(await press('repeat'), 'ok');
+  assert.equal(await worker.evaluate(async () => (await checkReader())[0].result), true);
+  const previous = await worker.evaluate(async () => {
+    const { player } = await management.check();
+    const [page] = await chrome.scripting.executeScript({ target: { tabId: Number(player.id) },
+      world: 'ISOLATED', func: () => window.__MUSIC_DECK_BRIDGE_PAGE__ });
+    return { id: player.id, pageId: page.result };
+  });
+  assert.ok(previous.pageId);
+  await page.reload();
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(() => { initialized = true; });
+  await waitFor(() => worker.evaluate(async () => (await management.check()).player?.key === 'aaaaaaaaaaa'));
+  const outcome = await worker.evaluate(async player => {
+    const error = {};
+    const ok = await performBrowserCommand({ type: 'repeat', preferredTabId: Number(player.id),
+      pageId: player.pageId, playlistId: 'PLfirst' }, undefined, error);
+    return { ok, reason: error.reason };
+  }, previous);
+  assert.deepEqual(outcome, { ok: false, reason: 'player-changed' });
+  assert.equal(await page.evaluate(() => document.body.dataset.repeatModes), undefined);
+});
