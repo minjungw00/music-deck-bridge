@@ -116,9 +116,6 @@
   "notPaired": {
     "message": "接続用の認証情報がありません。拡張機能を再インストールした場合は、Stream Deck のアクション設定で新しい PIN を発行して再接続してください。カスタムポートは両側で合わせてください。"
   },
-  "subtitle": {
-    "message": "YouTube Music 用 · Stream Deck 連携"
-  },
   "clearLastTrackFailed": {
     "message": "最後の曲の記録を削除できませんでした。もう一度「解除」を選択してください。"
   },

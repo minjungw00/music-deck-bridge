@@ -13,7 +13,7 @@
     html::-webkit-scrollbar { width: 6px; background: #151923; }
     html::-webkit-scrollbar-thumb { background: #414759; border-radius: 3px; }
     body { width: var(--popup-width); margin: 0; padding: 17px; font: 13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background: #151923; color: #fff; }
-    .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
     .brand img { flex: none; }
     h1 { font-size: 15px; margin: 0; }
     h2, label { display: block; margin: 14px 0 5px; font-size: 13px; font-weight: 600; }
@@ -96,9 +96,8 @@
     <img src="icons/128.png" width="28" height="28" alt="" />
     <h1 id="heading">Music Deck Bridge</h1>
   </header>
-  <p id="subtitle" class="small-hint">For YouTube Music · Stream Deck integration</p>
   <section aria-labelledby="nowPlayingLabel">
-    <h2 id="nowPlayingLabel">Now playing</h2>
+    <h2 id="nowPlayingLabel" hidden>Now playing</h2>
     <div class="track">
       <img id="artwork" class="cover" alt="" referrerpolicy="no-referrer" hidden />
       <div id="coverFallback" class="cover" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></svg></div>

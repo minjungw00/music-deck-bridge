@@ -116,9 +116,6 @@
   "notPaired": {
     "message": "No pairing credentials. If you reinstalled the extension, generate a new PIN in the Stream Deck action settings and pair again. Match any custom port on both sides."
   },
-  "subtitle": {
-    "message": "For YouTube Music · Stream Deck integration"
-  },
   "clearLastTrackFailed": {
     "message": "Could not delete the last track. Select Unpair again to retry."
   },

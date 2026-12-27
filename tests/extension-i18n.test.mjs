@@ -47,7 +47,8 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(document.title, 'Music Deck Bridge');
     assert.equal(element('heading').textContent, 'Music Deck Bridge');
-    assert.equal(element('subtitle').textContent, catalog.subtitle.message);
+    assert.equal(element('nowPlayingLabel').textContent, catalog.nowPlayingLabel.message);
+    assert.equal(element('nowPlayingLabel').hidden, true);
     assert.equal(document.documentElement.lang, catalog.uiLanguageCode.message);
     assert.equal(element('connect').textContent, catalog.connect.message);
     assert.equal(element('openPlayer').textContent, catalog.openPlayer.message);

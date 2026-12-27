@@ -116,9 +116,6 @@
   "notPaired": {
     "message": "Keine Kopplungsdaten vorhanden. Nach einer Neuinstallation der Erweiterung in den Stream Deck-Aktionseinstellungen eine neue PIN erzeugen und erneut koppeln. Benutzerdefinierte Ports müssen auf beiden Seiten übereinstimmen."
   },
-  "subtitle": {
-    "message": "Für YouTube Music · Stream Deck-Integration"
-  },
   "clearLastTrackFailed": {
     "message": "Der letzte Titel konnte nicht gelöscht werden. Wähle erneut Trennen."
   },

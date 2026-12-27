@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.2-dev — Unreleased
+
+- Show track information directly below the extension name in the popup. Keep the “Last track” label when showing a saved track.
+
 ## v1.4.1 — 2026-12-28
 
 - Enter a PIN in the browser you want to pair. The extension detects the browser. The updated plugin protects existing registrations and lets you specify the browser for one PIN in Stream Deck.

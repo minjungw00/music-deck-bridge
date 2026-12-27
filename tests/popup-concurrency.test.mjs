@@ -269,10 +269,12 @@ test('a local refresh keeps live legacy bridge metadata ahead of a saved track',
   const legacy = { ok: true, active: true, track: 'Legacy player song' };
   await showState(h, legacy);
   assert.equal(h.element('trackTitle').textContent, 'Legacy player song');
+  assert.equal(h.element('nowPlayingLabel').hidden, true);
   await h.tick();
   assert.equal(h.element('trackTitle').textContent, 'Legacy player song', 'local polling cannot replace active bridge metadata');
   h.take('check').resolve({ ...legacy, playerStale: true }); await flush();
   assert.equal(h.element('trackTitle').textContent, 'Saved song');
+  assert.equal(h.element('nowPlayingLabel').hidden, false);
   assert.equal(h.element('nowPlayingLabel').textContent, 'lastTrackLabel');
 });
 

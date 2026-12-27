@@ -116,9 +116,6 @@
   "notPaired": {
     "message": "연결 정보가 없습니다. 확장 프로그램을 재설치했다면 Stream Deck 액션 설정에서 새 PIN을 발급하여 연결하세요. 사용자 지정 포트도 양쪽에서 맞추세요."
   },
-  "subtitle": {
-    "message": "YouTube Music · Stream Deck 연동"
-  },
   "clearLastTrackFailed": {
     "message": "마지막 곡 기록을 삭제하지 못했습니다. 해제를 다시 눌러 재시도하세요."
   },

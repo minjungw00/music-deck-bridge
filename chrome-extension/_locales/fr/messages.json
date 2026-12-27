@@ -116,9 +116,6 @@
   "notPaired": {
     "message": "Aucun identifiant d’association. Si vous avez réinstallé l’extension, générez un nouveau PIN dans les réglages de l’action Stream Deck et associez-la à nouveau. Les ports personnalisés doivent correspondre des deux côtés."
   },
-  "subtitle": {
-    "message": "Pour YouTube Music · Intégration Stream Deck"
-  },
   "clearLastTrackFailed": {
     "message": "Le dernier titre n’a pas pu être effacé. Sélectionnez à nouveau Dissocier."
   },

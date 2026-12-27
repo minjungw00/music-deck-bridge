@@ -116,9 +116,6 @@
   "notPaired": {
     "message": "沒有配對憑證。重新安裝擴充功能後，請在 Stream Deck 動作設定中產生新 PIN 並重新配對。若使用自訂連接埠，請確認兩端一致。"
   },
-  "subtitle": {
-    "message": "適用於 YouTube Music · 整合 Stream Deck"
-  },
   "clearLastTrackFailed": {
     "message": "無法刪除上次的歌曲記錄。請再次選擇解除配對。"
   },
