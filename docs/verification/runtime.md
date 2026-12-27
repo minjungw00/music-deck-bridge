@@ -6,6 +6,7 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Signed-in ratings](#december-27-signed-in-ratings) | Like, Dislike and both removals returned HTTP 200 in each browser. Both songs ended unrated. | Classic bar in Windows Chrome and Firefox. Direct page code from `a4751ce`. |
 | [Compact controls](#december-27-compact-controls) | Previous, Repeat, Shuffle, Mute and volume worked on both compact layouts. CSS-folded rating tests covered apply and undo. | Offline Music client and browser fixtures. These changes postdate the 1.4.0.2 XPI. |
 | [Signed Firefox upgrade](#december-27-signed-firefox-upgrade) | Firefox accepted the public 1.4.0 XPI and its 1.4.0.2 development upgrade. Restart, removal and reinstallation passed. | Separate Windows Firefox 162.0.2 profile, local XPI files, no pairing or Music login. |
 | [Installed volume retest](#december-27-installed-volume-retest) | 14 physical Stream Deck + inputs and four Firefox popup inputs succeeded. Both browsers returned to 19% at 0.04 through the layout change. | Development build `6b02d75`, installed plugin, unpacked Chrome extension and temporary Firefox extension. |
@@ -37,6 +38,14 @@ Evidence through December 27, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 27 signed-in ratings
+
+In Windows Chrome 159 and Firefox 162 each classic bar agreed with its own player ID, title and rating model. Both songs were initially unrated and stopped. The test ran the page code from `a4751ce` in DevTools. Each browser issued one Like and one removal through Music's renderer. Both requests returned HTTP 200 in each browser. The renderer and Music's per-song state agreed after each change.
+
+The maintainer used temporary buttons to apply and remove Dislike. Both browsers changed tracks after Dislike. The handler confirmed the original ID's new rating despite the skip. After returning to the original song, each browser sent one removal and ended at `INDIFFERENT`. Both Dislike and removal returned HTTP 200 in each browser. In Chrome the test harness blocked the first cancellation while playing and sent nothing until the maintainer retried after pause. The pause requirement applied only to the test harness.
+
+These checks cover the page handler. They do not establish persistence after a reload, an installed extension upgrade, Stream Deck input or a server-assigned miniplayer.
 
 ### December 27 compact controls
 
