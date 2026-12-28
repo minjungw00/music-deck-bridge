@@ -6,7 +6,8 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Playlist removal and playback](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. No signed-in edit or playback for these actions. |
+| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | Saving worked in some layouts. A minimized player could report failure despite a save. Neither the toggle nor the separate key removed the test song. | Windows Chrome and its PWA, Virtual Stream Deck, `b06f962`. |
+| [Playlist removal and playback fixtures](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. No signed-in edit or playback for these actions. |
 | [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The [key feedback tests](#december-29-playlist-feedback) distinguished a named save, a duplicate and an unconfirmed request. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
 | [Installed Windows build](#december-28-installed-windows-build) | All 34 traced commands succeeded. No automatic restart was observed for over a minute after pause in each browser. | Chrome app, minimized signed Firefox, Edge tab and a temporary Firefox miniplayer preview. The preview lacked rating buttons. |
@@ -47,6 +48,24 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 29 signed-in playlist toggle
+
+The installed Windows plugin bundle and unpacked Chrome extension files matched `b06f962` (1.4.2-dev). Windows UI Automation pressed Virtual Stream Deck keys in a temporary profile using the same private destination as the configured physical Add key. The original list contained one song. A different song served as the probe. Checks used the current-song key, membership query, on-screen key icons, plugin log and the site's own track rows. No physical key, Firefox or Edge was exercised in this run.
+
+| Condition | Observed result |
+| --- | --- |
+| Chrome tab playing while the PWA was paused on a different song | The Deck continued to target the PWA. Its standalone priority outweighs playback in a regular tab. No edit was attempted with mismatched targets. |
+| PWA with the list displayed | One paused Add attempt left the player menu open and logged `player-changed`. A playing attempt showed a check, then a question mark. Reloading revealed two tracks. |
+| PWA on Home | With no matching list open, a press returned unknown. With the list in a separate minimized Chrome window, Add succeeded even though the icon initially showed unknown. Reload confirmed the extra song. |
+| Chrome player with the list in a separate window | A normal playing window saved once. The small window (1120 × 810 outer pixels) showed an alert and no addition after reload. |
+| Minimized Chrome player, separate list window | Both trials logged `player-changed`. In the first, the window was restored about four seconds after pressing and a reload showed the new song. In the second, the player stayed minimized for about ten seconds and a reload showed no addition. The effect of restoration timing is unresolved. |
+| Toggle removal | The song remained in the list in the maximized, narrow, minimized and background PWA, on Home with a separate list, and in Chrome with a separate or hidden list tab. Several failures showed `player-changed` despite one confirmed match before and after pressing. A small Chrome player and its minimized state showed unknown and an alert. |
+| Separate Remove key | Chrome navigated to the correct list, then logged `player-rejected`. Both tracks remained. |
+
+**Removal diagnosis.** A read-only inspection in Chrome found two rows. In each row, the selector in [prepareRemoval](../../chrome-extension/player/playlist-commands.mjs) matched three visible, enabled buttons for Like, Dislike and the action menu. The first two were inside `#top-level-buttons`. [chooseControl](../../chrome-extension/player/dom.mjs) rejects multiple available candidates. The probe row and shelf had matching entry IDs and its removal action targeted that entry. The local fixture has just one candidate. A failed toggle preparation can also fall through to the [worker's generic player-changed result](../../chrome-extension/background/tab-commands.js), so this code alone does not establish a song change.
+
+**Recovery.** Successful additions could leave the loaded page unchanged until reload. Never infer that retrying is safe from an error icon. Each observed addition was reversed with the site's menu for the verified probe row. A fresh list and the restored PWA showed the original single song. The player was paused at its original four seconds. The temporary virtual profile and test windows were removed, and both Deck profiles were reselected. Playback history was not cleared.
 
 ### December 29 playlist feedback
 
