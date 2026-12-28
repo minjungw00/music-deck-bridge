@@ -37,7 +37,13 @@ export function installPlaylistControls() {
     <ytmusic-playlist-shelf-renderer hidden id="shelf">
       <ytmusic-responsive-list-item-renderer id="trackRow">
         <a href="/watch?v=aaaaaaaaaaa">Song</a>
-        <ytmusic-menu-renderer class="menu"><button id="openRow">Options</button></ytmusic-menu-renderer>
+        <ytmusic-menu-renderer class="menu">
+          <div id="top-level-buttons">
+            <yt-button-shape><button>Like</button></yt-button-shape>
+            <yt-button-shape><button>Dislike</button></yt-button-shape>
+          </div>
+          <yt-button-shape><button id="openRow">Options</button></yt-button-shape>
+        </ytmusic-menu-renderer>
       </ytmusic-responsive-list-item-renderer>
     </ytmusic-playlist-shelf-renderer>
     <ytmusic-menu-popup-renderer hidden id="removeMenu">
@@ -45,6 +51,7 @@ export function installPlaylistControls() {
       <ytmusic-menu-service-item-renderer id="removeItem">재생목록에서 삭제</ytmusic-menu-service-item-renderer>
     </ytmusic-menu-popup-renderer>`);
   window.operations = [];
+  trackRow.querySelector('#top-level-buttons').onclick = () => operations.push('rating');
   const entry = { playlistItemData: { videoId: 'aaaaaaaaaaa', playlistSetVideoId: 'set-1' } };
   trackRow.data = structuredClone(entry);
   shelf.data = { playlistId: 'PL_first', contents: [{ musicResponsiveListItemRenderer: entry }] };

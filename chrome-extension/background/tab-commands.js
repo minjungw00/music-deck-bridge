@@ -273,7 +273,8 @@
         remote: remove && tabId !== player.tabId };
       if (!await allowed(true) || !await sameSong()) return;
       const prepared = await page.invoke({ ...edit, phase: 'prepare' });
-      if (!prepared?.ok || prepared.status !== 'ready') return;
+      if (!prepared?.ok) return prepared;
+      if (prepared.status !== 'ready') return { ok: false, reason: 'player-rejected' };
       let commit = false;
       try {
         if (await playlistTab(id) !== tabId || await inspect() !== status ||
@@ -284,7 +285,8 @@
         onAccepted();
         const result = await pending;
         const valid = remove ? ['removed', 'requested'] : ['saved', 'exists', 'requested'];
-        if (!result?.ok || !valid.includes(result.status)) return;
+        if (result?.ok === false) return result;
+        if (!result?.ok || !valid.includes(result.status)) return { ok: false, reason: 'delivery-uncertain' };
         // The edit has already been sent. Losing the tab now must not
         // change its receipt or trigger a second click.
         await list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
@@ -324,7 +326,8 @@
       if (mode === 'toggle') {
         const result = await togglePlaylist(player, request, budget, deadline, allowed, onAccepted);
         if (!result?.ok) {
-          diagnostic.reason = result?.reason || 'player-changed';
+          diagnostic.reason = ['player-rejected', 'delivery-uncertain', 'command-timeout'].includes(result?.reason)
+            ? result.reason : 'player-changed';
           return false;
         }
         diagnostic.playlist = { status: result.status };

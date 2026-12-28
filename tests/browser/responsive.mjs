@@ -2298,6 +2298,17 @@ test('playlist removal requires the same live song, list, row and single edit th
   await page.evaluate(() => { removeMenu.hidden = true; edit.actions.pop(); shelf.data.contents.push(shelf.data.contents[0]); });
   assert.equal((await send()).ok, false);
   await page.evaluate(() => { shelf.data.contents.pop(); });
+  await page.evaluate(() => {
+    openRow.disabled = true;
+    trackRow.querySelector('#top-level-buttons button').hidden = true;
+  });
+  assert.equal((await send()).reason, 'player-rejected');
+  await page.evaluate(() => {
+    openRow.disabled = false;
+    openRow.insertAdjacentHTML('afterend', '<button id="anotherTrigger">More</button>');
+  });
+  assert.equal((await send()).reason, 'player-rejected');
+  await page.evaluate(() => { anotherTrigger.remove(); });
   assert.equal((await send()).status, 'ready');
   await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
   assert.equal((await send('commit')).ok, false);

@@ -1050,6 +1050,10 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
   await send('willAppear', { settings: { playlistToggle: true,
     playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' } } });
   assert.equal((await ack()).playlist?.status, 'present');
+  await list.evaluate(() => { openRow.disabled = true; });
+  await send('keyDown');
+  assert.equal((await ack()).reason, 'player-rejected');
+  await list.evaluate(() => { openRow.disabled = false; });
   const press = async expected => {
     await send('keyDown');
     const result = await ack();

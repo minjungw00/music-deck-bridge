@@ -96,7 +96,10 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
     }
   });
   if (!target?.row || !valid()) return false;
-  const trigger = chooseControl([...target.row.querySelectorAll('ytmusic-menu-renderer.menu button')]).button;
+  // The renderer also owns the inline Like and Dislike buttons. Only
+  // the overflow trigger sits outside that group, even on narrow rows.
+  const trigger = chooseControl([...target.row.querySelectorAll('ytmusic-menu-renderer.menu button')]
+    .filter(button => !button.closest('#top-level-buttons'))).button;
   if (!trigger) return false;
   trigger.click();
   const menu = await waitFor(() => menus()[0]);
