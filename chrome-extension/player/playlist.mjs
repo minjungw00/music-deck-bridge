@@ -4,7 +4,7 @@ import { currentVideo, containsTrack, inspectToggle, expectPlaylistChange,
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve } from './playlist-result.mjs';
-import { playPlaylist, prepareRemoval, sameRemoval } from './playlist-commands.mjs';
+import { playPlaylist, prepareRemoval, removalEvidence, sameRemoval } from './playlist-commands.mjs';
 
 const pending = Symbol.for('music-deck-bridge.playlist');
 const menus = () => visible(document, 'ytmusic-menu-popup-renderer');
@@ -117,7 +117,7 @@ export async function playlistAction(request) {
         sameRemoval(previous, request, menus()) && matches(request, bar);
       previous.release(commit);
       if (!commit) return changed;
-      const status = await editAndObserve({ button }, request);
+      const status = await editAndObserve({ button, removed: removalEvidence(previous, request) }, request);
       return status === 'failed' ? failure : { ok: true, status };
     }
     previous.release(true);

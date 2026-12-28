@@ -2413,6 +2413,45 @@ test('playlist removal requires the same live song, list, row and single edit th
   assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
 });
 
+test('removal without a toast needs the exact remaining rows on the same complete list', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span id="total" class="second-subtitle"></span></ytmusic-responsive-header-renderer>`);
+    const original = trackRow;
+    const other = document.createElement('ytmusic-responsive-list-item-renderer');
+    other.textContent = 'Other';
+    const populate = (items, count) => {
+      total.textContent = count + ' songs';
+      shelf.replaceChildren(...items);
+      shelf.data.contents = items.map(item => ({ musicResponsiveListItemRenderer: item.data }));
+    };
+    window.attempt = async variant => {
+      other.data = { playlistItemData: { videoId: 'bbbbbbbbbbb', playlistSetVideoId: 'set-2' } };
+      populate([original, other], 2);
+      removeItem.onclick = () => {
+        operations.push('click');
+        removeMenu.hidden = true;
+        if (variant === 'different') other.data.playlistItemData.videoId = 'ccccccccccc';
+        setTimeout(() => populate([other], variant === 'partial' ? 2 : 1), 30);
+      };
+      const request = { type: 'playlist', mode: 'remove', nonce: variant, videoId: song,
+        id: 'PL_first', dispatchBy: Date.now() + 1500, expiresAt: Date.now() + 1100 };
+      const ready = await run({ ...request, phase: 'prepare' });
+      if (ready.status !== 'ready') throw Error('Row menu failed');
+      return run({ ...request, phase: 'commit' });
+    };
+  });
+  for (const variant of ['partial', 'different', 'exact']) {
+    const result = await page.evaluate(variant => attempt(variant), variant);
+    assert.equal(result.status, variant === 'exact' ? 'removed' : 'requested');
+  }
+  assert.deepEqual(await page.evaluate(() => operations), ['click', 'click', 'click']);
+});
+
 test('playlist play uses a list even with no current song and rejects arbitrary destinations', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylistControls);

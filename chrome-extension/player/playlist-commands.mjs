@@ -1,5 +1,5 @@
 import { chooseControl, usable } from './dom.mjs';
-import { model, visible } from './playlist-inspection.mjs';
+import { inspectShelf, model, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 
@@ -127,4 +127,25 @@ export function sameRemoval(task, request, menus) {
   const found = findRow(request, task.layout);
   return found?.row === task.row && found.shelf === task.shelf && found.setId === task.setId &&
     removalControl(task.menu, request, task.setId) === task.button;
+}
+
+// A hidden toast alone says nothing about the outcome. Accept only the
+// same complete shelf minus the single occurrence verified before the click.
+export function removalEvidence(task, { id, videoId }) {
+  let remaining;
+  inspectShelf(id, videoId, ({ shelf, tracks, rendered, counts }) => {
+    if (shelf === task.shelf && counts.get(videoId) === 1 && rendered[tracks.indexOf(videoId)] === task.row) {
+      remaining = tracks.filter(track => track !== videoId);
+    }
+  }, task.layout);
+  if (!remaining) return;
+  return () => {
+    if (!atPlaylist(id) || model(task.shelf)?.contents?.length !== remaining.length) return false;
+    let confirmed = false;
+    inspectShelf(id, videoId, ({ shelf, tracks }) => {
+      confirmed = shelf === task.shelf && tracks.length === remaining.length &&
+        tracks.every((track, index) => track === remaining[index]);
+    });
+    return confirmed;
+  };
 }

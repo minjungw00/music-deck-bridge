@@ -51,19 +51,28 @@ export function editAndObserve(choice, request) {
       if (records.some(record => record.type !== 'attributes' ||
           record.target.closest('tp-yt-paper-toast, yt-notification-action-renderer, ytmusic-notification-text-renderer'))) check();
     });
-    const timer = setTimeout(() => finish('requested'), Math.max(0, end - now()));
+    const timer = setTimeout(() => finish(observedResult()), Math.max(0, end - now()));
+    // Give Music a chance to reject an optimistic update. A complete
+    // change can then settle removal even if no notification is rendered.
+    const verify = choice.removed && setTimeout(() => {
+      if (observedResult() === 'removed') finish('removed');
+    }, 400);
+    function observedResult() {
+      return choice.removed?.() ? 'removed' : 'requested';
+    }
     const events = new AbortController();
     function cleanup() {
       observer.disconnect();
       events.abort();
       clearTimeout(timer);
+      clearTimeout(verify);
     }
     function finish(status) {
       cleanup();
       resolve(status);
     }
     function check() {
-      if (now() >= end) return finish('requested');
+      if (now() >= end) return finish(observedResult());
       const statuses = new Set();
       for (const [toast, text] of notifications()) {
         if (before.get(toast) === text) continue;
