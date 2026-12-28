@@ -2131,3 +2131,61 @@ test('playlist coverage follows pagination and finds the current song in the fin
   await page.evaluate(() => { heading.firstElementChild.textContent = '트랙 268개 • 트랙 300개'; });
   assert.equal((await inspect()).declaredTracks, null);
 });
+
+test('playlist inspection measures a large shelf and drops incomplete counts when interrupted', async t => {
+  const { page } = await openPlayer(t);
+  const inspect = () => page.evaluate(async () => (await run({ type: 'inspect', inspectPlaylist: true })).playlist);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_large');
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-responsive-header-renderer><span class="second-subtitle">5,000 songs</span></ytmusic-responsive-header-renderer>
+      <ytmusic-playlist-shelf-renderer id="shelf"></ytmusic-playlist-shelf-renderer>`);
+    const contents = Array.from({ length: 5000 }, (_, index) => {
+      const videoId = index === 4999 ? song : String(index).padStart(11, '0');
+      const row = document.createElement('ytmusic-responsive-list-item-renderer');
+      row.innerHTML = '<a href="/watch?v=' + videoId + '">Song</a>';
+      row.data = { playlistItemData: { videoId } };
+      shelf.append(row);
+      return { musicResponsiveListItemRenderer: row.data };
+    });
+    shelf.data = { playlistId: 'PL_large', contents };
+    shelf.getBoundingClientRect();
+    window.scrollTo(0, 100);
+    window.before = scrollY;
+  });
+  const start = Date.now();
+  const full = await inspect();
+  t.diagnostic(`5,000 rows: ${Date.now() - start} ms including browser round trip`);
+  assert.equal(full.coverage, 'aligned');
+  assert.equal(full.currentTrackMatches, 1);
+  assert.equal(full.modelTrackMatches, 1);
+  assert.ok(Number.isInteger(full.scanMs));
+  assert.equal(full.pageHidden, await page.evaluate(() => document.hidden));
+  await page.evaluate(() => {
+    const original = performance.now.bind(performance);
+    let elapsed = 0;
+    Object.defineProperty(performance, 'now', { configurable: true, value: () => original() + elapsed });
+    const row = shelf.children[42];
+    const data = row.data;
+    Object.defineProperty(row, 'data', { get() { elapsed = 1500; return data; } });
+    Object.defineProperty(shelf.lastElementChild, 'data', { get() { throw Error('inspection continued'); } });
+  });
+  const stopped = await inspect();
+  assert.equal(stopped.scanStopped, 'timeout');
+  assert.equal(stopped.coverage, 'unknown');
+  assert.equal(stopped.currentTrackMatches, undefined);
+  assert.equal(stopped.trackRows, undefined);
+  await page.evaluate(() => {
+    delete performance.now;
+    shelf.append(shelf.firstElementChild.cloneNode(true));
+  });
+  const oversized = await inspect();
+  assert.equal(oversized.scanStopped, 'size');
+  assert.equal(oversized.currentTrackMatches, undefined);
+  await page.evaluate(() => {
+    shelf.lastElementChild.remove();
+    shelf.data.contents.push(shelf.data.contents[0]);
+  });
+  assert.equal((await inspect()).scanStopped, 'size');
+  assert.equal(await page.evaluate(() => before === scrollY), true);
+});

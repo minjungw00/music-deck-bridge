@@ -2,7 +2,7 @@
 
 ## v1.4.2-dev — Unreleased
 
-- In development builds, Copy diagnostics checks the Save to playlist target and compares the chooser with the open playlist. It flags partial loading, compares loaded and displayed tracks, and counts repeated video IDs and matches to the current song. Saving from Stream Deck remains under investigation.
+- In development builds, Copy diagnostics checks the Save to playlist target and compares the chooser with the open playlist. It flags partial loading, compares loaded and displayed tracks, and counts repeated video IDs and matches to the current song. It reports page visibility and scan time, and discards incomplete counts when a scan exceeds its limits. Saving from Stream Deck remains under investigation.
 - Show current and saved tracks directly below the extension name in the popup. Screen readers still distinguish between them.
 
 ## v1.4.1 — 2026-12-28

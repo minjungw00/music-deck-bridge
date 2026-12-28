@@ -78,7 +78,24 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 The first implementation missed the count in the second of three subtitle segments. After correction, the temporary extension ran the development shelf inspection function on the full page and on reloads at 200 and 100 rows. The final loaded ID supplied as a test target matched once in each source. The player supplied no current ID. The separate browser fixture places the target at row 268 throughout loading and tests a delayed redraw.
 
-**Decision.** Keep writes disabled. This sample supports checking the loaded rows against the total. It does not establish freshness, completeness for private or filtered lists, or the ability to load all rows in a background tab. Before enabling one-key saves, verify membership for the intended account and playlist, recheck the song and destination at dispatch, and test interruption and cleanup.
+**Background loading.** A temporary diagnostic extension opened the same public playlist in a new tab in its own Windows Chrome window. It checked the URL, document and visibility, then scrolled the last identified row into view once per batch. Times run from tab creation to the first aligned sample or cleanup after a timeout.
+
+| Window and tab | Last count | Time |
+| --- | ---: | ---: |
+| Visible, selected | 268 | 10.25 s |
+| Visible, inactive | 100 | 12.24 s timeout |
+| Minimized, inactive | 100 | 12.28 s timeout |
+| Minimized, selected | 100 | 17.88 s timeout |
+
+The inactive tab still showed 100 rows after 20.63 s. Selecting it without scrolling again left 100 rows at 37.72 s. In a separate run, centering the last row twice while hidden left 100 rows at 14.20 s. Selecting that tab and scrolling again reached 268 at 23.67 s. That sequence changed both visibility and scrolling. It does not identify the cause. The product never switches tabs for this check.
+
+Stopping after the first scroll left 100 rows at 2.02 s. The harness removed each test tab. Existing Music tabs had the same selection and audible flags before and after each run. Continuous playback and Stream Deck target selection were not measured. The test window, temporary extension and files were removed. No playlist edits were made.
+
+With 5,000 synthetic rows already rendered, the final runs including the test round trip took 131 ms in Chromium and 65 ms in Firefox. Separate fixtures advanced the clock during inspection and exceeded the row limit. Both conditions suppressed incomplete counts.
+
+All 753 Node tests and 10 Firefox playlist tests passed. In the first Chromium run a saved volume command returned `player-changed` before the stale URL fixture reached its injection checkpoint. That test passed alone and all 161 tests passed on the unchanged rerun. The cause remains unknown.
+
+**Decision.** Keep writes disabled. A hidden tab's zero matches cannot exclude a later batch. The tested scrolling method cannot reliably verify an entire playlist without foreground interaction. A one-key save still needs a fresh membership check for the intended account and playlist and a final check of the song and destination.
 
 ### December 28 volume dial follow-up
 

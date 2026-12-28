@@ -746,6 +746,9 @@ test('the worker injects the playlist probe only in development diagnostics', as
     assert.equal(report.playlist.modelTracks, 1);
     assert.equal(report.playlist.hasContinuation, true);
     assert.equal(report.playlist.coverage, 'partial');
+    assert.equal(report.playlist.pageHidden, await page.evaluate(() => document.hidden));
+    assert.ok(Number.isInteger(report.playlist.scanMs));
+    assert.equal(report.playlist.scanStopped, null);
     assert.doesNotMatch(JSON.stringify(report), /private|aaaaaaaaaaa/);
   } else assert.equal('playlist' in await inspect(), false);
 });

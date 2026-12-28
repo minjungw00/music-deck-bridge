@@ -1,4 +1,10 @@
 import { adShowing, chooseControl, hidden, usable } from './dom.mjs';
+import { ticks } from './timing.mjs';
+
+// Leave room in the worker's one-second inspection timeout for injection
+// and player controls. The worker timing out cannot stop a page-side loop.
+const scanBudgetMs = 500;
+const maxTracks = 5000;
 
 // A snapshot of UI the tester opened. A popup can belong to another song
 // or library row. None of these observations authorizes a click.
@@ -102,7 +108,7 @@ function declaredTrackCount() {
   const number = matches[0][1] || matches[0][2];
   if (!/^(?:[1-9]\d{0,3}|[1-9],\d{3})$/.test(number)) return null;
   const total = Number(number.replace(',', ''));
-  return total <= 5000 ? total : null;
+  return total <= maxTracks ? total : null;
 }
 
 // Loading can advance ahead of rendering. Compare the sequences including
@@ -129,20 +135,34 @@ function inspectCoverage(shelf, tracks, videoId) {
 }
 
 function inspectShelf(pageId, videoId) {
+  const start = ticks();
+  const stopped = scanStopped => ({ scanStopped, coverage: 'unknown', scanMs: Math.round(ticks() - start) });
   const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
   if (shelves.length !== 1) return;
   const [shelf] = shelves;
   const owner = identity([pageId, model(shelf)?.playlistId, shelf.data?.playlistId]);
   if (owner.conflict) return;
-  const rows = visible(shelf, 'ytmusic-responsive-list-item-renderer');
-  const tracks = rows.map(row => {
+  const rows = shelf.querySelectorAll('ytmusic-responsive-list-item-renderer');
+  // The model may also include one continuation item.
+  const contents = model(shelf)?.contents;
+  if (rows.length > maxTracks || (Array.isArray(contents) && contents.length > maxTracks &&
+      (contents.length > maxTracks + 1 || !contents.some(item => item?.continuationItemRenderer)))) {
+    return stopped('size');
+  }
+  const tracks = [];
+  for (const row of rows) {
+    if (ticks() - start >= scanBudgetMs) return stopped('timeout');
+    if (hidden(row)) continue;
     const { id } = identity([model(row)?.playlistItemData?.videoId, row.data?.playlistItemData?.videoId,
       ...linkIds(row, '/watch', 'v')]);
-    return id?.length === 11 ? id : undefined;
-  });
+    tracks.push(id?.length === 11 ? id : undefined);
+  }
   const counts = frequencies(tracks);
-  return { ...inspectCoverage(shelf, tracks, videoId),
-    trackRows: rows.length, identifiedTracks: tracks.filter(Boolean).length,
+  const coverage = inspectCoverage(shelf, tracks, videoId);
+  const elapsed = ticks() - start;
+  if (elapsed >= scanBudgetMs) return stopped('timeout');
+  return { ...coverage, scanMs: Math.round(elapsed),
+    trackRows: tracks.length, identifiedTracks: tracks.filter(Boolean).length,
     repeatedTrackIds: [...counts.values()].filter(count => count > 1).length,
     currentTrackMatches: videoId ? counts.get(videoId) || 0 : null };
 }
@@ -159,5 +179,5 @@ export function inspectPlaylist({ bar, ambiguous }, state) {
   return { menuButton, menus: menus.length, dialogs: dialogs.length,
     ...(menus.length === 1 && inspectMenu(menus[0], videoId)),
     ...(dialogs.length === 1 && inspectChooser(dialogs[0], pageId)),
-    ...(pageId && inspectShelf(pageId, videoId)) };
+    ...(pageId && { pageHidden: document.hidden, ...inspectShelf(pageId, videoId) }) };
 }

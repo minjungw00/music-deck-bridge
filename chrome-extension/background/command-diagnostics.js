@@ -33,6 +33,9 @@
       playlist.pageLinked = flag(data.playlist.pageLinked);
       playlist.coverage = allowed(data.playlist.coverage, ['partial', 'aligned', 'unknown']);
       playlist.hasContinuation = flag(data.playlist.hasContinuation);
+      playlist.pageHidden = flag(data.playlist.pageHidden);
+      playlist.scanStopped = allowed(data.playlist.scanStopped, ['size', 'timeout']);
+      playlist.scanMs = count(data.playlist.scanMs, 1000);
       for (const key of ['trackRows', 'identifiedTracks', 'repeatedTrackIds', 'currentTrackMatches',
         'declaredTracks', 'modelTracks', 'modelTrackMatches']) {
         playlist[key] = count(data.playlist[key], 5000);
