@@ -98,6 +98,10 @@ A Deck `playlist` command with `mode: "toggle"` requires `guardedPlaylistToggle:
 
 The receipt is `saved`, `removed`, `exists` or `requested` for the normal edit paths. A mismatched `present` or `absent` refreshes the key without an edit. A `duplicate` or `unknown` status also means no edit was attempted. A change during preparation can fail the command.
 
+Only an explicit key press with `manageTab: true` on a toggle may open a missing destination in an inactive tab. Opening a tab ends that press without editing. The worker may refresh that tab after a confirmed edit until the user activates it, navigation changes its URL or the worker loses ownership. With `restoreWindow: true`, a preset save, remove or toggle may restore the minimized edit window once. Both flags default to false.
+
+The bridge reports `playlistConflict: true` on `/status` if a paused PWA outranks a playing tab with a different or unidentified song. The worker blocks current-song playlist edits and membership checks during that conflict. This flag does not change transport selection.
+
 ### Optional Repeat and Shuffle controls
 
 The extension advertises `repeat: true` and `shuffle: true` on `/browser-listen` and reports `repeatMode` (`NONE`, `ALL`, `ONE` or `null`) and `shuffleEnabled` (boolean or `null`) in player metadata. Confirmation requires a mode change or a queue reorder for shuffle variants without a persistent toggle.

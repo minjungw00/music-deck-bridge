@@ -3,7 +3,9 @@
   root.MusicDeckInspectorStrings = {
   "en": {
     "playlistToggle": "Toggle add and remove",
-    "playlistToggleHint": "Keep the full playlist open in one Music tab. Toggle shows membership automatically. Press to add if absent or remove a single match without confirmation. Duplicates and unknown results stop the action.",
+    "playlistManageTab": "Open missing playlist in background and refresh after edits",
+    "playlistRestoreWindow": "Restore minimized window for edits",
+    "playlistToggleHint": "Load the entire list in one Music tab. Press + to add or ✓ to remove without confirmation. If the status changed or is unknown, press once to check. Duplicates are left alone.",
     "playlistAutoCheck": "Show membership automatically",
     "playlistAutoHint": "For automatic checks, keep the full playlist open in one Music tab. Pressing the key never removes a song.",
     "playlistCheck": "Check current song",
@@ -150,7 +152,9 @@
   },
   "ko": {
     "playlistToggle": "추가·제거 토글",
-    "playlistToggleHint": "Music 탭 하나에 목록 전체를 열어 두세요. 토글을 켜면 등록 상태가 자동 표시됩니다. 누르면 미등록 곡은 추가하고 한 번 등록된 곡은 확인 없이 제거합니다. 중복이거나 확인할 수 없으면 변경하지 않습니다.",
+    "playlistManageTab": "목록이 없으면 백그라운드 탭에 열고 편집 후 새로고침",
+    "playlistRestoreWindow": "편집할 때 최소화된 창 복원",
+    "playlistToggleHint": "Music 탭 하나에 목록 전체를 불러오세요. +는 추가, ✓는 확인 없이 제거합니다. 표시가 다르거나 상태를 모르면 첫 입력은 조회만 합니다. 중복된 곡은 변경하지 않습니다.",
     "playlistAutoCheck": "등록 상태 자동 표시",
     "playlistAutoHint": "자동 표시를 사용하려면 Music 탭 하나에 목록 전체를 열어 두세요. 버튼을 눌러도 곡이 제거되지는 않습니다.",
     "playlistCheck": "등록 상태 확인",
@@ -297,7 +301,9 @@
   },
   "zh_CN": {
     "playlistToggle": "切换添加和移除",
-    "playlistToggleHint": "请在一个 Music 标签页中加载完整列表。开启后自动显示状态。按键会添加未收录的歌曲，或直接移除仅出现一次的歌曲，无需确认。重复或状态不明时不操作。",
+    "playlistManageTab": "在后台打开未打开的歌单并在编辑后刷新",
+    "playlistRestoreWindow": "编辑时还原最小化的窗口",
+    "playlistToggleHint": "在一个 Music 标签页中加载完整歌单。按 + 添加，按 ✓ 直接移除。状态变化或不明时首次按键只检查。重复歌曲不处理。",
     "playlistAutoCheck": "自动显示歌曲收藏状态",
     "playlistAutoHint": "如需自动检查，请在一个 Music 标签页中打开并加载完整的播放列表。按键不会移除歌曲。",
     "playlistCheck": "检查当前歌曲",
@@ -444,7 +450,9 @@
   },
   "zh_TW": {
     "playlistToggle": "切換加入與移除",
-    "playlistToggleHint": "請在一個 Music 分頁中載入完整清單。啟用後自動顯示狀態。按鍵會加入未收錄的歌曲，或直接移除僅出現一次的歌曲，無需確認。重複或狀態不明時不操作。",
+    "playlistManageTab": "在背景開啟尚未開啟的播放清單並在編輯後重新整理",
+    "playlistRestoreWindow": "編輯時還原最小化的視窗",
+    "playlistToggleHint": "在一個 Music 分頁載入完整清單。按 + 新增，按 ✓ 直接移除。狀態改變或不明時第一次按鍵只檢查。不處理重複歌曲。",
     "playlistAutoCheck": "自動顯示歌曲收藏狀態",
     "playlistAutoHint": "如需自動檢查，請在一個 Music 分頁中開啟並載入完整的播放清單。按鍵不會移除歌曲。",
     "playlistCheck": "檢查目前歌曲",
@@ -591,7 +599,9 @@
   },
   "ja": {
     "playlistToggle": "追加・削除を切り替える",
-    "playlistToggleHint": "Music のタブ1つにリスト全体を開いてください。オンにすると登録状況を自動表示し、押すと未登録の曲は追加、1件だけの曲は確認なしで削除します。重複または不明の場合は変更しません。",
+    "playlistManageTab": "開いていないリストを背景タブで開き、編集後に再読み込み",
+    "playlistRestoreWindow": "編集時に最小化したウィンドウを元に戻す",
+    "playlistToggleHint": "Music のタブ1つにリスト全体を読み込んでください。+ で追加、✓ で確認なしに削除します。状態が変わった場合や不明な場合、初回は確認のみです。重複曲は変更しません。",
     "playlistAutoCheck": "登録状況を自動表示",
     "playlistAutoHint": "自動表示には、Music のタブを1つだけ使い、再生リスト全体を開いておいてください。キーを押しても曲は削除されません。",
     "playlistCheck": "登録状況を確認",
@@ -738,7 +748,9 @@
   },
   "es": {
     "playlistToggle": "Alternar añadir y quitar",
-    "playlistToggleHint": "Abre la lista completa en una sola pestaña de Music. Se muestra el estado automáticamente. Al pulsar, se añade el tema si falta o se quita sin confirmar si aparece una vez. Sin cambios si hay duplicados o dudas.",
+    "playlistManageTab": "Abrir la lista en segundo plano si falta y actualizar tras editar",
+    "playlistRestoreWindow": "Restaurar la ventana minimizada al editar",
+    "playlistToggleHint": "Carga la lista completa en una pestaña de Music. Pulsa + para añadir o ✓ para quitar sin confirmar. Si el estado cambia o se desconoce, la primera pulsación solo lo comprueba. No se modifican duplicados.",
     "playlistAutoCheck": "Mostrar estado automáticamente",
     "playlistAutoHint": "Para la comprobación automática, mantén la lista completa abierta en una sola pestaña de Music. La tecla nunca quita canciones.",
     "playlistCheck": "Comprobar canción",
@@ -885,7 +897,9 @@
   },
   "fr": {
     "playlistToggle": "Ajouter ou retirer",
-    "playlistToggleHint": "Ouvrez la playlist complète dans un seul onglet Music. Le statut apparaît automatiquement. La touche ajoute le titre absent ou retire sans confirmation un titre présent une fois. Aucun changement en cas de doublon ou de doute.",
+    "playlistManageTab": "Ouvrir la playlist manquante en arrière-plan et actualiser après modification",
+    "playlistRestoreWindow": "Restaurer la fenêtre réduite pour modifier",
+    "playlistToggleHint": "Chargez la playlist complète dans un onglet Music. Appuyez sur + pour ajouter ou ✓ pour retirer sans confirmation. Si le statut change ou est inconnu, le premier appui vérifie seulement le statut. Les doublons restent inchangés.",
     "playlistAutoCheck": "Afficher automatiquement le statut",
     "playlistAutoHint": "Pour la vérification automatique, gardez la playlist complète ouverte dans un seul onglet Music. La touche ne retire aucun titre.",
     "playlistCheck": "Vérifier le titre",
@@ -1032,7 +1046,9 @@
   },
   "de": {
     "playlistToggle": "Hinzufügen oder entfernen",
-    "playlistToggleHint": "Die ganze Playlist in einem Music-Tab öffnen. Der Status erscheint automatisch. Die Taste fügt fehlende Titel hinzu und entfernt einmal enthaltene Titel ohne Rückfrage. Bei Duplikaten oder unklarem Status erfolgt keine Änderung.",
+    "playlistManageTab": "Fehlende Playlist im Hintergrund öffnen und nach Änderungen neu laden",
+    "playlistRestoreWindow": "Minimiertes Fenster zum Bearbeiten wiederherstellen",
+    "playlistToggleHint": "Die ganze Playlist in einem Music-Tab laden. + fügt hinzu, ✓ entfernt ohne Rückfrage. Bei geändertem oder unbekanntem Status prüft der erste Druck nur den Eintrag. Duplikate bleiben unverändert.",
     "playlistAutoCheck": "Status automatisch anzeigen",
     "playlistAutoHint": "Für die automatische Prüfung die vollständige Playlist in genau einem Music-Tab geöffnet lassen. Die Taste entfernt keine Titel.",
     "playlistCheck": "Titel prüfen",

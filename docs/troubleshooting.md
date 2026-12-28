@@ -46,7 +46,7 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 
 | Action / 액션 | English | 한국어 |
 | --- | --- | --- |
-| Add to Playlist / 재생목록에 추가 | Select a preset or **Choose in YouTube Music**. If membership is unknown, the key requests one save. Duplicates remain possible. | 목록을 지정하거나 **YouTube Music에서 직접 선택**을 사용하세요. 등록 여부를 모르면 한 번 저장을 요청하므로 중복될 수 있습니다. |
+| Add to Playlist / 재생목록에 추가 | Select a preset or **Choose in YouTube Music**. A match in the open destination or chooser stops the save. Unknown membership permits one attempt and may produce a duplicate. | 목록을 지정하거나 **YouTube Music에서 직접 선택**을 사용하세요. 열린 목록이나 저장 창에서 이미 등록된 곡을 확인하면 건너뜁니다. 등록 여부를 모르면 한 번 저장을 요청하므로 중복될 수 있습니다. |
 | Remove from Playlist / 재생목록에서 제거 | Press once to open the preset in the same tab and remove the current song without a confirmation step. The key stops if it cannot identify a single matching entry in the loaded rows. Long or background lists can load only partly. | 누르면 같은 탭에서 지정한 목록을 열고 별도 확인 없이 현재 곡을 제거합니다. 불러온 항목 중 대상이 하나로 확인되지 않으면 중단합니다. 긴 목록이나 백그라운드 탭은 일부만 불러올 수 있습니다. |
 | Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
 | Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
@@ -59,13 +59,18 @@ On a preset Add key, turn on **Show membership automatically** to check when the
 
 목록을 지정한 추가 키에서 **등록 상태 자동 표시**를 켜면 곡이 바뀔 때와 약 30초마다 확인합니다. 앨범 이미지 모드라면 작은 아이콘도 켜세요. 더하기는 미등록, 체크는 한 번 등록, 원 안의 체크는 중복 등록, 물음표는 확인 불가를 뜻합니다. 토글이 꺼져 있으면 버튼을 눌러도 기존 중복 확인을 거쳐 추가만 시도합니다. 아래 조작 결과가 2초간 우선 표시됩니다.
 
-**Toggle add and remove** is off by default. Update both components, select a preset on the Add key and enable the toggle. Keep each chosen playlist fully loaded in one Music tab. The player can be in a separate tab. The toggle includes automatic display. Each press checks again, adds a missing song or **removes a single match without confirmation**. Duplicates and unknown results stop the action. If the list still shows its old state after a press, reload the playlist before trying again.
+**Toggle add and remove** is off by default. Update both components, choose a preset on an Add key and enable the toggle. Load the complete destination in one Music tab. A verified zero count and empty list allow the first song. A press checks the list again. A matching + adds the song and a matching ✓ **removes one entry without confirmation**. If the key is out of date or shows ?, the press only checks membership. Duplicates block edits.
 
-**추가·제거 토글**은 기본적으로 꺼져 있습니다. 플러그인과 확장 프로그램을 모두 업데이트한 뒤 추가 키에 목록을 지정하고 토글을 켜세요. 지정한 목록마다 Music 탭 하나에 전체 곡을 불러 두세요. 재생 화면은 별도 탭에 두어도 됩니다. 토글을 켜면 등록 상태가 자동 표시됩니다. 누를 때마다 다시 확인해 미등록 곡은 추가하고 **한 번 등록된 곡은 확인 없이 제거합니다**. 중복이거나 등록 여부를 확인할 수 없으면 변경하지 않습니다. 편집 후에도 이전 상태가 보이면 목록 탭을 새로고침한 뒤 다시 확인하세요.
+**추가·제거 토글**은 기본적으로 꺼져 있습니다. 플러그인과 확장 프로그램을 모두 업데이트하고 추가 키에 목록을 지정한 뒤 토글을 켜세요. Music 탭 하나에 목록 전체를 불러오세요. 곡 수가 0이고 실제로 비어 있는 것이 확인되면 첫 곡도 추가할 수 있습니다. 버튼을 누르면 다시 조회하며, 표시와 일치할 때만 +는 추가하고 ✓는 **확인 없이 한 곡을 제거합니다**. 표시가 달라졌거나 ?가 보이면 첫 입력은 조회만 합니다. 중복된 곡은 변경하지 않습니다.
 
-Keep the window that opens the menu visible. Adding uses the player window. Toggle removal uses the window showing the list. If that window is minimized, the bridge waits for you to restore it within the 9-second dispatch limit. It never restores the window automatically. A confirmed toggle result can remain on the key until the next check (about 30 seconds). Each press still checks the list again.
+| Optional setting / 선택 설정 | English | 한국어 |
+| --- | --- | --- |
+| Background tab / 목록이 없으면 백그라운드 탭에 열고 편집 후 새로고침 | Only a toggle press can open a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글 키를 눌렀을 때만 없는 목록 탭을 열며, 이때 곡을 편집하지 않습니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
+| Restore minimized window / 편집할 때 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. By default, the bridge waits up to 9 seconds for manual restoration. | 추가는 재생 창, 토글 제거는 목록 창을 한 번 복원하고 열린 상태로 둡니다. 기본값은 직접 복원할 때까지 최대 9초간 기다리는 방식입니다. |
 
-추가할 때는 재생 창을, 토글로 제거할 때는 목록이 열린 창을 최소화하지 마세요. 해당 창이 최소화돼 있으면 버튼을 누른 시점부터 최대 9초 동안 직접 복원하기를 기다립니다. 창을 자동으로 띄우지는 않습니다. 토글 결과가 확인되면 다음 조회까지 약 30초간 아이콘이 유지될 수 있습니다. 이때도 버튼을 누르면 목록을 다시 확인합니다.
+Both settings default to off. Long lists can stop loading in the background. Scroll to the end, or reload a stale list before checking again. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
+
+두 옵션 모두 기본적으로 꺼져 있습니다. 긴 목록은 백그라운드에서 일부만 불러올 수 있습니다. 목록 끝까지 스크롤하거나 변경 사항이 반영되지 않은 탭을 새로고침한 뒤 다시 확인하세요. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |

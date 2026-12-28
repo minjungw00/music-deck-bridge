@@ -1024,6 +1024,70 @@ test('a playing tab blocks a playlist edit on a differently cued paused PWA', as
   assert.deepEqual(await app.evaluate(() => [saveMenu.hidden, picker.hidden, presses]), [true, true, []]);
 });
 
+test('opted-in playlist key opens only on press, restores once, and refreshes only its untouched list tab', async t => {
+  const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
+  const source = await browser.newPage();
+  await source.goto(watch);
+  await source.waitForFunction(() => ready && cued);
+  await source.evaluate(() => { api.playVideo(); document.dispatchEvent(new Event('yt-navigate-finish')); });
+  await until(() => worker.evaluate(async token => (await post('/status', { token })).player?.playing, token), 'source');
+  settings.homeTrack = { index: 1, watch: false };
+  const url = musicURL + 'playlist?list=PL_first';
+  const send = (event, payload) => bridge.post('/__test/event', { token, event: {
+    event, context: 'managed', action: 'io.github.minjungw00.musicdeckbridge.playlist', payload,
+  } }, { origin });
+  let next = 0;
+  const ack = async expected => {
+    const result = await until(() => worker.evaluate(i => acknowledgments[i], next), 'receipt ' + next);
+    next++;
+    assert.equal(result.playlist?.status, expected, JSON.stringify(result));
+    await new Promise(resolve => setTimeout(resolve, 220));
+  };
+  await send('willAppear', { settings: { playlistToggle: true, playlistManageTab: true, playlistRestoreWindow: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'List' } } });
+  await ack('unknown');
+  assert.equal(browser.pages().some(page => page.url() === url), false);
+  await send('keyDown');
+  await ack('unknown');
+  const list = await until(() => browser.pages().find(page => page.url() === url), 'new list tab');
+  const setup = async () => {
+    await list.waitForFunction(() => ready && cued);
+    await list.evaluate(installPlaylistControls);
+    await list.evaluate(() => {
+      shelf.hidden = false;
+      document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+        <span class="second-subtitle">1 song</span></ytmusic-responsive-header-renderer>`);
+    });
+  };
+  await setup();
+  await ack('present');
+  await worker.evaluate(() => {
+    const get = chrome.windows.get.bind(chrome.windows);
+    const update = chrome.windows.update.bind(chrome.windows);
+    globalThis.restores = [];
+    chrome.windows.get = async () => ({ state: 'minimized' });
+    chrome.windows.update = async (id, options) => {
+      restores.push(options);
+      chrome.windows.get = get;
+      chrome.windows.update = update;
+    };
+  });
+  const reloaded = list.waitForEvent('domcontentloaded', { timeout: 8000 });
+  await send('keyDown');
+  await Promise.all([ack('removed'), reloaded]);
+  assert.deepEqual(await worker.evaluate(() => restores), [{ state: 'normal' }]);
+  assert.equal(browser.pages().filter(page => page.url() === url).length, 1);
+  await setup();
+  await list.bringToFront();
+  await source.bringToFront();
+  await send('keyDown');
+  await ack('present');
+  await send('keyDown');
+  await ack('removed');
+  assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
+  assert.equal(source.url(), watch);
+});
+
 test('a paired toggle scans the open playlist afresh and edits only the selected song across tabs', async t => {
   const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
   const source = await browser.newPage();

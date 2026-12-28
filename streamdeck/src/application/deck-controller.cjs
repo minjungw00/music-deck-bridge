@@ -43,7 +43,13 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const playlist = selected ? { mode, id: selected.id, browser: selected.browser } :
       mode === 'save' ? { mode: 'choose' } : null;
     clearTimeout(item.playlistTimer);
-    if (toggle) playlist.expected = expected;
+    if (toggle) {
+      playlist.expected = expected;
+      if (item.settings.playlistManageTab === true) playlist.manageTab = true;
+    }
+    if (selected && ['save', 'remove', 'toggle'].includes(mode) && item.settings.playlistRestoreWindow === true) {
+      playlist.restoreWindow = true;
+    }
     item.playlistFeedbackTarget = target;
     item.playlistBusy = true;
     item.playlistFeedback = 'working';
@@ -161,11 +167,13 @@ function createDeckController({ displayed, commands, session, ports, players, br
       const item = displayed.get(e.context);
       const settings = e.payload?.settings || {};
       if (item && (!sameDestination(item.settings.playlistDestination, settings.playlistDestination) ||
+          item.settings.playlistToggle !== settings.playlistToggle ||
           (item.playlistCursor && !settings.playlistLibrary?.options?.some(row => row.id === item.playlistCursor)))) {
         delete item.playlistCursor;
         delete item.membership;
         clearTimeout(item.playlistTimer);
         delete item.playlistFeedback;
+        delete item.playlistStatusTarget;
       }
       return inspector.applySettings(e.context, settings);
     }

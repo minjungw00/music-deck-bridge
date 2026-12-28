@@ -205,17 +205,49 @@
       }
     }
 
-    // A read or toggle needs one existing, unambiguous playlist document.
-    async function playlistTab(id) {
+    async function playlistTabs(id) {
       const tabs = await musicTabs(chrome);
-      const matches = tabs?.filter(tab => {
+      return tabs?.filter(tab => {
         if (!tab.url) return false;
         const url = new URL(tab.url);
         const lists = url.searchParams.getAll('list');
         return url.pathname === '/playlist' && lists.length === 1 && lists[0] === id;
       });
+    }
+
+    // A read or toggle needs one existing, unambiguous playlist document.
+    async function playlistTab(id) {
+      const matches = await playlistTabs(id);
       const tab = matches?.length === 1 && matches[0];
       return tab && !tab.discarded && !tab.frozen && tab.status === 'complete' ? tab.id : null;
+    }
+
+    // Only a key press with the option enabled may open a missing list.
+    // Forget ownership when the user takes over, navigates or closes it.
+    const managedLists = new Map();
+    const canTrack = chrome.tabs?.onActivated && chrome.tabs.onRemoved && chrome.tabs.onUpdated;
+    if (canTrack) {
+      chrome.tabs.onActivated.addListener(({ tabId }) => managedLists.delete(tabId));
+      chrome.tabs.onRemoved.addListener(tabId => managedLists.delete(tabId));
+      chrome.tabs.onUpdated.addListener((tabId, change) => {
+        if (change.audible || (change.url && change.url !== managedLists.get(tabId))) managedLists.delete(tabId);
+      });
+    }
+
+    async function openMissingList(id, allowed) {
+      if ((await playlistTabs(id))?.length !== 0 || !await allowed(true)) return;
+      const url = MUSIC_URL + 'playlist?list=' + id;
+      const tab = await chrome.tabs.create({ url, active: false });
+      if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, url);
+    }
+
+    async function refreshManagedList(tabId, id) {
+      const url = MUSIC_URL + 'playlist?list=' + id;
+      if (managedLists.get(tabId) !== url) return;
+      const tab = await chrome.tabs.get(tabId);
+      if (managedLists.get(tabId) !== url || tab.url !== url || tab.active || tab.audible ||
+          tab.discarded || tab.frozen || tab.pendingUrl || tab.status !== 'complete') return;
+      await chrome.tabs.reload(tabId);
     }
 
     let membershipRevision;
@@ -255,12 +287,16 @@
     }
 
     // A minimized Music window can defer opening a menu until restoration.
-    // Wait before sending even the opener. Do not focus or restore a window.
-    async function waitForWindow(tabId, allowed) {
+    // Do not focus a tab. Restore only on explicit opt-in, at most once.
+    async function waitForWindow(tabId, allowed, restore) {
       while (await allowed()) {
         const tab = await chrome.tabs.get(tabId);
         if (!Number.isInteger(tab.windowId) || (await chrome.windows.get(tab.windowId)).state !== 'minimized') {
           return allowed(true);
+        }
+        if (restore === true && await allowed(true)) {
+          restore = false;
+          await chrome.windows.update(tab.windowId, { state: 'normal' });
         }
         await wait(200);
       }
@@ -279,12 +315,15 @@
 
     // Decide once from a fresh scan. A changed list or song cancels the
     // prepared edit instead of reversing it or retrying a click.
-    async function togglePlaylist(player, request, budget, deadline, allowed, onAccepted) {
+    async function togglePlaylist(player, request, budget, deadline, allowed, onAccepted, options) {
       const { id } = request;
       const sameSong = async () => (await player.invoke({ ...request, mode: 'membership', phase: 'verify' }))?.ok;
       if (!await sameSong()) return;
       const tabId = await playlistTab(id);
-      if (tabId == null) return { ok: true, status: 'unknown' };
+      if (tabId == null) {
+        if (options.manageTab === true) await openMissingList(id, allowed);
+        return { ok: true, status: 'unknown' };
+      }
       const list = tabId === player.tabId ? player : await playlistPage(tabId, budget, deadline);
       if (!list) return;
       const inspect = () => list.invoke({ ...request, phase: 'inspect' });
@@ -299,7 +338,7 @@
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
         remote: remove && tabId !== player.tabId };
-      if (!await waitForWindow(page.tabId, allowed) || !await sameSong() ||
+      if (!await waitForWindow(page.tabId, allowed, options.restoreWindow) || !await sameSong() ||
           await playlistTab(id) !== tabId || await inspect() !== status) return;
       const prepared = await page.invoke({ ...edit, phase: 'prepare' });
       if (!prepared?.ok) return prepared;
@@ -319,6 +358,9 @@
         // The edit has already been sent. Losing the tab now must not
         // change its receipt or trigger a second click.
         await list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
+        if (options.manageTab === true && tabId !== player.tabId && result.status !== 'requested') {
+          await refreshManagedList(tabId, id).catch(() => {});
+        }
         return result;
       } finally {
         if (!commit) await page.invoke({ ...edit, phase: 'cancel' }).catch(() => {});
@@ -355,7 +397,7 @@
       if (mode === 'toggle') {
         if (!['present', 'absent', 'unknown'].includes(command.playlist.expected)) return false;
         request.expected = command.playlist.expected;
-        const result = await togglePlaylist(player, request, budget, deadline, allowed, onAccepted);
+        const result = await togglePlaylist(player, request, budget, deadline, allowed, onAccepted, command.playlist);
         if (!result?.ok) {
           diagnostic.reason = ['player-rejected', 'delivery-uncertain', 'command-timeout'].includes(result?.reason)
             ? result.reason : budget.current() >= deadline ? 'command-timeout' : 'player-changed';
@@ -379,7 +421,7 @@
         diagnostic.playlist = { status: 'exists' };
         return true;
       }
-      if (['save', 'remove'].includes(mode) && !await waitForWindow(tab.id, allowed)) {
+      if (['save', 'remove'].includes(mode) && !await waitForWindow(tab.id, allowed, command.playlist.restoreWindow)) {
         diagnostic.reason ||= budget.current() >= deadline ? 'command-timeout' : 'player-changed';
         return false;
       }

@@ -96,7 +96,7 @@ test('real SDPI components localize their first rendered labels without changing
             checked: checkbox ? element.shadowRoot.querySelector('input').checked : undefined };
         });
       });
-      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 11);
+      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 13);
       const selects = await page.evaluate(async () => {
         const elements = [...document.querySelectorAll('sdpi-select')];
         await Promise.all(elements.map(element => element.items.taskComplete));
@@ -239,7 +239,11 @@ test('real SDPI components localize their first rendered labels without changing
         const check = page.locator('#playlistCheck');
         const auto = page.locator('#playlistAutoCheck');
         const toggle = page.locator('#playlistToggle');
+        const manageTab = page.locator('#playlistManageTab');
+        const restoreWindow = page.locator('#playlistRestoreWindow');
         assert.equal(await toggle.isVisible(), false);
+        assert.equal(await manageTab.isVisible(), false);
+        assert.equal(await restoreWindow.isVisible(), false);
         assert.equal(await auto.isVisible(), false);
         assert.equal(await check.isVisible(), false);
         assert.equal(await destination.inputValue(), '');
@@ -255,6 +259,8 @@ test('real SDPI components localize their first rendered labels without changing
           browser: 'chrome', name: '팝', id: 'PL_second',
         } });
         assert.equal(await toggle.isVisible(), action === 'playlist');
+        assert.equal(await restoreWindow.isVisible(), ['playlist', 'playlistremove'].includes(action));
+        assert.equal(await manageTab.isVisible(), false);
         assert.equal(await auto.isVisible(), action === 'playlist');
         if (action === 'playlist') {
           await auto.locator('.checkable-symbol').click({ timeout: 2000 });
@@ -268,7 +274,15 @@ test('real SDPI components localize their first rendered labels without changing
           assert.equal(await auto.isVisible(), false);
           assert.equal(await page.locator('#playlistHint').isVisible(), false);
           assert.equal(await page.locator('#playlistToggleHint').isVisible(), true);
+          assert.equal(await manageTab.isVisible(), true);
+          await manageTab.locator('.checkable-symbol').click({ timeout: 2000 });
+          await restoreWindow.locator('.checkable-symbol').click({ timeout: 2000 });
+          const optedIn = () => messages.slice(before).find(m => m.event === 'setSettings' &&
+            m.payload.playlistManageTab && m.payload.playlistRestoreWindow);
+          for (let attempt = 0; attempt < 25 && !optedIn(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
+          assert.deepEqual(optedIn()?.payload, { ...toggled().payload, playlistManageTab: true, playlistRestoreWindow: true });
           await toggle.locator('.checkable-symbol').click({ timeout: 2000 });
+          assert.equal(await manageTab.isVisible(), false);
           assert.equal(await auto.isVisible(), true);
           assert.equal(await auto.evaluate(element => element.value), true);
         }
