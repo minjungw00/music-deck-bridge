@@ -74,5 +74,23 @@
   "io.github.minjungw00.musicdeckbridge.playlist": {
     "Name": "Ajouter à une playlist",
     "Tooltip": "Enregistrer le titre dans la playlist choisie ou ouvrir le sélecteur."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistremove": {
+    "Name": "Retirer de la playlist",
+    "Tooltip": "Retire le titre en cours de la playlist choisie."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistplay": {
+    "Name": "Lire une playlist",
+    "Tooltip": "Lit la playlist choisie."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistdial": {
+    "Name": "Molette de playlists",
+    "Tooltip": "Tournez pour choisir une playlist et appuyez pour la lire.",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Lire",
+        "Rotate": "Choisir une playlist"
+      }
+    }
   }
 }

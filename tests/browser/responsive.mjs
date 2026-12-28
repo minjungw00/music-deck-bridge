@@ -1,4 +1,4 @@
-import { installPlaylist } from '../helpers/playlist.mjs';
+import { installPlaylist, installPlaylistControls } from '../helpers/playlist.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, firefox } from 'playwright';
@@ -2281,4 +2281,42 @@ test('playlist results require a fresh Music toast and confirmation for the sele
   assert.equal((await page.evaluate(() => save('재생목록에 추가하지 못했습니다.'))).ok, false);
   assert.deepEqual(await page.evaluate(() => save(null, true)), { ok: true, status: 'exists' });
   assert.deepEqual(await page.evaluate(() => presses), Array(6).fill('PL_second'));
+});
+
+test('playlist removal requires the same live song, list, row and single edit through commit', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  const send = (phase = 'prepare') => page.evaluate(phase => run({ type: 'playlist', mode: 'remove',
+    phase, id: 'PL_first', videoId: 'aaaaaaaaaaa', nonce: 'test', dispatchBy: Date.now() + 1200 }), phase);
+  assert.equal((await send()).status, 'ready');
+  await page.evaluate(() => { edit.actions[0].setVideoId = 'other'; });
+  assert.equal((await send('commit')).ok, false);
+  await page.evaluate(() => { removeMenu.hidden = true; edit.actions[0].setVideoId = 'set-1'; edit.playlistId = 'PL_other'; });
+  assert.equal((await send()).ok, false);
+  await page.evaluate(() => { removeMenu.hidden = true; edit.playlistId = 'PL_first'; edit.actions.push({ action: 'ACTION_ADD_VIDEO' }); });
+  assert.equal((await send()).ok, false);
+  await page.evaluate(() => { removeMenu.hidden = true; edit.actions.pop(); shelf.data.contents.push(shelf.data.contents[0]); });
+  assert.equal((await send()).ok, false);
+  await page.evaluate(() => { shelf.data.contents.pop(); });
+  assert.equal((await send()).status, 'ready');
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await send('commit')).ok, false);
+  await page.evaluate(() => { song = 'aaaaaaaaaaa'; removeMenu.hidden = true; });
+  assert.equal((await send()).status, 'ready');
+  assert.equal((await send('commit')).status, 'removed');
+  assert.equal((await send('commit')).ok, false);
+  assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
+});
+
+test('playlist play uses a list even with no current song and rejects arbitrary destinations', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => { song = ''; });
+  const send = id => page.evaluate(id => run({ type: 'playlist', mode: 'play', phase: 'prepare', nonce: 'play',
+    id, dispatchBy: Date.now() + 350 }), id);
+  assert.equal((await send('PL_first&list=other')).ok, false);
+  assert.equal((await send('PL_second')).status, 'requested');
+  await page.evaluate(() => { song = 'aaaaaaaaaaa'; });
+  assert.equal((await send('PL_first')).status, 'playing');
+  assert.deepEqual(await page.evaluate(() => operations), ['play:PL_second', 'play:PL_first']);
 });

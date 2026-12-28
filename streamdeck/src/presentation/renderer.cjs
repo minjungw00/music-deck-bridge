@@ -7,6 +7,7 @@ const { translate } = require('./messages.cjs');
 const { albumTiles, keyDisplay } = require('../domain/album-groups.cjs');
 const { currentTrackKeySettings } = require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/key-display.js');
 const { KEY_ACTION_NAMES } = require('../domain/actions.cjs');
+const { playlistModes, dialSelection } = require('../domain/playlists.cjs');
 const { trackKey } = require('../domain/player-state.cjs');
 const keyActions = new Set(KEY_ACTION_NAMES);
 const EMPTY_KEY_IMAGE = 'data:image/svg+xml;base64,' +
@@ -154,8 +155,9 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
   }
   function renderActionKey(context, item, kind, chosen, track, tile) {
     const live = chosen?.[1];
-    const feedback = kind === 'playlist' && item.playlistFeedback;
-    const icon = feedback && feedback !== 'choose' ? `imgs/actions/playlist/${feedback}@2x.png` :
+    const feedback = playlistModes.has(kind) && item.playlistFeedback;
+    const symbol = ['playing', 'removed'].includes(feedback) ? 'saved' : feedback;
+    const icon = symbol && symbol !== 'choose' ? `imgs/actions/playlist/${symbol}@2x.png` :
       keyIcon(kind, live ?? track, Boolean(live));
     const artwork = keyDisplay(item.settings) !== 'icon';
     const frame = artwork ? null : item.volumeFeedback?.frame(chosen, item.settings, now());
@@ -174,7 +176,7 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
         item.keyArtwork = null;
       }
     }
-    if (kind === 'playlist') {
+    if (playlistModes.has(kind)) {
       const label = item.settings.playlistDestination?.name;
       // Respect artwork-only keys. Give them a short text result if their
       // overlay is disabled, keeping the destination visible on icon keys.
@@ -196,6 +198,16 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
     cache.write(context, item, 'lastVolumeFeedback', feedback, next => setFeedback(context, next), JSON.stringify([icon, value, volume]));
   }
 
+  function renderPlaylistDial(context, item) {
+    const selected = dialSelection(item);
+    const feedback = {
+      title: selected ? `${selected.index + 1} / ${selected.count}` : tr('playlist_title'),
+      value: selected?.name || tr('playlist_load'),
+      time: item.playlistFeedback ? tr('playlist_' + item.playlistFeedback) : selected ? tr('playlist_push') : '',
+    };
+    cache.write(context, item, 'lastPlaylistFeedback', feedback, next => setFeedback(context, next), JSON.stringify(feedback));
+  }
+
   function paint() {
     if (hasDrawing) return;
     hasDrawing = true;
@@ -215,6 +227,8 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
           renderVolumeDial(context, item, state ?? (Number.isFinite(track?.volume) ? track : null));
         } else if (kind === 'trackdial') {
           renderCurrentTrackDial(context, item, track, state);
+        } else if (kind === 'playlistdial') {
+          renderPlaylistDial(context, item);
         }
       }
       if (state?.cover && !covers.image(state.cover))

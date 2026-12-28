@@ -1,6 +1,7 @@
 'use strict';
 const { monotonicNow } = require('../domain/clock.cjs');
 const { actionName } = require('../domain/actions.cjs');
+const { playlistModes, dialSelection, destination } = require('../domain/playlists.cjs');
 const { limit } = require('../domain/values.cjs');
 const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
 const { createInspectorController } = require('./inspector-controller.cjs');
@@ -20,21 +21,24 @@ function createDeckController({ displayed, commands, session, ports, players, br
     });
   }
   const sameDestination = (a, b) => a?.id === b?.id && a?.browser === b?.browser;
-  async function addToPlaylist(context) {
+  async function runPlaylist(context, kind) {
     const item = displayed.get(context);
-    if (!item || item.playlistBusy) return;
+    if (!item || item.playlistBusy || actionName(item.action) !== kind) return;
     const { commands } = current();
-    const destination = item.settings.playlistDestination;
-    const playlist = destination ? { mode: 'save', id: destination.id, browser: destination.browser } : { mode: 'choose' };
+    const selected = destination(item);
+    const mode = playlistModes.get(kind);
+    const playlist = selected ? { mode, id: selected.id, browser: selected.browser } :
+      mode === 'save' ? { mode: 'choose' } : null;
     clearTimeout(item.playlistTimer);
     item.playlistBusy = true;
     item.playlistFeedback = 'working';
     onChange();
     let status;
-    const ok = await commands.request('playlist', 0, { action: item, playlist, onPlaylist: result => { status = result.status; } });
+    const ok = playlist ? await commands.request('playlist', 0,
+      { action: item, playlist, onPlaylist: result => { status = result.status; } }) : false;
     item.playlistBusy = false;
     if (displayed.get(context) !== item) return;
-    if (commands !== current().commands || ok === null || !sameDestination(item.settings.playlistDestination, destination)) {
+    if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected)) {
       delete item.playlistFeedback;
       onChange();
       return;
@@ -69,8 +73,8 @@ function createDeckController({ displayed, commands, session, ports, players, br
   function handleInput(e) {
     const kind = actionName(e.action || '');
     if (e.event === 'keyDown') {
-      if (kind === 'playlist') {
-        void addToPlaylist(e.context);
+      if (playlistModes.has(kind) && kind !== 'playlistdial') {
+        void runPlaylist(e.context, kind);
         return;
       }
       if (kind === 'volumeup' || kind === 'volumedown') {
@@ -82,6 +86,16 @@ function createDeckController({ displayed, commands, session, ports, players, br
       if (type) controlPlayer(e.context, type);
     } else if (e.event === 'dialRotate') {
       const ticks = Number(e.payload?.ticks) || 0;
+      if (kind === 'playlistdial' && Number.isSafeInteger(ticks) && ticks !== 0) {
+        const item = displayed.get(e.context);
+        const next = item && dialSelection(item, ticks);
+        if (!next) return;
+        item.playlistCursor = next.id;
+        clearTimeout(item.playlistTimer);
+        delete item.playlistFeedback;
+        onChange();
+        return;
+      }
       if (kind === 'volume' && Number.isSafeInteger(ticks) && ticks !== 0) {
         controlPlayer(e.context, 'volume_delta', limit(ticks * volumeStep(e.context), -100, 100), ticks);
       }
@@ -90,6 +104,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
         for (let i = 0; i < count; i++) controlPlayer(e.context, ticks > 0 ? 'next' : 'prev');
       }
     } else if (e.event === 'dialDown' || e.event === 'touchTap') {
+      if (kind === 'playlistdial' && e.event === 'dialDown') void runPlaylist(e.context, kind);
       if (kind === 'volume') controlPlayer(e.context, 'mute');
       if (kind === 'trackdial') controlPlayer(e.context, 'toggle');
     }
@@ -120,7 +135,9 @@ function createDeckController({ displayed, commands, session, ports, players, br
     if (e.event === 'didReceiveSettings') {
       const item = displayed.get(e.context);
       const settings = e.payload?.settings || {};
-      if (item?.playlistFeedback && !sameDestination(item.settings.playlistDestination, settings.playlistDestination)) {
+      if (item && (!sameDestination(item.settings.playlistDestination, settings.playlistDestination) ||
+          (item.playlistCursor && !settings.playlistLibrary?.options?.some(row => row.id === item.playlistCursor)))) {
+        delete item.playlistCursor;
         clearTimeout(item.playlistTimer);
         delete item.playlistFeedback;
       }

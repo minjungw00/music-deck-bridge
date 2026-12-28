@@ -74,5 +74,23 @@
   "io.github.minjungw00.musicdeckbridge.playlist": {
     "Name": "プレイリストに追加",
     "Tooltip": "現在の曲を指定したプレイリストに保存するか、選択画面を開きます。"
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistremove": {
+    "Name": "プレイリストから削除",
+    "Tooltip": "指定したプレイリストから現在の曲を削除します。"
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistplay": {
+    "Name": "プレイリストを再生",
+    "Tooltip": "指定したプレイリストを再生します。"
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistdial": {
+    "Name": "プレイリストダイヤル",
+    "Tooltip": "回してプレイリストを選び、押して再生します。",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "再生",
+        "Rotate": "プレイリストを選択"
+      }
+    }
   }
 }

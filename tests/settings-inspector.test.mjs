@@ -71,7 +71,7 @@ test('uses bundled official SDPI components in dark style and locale-aware label
 });
 
 test('each action can generate a PIN, with real connection-state messages', async()=>{
-  for (const name of ['nowplaying','toggle','prev','next','mute','volumeup','volumedown','volume','trackdial','open','like','dislike','repeat','shuffle','playlist']) {
+  for (const name of ['nowplaying','toggle','prev','next','mute','volumeup','volumedown','volume','trackdial','open','like','dislike','repeat','shuffle','playlist','playlistremove','playlistplay','playlistdial']) {
     const pi=makeInspector('io.github.minjungw00.musicdeckbridge.'+name); await pi.ready();
     pi.elems.generatePin.listeners.click();await pi.ready();
     assert.equal(pi.calls.at(-1).payload.type,'generate-pin');
@@ -576,4 +576,34 @@ test('playlist destinations are configured per key with the browser and ID, even
   select.value = '';
   await select.listeners.change();
   assert.equal(pi.calls.at(-1).settings.playlistDestination, null);
+});
+
+test('playlist dial restores the saved list and starting ID, keeps them on failure and clears an empty refresh', async () => {
+  const action = 'io.github.minjungw00.musicdeckbridge.playlistdial';
+  const pi = makeInspector(action);
+  await pi.ready();
+  const options = [{ id: 'PL_one', name: '가요' }, { id: 'PL_two', name: '팝' }];
+  const load = async (ok, options) => {
+    pi.elems.playlistRefresh.listeners.click();
+    pi.subscribers.connection({ payload: { type: 'playlist-options', browser: 'chrome', ok, options } });
+    await pi.ready();
+  };
+  await load(true, options);
+  const select = pi.elems.playlistDestination;
+  assert.equal(select.value, select.options[0].value);
+  select.value = select.options[1].value;
+  await select.listeners.change();
+  const { settings } = pi.calls.at(-1);
+  const reopened = makeInspector(action);
+  await reopened.ready();
+  reopened.subscribers.settings({ payload: { settings } });
+  assert.equal(reopened.elems.playlistDestination.value, JSON.stringify(['chrome', 'PL_two']));
+  assert.equal(reopened.elems.playlistDestination.options.length, 2);
+  await load(true, [...options].reverse());
+  assert.equal(select.value, JSON.stringify(['chrome', 'PL_two']));
+  await load(false, []);
+  assert.equal(select.options.length, 2);
+  await load(true, []);
+  assert.equal(pi.calls.at(-1).settings.playlistDestination, null);
+  assert.equal(pi.calls.at(-1).settings.playlistLibrary.options.length, 0);
 });

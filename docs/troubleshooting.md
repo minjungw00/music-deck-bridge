@@ -38,22 +38,25 @@ Use **Control browser** to switch between paired browsers without a PIN. **Setup
 
 <a id="playlist-key"></a>
 
-### Add to Playlist / 재생목록에 추가 (1.4.2-dev)
+### Playlist keys and dial / 재생목록 버튼과 다이얼 (1.4.2-dev)
 
-Pair the development plugin and extension. Open a song in the selected browser and close any menus. Add **Add to Playlist** to a key, click **Load playlists** in its settings and choose a destination. Repeat for each key. **Choose in YouTube Music** opens the site's chooser for manual selection.
+Update both the plugin and extension. Open a song in the paired browser, close any menus and click **Load playlists** in each action's settings. Loading uses the classic player bar's Korean or English save menu. Only ordinary editable playlists identified in the chooser are eligible. Bring Music to the foreground if a list is missing. Reload after changing playlists, accounts or browsers.
 
-Use the classic player bar with the Korean or English save menu. The dropdown includes ordinary playlists with a unique ID in the site's chooser. If a list is missing, bring the Music window forward, check the signed-in account and reload the choices. Select a new destination after switching browsers. When membership is unknown, the key requests one save. Duplicates remain possible. The key shows the result for two seconds, then returns to the plus sign.
+플러그인과 확장 프로그램을 모두 업데이트하세요. 연결한 브라우저에서 곡을 열고 메뉴를 닫은 뒤 각 액션 설정에서 **재생목록 불러오기**를 누르세요. 기본 플레이어 바의 한국어·영어 저장 메뉴에서 ID가 확인되는 편집 가능한 일반 재생목록을 불러옵니다. 목록이 빠지면 Music 창을 앞으로 가져오세요. 목록이나 계정, 브라우저를 변경했다면 다시 불러오세요.
 
-개발 버전의 플러그인과 확장 프로그램을 연결하고 제어할 브라우저에서 곡을 연 뒤 메뉴를 닫으세요. Stream Deck 키에 **재생목록에 추가**를 배치하고 설정에서 **재생목록 불러오기**를 눌러 저장할 목록을 고르세요. 가요, 팝, 제이팝을 각각 다른 키에 지정할 수 있습니다. **YouTube Music에서 직접 선택**으로 두면 키를 누를 때 선택창이 열립니다.
-
-기본 플레이어 바의 한국어·영어 저장 메뉴를 지원합니다. 선택창에서 ID를 하나로 확인할 수 있는 일반 재생목록만 표시합니다. 목록이 빠지면 Music 창을 앞으로 가져와 로그인 계정을 확인하고 다시 불러오세요. 제어 브라우저를 바꾸면 저장할 목록을 다시 지정하세요. 등록 여부를 확인할 수 없으면 한 번 저장을 요청하므로 중복될 수 있습니다. 결과는 2초간 표시된 뒤 더하기 기호로 돌아갑니다.
+| Action / 액션 | English | 한국어 |
+| --- | --- | --- |
+| Add to Playlist / 재생목록에 추가 | Select a preset or **Choose in YouTube Music**. If membership is unknown, the key requests one save. Duplicates remain possible. | 목록을 지정하거나 **YouTube Music에서 직접 선택**을 사용하세요. 등록 여부를 모르면 한 번 저장을 요청하므로 중복될 수 있습니다. |
+| Remove from Playlist / 재생목록에서 제거 | Press once to open the preset in the same tab and remove the current song without a confirmation step. The key stops if it cannot identify a single matching entry in the loaded rows. Long or background lists can load only partly. | 누르면 같은 탭에서 지정한 목록을 열고 별도 확인 없이 현재 곡을 제거합니다. 불러온 항목 중 대상이 하나로 확인되지 않으면 중단합니다. 긴 목록이나 백그라운드 탭은 일부만 불러올 수 있습니다. |
+| Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
+| Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
 | … | Waiting for Music | 처리 중 |
-| ✓ | Music reported a save to the selected playlist. | Music에서 지정한 목록에 저장됐다고 안내했습니다. |
+| ✓ | Music reported a save or removal, or playback was observed. | Music의 저장·제거 안내 또는 재생 상태를 확인했습니다. |
 | Circled check / 원 안의 체크 | Already present or Music reported a duplicate. | 이미 등록된 곡을 감지했거나 Music에서 중복을 안내했습니다. |
-| ? | Save requested. Check Music before pressing again. | 저장을 요청했지만 결과를 확인하지 못했습니다. 다시 누르기 전에 Music에서 확인하세요. |
+| ? | Result unknown. Check Music before pressing again. | 요청 결과를 확인하지 못했습니다. 다시 누르기 전에 Music에서 확인하세요. |
 | ! | Command failed. Check the connection and playlist. | 명령에 실패했습니다. 연결과 재생목록을 확인하세요. |
 
 ### Other controls / 기타 조작

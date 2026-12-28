@@ -74,5 +74,23 @@
   "io.github.minjungw00.musicdeckbridge.playlist": {
     "Name": "재생목록에 추가",
     "Tooltip": "현재 곡을 지정한 재생목록에 저장하거나 YouTube Music 선택창을 엽니다."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistremove": {
+    "Name": "재생목록에서 제거",
+    "Tooltip": "지정한 재생목록에서 현재 곡을 제거합니다."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistplay": {
+    "Name": "재생목록 재생",
+    "Tooltip": "지정한 재생목록을 YouTube Music에서 재생합니다."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistdial": {
+    "Name": "재생목록 다이얼",
+    "Tooltip": "다이얼을 돌려 재생목록을 선택하고 누르면 재생합니다.",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "재생목록 재생",
+        "Rotate": "재생목록 선택"
+      }
+    }
   }
 }

@@ -74,5 +74,23 @@
   "io.github.minjungw00.musicdeckbridge.playlist": {
     "Name": "Zur Playlist hinzufügen",
     "Tooltip": "Aktuellen Titel in der gewählten Playlist speichern oder die Auswahl öffnen."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistremove": {
+    "Name": "Aus Playlist entfernen",
+    "Tooltip": "Entfernt den aktuellen Titel aus der gewählten Playlist."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistplay": {
+    "Name": "Playlist abspielen",
+    "Tooltip": "Spielt die gewählte Playlist ab."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistdial": {
+    "Name": "Playlist-Drehregler",
+    "Tooltip": "Zum Auswählen drehen und zum Abspielen drücken.",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Abspielen",
+        "Rotate": "Playlist wählen"
+      }
+    }
   }
 }

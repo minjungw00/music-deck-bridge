@@ -118,15 +118,22 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     feedback.capture(entry, playerStale);
     if (popup && playerStale && !canRefresh(state)) return feedback.failAction('player-not-ready');
     if (type === 'playlist') {
-      if (popup || !session.paired || !state?.pageId || !state.trackEpoch || !restorableTrackId(state) ||
-          !state.title || (playerStale && !canRefresh(state)) || !session.online) return feedback.reject('player-not-ready');
-      if (!supports(type)) return feedback.reject('target-update-required');
-      if (!['choose', 'list', 'save'].includes(playlist?.mode)) return feedback.reject('command-failed');
-      if (playlist.mode === 'save' && (playlist.browser !== session.browser || !normalizePlaylistId(playlist.id))) {
+      const mode = playlist?.mode;
+      if (popup || !session.paired || !session.online) return feedback.reject('player-not-ready');
+      if (!['choose', 'list', 'save', 'play', 'remove'].includes(mode)) return feedback.reject('command-failed');
+      if (!supports(type) || (['play', 'remove'].includes(mode) && !supports('playlistActions'))) {
+        return feedback.reject('target-update-required');
+      }
+      if (['save', 'play', 'remove'].includes(mode) &&
+          (playlist.browser !== session.browser || !/^PL./.test(normalizePlaylistId(playlist.id)))) {
         return feedback.reject('player-changed');
       }
+      if (mode !== 'play') {
+        if (!state?.pageId || !state.trackEpoch || !restorableTrackId(state) ||
+            !state.title || (playerStale && !canRefresh(state))) return feedback.reject('player-not-ready');
+        playerKey = trackKey(state);
+      }
       if ([...browserRequests.values()].some(item => item.type === type)) return false;
-      playerKey = trackKey(state);
     } else playlist = undefined;
     const isQueue = isQueueControl(type);
     const target = captureTarget(type, entry, { popup, playerKey, savedTrack, stale: playerStale, listening: !!browserWaiter });
@@ -166,11 +173,11 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const issuedAt = now();
     const restoredTab = pageId && !popup && canRestoreTab(type) && browserChannel?.restoring === state;
     const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
-    const timeout = type === 'playlist' ? 6000 : isQueue && !queueStartup ? 4000 : 45000;
+    const timeout = type === 'playlist' ? (playlist.mode === 'remove' ? 11000 : 6000) : isQueue && !queueStartup ? 4000 : 45000;
     const request = {
       id: newId(), type, amount, dialTicks, playlist, onPlaylist, promise, resolve, result: feedback.queued(),
       target, issuedAt, duplicateOf, gapUntil,
-      route: restoredTab ? 'restored' : target.cold ? 'startup' : 'live',
+      route: restoredTab ? 'restored' : target.cold && type !== 'playlist' ? 'startup' : 'live',
       restoredId: restoredTab ? target.tabId : undefined,
       live: type === 'playlist' || (waiting.length > 0 && !cold),
       expiresAt: issuedAt + timeout, wallLimit: wallNow() + 45000,

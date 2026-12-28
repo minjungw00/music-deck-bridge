@@ -205,21 +205,29 @@
       }
     }
 
-    // This command has no startup, wake, legacy delivery or retry path.
-    // Recheck the live Deck binding before the only possible write.
+    // Only playlist playback can start without a live song. Edits must
+    // recheck the original document, pairing and song before the only write.
     async function playlist(tab, command, diagnostic, allowed, budget, onAccepted) {
       const { mode, id } = command.playlist || {};
       const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
-      if (command.source !== 'deck' || !command.pageId || !command.trackEpoch || !videoId ||
-          !['choose', 'list', 'save'].includes(mode) || (mode === 'save' && !normalizePlaylistId(id)) ||
-          tab?.id !== command.preferredTabId || tab.discarded || tab.frozen || tab.status === 'loading') return false;
+      if (command.source !== 'deck' || !['choose', 'list', 'save', 'remove', 'play'].includes(mode)) return false;
+      if (['save', 'remove', 'play'].includes(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
+      if (mode === 'play' && !tab && command.preferredTabId == null && !command.pageId) {
+        if (!await allowed(true)) return false;
+        await chrome.tabs.create({ url: MUSIC_URL + 'watch?list=' + id });
+        diagnostic.playlist = { status: 'requested' };
+        return true;
+      }
+      if (!tab || tab.discarded || tab.frozen || tab.status === 'loading') return false;
+      if (mode !== 'play' && (!command.pageId || !command.trackEpoch || !videoId ||
+          tab.id !== command.preferredTabId)) return false;
       const [frame] = await chrome.scripting.executeScript({
         target: { tabId: tab.id, frameIds: [0] }, world: 'ISOLATED',
         func: () => ({ ...window.__MUSIC_DECK_BRIDGE_BIND__?.(), originTime: performance.timeOrigin }),
       });
       const binding = frame?.result;
-      if (binding?.pageId !== command.pageId || !binding.originTime) return false;
-      const timing = budget.deadlines(Math.min(budget.expiresAt, budget.issued + dispatchBudget('playlist')), binding.pageTicks);
+      if (!binding?.originTime || (command.pageId && binding.pageId !== command.pageId)) return false;
+      const timing = budget.deadlines(Math.min(budget.expiresAt, budget.issued + dispatchBudget('playlist', mode)), binding.pageTicks);
       if (command.refreshPlayer) {
         const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId: binding.pageId,
           ...timing }, { frameId: 0 }).catch(() => null);
@@ -233,8 +241,9 @@
           func: root.MusicDeckPageControls.playerPlayback, args: [{ ...request, phase }] });
         return response?.result;
       }
+      if (mode === 'play' || mode === 'remove') onAccepted();
       let result = await invoke('prepare');
-      if (mode === 'save' && result?.ok && result.status === 'ready') {
+      if (['save', 'remove'].includes(mode) && result?.ok && result.status === 'ready') {
         if (!await allowed(true)) {
           await invoke('cancel').catch(() => {});
           return false;
@@ -253,7 +262,7 @@
         // Bound the UTF-8 payload below the local bridge's request limit.
         let bytes = 0;
         for (const row of result.options) {
-          if (!normalizePlaylistId(row?.id) || !row.id.startsWith('PL') || typeof row.name !== 'string') continue;
+          if (!/^PL./.test(normalizePlaylistId(row?.id)) || typeof row.name !== 'string') continue;
           const item = { id: row.id, name: row.name.slice(0, 120) };
           bytes += new TextEncoder().encode(JSON.stringify(item)).length + 1;
           if (bytes > 13000) break;
@@ -261,6 +270,8 @@
         }
         diagnostic.playlist = { status: 'list', options, truncated: options.length < result.options.length };
       } else if (mode === 'choose' && result.status === 'choose' ||
+          mode === 'play' && ['playing', 'requested'].includes(result.status) ||
+          mode === 'remove' && ['removed', 'requested'].includes(result.status) ||
           mode === 'save' && ['requested', 'saved', 'exists'].includes(result.status)) {
         // Earlier development plugins only accept requested and exists.
         const legacy = command.playlist.reportResult !== true && result.status === 'saved';
@@ -334,7 +345,7 @@
       if (decision.error === 'player-changed') return changedDocument();
       if (decision.error) return reportFailure(decision.error);
       if (command.type === 'playlist') {
-        deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
+        deadline = Math.min(expiresAt, issued + dispatchBudget(command.type, command.playlist?.mode));
         slot.delivering = true;
         return playlist(tab, command, diagnostic, allowed, budget, onAccepted);
       }

@@ -74,5 +74,23 @@
   "io.github.minjungw00.musicdeckbridge.playlist": {
     "Name": "Add to Playlist",
     "Tooltip": "Save the current song to a preset playlist or open the YouTube Music chooser."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistremove": {
+    "Name": "Remove from Playlist",
+    "Tooltip": "Remove the current song from the selected playlist."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistplay": {
+    "Name": "Play Playlist",
+    "Tooltip": "Play the selected playlist in YouTube Music."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistdial": {
+    "Name": "Playlist Dial",
+    "Tooltip": "Turn to select a playlist and press to play.",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Play playlist",
+        "Rotate": "Select playlist"
+      }
+    }
   }
 }

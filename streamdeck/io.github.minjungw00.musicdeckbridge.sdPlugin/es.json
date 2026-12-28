@@ -74,5 +74,23 @@
   "io.github.minjungw00.musicdeckbridge.playlist": {
     "Name": "Añadir a una lista",
     "Tooltip": "Guardar la canción actual en la lista elegida o abrir el selector."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistremove": {
+    "Name": "Quitar de la lista",
+    "Tooltip": "Quita la canción actual de la lista elegida."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistplay": {
+    "Name": "Reproducir lista",
+    "Tooltip": "Reproduce la lista elegida."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistdial": {
+    "Name": "Dial de listas",
+    "Tooltip": "Gira para elegir una lista y pulsa para reproducirla.",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Reproducir",
+        "Rotate": "Elegir lista"
+      }
+    }
   }
 }

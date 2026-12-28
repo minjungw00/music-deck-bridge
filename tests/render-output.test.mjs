@@ -166,3 +166,41 @@ test('playlist cover badges follow feedback and honor the icon visibility settin
   assert.equal(badge, '');
   assert.equal(title, 'Saved');
 });
+
+test('playlist dial wraps locally, captures the pressed ID and ignores late results after rotation', async t => {
+  const { createDeckController } = await import('../streamdeck/src/application/deck-controller.cjs');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const displayed = new Map(), frames = [], requests = [];
+  const renderer = createRenderer({ displayed, actionName: action => action.split('.').at(-1),
+    selectedEntry: () => null, output: { setFeedback: (_, frame) => frames.push(frame) } });
+  let finish;
+  const controller = createDeckController({ displayed, onChange: renderer.paint,
+    commands: { request: (_, amount, { playlist, onPlaylist }) => new Promise(resolve => {
+      requests.push(playlist);
+      finish = () => { onPlaylist({ status: 'playing' }); resolve(true); };
+    }) } });
+  const send = (event, payload = {}) => controller.handle({ event, context: 'dial',
+    action: 'io.github.minjungw00.musicdeckbridge.playlistdial', payload });
+  const options = [{ id: 'PL_a', name: '팝' }, { id: 'PL_b', name: '팝' }, { id: 'PL_c', name: '가요' }];
+  const settings = { playlistLibrary: { browser: 'chrome', options },
+    playlistDestination: { browser: 'chrome', ...options[1] } };
+  send('willAppear', { settings: {} });
+  send('dialDown');
+  send('didReceiveSettings', { settings });
+  assert.equal(frames.at(-1).title, '2 / 3');
+  const hint = frames.at(-1).time;
+  send('dialRotate', { ticks: -2 });
+  assert.equal(frames.at(-1).value, '가요');
+  send('dialRotate', { ticks: 4 });
+  send('touchTap');
+  assert.equal(frames.at(-1).title, '1 / 3');
+  assert.deepEqual(requests, []);
+  send('dialDown');
+  send('dialDown');
+  send('dialRotate', { ticks: 1 });
+  finish();
+  await Promise.resolve();
+  assert.deepEqual(requests, [{ browser: 'chrome', mode: 'play', id: 'PL_a' }]);
+  assert.equal(frames.at(-1).title, '2 / 3');
+  assert.equal(frames.at(-1).time, hint);
+});

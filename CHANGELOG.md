@@ -3,6 +3,8 @@
 ## v1.4.2-dev — Unreleased
 
 - Add a Stream Deck **Add to Playlist** key. Choose one playlist per key or open the YouTube Music chooser. The key skips known matches and requests one save when membership is unknown, so duplicates remain possible. Both components need the development update.
+- Add **Remove from Playlist** and **Play Playlist** keys. Removal opens the selected list and checks the current song and its exact entry again before using the site's removal menu.
+- Add a **Playlist Dial**. Load playlists in settings, turn to select a name and press to play. Turning alone leaves playback unchanged.
 - Keep the playlist name visible on icon keys and change the symbol for two seconds. A check marks a save reported by Music, a circled check marks a duplicate, and a question mark marks an unconfirmed request.
 - In development builds, Copy diagnostics checks the Save to playlist target and compares the chooser with the open playlist. It flags partial loading, compares loaded and displayed tracks, and counts repeated video IDs and matches to the current song. It reports page visibility and scan time, and discards incomplete counts when a scan exceeds its limits.
 - Show current and saved tracks directly below the extension name in the popup. Screen readers still distinguish between them.

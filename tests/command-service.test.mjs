@@ -1347,3 +1347,27 @@ test('playlist requests require a live paired destination and never launch, over
   assert.equal(sent.length, 1);
   assert.deepEqual(h.launches, []);
 });
+
+test('playlist play needs a compatible paired browser but no live song, removal always needs one', async () => {
+  const h = harness({ selected: null });
+  Object.assign(h.session, { browser: 'chrome', online: true });
+  const sent = [];
+  const poll = playlistActions => h.commands.listenBrowser({ reply: data => sent.push(...data.commands), onClose() {} },
+    { playlist: true, playlistActions, strictTargets: true, concurrent: true, clientIds: [] });
+  const send = (mode, browser = 'chrome', id = 'PL_second') =>
+    h.commands.request('playlist', 0, { playlist: { mode, browser, id } });
+  poll(false);
+  assert.equal(await send('play'), false);
+  poll(true);
+  assert.equal(await send('remove'), false);
+  assert.equal(await send('play', 'firefox'), false);
+  assert.equal(await send('play', 'chrome', 'PL'), false);
+  assert.equal(sent.length, 0);
+  const result = send('play');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].preferredTabId, null);
+  assert.equal(sent[0].playlist.id, 'PL_second');
+  h.commands.acknowledge(sent[0].id, true, undefined, false, undefined, { status: 'requested' });
+  assert.equal(await result, true);
+  assert.deepEqual(h.launches, []);
+});

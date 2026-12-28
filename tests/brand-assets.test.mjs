@@ -12,7 +12,7 @@ const assets = [
   [plugin + 'imgs/plugin/category@2x.png', 56],
   ...[16, 48, 128].map(size => [`chrome-extension/icons/${size}.png`, size]),
 ];
-const actionFamilies = ['nowplaying', 'toggle', 'prev', 'next', 'mute', 'volumeup', 'volumedown', 'volume', 'open', 'like', 'dislike', 'playlist'];
+const actionFamilies = ['nowplaying', 'toggle', 'prev', 'next', 'mute', 'volumeup', 'volumedown', 'volume', 'open', 'like', 'dislike', 'playlist', 'playlistremove', 'playlistplay'];
 
 test('circular popup controls reuse their Stream Deck key artwork', async () => {
   const icons = { like: 'like/key', 'like-selected': 'like/selected', dislike: 'dislike/key',

@@ -29,3 +29,50 @@ export function installPlaylist() {
   actionsMenu.onclick = () => { saveMenu.hidden = false; };
   saveItem.onclick = () => { saveMenu.hidden = true; picker.hidden = false; };
 }
+
+// Simulate the site's own playlist navigation and the menu for one occurrence.
+export function installPlaylistControls() {
+  document.body.insertAdjacentHTML('beforeend', `
+    <ytmusic-app id="musicApp"></ytmusic-app>
+    <ytmusic-playlist-shelf-renderer hidden id="shelf">
+      <ytmusic-responsive-list-item-renderer id="trackRow">
+        <a href="/watch?v=aaaaaaaaaaa">Song</a>
+        <ytmusic-menu-renderer class="menu"><button id="openRow">Options</button></ytmusic-menu-renderer>
+      </ytmusic-responsive-list-item-renderer>
+    </ytmusic-playlist-shelf-renderer>
+    <ytmusic-menu-popup-renderer hidden id="removeMenu">
+      <ytmusic-menu-service-item-renderer id="otherItem">Remove from library</ytmusic-menu-service-item-renderer>
+      <ytmusic-menu-service-item-renderer id="removeItem">재생목록에서 삭제</ytmusic-menu-service-item-renderer>
+    </ytmusic-menu-popup-renderer>`);
+  window.operations = [];
+  const entry = { playlistItemData: { videoId: 'aaaaaaaaaaa', playlistSetVideoId: 'set-1' } };
+  trackRow.data = structuredClone(entry);
+  shelf.data = { playlistId: 'PL_first', contents: [{ musicResponsiveListItemRenderer: entry }] };
+  window.edit = { playlistId: 'PL_first', actions: [{ action: 'ACTION_REMOVE_VIDEO', setVideoId: 'set-1' }] };
+  removeItem.data = { serviceEndpoint: { playlistEditEndpoint: edit } };
+  openRow.onclick = () => { removeMenu.hidden = false; };
+  otherItem.onclick = () => operations.push('unrelated');
+  removeItem.onclick = () => {
+    operations.push('remove:' + edit.actions[0].setVideoId);
+    removeMenu.hidden = true;
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-notification-text-renderer><tp-yt-paper-toast class="paper-toast-open">
+        <span id="label">재생목록에서 삭제되었습니다.</span></tp-yt-paper-toast></ytmusic-notification-text-renderer>`);
+  };
+  musicApp.addEventListener('yt-navigate', event => {
+    const { browseEndpoint, watchPlaylistEndpoint } = event.detail.endpoint;
+    if (browseEndpoint) {
+      operations.push('browse:' + browseEndpoint.browseId);
+      history.replaceState(null, '', '/playlist?list=' + browseEndpoint.browseId.slice(2));
+      shelf.hidden = false;
+    } else {
+      const id = watchPlaylistEndpoint.playlistId;
+      operations.push('play:' + id);
+      history.replaceState(null, '', '/watch?v=aaaaaaaaaaa&list=' + id);
+      const bar = document.querySelector('ytmusic-player-bar:not([hidden])');
+      const player = document.getElementById('movie_player') || document.getElementById('bar')?.playerApi || bar.playerApi;
+      player.getPlaylistId = () => id;
+      player.getPlayerState = () => 1;
+    }
+  });
+}

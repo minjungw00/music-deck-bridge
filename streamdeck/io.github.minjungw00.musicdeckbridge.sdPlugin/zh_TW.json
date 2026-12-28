@@ -74,5 +74,23 @@
   "io.github.minjungw00.musicdeckbridge.playlist": {
     "Name": "加入播放清單",
     "Tooltip": "將目前歌曲儲存至指定的播放清單或開啟選擇視窗。"
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistremove": {
+    "Name": "從播放清單移除",
+    "Tooltip": "從指定的播放清單移除目前歌曲。"
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistplay": {
+    "Name": "播放指定清單",
+    "Tooltip": "播放指定的播放清單。"
+  },
+  "io.github.minjungw00.musicdeckbridge.playlistdial": {
+    "Name": "播放清單旋鈕",
+    "Tooltip": "旋轉選擇播放清單，按下播放。",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "播放",
+        "Rotate": "選擇播放清單"
+      }
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { installPlaylist } from '../helpers/playlist.mjs';
+import { installPlaylist, installPlaylistControls } from '../helpers/playlist.mjs';
 import { installMiniPlayer } from '../helpers/music-page.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -957,4 +957,37 @@ test('paired playlist key sends one request for a live song through the bundled 
   await postEvent('playlist');
   await until(() => page.evaluate(() => !picker.hidden), 'manual chooser');
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second', 'PL_second']);
+});
+
+test('paired playlist removal, play key and push-only dial deliver distinct operations', async t => {
+  const { browser, bridge, worker, token, watch, origin, selectedTrack } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.evaluate(installPlaylistControls);
+  await until(selectedTrack, 'selected song');
+  await page.waitForFunction(() => ready && cued);
+  await until(() => worker.evaluate(async token => (await post('/status', { token })).player?.trackEpoch, token), 'song confirmed');
+  const options = [{ id: 'PL_first', name: '가요' }, { id: 'PL_second', name: '팝' }];
+  const settings = { playlistLibrary: { browser: 'chrome', options }, playlistDestination: { browser: 'chrome', ...options[0] } };
+  const send = (context, event, payload = {}) => bridge.post('/__test/event', { token, event: {
+    event, context, action: 'io.github.minjungw00.musicdeckbridge.' + context, payload,
+  } }, { origin });
+  const ack = i => until(() => worker.evaluate(i => acknowledgments[i], i), 'ACK ' + i);
+  for (const context of ['playlistremove', 'playlistplay', 'playlistdial']) await send(context, 'willAppear', { settings });
+  await send('playlistremove', 'keyDown');
+  const result = await ack(0);
+  assert.equal(result.playlist?.status, 'removed', JSON.stringify(result));
+  await send('playlistdial', 'dialRotate', { ticks: -1 });
+  await send('playlistdial', 'touchTap');
+  assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
+  await send('playlistdial', 'dialDown');
+  assert.equal((await ack(1)).playlist?.status, 'playing');
+  await send('playlistplay', 'keyDown');
+  assert.equal((await ack(2)).playlist?.status, 'playing');
+  assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1', 'play:PL_second', 'play:PL_first']);
+  await page.close();
+  await until(async () => !await selectedTrack(), 'closed playlist tab retired');
+  await send('playlistplay', 'keyDown');
+  assert.equal((await ack(3)).playlist?.status, 'requested');
+  await until(() => browser.pages().some(tab => tab.url() === musicURL + 'watch?list=PL_first'), 'preset playlist opened');
 });

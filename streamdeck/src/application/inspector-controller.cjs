@@ -1,6 +1,7 @@
 'use strict';
 const protocol = require('../../../chrome-extension/protocol.js');
 const { PLUGIN_ID, VOLUME_ACTION_NAMES, actionName } = require('../domain/actions.cjs');
+const { playlistModes } = require('../domain/playlists.cjs');
 const { playerFreshness } = require('../domain/player-state.cjs');
 const { validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
@@ -95,7 +96,7 @@ function createInspectorController({ displayed, current, browsers, ports, output
     // Stream Deck's property inspector is the only source of this event.
     if (!action?.startsWith(PLUGIN_ID + '.')) return;
     const request = payload?.type;
-    if (request === 'playlist-options' && actionName(action) === 'playlist') {
+    if (request === 'playlist-options' && playlistModes.has(actionName(action))) {
       const item = displayed.get(context);
       if (!item || item.action !== action) return;
       const { commands, session } = current();

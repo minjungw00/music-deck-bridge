@@ -16,8 +16,13 @@ function notifications() {
   return messages;
 }
 
-function classify(message, destination) {
+function classify(message, destination, mode) {
   const text = message.replace(/[.!]$/, '');
+  if (mode === 'remove') {
+    if (/^(?:재생목록에서 (?:트랙이 |곡이 )?(?:삭제|제거)되었습니다|Removed from playlist)$/i.test(text)) return 'removed';
+    if (/^(?:재생목록에서 (?:삭제|제거)하지 못했습니다|Couldn't remove from playlist)$/i.test(text)) return 'failed';
+    return;
+  }
   if (/^(?:이미 재생목록에 추가된 트랙입니다|(?:This )?(?:song|track) is already in (?:this|the) playlist|Already in playlist)$/i.test(text)) {
     return 'exists';
   }
@@ -35,7 +40,7 @@ function classify(message, destination) {
 
 // The site can reuse a toast or insert one synchronously during the click.
 // Keep the text in the page. Only a bounded result code crosses the bridge.
-export function saveAndObserve(choice, request) {
+export function editAndObserve(choice, request) {
   const before = notifications();
   const now = () => pageNow(request.pageClock);
   const end = Math.min(now() + 1600, (request.expiresAt ?? Infinity) - 300);
@@ -62,7 +67,7 @@ export function saveAndObserve(choice, request) {
       const statuses = new Set();
       for (const [toast, text] of notifications()) {
         if (before.get(toast) === text) continue;
-        const status = classify(text, choice.name);
+        const status = classify(text, choice.name, request.mode);
         if (status) statuses.add(status);
       }
       if (statuses.size) finish(statuses.size === 1 ? statuses.values().next().value : 'requested');

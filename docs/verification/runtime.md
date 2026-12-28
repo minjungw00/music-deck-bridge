@@ -6,6 +6,7 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Playlist removal and playback](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. No signed-in edit or playback for these actions. |
 | [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The [key feedback tests](#december-29-playlist-feedback) distinguished a named save, a duplicate and an unconfirmed request. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
 | [Installed Windows build](#december-28-installed-windows-build) | All 34 traced commands succeeded. No automatic restart was observed for over a minute after pause in each browser. | Chrome app, minimized signed Firefox, Edge tab and a temporary Firefox miniplayer preview. The preview lacked rating buttons. |
@@ -54,6 +55,10 @@ The maintainer reported that Music blocked a duplicate with `이미 재생목록
 In Chromium and Firefox, saved Music components with synthetic data rendered a named save notice and the reported duplicate text. Each intercepted click reached the selected row once. The page returned `saved` and `exists` respectively. The first offline harness blocked its own notification listener and returned `requested` twice. Moving the listener before the click interception produced the expected notices without changing product code.
 
 Local page tests rejected an old success, a hidden duplicate and a notice naming a different playlist. Simulated Stream Deck tests covered key and cover icons, the two-second reset and changing a destination during delivery. No signed-in save or physical key was used to verify the new icons.
+
+**Removal, play key and dial.** In Chromium and Firefox, offline Music components rendered a synthetic playlist entry and its menu. The removal command reached the matching service item once. Intercepting the click prevented an edit and produced an unconfirmed result. Separate offline navigation probes observed the requested playlist page and the synthetic list ID in a playback request. External requests were blocked.
+
+Local fixtures rejected a changed song or entry ID, a mismatched playlist, multiple matching entries, extra edits and a repeated commit. A paired Chromium fixture exercised both keys and the dial through the bridge. Closing the Music tab before pressing Play opened the preset URL with an unconfirmed result. Settings and display tests covered reopening the dial, a failed refresh, wrapping, equal names, rotation during delivery and press-only playback. These checks do not establish signed-in removal, successful autoplay, complete loading of long lists or physical dial operation.
 
 ### December 28 playlist saving
 

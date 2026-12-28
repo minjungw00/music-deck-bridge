@@ -1,0 +1,120 @@
+import { chooseControl, usable } from './dom.mjs';
+import { model, visible } from './playlist-inspection.mjs';
+import { readPlayer } from './state.mjs';
+import { pageNow } from './timing.mjs';
+
+// Use the same navigation events as the site's playlist and play buttons.
+// Never accept a URL, command object or list of edits from the inspector.
+function navigate(endpoint) {
+  const app = document.querySelector('ytmusic-app');
+  if (!app) return false;
+  app.dispatchEvent(new CustomEvent('yt-navigate', { bubbles: true, composed: true, detail: { endpoint } }));
+  return true;
+}
+
+export async function playPlaylist(request) {
+  const { id, pageClock, dispatchBy } = request;
+  if (request.phase !== 'prepare' || !navigate({ watchPlaylistEndpoint: { playlistId: id } })) {
+    return { ok: false, reason: 'player-rejected' };
+  }
+  const end = Math.min(dispatchBy, pageNow(pageClock) + 2500);
+  while (pageNow(pageClock) < end) {
+    const state = readPlayer('state');
+    const query = new URLSearchParams(location.search);
+    const watch = location.pathname === '/watch' && query.get('v') === state.videoId && query.get('list');
+    const current = state.api?.getPlaylistId?.() || watch;
+    if (current === id && state.state === 1 && state.videoId && state.responseMatches) {
+      return { ok: true, status: 'playing' };
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  return { ok: true, status: 'requested' };
+}
+
+function atPlaylist(id) {
+  const lists = new URLSearchParams(location.search).getAll('list');
+  return location.pathname === '/playlist' && lists.length === 1 && lists[0] === id;
+}
+
+const itemSelector = 'ytmusic-responsive-list-item-renderer';
+function findRow({ id, videoId }) {
+  const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
+  if (shelves.length !== 1) return;
+  const [shelf] = shelves;
+  const data = model(shelf);
+  if (data?.playlistId !== id || !Array.isArray(data.contents) ||
+      (shelf.data?.playlistId && shelf.data.playlistId !== id)) return;
+  const matches = data.contents.map(item => item.musicResponsiveListItemRenderer?.playlistItemData)
+    .filter(item => item?.videoId === videoId);
+  if (!matches.length) return { shelf };
+  // A set ID identifies one occurrence. Never issue a bulk removal by video ID.
+  const setId = matches[0].playlistSetVideoId;
+  if (matches.length !== 1 || typeof setId !== 'string' || !setId || setId === 'to_be_updated_by_client') return null;
+  const rows = visible(shelf, itemSelector).filter(row => model(row)?.playlistItemData?.videoId === videoId);
+  if (!rows.length) return;
+  if (rows.length !== 1 || model(rows[0]).playlistItemData.playlistSetVideoId !== setId) return null;
+  const [row] = rows;
+  for (const link of row.querySelectorAll('a[href]')) {
+    const url = new URL(link.href, location.href);
+    if (url.pathname === '/watch' && url.searchParams.getAll('v').some(value => value !== videoId)) return null;
+  }
+  return { row, setId, shelf };
+}
+
+function removalControl(menu, request, setId) {
+  const items = visible(menu, 'ytmusic-menu-service-item-renderer').filter(item => {
+    const edit = model(item)?.serviceEndpoint?.playlistEditEndpoint;
+    if (edit?.playlistId !== request.id || !Array.isArray(edit.actions) || edit.actions.length !== 1) return false;
+    const [action] = edit.actions;
+    return action?.action === 'ACTION_REMOVE_VIDEO' && action.setVideoId === setId &&
+      (action.removedVideoId == null || action.removedVideoId === request.videoId);
+  });
+  return items.length === 1 && usable(items[0]) ? items[0] : null;
+}
+
+export async function prepareRemoval(task, request, waitFor, menus, valid) {
+  const { id } = request;
+  if (!atPlaylist(id)) {
+    const browseEndpoint = { browseId: 'VL' + id, browseEndpointContextSupportedConfigs: {
+      browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_PLAYLIST' },
+    } };
+    if (!navigate({ browseEndpoint }) || !await waitFor(() => atPlaylist(id) || undefined)) return false;
+  }
+  let last;
+  const target = await waitFor(() => {
+    if (!atPlaylist(id) || menus().length) return null;
+    const found = findRow(request);
+    if (!found || found.row) return found;
+    const { shelf } = found;
+    const more = model(shelf).continuations?.length || shelf.querySelector(
+      'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation');
+    if (!more) return model(shelf).contents.length ? null : undefined;
+    const row = [...shelf.querySelectorAll(itemSelector)].at(-1);
+    if (row && row !== last) {
+      last = row;
+      row.scrollIntoView({ block: 'end' });
+    }
+  });
+  if (!target?.row || !valid()) return false;
+  const trigger = chooseControl([...target.row.querySelectorAll('ytmusic-menu-renderer.menu button')]).button;
+  if (!trigger) return false;
+  trigger.click();
+  const menu = await waitFor(() => menus()[0]);
+  if (!menu || menus().length !== 1) return false;
+  task.dismiss = () => {
+    if (!task.interrupted && menus()[0] === menu && trigger.getAttribute('aria-expanded') === 'true' &&
+        usable(trigger)) trigger.click();
+  };
+  if (!atPlaylist(id)) return false;
+  const button = removalControl(menu, request, target.setId);
+  if (!button) return false;
+  Object.assign(task, { menu, button, ...target });
+  return true;
+}
+
+export function sameRemoval(task, request, menus) {
+  if (!atPlaylist(request.id) || menus.length !== 1 || menus[0] !== task.menu) return false;
+  const found = findRow(request);
+  return found?.row === task.row && found.shelf === task.shelf && found.setId === task.setId &&
+    removalControl(task.menu, request, task.setId) === task.button;
+}

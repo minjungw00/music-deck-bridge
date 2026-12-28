@@ -16,37 +16,57 @@ let queueKey = '';
 let playlistChoices = [];
 let playlistBrowser = '';
 let playlistTimeout;
+const playlistHints = new Map([['playlist', 'playlistHint'], ['playlistremove', 'playlistRemoveHint'],
+  ['playlistplay', 'playlistPlayHint'], ['playlistdial', 'playlistDialHint']]);
 
 function renderPlaylists() {
   const saved = editor.settings.playlistDestination;
   const select = $('playlistDestination');
+  if (controlKey === 'playlistdial') {
+    const library = editor.settings.playlistLibrary;
+    playlistChoices = Array.isArray(library?.options) ? library.options : [];
+    playlistBrowser = library?.browser;
+  }
   const choices = playlistChoices.slice();
   if (saved?.id && (saved.browser !== playlistBrowser || !choices.some(row => row.id === saved.id))) {
     choices.unshift(saved);
   }
-  select.replaceChildren(...[null, ...choices].map(row => {
+  const rows = controlKey === 'playlistdial' && choices.length ? choices : [null, ...choices];
+  select.replaceChildren(...rows.map(row => {
     const option = document.createElement('option');
     option.value = row ? JSON.stringify([row.browser || playlistBrowser, row.id]) : '';
     const repeated = row && choices.some(other => other !== row && other.name === row.name);
-    option.textContent = row ? row.name + (repeated ? ' · ' + row.id.slice(-6) : '') : t('playlistChoose');
+    option.textContent = row ? row.name + (repeated ? ' · ' + row.id.slice(-6) : '') :
+      t(controlKey === 'playlist' ? 'playlistChoose' : 'playlistSelect');
     return option;
   }));
   select.value = saved?.id ? JSON.stringify([saved.browser, saved.id]) : '';
 }
 
-function receivePlaylists(payload) {
+async function receivePlaylists(payload) {
   clearTimeout(playlistTimeout);
-  $('playlistRefresh').disabled = false;
   playlistBrowser = payload.browser;
-  playlistChoices = payload.ok ? payload.options.filter(row =>
+  playlistChoices = payload.ok && Array.isArray(payload.options) ? payload.options.filter(row =>
     typeof row?.name === 'string' && /^PL[\w-]{1,178}$/.test(row.id)) : [];
-  renderPlaylists();
-  $('playlistStatus').textContent = !payload.ok ? t('playlistFailed') : payload.truncated ?
+  let message = !payload.ok ? t('playlistFailed') : payload.truncated ?
     t('playlistPartial') : playlistChoices.length ? '' : t('playlistEmpty');
+  if (controlKey === 'playlistdial' && payload.ok && Array.isArray(payload.options)) {
+    const saved = editor.settings.playlistDestination;
+    const start = playlistChoices.find(row => playlistBrowser === saved?.browser && row.id === saved.id) || playlistChoices[0];
+    const settings = { playlistLibrary: { browser: playlistBrowser, options: playlistChoices },
+      playlistDestination: start ? { ...start, browser: playlistBrowser } : null };
+    try {
+      await client.setSettings({ ...editor.settings, ...settings });
+      editor.receive(settings);
+    } catch { message = t('playlistFailed'); }
+  }
+  $('playlistRefresh').disabled = false;
+  renderPlaylists();
+  $('playlistStatus').textContent = message;
 }
 
 $('playlistRefresh').addEventListener('click', () => {
-  if (!connectedToHost || controlKey !== 'playlist' || $('playlistRefresh').disabled) return;
+  if (!connectedToHost || !playlistHints.has(controlKey) || $('playlistRefresh').disabled) return;
   $('playlistRefresh').disabled = true;
   $('playlistStatus').textContent = t('playlistLoading');
   playlistTimeout = setTimeout(() => receivePlaylists({ ok: false }), 8000);
@@ -101,7 +121,7 @@ function localize() {
   setLabel('playlistRow', t('playlistRow'));
   $('playlistDestination').setAttribute('aria-label', t('playlistRow'));
   $('playlistRefresh').textContent = t('playlistRefresh');
-  $('playlistHint').textContent = t('playlistHint');
+  $('playlistHint').textContent = t(playlistHints.get(controlKey) || 'playlistHint');
   setLabel('keyDisplayRow', t('keyDisplay'));
   $('optKeyIcon').textContent = t('keyDisplayIcon');
   $('optKeyArtwork').textContent = t('dialArtwork');
@@ -431,7 +451,7 @@ async function requestConnection(type='get-connection', fields = {}) {
 }
 client.sendToPropertyInspector.subscribe(msg => {
   if (msg.payload?.type === 'store-result' && !msg.payload.ok) storeFailed(msg.payload.browser);
-  if (msg.payload?.type === 'playlist-options' && controlKey === 'playlist') receivePlaylists(msg.payload);
+  if (msg.payload?.type === 'playlist-options' && playlistHints.has(controlKey)) void receivePlaylists(msg.payload);
   if (msg.payload?.type === 'connection') {
     showConnection(msg.payload);
     linkedArtwork.receive(msg.payload);
@@ -451,7 +471,7 @@ client.sendToPropertyInspector.subscribe(msg => {
 client.didReceiveSettings.subscribe(msg => {
   // Native range is manually synchronized; sdpi-select persists titleMode/dialDisplay.
   editor.receive(msg.payload?.settings);
-  if (controlKey === 'playlist') renderPlaylists();
+  if (playlistHints.has(controlKey)) renderPlaylists();
   updateVolumeFeedbackOptions(editor.settings.volumeShowValue !== false);
   updateArtworkOptions(editor.settings.dialDisplay || 'info', editor.settings.artworkShowTitle === true, editor.settings.artworkShowArtist === true);
   updateKeyArtworkOptions(msg.payload?.settings || {});
@@ -509,12 +529,12 @@ void (async () => {
     }
     queueKey = action.endsWith('.repeat') ? 'repeat' : action.endsWith('.shuffle') ? 'shuffle' : '';
     localize();
-    if (controlKey === 'playlist') {
+    if (playlistHints.has(controlKey)) {
       document.body.insertBefore($('playlistSection'), $('keyArtworkSection'));
       $('playlistSection').classList.remove('hidden');
       renderPlaylists();
     }
-    if (action && !action.endsWith('.volume') && !action.endsWith('.trackdial')) $('keyArtworkSection').classList.remove('hidden');
+    if (action && !['volume', 'trackdial', 'playlistdial'].includes(action.split('.').pop())) $('keyArtworkSection').classList.remove('hidden');
     if (action.endsWith('.trackdial')) $('dialSection').classList.remove('hidden');
     if (volumeKey || action.endsWith('.volume')) $('volumeSection').classList.remove('hidden');
     if (volumeKey) $('volumeFeedbackOptions').classList.remove('hidden');

@@ -32,6 +32,11 @@
     return isQueueControl(type) && Boolean(input?.playlistId && input.playlistEpoch) && !input.savedTrackId;
   }
   function matchesLivePlayer(type, input, key, player) {
+    // Browsing to the destination removes the watch URL. Only the same
+    // confirmed player ID and uninterrupted song may survive that transition.
+    if (type === 'playlist' && input?.playlist?.mode === 'remove' && input.trackEpoch && !input.playerTrackId &&
+        input.trackEpoch === player?.trackEpoch && typeof key === 'string' && /^[\w-]{11}$/.test(key) &&
+        player.playerTrackId === key) return true;
     return !!player && typeof key === 'string' && key.length > 0 &&
       (key === player.key || followsPlaylist(type, input)) && matchesTarget(type, input, player);
   }
@@ -64,13 +69,14 @@
   // Limits apply to dispatch on an existing player. Confirmation and cold
   // startup have independent deadlines.
   // Opening the playlist chooser also waits for Music to load the account's lists.
-  const dispatchBudget = type => type === 'playlist' ? 4500 : isVolumeCommand(type) ? 1000 : 2000;
+  const dispatchBudget = (type, mode) => type === 'playlist' ? (mode === 'remove' ? 9000 : 4500) : isVolumeCommand(type) ? 1000 : 2000;
   const canRestoreTab = type => transport.includes(type) || isVolumeCommand(type);
   // Only Open may choose a window for the user. A control needs a unique
   // candidate or affirmative evidence linking it to the captured player.
   function resolveTab(command, tabs, replacementId) {
     const { type, preferredTabId: id, pageId, playerKey, trackKey } = command;
     const direct = tabs.find(tab => tab.id === id);
+    if (type === 'playlist' && command.playlist?.mode === 'play' && !tabs.length && id == null) return { create: true };
     if (type === 'open') return { tab: direct || tabs.find(tab => tab.active) || tabs[0] };
     if (isRatingCommand(type) && !trackKey) return { error: 'player-not-ready' };
     if (command.source === 'deck' && !playerKey && !trackKey && canRestoreTab(type)) {

@@ -266,6 +266,68 @@
       ],
       "SupportedInMultiActions": false,
       "Tooltip": "Save the current song to a preset playlist or open the YouTube Music chooser."
+    },
+    {
+      "Name": "Remove from Playlist",
+      "UUID": "io.github.minjungw00.musicdeckbridge.playlistremove",
+      "Icon": "imgs/actions/playlistremove/icon",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/playlistremove/key",
+          "TitleAlignment": "bottom",
+          "FontSize": 10,
+          "ShowTitle": true
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Remove the current song from the selected playlist."
+    },
+    {
+      "Name": "Play Playlist",
+      "UUID": "io.github.minjungw00.musicdeckbridge.playlistplay",
+      "Icon": "imgs/actions/playlistplay/icon",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/playlistplay/key",
+          "TitleAlignment": "bottom",
+          "FontSize": 10,
+          "ShowTitle": true
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Play the selected playlist in YouTube Music."
+    },
+    {
+      "Name": "Playlist Dial",
+      "UUID": "io.github.minjungw00.musicdeckbridge.playlistdial",
+      "Icon": "imgs/actions/playlistplay/icon",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/playlistplay/key",
+          "TitleAlignment": "bottom",
+          "FontSize": 10,
+          "ShowTitle": true
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Turn to select a playlist and press to play.",
+      "Encoder": {
+        "Icon": "imgs/actions/playlistplay/key",
+        "layout": "layouts/current-track-title.json",
+        "TriggerDescription": {
+          "Push": "Play playlist",
+          "Rotate": "Select playlist"
+        }
+      }
     }
   ],
   "Author": "minjungw00",

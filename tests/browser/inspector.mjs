@@ -56,8 +56,8 @@ test('real SDPI components localize their first rendered labels without changing
     });
   });
   for (const language of supported) for (const settings of language === 'ko' ? [{}, saved, legacyTrack] : [{}, saved]) {
-    for (const action of ['nowplaying', 'trackdial', 'volumeup', 'volumedown', 'playlist']) {
-      if (action === 'playlist' && language !== 'ko') continue;
+    for (const action of ['nowplaying', 'trackdial', 'volumeup', 'volumedown', 'playlist', 'playlistremove', 'playlistplay', 'playlistdial']) {
+      if (action.startsWith('playlist') && language !== 'ko') continue;
       if (settings === legacyTrack && action !== 'nowplaying') continue;
       const page = await browser.newPage({ viewport: { width: 380, height: 900 } });
       const errors = [];
@@ -227,14 +227,20 @@ test('real SDPI components localize their first rendered labels without changing
         }
       }
       assert.deepEqual(messages.slice(before).filter(message => message.event === 'setSettings'), [], 'localization must not save defaults or change settings');
-      if (action === 'playlist') {
+      if (action.startsWith('playlist')) {
+        const dial = action === 'playlistdial';
+        assert.equal(await page.locator('#keyArtworkSection').isVisible(), !dial);
         const destination = page.locator('#playlistDestination');
         assert.equal(await destination.inputValue(), '');
         await page.locator('#playlistRefresh').click();
         await destination.selectOption({ label: '팝' }, { timeout: 2000 });
-        const change = () => messages.slice(before).find(m => m.event === 'setSettings');
+        const change = () => messages.slice(before).find(m => m.event === 'setSettings' &&
+          m.payload.playlistDestination?.id === 'PL_second');
         for (let attempt = 0; attempt < 25 && !change(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
-        assert.deepEqual(change()?.payload, { ...settings, playlistDestination: {
+        const library = { browser: 'chrome', options: [
+          { id: 'PL_first', name: '가요' }, { id: 'PL_second', name: '팝' },
+        ] };
+        assert.deepEqual(change()?.payload, { ...settings, ...(dial && { playlistLibrary: library }), playlistDestination: {
           browser: 'chrome', name: '팝', id: 'PL_second',
         } });
       }

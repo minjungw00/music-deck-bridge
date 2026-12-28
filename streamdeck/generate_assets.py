@@ -135,12 +135,16 @@ def render(kind, size, background, square_background=False, transparent_surface=
         elif kind == "shuffle_unavailable":
             draw.line([box((174, 169)), box((338, 335))], fill=0, width=34 * scale)
             line([(174, 169), (338, 335)], 14)
-    elif kind == "playlist" or kind.startswith("playlist_"):
+    elif kind.startswith("playlist"):
         for y, end in [(193, 326), (246, 253), (299, 231)]:
             line([(172, y), (end, y)], 20)
         if kind == "playlist":
             line([(269, 294), (347, 294)], 20)
             line([(308, 255), (308, 333)], 20)
+        elif kind == "playlistremove":
+            line([(279, 294), (351, 294)], 32 if size <= 20 else 22)
+        elif kind == "playlistplay":
+            polygon([(278, 234), (370, 291), (278, 348)])
         elif kind == "playlist_working":
             for x in (270, 308, 346):
                 draw.ellipse(box((x - 12, 282, x + 12, 306)), fill=255)
@@ -226,7 +230,7 @@ def main():
     }
     for size in (16, 48, 128):
         outputs[f"chrome-extension/icons/{size}.png"] = ("brand", size, True)
-    for kind in ("nowplaying", "toggle", "prev", "next", "mute", "volumeup", "volumedown", "volume", "open", "playlist", "like", "dislike"):
+    for kind in ("nowplaying", "toggle", "prev", "next", "mute", "volumeup", "volumedown", "volume", "open", "playlist", "playlistremove", "playlistplay", "like", "dislike"):
         for name, size, background in [("icon", 20, False), ("key", 72, True)]:
             for suffix, scale in [("", 1), ("@2x", 2)]:
                 outputs[f"{plugin}/actions/{kind}/{name}{suffix}.png"] = (kind, size * scale, background, background)
@@ -244,7 +248,7 @@ def main():
             outputs[f"{plugin}/actions/{kind}/selected{suffix}.png"] = (kind + "_selected", 72 * scale, True, True)
     outputs[f"{plugin}/actions/volume/level@2x.png"] = ("volume_level", 144, True, True)
     overlays = {(kind, "key"): kind for kind in ("toggle", "prev", "next", "mute", "volumeup", "volumedown",
-                                                  "volume", "open", "playlist", "like", "dislike")}
+                                                  "volume", "open", "playlist", "playlistremove", "playlistplay", "like", "dislike")}
     overlays.update({("toggle", "pause"): "pause", ("like", "selected"): "like_selected",
                      ("dislike", "selected"): "dislike_selected"})
     for state in playlist_states:

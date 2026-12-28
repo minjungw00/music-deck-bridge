@@ -10,7 +10,7 @@ The Chrome extension controls YouTube Music in a regular Chrome tab or in the ap
 
 **1.4.1** detects the browser during PIN pairing and supports the centered YouTube Music player bar. It pairs Chrome, Edge, Brave, Vivaldi, Opera and Firefox independently. Choose **Control browser** in any Stream Deck action to switch all keys and dials together. Each toolbar popup controls its own browser. Use the Chromium ZIP for Chromium browsers and a signed XPI for Firefox. [Installation](docs/installation.en.md#method-2-github-releases) · [Verification scope](docs/verification/runtime.md#december-23-browser-compatibility)
 
-**1.4.2-dev** adds a [playlist key](docs/troubleshooting.md#playlist-key). It can request one save even when Music does not show whether the song is already in the playlist. [재생목록 버튼 설정과 중복 주의사항](docs/troubleshooting.md#playlist-key)
+**1.4.2-dev** adds [playlist keys and a dial](docs/troubleshooting.md#playlist-key). Save or remove the current song, play a preset playlist, or turn the dial to choose one and press to play. [재생목록 버튼과 다이얼 설정 및 주의사항](docs/troubleshooting.md#playlist-key)
 
 ## Installation
 

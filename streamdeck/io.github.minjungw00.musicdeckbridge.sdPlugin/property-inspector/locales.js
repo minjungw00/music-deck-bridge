@@ -2,6 +2,10 @@
 (function (root) {
   root.MusicDeckInspectorStrings = {
   "en": {
+    "playlistSelect": "Select a playlist",
+    "playlistRemoveHint": "Open a song and load playlists. The key opens the chosen playlist and removes the current song.",
+    "playlistPlayHint": "Load playlists with a song open and choose one to play.",
+    "playlistDialHint": "Load with a song open. The dial stores playlist names and IDs. Choose the starting playlist, turn to select and press to play.",
     "playlistRow": "Playlist",
     "playlistRefresh": "Load playlists",
     "playlistChoose": "Choose in YouTube Music",
@@ -135,6 +139,10 @@
     "linkedGapInvalid": "Enter a whole percent from 0 to 100 for each gap."
   },
   "ko": {
+    "playlistSelect": "재생목록 선택",
+    "playlistRemoveHint": "곡을 연 상태에서 목록을 불러오세요. 키를 누르면 지정한 목록을 열고 현재 곡을 제거합니다.",
+    "playlistPlayHint": "곡을 연 상태에서 목록을 불러온 뒤 재생할 목록을 선택하세요.",
+    "playlistDialHint": "곡을 열고 목록을 불러오면 이름과 ID가 다이얼에 저장됩니다. 시작 목록을 지정한 뒤 다이얼을 돌려 선택하고 눌러 재생하세요.",
     "playlistRow": "재생목록",
     "playlistRefresh": "재생목록 불러오기",
     "playlistChoose": "YouTube Music에서 직접 선택",
@@ -268,6 +276,10 @@
     "linkedGapInvalid": "가로·세로 간격에 0~100 사이의 정수를 입력하세요."
   },
   "zh_CN": {
+    "playlistSelect": "选择播放列表",
+    "playlistRemoveHint": "打开歌曲后加载列表。按键将打开所选列表并移除当前歌曲。",
+    "playlistPlayHint": "打开歌曲后加载列表，然后选择要播放的列表。",
+    "playlistDialHint": "打开歌曲后加载列表，旋钮将保存列表名称和 ID。选择初始列表后，旋转选择，按下播放。",
     "playlistRow": "播放列表",
     "playlistRefresh": "加载播放列表",
     "playlistChoose": "在 YouTube Music 中选择",
@@ -401,6 +413,10 @@
     "linkedGapInvalid": "每个间距请输入 0 到 100 之间的整数。"
   },
   "zh_TW": {
+    "playlistSelect": "選擇播放清單",
+    "playlistRemoveHint": "開啟歌曲後載入清單。按鍵會開啟所選清單並移除目前歌曲。",
+    "playlistPlayHint": "開啟歌曲後載入清單，再選擇要播放的清單。",
+    "playlistDialHint": "開啟歌曲後載入清單，旋鈕會儲存清單名稱和 ID。選擇起始清單後，旋轉選擇，按下播放。",
     "playlistRow": "播放清單",
     "playlistRefresh": "載入播放清單",
     "playlistChoose": "在 YouTube Music 選擇",
@@ -534,6 +550,10 @@
     "linkedGapInvalid": "每個間距請輸入 0 到 100 之間的整數。"
   },
   "ja": {
+    "playlistSelect": "プレイリストを選択",
+    "playlistRemoveHint": "曲を開いて一覧を読み込みます。キーを押すと指定したリストを開き、現在の曲を削除します。",
+    "playlistPlayHint": "曲を開いて一覧を読み込み、再生するリストを選択します。",
+    "playlistDialHint": "曲を開いて一覧を読み込むと名前とIDが保存されます。開始リストを指定し、回して選択、押して再生します。",
     "playlistRow": "プレイリスト",
     "playlistRefresh": "リストを読み込む",
     "playlistChoose": "YouTube Music で選択",
@@ -667,6 +687,10 @@
     "linkedGapInvalid": "それぞれの間隔に 0～100 の整数を入力してください。"
   },
   "es": {
+    "playlistSelect": "Elige una lista",
+    "playlistRemoveHint": "Carga las listas con una canción abierta. La tecla abre la lista elegida y quita la canción actual.",
+    "playlistPlayHint": "Abre una canción, carga las listas y elige una para reproducirla.",
+    "playlistDialHint": "Carga las listas con una canción abierta. El dial guarda nombres e ID. Elige la lista inicial, gira para seleccionar y pulsa para reproducir.",
     "playlistRow": "Lista",
     "playlistRefresh": "Cargar listas",
     "playlistChoose": "Elegir en YouTube Music",
@@ -800,6 +824,10 @@
     "linkedGapInvalid": "Introduce un porcentaje entero entre 0 y 100 para cada separación."
   },
   "fr": {
+    "playlistSelect": "Choisir une playlist",
+    "playlistRemoveHint": "Ouvrez un titre et chargez les playlists. La touche ouvre la playlist choisie et retire le titre en cours.",
+    "playlistPlayHint": "Ouvrez un titre, chargez les playlists et choisissez celle à lire.",
+    "playlistDialHint": "Chargez les playlists avec un titre ouvert. La molette mémorise les noms et identifiants. Choisissez la playlist initiale, tournez pour sélectionner et appuyez pour lire.",
     "playlistRow": "Playlist",
     "playlistRefresh": "Charger les playlists",
     "playlistChoose": "Choisir dans YouTube Music",
@@ -933,6 +961,10 @@
     "linkedGapInvalid": "Saisissez un pourcentage entier de 0 à 100 pour chaque écart."
   },
   "de": {
+    "playlistSelect": "Playlist wählen",
+    "playlistRemoveHint": "Bei geöffnetem Titel Playlists laden. Die Taste öffnet die gewählte Playlist und entfernt den aktuellen Titel.",
+    "playlistPlayHint": "Bei geöffnetem Titel Playlists laden und eine zum Abspielen auswählen.",
+    "playlistDialHint": "Bei geöffnetem Titel Playlists laden. Der Drehregler speichert Namen und IDs. Startliste wählen, zum Auswählen drehen und zum Abspielen drücken.",
     "playlistRow": "Playlist",
     "playlistRefresh": "Playlists laden",
     "playlistChoose": "In YouTube Music auswählen",

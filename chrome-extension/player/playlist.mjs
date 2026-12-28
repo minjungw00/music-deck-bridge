@@ -2,7 +2,8 @@ import { chooseControl, usable } from './dom.mjs';
 import { currentVideo, inspectShelf, menuItems, model, playlistRows, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
-import { saveAndObserve } from './playlist-result.mjs';
+import { editAndObserve } from './playlist-result.mjs';
+import { playPlaylist, prepareRemoval, sameRemoval } from './playlist-commands.mjs';
 
 const pending = Symbol.for('music-deck-bridge.playlist');
 const menus = () => visible(document, 'ytmusic-menu-popup-renderer');
@@ -58,19 +59,32 @@ function matches(request, bar) {
 // the site chooser and committing. Never accept a chooser left open by hand.
 export async function playlistAction(request) {
   const { mode, id, videoId, nonce, phase } = request;
-  if (!nonce || typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId) || !['list', 'choose', 'save'].includes(mode)) return failure;
+  if (!nonce || !['list', 'choose', 'save', 'remove', 'play'].includes(mode)) return failure;
+  if (['play', 'remove', 'save'].includes(mode) && (typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id))) return failure;
   const previous = window[pending];
+  if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
+  if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
   if (phase === 'commit' || phase === 'cancel') {
-    if (!previous || previous.nonce !== nonce) return changed;
+    if (!previous || previous.nonce !== nonce || previous.mode !== mode) return changed;
     const { dialog, bar, button } = previous;
+    const unchanged = !previous.interrupted && previous.id === id && previous.videoId === videoId;
+    if (mode === 'remove') {
+      const commit = unchanged && phase === 'commit' && !choosers().length &&
+        sameRemoval(previous, request, menus()) && matches(request, bar);
+      previous.release(commit);
+      if (!commit) return changed;
+      const status = await editAndObserve({ button }, request);
+      return status === 'failed' ? failure : { ok: true, status };
+    }
     previous.release();
-    if (previous.interrupted || choosers().length !== 1 || choosers()[0] !== dialog) return changed;
+    if (!unchanged) return changed;
+    if (choosers().length !== 1 || choosers()[0] !== dialog) return changed;
     if (phase === 'cancel' || mode !== 'save' || !matches(request, bar)) {
       closeChooser(dialog);
       return changed;
     }
     const choice = destinations(dialog, videoId).find(row => row.id === id && row.button === button);
-    if (!choice || previous.id !== id || previous.videoId !== videoId) return changed;
+    if (!choice) return changed;
     if (alreadyAdded(choice, videoId)) {
       closeChooser(dialog);
       return { ok: true, status: 'exists' };
@@ -78,22 +92,21 @@ export async function playlistAction(request) {
     if (!matches(request, bar) || !usable(button)) return changed;
     // Missing membership evidence is common. Send exactly one request and
     // never accept an override prompt or retry an uncertain delivery.
-    const status = await saveAndObserve(choice, request);
+    const status = await editAndObserve(choice, request);
     return status === 'failed' ? failure : { ok: true, status };
   }
   if (phase !== 'prepare' || previous || menus().length || choosers().length) return failure;
   const bar = readPlayer('state').bar;
   if (!bar || !matches(request, bar)) return changed;
-  const trigger = chooseControl([...bar.querySelectorAll('ytmusic-menu-renderer.menu button, .menu[role="button"]')]).button;
-  if (!trigger) return failure;
-  const task = { nonce, bar, id, videoId };
+  const task = { nonce, bar, id, videoId, mode };
   const controller = new AbortController();
-  const release = () => {
+  const release = (committing = false) => {
     controller.abort();
     clearTimeout(timer);
     if (window[pending] === task) delete window[pending];
+    if (!committing) task.dismiss?.();
   };
-  const timer = setTimeout(release, 5500);
+  const timer = setTimeout(release, mode === 'remove' ? 10000 : 5500);
   task.release = release;
   window[pending] = task;
   for (const event of ['pointerdown', 'keydown', 'click']) {
@@ -104,12 +117,18 @@ export async function playlistAction(request) {
   async function waitFor(find) {
     while (valid()) {
       const result = find();
-      if (result) return result;
+      if (result !== undefined) return result;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
   }
   let ready = false;
   try {
+    if (mode === 'remove') {
+      ready = await prepareRemoval(task, request, waitFor, menus, valid) && valid();
+      return ready ? { ok: true, status: 'ready' } : failure;
+    }
+    const trigger = chooseControl([...bar.querySelectorAll('ytmusic-menu-renderer.menu button, .menu[role="button"]')]).button;
+    if (!trigger) return failure;
     trigger.click();
     const menu = await waitFor(() => menus()[0]);
     if (!menu || menus().length !== 1 || choosers().length || !valid()) return failure;

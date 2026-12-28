@@ -2,6 +2,11 @@
 const { resolve: resolveLanguage } = require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/language.js');
 const STRINGS = {
   "ko": {
+    "playlist_title": "재생목록",
+    "playlist_load": "목록 불러오기",
+    "playlist_push": "눌러서 재생",
+    "playlist_playing": "재생 중",
+    "playlist_removed": "제거 완료",
     "playlist_working": "…",
     "playlist_saved": "추가 완료",
     "playlist_requested": "요청함",
@@ -19,6 +24,11 @@ const STRINGS = {
     "dislike": "싫어요"
   },
   "en": {
+    "playlist_title": "Playlists",
+    "playlist_load": "Load playlists",
+    "playlist_push": "Press to play",
+    "playlist_playing": "Playing",
+    "playlist_removed": "Removed",
     "playlist_working": "…",
     "playlist_saved": "Saved",
     "playlist_requested": "Sent",
@@ -36,6 +46,11 @@ const STRINGS = {
     "dislike": "Dislike"
   },
   "zh_CN": {
+    "playlist_title": "播放列表",
+    "playlist_load": "加载列表",
+    "playlist_push": "按下播放",
+    "playlist_playing": "正在播放",
+    "playlist_removed": "已移除",
     "playlist_working": "…",
     "playlist_saved": "已保存",
     "playlist_requested": "已请求",
@@ -53,6 +68,11 @@ const STRINGS = {
     "dislike": "不喜欢"
   },
   "zh_TW": {
+    "playlist_title": "播放清單",
+    "playlist_load": "載入清單",
+    "playlist_push": "按下播放",
+    "playlist_playing": "播放中",
+    "playlist_removed": "已移除",
     "playlist_working": "…",
     "playlist_saved": "已儲存",
     "playlist_requested": "已送出",
@@ -70,6 +90,11 @@ const STRINGS = {
     "dislike": "不喜歡"
   },
   "ja": {
+    "playlist_title": "プレイリスト",
+    "playlist_load": "一覧を読み込む",
+    "playlist_push": "押して再生",
+    "playlist_playing": "再生中",
+    "playlist_removed": "削除済み",
     "playlist_working": "…",
     "playlist_saved": "保存済み",
     "playlist_requested": "送信済み",
@@ -87,6 +112,11 @@ const STRINGS = {
     "dislike": "低評価"
   },
   "es": {
+    "playlist_title": "Listas",
+    "playlist_load": "Cargar listas",
+    "playlist_push": "Pulsa para reproducir",
+    "playlist_playing": "Reproduciendo",
+    "playlist_removed": "Quitada",
     "playlist_working": "…",
     "playlist_saved": "Guardado",
     "playlist_requested": "Enviado",
@@ -104,6 +134,11 @@ const STRINGS = {
     "dislike": "No me gusta"
   },
   "fr": {
+    "playlist_title": "Playlists",
+    "playlist_load": "Charger les listes",
+    "playlist_push": "Appuyer pour lire",
+    "playlist_playing": "Lecture",
+    "playlist_removed": "Retiré",
     "playlist_working": "…",
     "playlist_saved": "Enregistré",
     "playlist_requested": "Envoyé",
@@ -121,6 +156,11 @@ const STRINGS = {
     "dislike": "Je n’aime pas"
   },
   "de": {
+    "playlist_title": "Playlists",
+    "playlist_load": "Listen laden",
+    "playlist_push": "Zum Abspielen drücken",
+    "playlist_playing": "Wiedergabe",
+    "playlist_removed": "Entfernt",
     "playlist_working": "…",
     "playlist_saved": "Gespeichert",
     "playlist_requested": "Gesendet",
