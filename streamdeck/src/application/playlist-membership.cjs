@@ -30,6 +30,14 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     }
   }
 
+  // The open playlist may still show the pre-edit rows. Keep a confirmed
+  // receipt for one display interval only. Presses always scan the site.
+  function confirm(target, { id, browser }, result) {
+    const status = result === 'removed' ? 'absent' : result === 'saved' || result === 'exists' ? 'present' : null;
+    if (!status) return;
+    records.set(target, { id, browser, commands: current().commands, status, until: now() + REFRESH_MS });
+  }
+
   // Manual checks bypass cached results but can join an outstanding read.
   function read(target, { id, browser }) {
     const { commands } = current();
@@ -70,8 +78,9 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         delete item.playlistFeedback;
       }
       item.playlistStatus = 'unknown';
-      if (!target || !runtime.commands.playlistMembershipAvailable || item.playlistBusy || item.playlistFeedback) continue;
+      if (!target || !runtime.commands.playlistMembershipAvailable) continue;
       active.add(target);
+      if (item.playlistBusy || item.playlistFeedback) continue;
       let record = records.get(target);
       if (!record || record.commands !== runtime.commands) {
         record = { id: preset.id, browser: preset.browser, commands: runtime.commands, until: 0 };
@@ -85,7 +94,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
     if (next && !runtime.commands.playlistBusy) void read(next.target, next.record);
   }
-  return { refresh, invalidate, read };
+  return { refresh, invalidate, confirm, read };
 }
 
 module.exports = { createPlaylistMonitor, membershipTarget, automatic };

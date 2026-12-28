@@ -56,6 +56,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
       onChange();
       return;
     }
+    if (ok && toggle && item.playlistFeedbackTarget) monitor.confirm(item.playlistFeedbackTarget, selected, status);
     // A native showAlert would cover the key's own failure glyph.
     item.playlistFeedback = ok ? status : 'failed';
     onChange();
