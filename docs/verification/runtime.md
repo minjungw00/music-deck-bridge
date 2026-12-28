@@ -66,6 +66,8 @@ Playwright's default focus emulation reported the inactive document as visible. 
 
 This shows that already loaded rows can be read without navigating the player. It does not establish automatic loading in a hidden tab. The earlier [background loading trials](#december-28-playlist-saving) stalled at 100 of 268 tracks. A signed-out request for the public playlist HTML yielded no track rows. No signed-in changes or account-wide membership scans were performed in this experiment.
 
+**Membership cache.** The paired Chromium regression now uses the plugin's inspector request and the extension's packaged reader. A second run verified the inactive document was hidden. Partial lists with zero or one match, duplicate tabs and a closed destination returned `unknown`. Complete fixtures returned `absent`, `present` and `duplicate`. The original player retained the next volume command. Chromium and Firefox page tests counted one full scan for three different songs and exercised expiry, an edit revision, mismatched row data, pagination, hidden rows and navigation. Inspector tests dropped stale results after track, tab and pairing changes. These tests used local pages and simulated Deck events. A cached result describes the page and cannot establish server-side membership.
+
 ### December 28 playlist saving
 
 **1.4.2-dev feasibility check.** The following site actions used Windows UI Automation on a paused song. The extension did not issue a save command. No Stream Deck playlist action was installed.

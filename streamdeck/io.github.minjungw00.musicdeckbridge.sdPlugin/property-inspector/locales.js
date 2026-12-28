@@ -2,6 +2,12 @@
 (function (root) {
   root.MusicDeckInspectorStrings = {
   "en": {
+    "playlistCheck": "Check current song",
+    "membership_checking": "Checking…",
+    "membership_present": "Current song found once.",
+    "membership_absent": "Current song not found in the loaded list.",
+    "membership_duplicate": "Current song appears more than once.",
+    "membership_unknown": "Unable to check. Open the playlist in one Music tab and load the entire list.",
     "playlistSelect": "Select a playlist",
     "playlistRemoveHint": "Open a song and load playlists. The key opens the chosen playlist and removes the current song.",
     "playlistPlayHint": "Load playlists with a song open and choose one to play.",
@@ -139,6 +145,12 @@
     "linkedGapInvalid": "Enter a whole percent from 0 to 100 for each gap."
   },
   "ko": {
+    "playlistCheck": "등록 상태 확인",
+    "membership_checking": "확인 중…",
+    "membership_present": "현재 곡이 한 번 등록되어 있습니다.",
+    "membership_absent": "불러온 목록에 현재 곡이 없습니다.",
+    "membership_duplicate": "현재 곡이 여러 번 등록되어 있습니다.",
+    "membership_unknown": "확인할 수 없습니다. Music 탭 하나에서 지정한 재생목록을 열고 끝까지 불러오세요.",
     "playlistSelect": "재생목록 선택",
     "playlistRemoveHint": "곡을 연 상태에서 목록을 불러오세요. 키를 누르면 지정한 목록을 열고 현재 곡을 제거합니다.",
     "playlistPlayHint": "곡을 연 상태에서 목록을 불러온 뒤 재생할 목록을 선택하세요.",
@@ -276,6 +288,12 @@
     "linkedGapInvalid": "가로·세로 간격에 0~100 사이의 정수를 입력하세요."
   },
   "zh_CN": {
+    "playlistCheck": "检查当前歌曲",
+    "membership_checking": "正在检查…",
+    "membership_present": "当前歌曲已添加一次。",
+    "membership_absent": "已加载的列表中没有当前歌曲。",
+    "membership_duplicate": "当前歌曲已添加多次。",
+    "membership_unknown": "无法检查。请仅在一个 Music 标签页中打开该播放列表并加载全部歌曲。",
     "playlistSelect": "选择播放列表",
     "playlistRemoveHint": "打开歌曲后加载列表。按键将打开所选列表并移除当前歌曲。",
     "playlistPlayHint": "打开歌曲后加载列表，然后选择要播放的列表。",
@@ -413,6 +431,12 @@
     "linkedGapInvalid": "每个间距请输入 0 到 100 之间的整数。"
   },
   "zh_TW": {
+    "playlistCheck": "檢查目前歌曲",
+    "membership_checking": "正在檢查…",
+    "membership_present": "目前歌曲已加入一次。",
+    "membership_absent": "已載入的清單中沒有目前歌曲。",
+    "membership_duplicate": "目前歌曲已加入多次。",
+    "membership_unknown": "無法檢查。請只在一個 Music 分頁中開啟該播放清單並載入所有歌曲。",
     "playlistSelect": "選擇播放清單",
     "playlistRemoveHint": "開啟歌曲後載入清單。按鍵會開啟所選清單並移除目前歌曲。",
     "playlistPlayHint": "開啟歌曲後載入清單，再選擇要播放的清單。",
@@ -550,6 +574,12 @@
     "linkedGapInvalid": "每個間距請輸入 0 到 100 之間的整數。"
   },
   "ja": {
+    "playlistCheck": "登録状況を確認",
+    "membership_checking": "確認中…",
+    "membership_present": "現在の曲は1件登録されています。",
+    "membership_absent": "読み込んだリストに現在の曲はありません。",
+    "membership_duplicate": "現在の曲は複数登録されています。",
+    "membership_unknown": "確認できません。Music のタブ1つで指定の再生リストを開き、最後まで読み込んでください。",
     "playlistSelect": "プレイリストを選択",
     "playlistRemoveHint": "曲を開いて一覧を読み込みます。キーを押すと指定したリストを開き、現在の曲を削除します。",
     "playlistPlayHint": "曲を開いて一覧を読み込み、再生するリストを選択します。",
@@ -687,6 +717,12 @@
     "linkedGapInvalid": "それぞれの間隔に 0～100 の整数を入力してください。"
   },
   "es": {
+    "playlistCheck": "Comprobar canción",
+    "membership_checking": "Comprobando…",
+    "membership_present": "La canción aparece una vez.",
+    "membership_absent": "La canción no está en la lista cargada.",
+    "membership_duplicate": "La canción aparece varias veces.",
+    "membership_unknown": "No se pudo comprobar. Abre la lista en una sola pestaña de Music y cárgala por completo.",
     "playlistSelect": "Elige una lista",
     "playlistRemoveHint": "Carga las listas con una canción abierta. La tecla abre la lista elegida y quita la canción actual.",
     "playlistPlayHint": "Abre una canción, carga las listas y elige una para reproducirla.",
@@ -824,6 +860,12 @@
     "linkedGapInvalid": "Introduce un porcentaje entero entre 0 y 100 para cada separación."
   },
   "fr": {
+    "playlistCheck": "Vérifier le titre",
+    "membership_checking": "Vérification…",
+    "membership_present": "Le titre apparaît une fois.",
+    "membership_absent": "Le titre est absent de la playlist chargée.",
+    "membership_duplicate": "Le titre apparaît plusieurs fois.",
+    "membership_unknown": "Vérification impossible. Ouvrez la playlist dans un seul onglet Music et chargez-la entièrement.",
     "playlistSelect": "Choisir une playlist",
     "playlistRemoveHint": "Ouvrez un titre et chargez les playlists. La touche ouvre la playlist choisie et retire le titre en cours.",
     "playlistPlayHint": "Ouvrez un titre, chargez les playlists et choisissez celle à lire.",
@@ -961,6 +1003,12 @@
     "linkedGapInvalid": "Saisissez un pourcentage entier de 0 à 100 pour chaque écart."
   },
   "de": {
+    "playlistCheck": "Titel prüfen",
+    "membership_checking": "Prüfung läuft…",
+    "membership_present": "Der Titel ist einmal vorhanden.",
+    "membership_absent": "Der Titel fehlt in der geladenen Playlist.",
+    "membership_duplicate": "Der Titel ist mehrfach vorhanden.",
+    "membership_unknown": "Prüfung nicht möglich. Öffne die Playlist in einem einzigen Music-Tab und lade sie vollständig.",
     "playlistSelect": "Playlist wählen",
     "playlistRemoveHint": "Bei geöffnetem Titel Playlists laden. Die Taste öffnet die gewählte Playlist und entfernt den aktuellen Titel.",
     "playlistPlayHint": "Bei geöffnetem Titel Playlists laden und eine zum Abspielen auswählen.",

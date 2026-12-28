@@ -62,7 +62,10 @@ function createRuntime(storage, history) {
 const browsers = createBrowserSessions({ storage, createRuntime,
   testPin: isTest ? process.env.MUSIC_DECK_BRIDGE_TEST_PIN : undefined,
   onTargetChange() {
-    for (const item of displayed.values()) delete item.volumeFeedback;
+    for (const item of displayed.values()) {
+      delete item.volumeFeedback;
+      delete item.membership;
+    }
     drawSoon();
   } });
 const deck = createDeckAdapter({ onEvent: event => controller.handle(event),

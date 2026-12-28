@@ -59,11 +59,15 @@ function matches(request, bar) {
 // the site chooser and committing. Never accept a chooser left open by hand.
 export async function playlistAction(request) {
   const { mode, id, videoId, nonce, phase } = request;
-  if (!nonce || !['list', 'choose', 'save', 'remove', 'play'].includes(mode)) return failure;
+  if (!nonce || !['list', 'choose', 'save', 'remove', 'play', 'membership'].includes(mode)) return failure;
   if (['play', 'remove', 'save'].includes(mode) && (typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id))) return failure;
   const previous = window[pending];
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
+  if (mode === 'membership') {
+    const bar = readPlayer('state').bar;
+    return bar && matches(request, bar) ? { ok: true } : changed;
+  }
   if (phase === 'commit' || phase === 'cancel') {
     if (!previous || previous.nonce !== nonce || previous.mode !== mode) return changed;
     const { dialog, bar, button } = previous;

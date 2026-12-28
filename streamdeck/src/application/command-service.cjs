@@ -106,7 +106,8 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     if (!isBrowserCommand(type)) return false;
     const session = getSession();
     const popup = Boolean(playerKey);
-    const feedback = results.begin(type, amount, { session, popup, action });
+    const readOnly = type === 'playlist' && playlist?.mode === 'membership';
+    const feedback = results.begin(type, amount, { session, popup, action, readOnly });
     if (session.pairingRequired) return feedback.reject('pairing-required');
     if (session.blocked) return feedback.reject(session.errorCode);
     // Only a live poll can report a current denial. Never cache it across
@@ -120,11 +121,12 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     if (type === 'playlist') {
       const mode = playlist?.mode;
       if (popup || !session.paired || !session.online) return feedback.reject('player-not-ready');
-      if (!['choose', 'list', 'save', 'play', 'remove'].includes(mode)) return feedback.reject('command-failed');
-      if (!supports(type) || (['play', 'remove'].includes(mode) && !supports('playlistActions'))) {
+      if (!['choose', 'list', 'save', 'play', 'remove', 'membership'].includes(mode)) return feedback.reject('command-failed');
+      if (!supports(type) || (mode === 'membership' && !supports('playlistMembership')) ||
+          (['play', 'remove'].includes(mode) && !supports('playlistActions'))) {
         return feedback.reject('target-update-required');
       }
-      if (['save', 'play', 'remove'].includes(mode) &&
+      if (['save', 'play', 'remove', 'membership'].includes(mode) &&
           (playlist.browser !== session.browser || !/^PL./.test(normalizePlaylistId(playlist.id)))) {
         return feedback.reject('player-changed');
       }
@@ -133,7 +135,9 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
             !state.title || (playerStale && !canRefresh(state))) return feedback.reject('player-not-ready');
         playerKey = trackKey(state);
       }
-      if ([...browserRequests.values()].some(item => item.type === type)) return false;
+      // A background read must never block a key press.
+      if ([...browserRequests.values()].some(item => item.type === type &&
+          (mode === 'membership' || item.playlist.mode !== 'membership'))) return false;
     } else playlist = undefined;
     const isQueue = isQueueControl(type);
     const target = captureTarget(type, entry, { popup, playerKey, savedTrack, stale: playerStale, listening: !!browserWaiter });

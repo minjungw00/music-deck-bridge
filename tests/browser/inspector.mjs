@@ -43,10 +43,15 @@ test('real SDPI components localize their first rendered labels without changing
           return;
         }
         if (event.payload.type === 'generate-pin') fixture.pinBrowser = event.payload.browser;
+        if (event.payload.type === 'playlist-check') {
+          const { id, browser } = event.payload;
+          fixture.playlistMembership = { id, browser, status: 'present' };
+        }
         if (event.payload.type === 'select-browser') fixture.browser = event.payload.browser;
         if (event.payload.type === 'clear-deck-failure' && event.payload.id === 17) fixture.cleared = true;
         socket.send(JSON.stringify({ event: 'sendToPropertyInspector',
           payload: { type: 'connection', paired: Boolean(fixture.browser), browser: fixture.browser,
+            playlistMembership: fixture.playlistMembership,
             ...(fixture.pinBrowser && { pin: '123456', pinBrowser: fixture.pinBrowser }),
             recentDeckFailure: fixture.browser && !fixture.cleared ?
               { id: 17, recovered: !!fixture.recovered, browser: 'firefox', at: 1760000000000,
@@ -231,6 +236,8 @@ test('real SDPI components localize their first rendered labels without changing
         const dial = action === 'playlistdial';
         assert.equal(await page.locator('#keyArtworkSection').isVisible(), !dial);
         const destination = page.locator('#playlistDestination');
+        const check = page.locator('#playlistCheck');
+        assert.equal(await check.isVisible(), false);
         assert.equal(await destination.inputValue(), '');
         await page.locator('#playlistRefresh').click();
         await destination.selectOption({ label: '팝' }, { timeout: 2000 });
@@ -243,6 +250,11 @@ test('real SDPI components localize their first rendered labels without changing
         assert.deepEqual(change()?.payload, { ...settings, ...(dial && { playlistLibrary: library }), playlistDestination: {
           browser: 'chrome', name: '팝', id: 'PL_second',
         } });
+        if (action === 'playlist' || action === 'playlistremove') {
+          await check.click({ timeout: 2000 });
+          await page.waitForFunction(() => document.getElementById('playlistMembership').textContent.includes('한 번'),
+            undefined, { timeout: 2000 });
+        } else assert.equal(await check.isVisible(), false);
       }
       assert.deepEqual(errors, []);
       if (action === 'trackdial') {

@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { build } from 'esbuild';
 import { createRuntime, musicURL, until } from '../helpers/browser-runtime.mjs';
 
 test('reading a playlist in an inactive tab preserves the Deck target and distinguishes partial results', async t => {
-  const { browser, worker, watch, settings, token, postEvent } = await createRuntime(t);
+  const { browser, worker, watch, settings, token, postEvent, origin, bridge } = await createRuntime(t);
   const selected = () => worker.evaluate(async token => (await post('/status', { token })).player, token);
   const source = await browser.newPage();
   await source.goto(watch);
@@ -26,18 +25,27 @@ test('reading a playlist in an inactive tab preserves the Deck target and distin
   const list = await created;
   await list.waitForURL(url);
   await until(() => worker.evaluate(id => playerSnapshots.some(s => Number(s.clientId) === id), tabId), 'second player');
-  // Bundle only the existing read-only inspector for this experiment.
-  // Normal diagnostics inspect the selected tab alone.
-  const bundle = await build({ entryPoints: ['chrome-extension/player/playlist-inspection.mjs'],
-    bundle: true, format: 'iife', globalName: 'probe', write: false });
-  await list.addScriptTag({ content: bundle.outputFiles[0].text });
-  const results = await list.evaluate(videoId => {
+  const preset = { browser: 'chrome', id: 'PL_fixture' };
+  const event = (event, payload) => bridge.post('/__test/event', { token, event: {
+    event, context: 'check', action: 'io.github.minjungw00.musicdeckbridge.playlist', payload,
+  } }, { origin });
+  await event('willAppear', { settings: { playlistDestination: preset } });
+  let next = 0;
+  const ack = () => {
+    const index = next++;
+    return until(() => worker.evaluate(i => acknowledgments[i], index), 'command receipt');
+  };
+  const check = async status => {
+    await event('sendToPlugin', { type: 'playlist-check', ...preset });
+    const result = await ack();
+    assert.deepEqual(result.playlist, { status }, JSON.stringify(result));
+  };
+  await list.evaluate(() => {
     document.body.insertAdjacentHTML('beforeend', `
       <ytmusic-responsive-header-renderer><span class="second-subtitle">3 songs</span></ytmusic-responsive-header-renderer>
       <ytmusic-playlist-shelf-renderer id="shelf"></ytmusic-playlist-shelf-renderer>`);
     const shelf = document.getElementById('shelf');
-    const other = api.getVideoData().video_id;
-    const scan = ids => {
+    window.populate = ids => {
       shelf.replaceChildren();
       const contents = ids.map(videoId => {
         const row = document.createElement('ytmusic-responsive-list-item-renderer');
@@ -47,23 +55,31 @@ test('reading a playlist in an inactive tab preserves the Deck target and distin
         return { musicResponsiveListItemRenderer: row.data };
       });
       shelf.data = { playlistId: 'PL_fixture', contents };
-      const r = probe.inspectShelf('PL_fixture', videoId);
-      return [r.coverage, r.currentTrackMatches, r.modelTrackMatches];
     };
-    return [scan([other]), scan([videoId]), scan([other, other, other]),
-      scan([other, other, videoId]), scan([videoId, other, videoId])];
-  }, videoId);
-  assert.deepEqual(results, [['partial', 0, 0], ['partial', 1, 1], ['aligned', 0, 0],
-    ['aligned', 1, 1], ['aligned', 2, 2]]);
+  });
+  const other = await list.evaluate(() => api.getVideoData().video_id);
+  for (const [ids, expected] of [
+    [[other], 'unknown'], [[videoId], 'unknown'], [[other, other, other], 'absent'],
+    [[other, other, videoId], 'present'], [[videoId, other, videoId], 'duplicate'],
+  ]) {
+    await list.evaluate(ids => populate(ids), ids);
+    await check(expected);
+  }
   assert.equal(await worker.evaluate(async id => (await chrome.tabs.get(id)).active, tabId), false);
   const after = await selected();
   assert.equal(after.id, original.id);
   assert.equal(after.trackEpoch, original.trackEpoch);
   await postEvent('volume_delta');
-  const ack = await until(() => worker.evaluate(() => acknowledgments[0]), 'volume command');
-  assert.equal(ack.ok, true);
+  assert.equal((await ack()).ok, true);
   assert.deepEqual(await source.evaluate(() => [location.href, playing, slider.value]), [watch, true, 54]);
   assert.deepEqual(await list.evaluate(() => [location.href, playing, slider.value]), [url, false, 50]);
+  const another = browser.waitForEvent('page');
+  await worker.evaluate(url => chrome.tabs.create({ url, active: false }), url);
+  const copy = await another;
+  await copy.waitForURL(url);
+  await check('unknown');
+  await copy.close();
+  await check('duplicate');
   // Inactivity alone cannot pin the song. If playback moves to the other
   // tab, an earlier membership observation belongs to the previous target.
   await source.evaluate(() => { api.pauseVideo(); document.dispatchEvent(new Event('yt-navigate-finish')); });
@@ -75,6 +91,8 @@ test('reading a playlist in an inactive tab preserves the Deck target and distin
   assert.equal(await worker.evaluate(async id => (await chrome.tabs.get(id)).active, tabId), false);
   await list.close();
   await until(async () => (await selected())?.id === original.id, 'original player restored');
+  await check('unknown');
+  assert.equal(browser.pages().some(page => page.url() === url), false);
 });
 
 // The success path requires a completed final read. Let one real sync

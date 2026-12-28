@@ -51,6 +51,10 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 | Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
 | Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
 
+To check a preset Add or Remove key, open its playlist in exactly one tab of the paired browser, load all entries and click **Check current song** in the key settings. You can keep the player in a separate tab. The result describes the loaded page. After edits elsewhere, reload that page before checking again. Incomplete lists, empty lists without a verifiable count and duplicate tabs can give an unknown result. This check never triggers a save or removal.
+
+추가·제거 키에 지정한 목록을 연결된 브라우저의 탭 하나에만 열고 끝까지 불러온 뒤 키 설정에서 **등록 상태 확인**을 누르세요. 재생 화면은 별도 탭에 두어도 됩니다. 불러온 화면을 기준으로 확인하므로 다른 곳에서 편집했다면 목록 탭을 새로고침하세요. 일부만 불러온 목록이나 곡 수를 확인할 수 없는 빈 목록, 같은 목록을 여러 탭에 연 경우에는 등록 여부를 확인할 수 없습니다. 조회만으로 곡이 추가되거나 제거되지는 않습니다.
+
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
 | … | Waiting for Music | 처리 중 |

@@ -70,6 +70,7 @@ function deliveryPlan(request, poll, selectedEntry) {
   }
   const queueStartup = target.queueStartup && (!target.playerKey || !originalPresent);
   if (type === 'playlist' && (!poll.playlist || !poll.strictTargets || route !== 'live' ||
+      (request.playlist.mode === 'membership' && !poll.playlistMembership) ||
       (['play', 'remove'].includes(request.playlist.mode) && !poll.playlistActions))) {
     return { error: 'target-update-required' };
   }

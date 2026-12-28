@@ -27,6 +27,13 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const { commands } = current();
     const selected = destination(item);
     const mode = playlistModes.get(kind);
+    if (mode === 'save' || mode === 'remove') {
+      for (const other of displayed.values()) {
+        if (other.membership && (!selected || sameDestination(other.settings.playlistDestination, selected))) {
+          delete other.membership;
+        }
+      }
+    }
     const playlist = selected ? { mode, id: selected.id, browser: selected.browser } :
       mode === 'save' ? { mode: 'choose' } : null;
     clearTimeout(item.playlistTimer);
@@ -138,6 +145,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
       if (item && (!sameDestination(item.settings.playlistDestination, settings.playlistDestination) ||
           (item.playlistCursor && !settings.playlistLibrary?.options?.some(row => row.id === item.playlistCursor)))) {
         delete item.playlistCursor;
+        delete item.membership;
         clearTimeout(item.playlistTimer);
         delete item.playlistFeedback;
       }

@@ -8,6 +8,8 @@ In 1.4.2-dev, **Copy diagnostics** also checks the displayed Music tab for an op
 
 In 1.4.2-dev, **Load playlists** opens the YouTube Music chooser and sends eligible playlist names and IDs over the paired local bridge to Stream Deck. Each playlist key stores the selected browser, playlist ID and display name in its settings. Loading playlists for a dial stores the returned names and IDs, browser and starting selection in the dial settings. Turning the dial changes the selection locally. Delete the action to remove its settings.
 
+**Check current song** sends the current video ID to the single open Music tab matching the preset. The extension compares the displayed entries with Music's page data. A complete match allows reuse of the video IDs and occurrence counts in that page's memory for up to 30 seconds. The index is never written to disk or sent to the plugin. Only the result code crosses the paired local bridge. Stream Deck briefly shows it in the key settings. Checking never opens a tab or edits a playlist.
+
 Play sends the selected playlist ID to Music in the paired browser. Remove opens the selected playlist in the Music tab, may scroll to load more rows and checks the current song and its entry ID on the page before clicking the matching removal command. Music handles edits in the signed-in account. After a save or removal click, the extension briefly checks Music notifications for the result. Only a result code goes to the plugin. Notification text and playlist entry IDs stay on the page. These controls use no separate Google authorization or YouTube Data API credentials.
 
 ## Data used

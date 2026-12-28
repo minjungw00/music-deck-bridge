@@ -205,13 +205,39 @@
       }
     }
 
+    // Use an existing, unambiguous Music document. Never navigate a tab or
+    // open a chooser to check membership. A second player may own this tab.
+    let membershipRevision;
+    async function readMembership(id, videoId) {
+      const find = async () => {
+        const tabs = await musicTabs(chrome);
+        const matches = tabs?.filter(tab => {
+          if (!tab.url) return false;
+          const url = new URL(tab.url);
+          const lists = url.searchParams.getAll('list');
+          return url.pathname === '/playlist' && lists.length === 1 && lists[0] === id;
+        });
+        const tab = matches?.length === 1 && matches[0];
+        return tab && !tab.discarded && !tab.frozen && tab.status === 'complete' ? tab.id : null;
+      };
+      const tabId = await find();
+      if (tabId == null) return 'unknown';
+      const revision = membershipRevision ??= crypto.randomUUID();
+      const [read] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
+        args: [{ type: 'playlist-membership', id, videoId, revision }],
+      });
+      if (await find() !== tabId || revision !== membershipRevision) return 'unknown';
+      return ['present', 'absent', 'duplicate'].includes(read?.result) ? read.result : 'unknown';
+    }
+
     // Only playlist playback can start without a live song. Edits must
     // recheck the original document, pairing and song before the only write.
     async function playlist(tab, command, diagnostic, allowed, budget, onAccepted) {
       const { mode, id } = command.playlist || {};
       const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
-      if (command.source !== 'deck' || !['choose', 'list', 'save', 'remove', 'play'].includes(mode)) return false;
-      if (['save', 'remove', 'play'].includes(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
+      if (command.source !== 'deck' || !['choose', 'list', 'save', 'remove', 'play', 'membership'].includes(mode)) return false;
+      if (['save', 'remove', 'play', 'membership'].includes(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
       if (mode === 'play' && !tab && command.preferredTabId == null && !command.pageId) {
         if (!await allowed(true)) return false;
         await chrome.tabs.create({ url: MUSIC_URL + 'watch?list=' + id });
@@ -241,7 +267,16 @@
           func: root.MusicDeckPageControls.playerPlayback, args: [{ ...request, phase }] });
         return response?.result;
       }
+      if (mode === 'membership') {
+        onAccepted();
+        if (!(await invoke('prepare'))?.ok) return false;
+        const status = await readMembership(id, videoId);
+        if (!await allowed(true) || !(await invoke('verify'))?.ok) return false;
+        diagnostic.playlist = { status };
+        return true;
+      }
       if (mode === 'play' || mode === 'remove') onAccepted();
+      if (mode === 'choose') membershipRevision = undefined;
       let result = await invoke('prepare');
       if (['save', 'remove'].includes(mode) && result?.ok && result.status === 'ready') {
         if (!await allowed(true)) {
@@ -249,6 +284,7 @@
           return false;
         }
         // Keep unrelated controls responsive while the page waits for a toast.
+        membershipRevision = undefined;
         const pending = invoke('commit');
         onAccepted();
         result = await pending;

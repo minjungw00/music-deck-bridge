@@ -1371,3 +1371,27 @@ test('playlist play needs a compatible paired browser but no live song, removal 
   assert.equal(await result, true);
   assert.deepEqual(h.launches, []);
 });
+
+test('membership needs explicit support, does not block edits and rejects edit receipts', async () => {
+  const state = { pageId: 'page', trackEpoch: 'song', title: 'Song', playerTrackId: 'aaaaaaaaaaa', lastMediaSyncAt: 1000 };
+  const h = harness({ selected: ['7', state] });
+  Object.assign(h.session, { browser: 'chrome', online: true });
+  const sent = [];
+  const poll = playlistMembership => h.commands.listenBrowser({ reply: data => sent.push(...data.commands), onClose() {} },
+    { playlist: true, playlistActions: true, playlistMembership, strictTargets: true, concurrent: true, clientIds: [7] });
+  const send = mode => h.commands.request('playlist', 0,
+    { playlist: { mode, browser: 'chrome', id: 'PL_check' } });
+  poll(false);
+  assert.equal(await send('membership'), false);
+  assert.equal(h.commands.lastError, '');
+  assert.equal(sent.length, 0);
+  poll(true);
+  const check = send('membership');
+  poll(true);
+  const edit = send('save');
+  assert.deepEqual(sent.map(item => item.playlist.mode), ['membership', 'save']);
+  for (const command of sent) h.commands.acknowledge(command.id, true, undefined, false, undefined, { status: 'saved' });
+  assert.equal(await check, false);
+  assert.equal(await edit, true);
+  assert.equal(h.commands.lastError, '');
+});

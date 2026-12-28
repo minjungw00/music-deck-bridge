@@ -607,3 +607,59 @@ test('playlist dial restores the saved list and starting ID, keeps them on failu
   assert.equal(pi.calls.at(-1).settings.playlistDestination, null);
   assert.equal(pi.calls.at(-1).settings.playlistLibrary.options.length, 0);
 });
+
+test('playlist membership check is scoped to the configured edit key without persisting a result', async () => {
+  const preset = { browser: 'chrome', id: 'PL_one', name: '가요' };
+  for (const name of ['playlist', 'playlistremove', 'playlistplay', 'playlistdial']) {
+    const pi = makeInspector('io.github.minjungw00.musicdeckbridge.' + name);
+    await pi.ready();
+    const { playlistCheckRow, playlistCheck, playlistMembership } = pi.elems;
+    assert.equal(playlistCheckRow.classList.hidden, true);
+    pi.subscribers.settings({ payload: { settings: { playlistDestination: preset } } });
+    const editable = ['playlist', 'playlistremove'].includes(name);
+    assert.equal(playlistCheckRow.classList.hidden, !editable);
+    if (!editable) continue;
+    playlistCheck.listeners.click();
+    assert.equal(pi.calls.at(-1).payload.type, 'playlist-check');
+    assert.equal(pi.calls.at(-1).payload.id, preset.id);
+    const reply = id => pi.subscribers.connection({ payload: { type: 'connection', paired: true, browser: 'chrome',
+      extensionOnline: true, playerActive: true, playlistMembership: { id, browser: 'chrome', status: 'present' } } });
+    reply(preset.id);
+    assert.match(playlistMembership.textContent, /한 번/);
+    reply('PL_other');
+    assert.equal(playlistMembership.textContent, '');
+    assert.equal(pi.calls.some(call => call.event === 'setSettings'), false);
+  }
+});
+
+test('membership receipts expire and cannot follow a different track, tab or pairing', async () => {
+  const { createDeckController } = await import('../streamdeck/src/application/deck-controller.cjs');
+  const preset = { browser: 'chrome', id: 'PL_one', name: '가요' };
+  const access = { browser: 'chrome', generation: 1 };
+  const state = { title: 'Song', pageId: 'doc', trackEpoch: 'start', playerTrackId: 'aaaaaaaaaaa' };
+  let tab = '1', time = 0, reply, finish;
+  const controller = createDeckController({
+    displayed: new Map(), onChange() {}, now: () => time, ports: {}, output: { send(event) { reply = event.payload; } },
+    session: { access, paired: true, extensionOnline: () => true }, players: { selected: () => [tab, state] },
+    commands: { errorFor: () => '', request: (type, amount, { onPlaylist }) => new Promise(resolve => {
+      finish = async () => { onPlaylist({ status: 'present' }); resolve(true); await Promise.resolve(); };
+    }) },
+  });
+  const event = (payload, event = 'sendToPlugin') => controller.handle({ event, payload, context: 'one',
+    action: 'io.github.minjungw00.musicdeckbridge.playlist' });
+  event({ settings: { playlistDestination: preset } }, 'willAppear');
+  const start = () => event({ type: 'playlist-check', ...preset });
+  const poll = () => { event({ type: 'get-connection' }); return reply.playlistMembership?.status; };
+  start();
+  assert.equal(poll(), 'checking');
+  await finish();
+  assert.equal(poll(), 'present');
+  time += 5001;
+  assert.equal(poll(), undefined);
+  for (const change of [() => { state.trackEpoch = 'new'; }, () => { tab = '2'; }, () => { access.generation++; }]) {
+    start();
+    change();
+    await finish();
+    assert.equal(poll(), undefined);
+  }
+});

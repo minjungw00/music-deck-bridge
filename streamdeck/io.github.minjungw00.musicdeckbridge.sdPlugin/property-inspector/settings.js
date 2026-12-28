@@ -16,10 +16,30 @@ let queueKey = '';
 let playlistChoices = [];
 let playlistBrowser = '';
 let playlistTimeout;
+let membershipTimeout;
 const playlistHints = new Map([['playlist', 'playlistHint'], ['playlistremove', 'playlistRemoveHint'],
   ['playlistplay', 'playlistPlayHint'], ['playlistdial', 'playlistDialHint']]);
 
+function showMembership(status) {
+  const visible = ['playlist', 'playlistremove'].includes(controlKey) && !!editor.settings.playlistDestination?.id;
+  $('playlistCheckRow').classList.toggle('hidden', !visible);
+  $('playlistCheck').disabled = status === 'checking';
+  const message = visible && status ? t('membership_' + status) : '';
+  if ($('playlistMembership').textContent === message) return;
+  $('playlistMembership').textContent = message;
+  clearTimeout(membershipTimeout);
+  if (message) membershipTimeout = setTimeout(() => showMembership(), 7000);
+}
+
+$('playlistCheck').addEventListener('click', () => {
+  const preset = editor.settings.playlistDestination;
+  if (!preset?.id || !connectedToHost || $('playlistCheck').disabled) return;
+  showMembership('checking');
+  void requestConnection('playlist-check', { id: preset.id, browser: preset.browser });
+});
+
 function renderPlaylists() {
+  showMembership();
   const saved = editor.settings.playlistDestination;
   const select = $('playlistDestination');
   if (controlKey === 'playlistdial') {
@@ -80,6 +100,7 @@ $('playlistDestination').addEventListener('change', async () => {
   try {
     await client.setSettings({ ...editor.settings, playlistDestination });
     editor.receive({ playlistDestination });
+    showMembership();
   } catch {
     renderPlaylists();
     $('playlistStatus').textContent = t('playlistFailed');
@@ -121,6 +142,7 @@ function localize() {
   setLabel('playlistRow', t('playlistRow'));
   $('playlistDestination').setAttribute('aria-label', t('playlistRow'));
   $('playlistRefresh').textContent = t('playlistRefresh');
+  $('playlistCheck').textContent = t('playlistCheck');
   $('playlistHint').textContent = t(playlistHints.get(controlKey) || 'playlistHint');
   setLabel('keyDisplayRow', t('keyDisplay'));
   $('optKeyIcon').textContent = t('keyDisplayIcon');
@@ -413,6 +435,9 @@ function commandLabel(payload, browser, queueError, error) {
   return `${t('commandFailed')} ${hint} (${error})`;
 }
 function showConnection(payload) {
+  const check = payload.playlistMembership;
+  const preset = editor.settings.playlistDestination;
+  showMembership(check && check.id === preset?.id && check.browser === preset?.browser ? check.status : undefined);
   const browser = pairedBrowser(payload);
   const switched = browser && browser !== pairedBrowser(currentStatus);
   currentStatus = payload;

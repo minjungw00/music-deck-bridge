@@ -88,6 +88,10 @@ A worker advertising `strictTargets: true` on `/browser-listen` checks a supplie
 
 The plugin stamps `issuedAt` and `expiresAt` in epoch milliseconds at delivery, preserving the elapsed input age. Optional `remainingMs` caps the receiver's remaining lifetime across a backward clock correction. The worker still accounts for time in transit and time waiting behind earlier inputs. Older peers can continue using the epoch fields alone. No clock origin, stored token or protocol version changes.
 
+### Optional playlist membership check
+
+A browser advertising `playlistMembership: true`, `playlist: true` and `strictTargets: true` accepts the read-only `membership` mode of a Deck `playlist` command. It requires the preset browser and playlist ID and the original live song binding. The browser rechecks the selected song around the read. The playlist tab may differ from the player tab. The response carries only a `playlist.status` of `present`, `absent`, `duplicate` or `unknown`. No response authorizes an edit. Older workers receive no membership request.
+
 ### Optional Repeat and Shuffle controls
 
 The extension advertises `repeat: true` and `shuffle: true` on `/browser-listen` and reports `repeatMode` (`NONE`, `ALL`, `ONE` or `null`) and `shuffleEnabled` (boolean or `null`) in player metadata. Confirmation requires a mode change or a queue reorder for shuffle variants without a persistent toggle.

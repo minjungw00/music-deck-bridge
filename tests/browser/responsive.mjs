@@ -2320,3 +2320,56 @@ test('playlist play uses a list even with no current song and rejects arbitrary 
   assert.equal((await send('PL_first')).status, 'playing');
   assert.deepEqual(await page.evaluate(() => operations), ['play:PL_second', 'play:PL_first']);
 });
+
+test('playlist membership reuses a complete index across songs and discards stale or partial evidence', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_check');
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-responsive-header-renderer><span id="total" class="second-subtitle">트랙 3개</span></ytmusic-responsive-header-renderer>
+      <ytmusic-playlist-shelf-renderer id="shelf"></ytmusic-playlist-shelf-renderer>`);
+    const contents = [song, 'bbbbbbbbbbb', 'bbbbbbbbbbb'].map(videoId => {
+      const row = document.createElement('ytmusic-responsive-list-item-renderer');
+      row.textContent = 'Song';
+      row.data = { playlistItemData: { videoId } };
+      shelf.append(row);
+      return { musicResponsiveListItemRenderer: structuredClone(row.data) };
+    });
+    shelf.data = { playlistId: 'PL_check', contents };
+    const original = performance.now.bind(performance);
+    window.elapsed = 0;
+    Object.defineProperty(performance, 'now', { value: () => original() + elapsed });
+    window.scans = 0;
+    const query = shelf.querySelectorAll.bind(shelf);
+    shelf.querySelectorAll = selector => {
+      if (selector === 'ytmusic-responsive-list-item-renderer') scans++;
+      return query(selector);
+    };
+  });
+  const read = (videoId = 'aaaaaaaaaaa', revision = 'one') => page.evaluate(async ({ videoId, revision }) => [
+    await run({ type: 'playlist-membership', id: 'PL_check', videoId, revision }), scans,
+  ], { videoId, revision });
+  assert.deepEqual(await read(), ['present', 1]);
+  assert.deepEqual(await read('bbbbbbbbbbb'), ['duplicate', 1]);
+  assert.deepEqual(await read('ccccccccccc'), ['absent', 1]);
+  await page.evaluate(() => { elapsed += 31000; });
+  assert.deepEqual(await read(), ['present', 2]);
+  assert.deepEqual(await read(undefined, 'after-edit'), ['present', 3]);
+  await page.evaluate(() => { shelf.children[0].data.playlistItemData.videoId = 'ccccccccccc'; });
+  assert.deepEqual(await read(undefined, 'after-edit'), ['unknown', 4]);
+  await page.evaluate(() => {
+    shelf.data.contents[0].musicResponsiveListItemRenderer.playlistItemData.videoId = 'ccccccccccc';
+  });
+  assert.equal((await read())[0], 'absent');
+  await page.evaluate(() => { shelf.data.continuations = [{}]; });
+  assert.equal((await read())[0], 'unknown');
+  assert.equal((await read('bbbbbbbbbbb'))[0], 'unknown');
+  await page.evaluate(() => { delete shelf.data.continuations; });
+  assert.equal((await read())[0], 'absent');
+  await page.evaluate(() => { shelf.children[0].hidden = true; });
+  assert.equal((await read())[0], 'unknown');
+  await page.evaluate(() => { shelf.children[0].hidden = false; });
+  assert.equal((await read())[0], 'absent');
+  await page.evaluate(() => { history.replaceState(null, '', '/playlist?list=PL_other'); });
+  assert.equal((await read())[0], 'unknown');
+});

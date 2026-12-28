@@ -121,15 +121,19 @@ function declaredTrackCount() {
   return total <= maxTracks ? total : null;
 }
 
+function continuation(shelf, data, contents) {
+  const marker = visible(shelf, 'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation');
+  return marker.length > 0 || Boolean(data?.continuations?.length) ||
+    (contents && contents.some(item => item?.continuationItemRenderer != null));
+}
+
 // Loading can advance ahead of rendering. Compare the sequences including
 // duplicates. Alignment is local evidence only, never permission to save.
 function inspectCoverage(shelf, tracks, videoId) {
   const data = model(shelf);
   const contents = Array.isArray(data?.contents) ? data.contents : null;
   const declaredTracks = declaredTrackCount();
-  const marker = visible(shelf, 'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation');
-  const hasContinuation = marker.length > 0 || Boolean(data?.continuations?.length) ||
-    (contents && contents.some(item => item?.continuationItemRenderer != null));
+  const hasContinuation = continuation(shelf, data, contents);
   const ids = contents?.filter(item => item?.musicResponsiveListItemRenderer)
     .map(item => item.musicResponsiveListItemRenderer.playlistItemData?.videoId);
   let coverage = 'unknown';
@@ -144,7 +148,7 @@ function inspectCoverage(shelf, tracks, videoId) {
     modelTrackMatches: videoId && ids ? ids.filter(id => id === videoId).length : null };
 }
 
-export function inspectShelf(pageId, videoId) {
+export function inspectShelf(pageId, videoId, onAligned) {
   const start = ticks();
   const stopped = scanStopped => ({ scanStopped, coverage: 'unknown', scanMs: Math.round(ticks() - start) });
   const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
@@ -159,10 +163,11 @@ export function inspectShelf(pageId, videoId) {
       (contents.length > maxTracks + 1 || !contents.some(item => item?.continuationItemRenderer)))) {
     return stopped('size');
   }
-  const tracks = [];
+  const tracks = [], rendered = onAligned && [];
   for (const row of rows) {
     if (ticks() - start >= scanBudgetMs) return stopped('timeout');
     if (hidden(row)) continue;
+    rendered?.push(row);
     const { id } = identity([model(row)?.playlistItemData?.videoId, row.data?.playlistItemData?.videoId,
       ...linkIds(row, '/watch', 'v')]);
     tracks.push(id?.length === 11 ? id : undefined);
@@ -171,10 +176,67 @@ export function inspectShelf(pageId, videoId) {
   const coverage = inspectCoverage(shelf, tracks, videoId);
   const elapsed = ticks() - start;
   if (elapsed >= scanBudgetMs) return stopped('timeout');
+  if (coverage.coverage === 'aligned') onAligned?.({ shelf, tracks, counts, rendered });
   return { ...coverage, scanMs: Math.round(elapsed),
     trackRows: tracks.length, identifiedTracks: tracks.filter(Boolean).length,
     repeatedTrackIds: [...counts.values()].filter(count => count > 1).length,
     currentTrackMatches: videoId ? counts.get(videoId) || 0 : null };
+}
+
+// Each playlist document keeps at most one verified index. It is only a
+// display hint. Neither a save nor a removal uses it to authorize a click.
+const membership = Symbol.for('music-deck-bridge.playlist-membership');
+const indexLifetime = 30000;
+
+export function inspectMembership({ id, videoId, revision }) {
+  const lists = new URLSearchParams(location.search).getAll('list');
+  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id ||
+      !/^PL[\w-]{1,178}$/.test(id) || !/^[\w-]{11}$/.test(videoId) || !revision) return 'unknown';
+  const cached = window[membership];
+  if (cached && cached.id === id && cached.revision === revision && cached.valid()) {
+    return cached.lookup(videoId);
+  }
+  cached?.clear();
+  let status = 'unknown';
+  inspectShelf(id, videoId, ({ shelf, tracks, counts, rendered }) => {
+    const started = ticks();
+    const lookup = video => {
+      const n = counts.get(video) || 0;
+      return n === 0 ? 'absent' : n === 1 ? 'present' : 'duplicate';
+    };
+    const valid = () => {
+      const data = model(shelf);
+      const items = data?.contents;
+      const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
+      // Polymer can update item data before replacing the rendered rows.
+      return ticks() - started < indexLifetime && !observer.takeRecords().length &&
+        shelves.length === 1 && shelves[0] === shelf && data?.playlistId === id &&
+        (!shelf.data?.playlistId || shelf.data.playlistId === id) &&
+        declaredTrackCount() === tracks.length && Array.isArray(items) && items.length === tracks.length &&
+        !continuation(shelf, data, items) && tracks.every((track, i) => {
+          const row = rendered[i];
+          const other = row.data?.playlistItemData?.videoId;
+          return items[i]?.musicResponsiveListItemRenderer?.playlistItemData?.videoId === track &&
+            model(row)?.playlistItemData?.videoId === track && (other == null || other === track);
+        });
+    };
+    const clear = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', clear);
+      document.removeEventListener('yt-navigate-start', clear);
+      if (window[membership]?.clear === clear) delete window[membership];
+    };
+    const observer = new MutationObserver(clear);
+    observer.observe(shelf, { subtree: true, childList: true, attributes: true,
+      attributeFilter: ['href', 'hidden', 'aria-hidden', 'inert', 'class', 'style'] });
+    const timer = setTimeout(clear, indexLifetime);
+    window.addEventListener('pagehide', clear);
+    document.addEventListener('yt-navigate-start', clear);
+    window[membership] = { id, revision, valid, lookup, clear };
+    status = lookup(videoId);
+  });
+  return status;
 }
 
 export function inspectPlaylist({ bar, ambiguous }, state) {

@@ -53,6 +53,34 @@ function createInspectorController({ displayed, current, browsers, ports, output
     return albumSettings(group);
   }
 
+  // A check follows the original key, browser, document and uninterrupted
+  // song. Never store its result in persistent Stream Deck settings.
+  function membershipTarget(item) {
+    const { session, players } = current();
+    const [tab, state] = players.selected() || [];
+    const preset = item.settings.playlistDestination;
+    if (!preset || !session.paired || !session.extensionOnline() || preset.browser !== session.access.browser ||
+        !state?.pageId || !state.trackEpoch) return;
+    return JSON.stringify([session.access.generation, preset.browser, preset.id, tab, state.pageId,
+      state.trackEpoch, state.playerTrackId || state.trackId]);
+  }
+
+  async function checkMembership(context, item) {
+    const { commands } = current();
+    const { id, browser } = item.settings.playlistDestination;
+    const target = membershipTarget(item);
+    const check = { target, commands, result: { id, browser, status: 'checking' }, until: now() + 7000 };
+    item.membership = check;
+    let status;
+    const ok = target && await commands.request('playlist', 0, {
+      playlist: { mode: 'membership', id, browser }, onPlaylist: result => { status = result.status; },
+    });
+    if (displayed.get(context) !== item || item.membership !== check) return;
+    check.result.status = ok && status ? status : 'unknown';
+    check.until = now() + 5000;
+    handleConnectionRequest(context, {});
+  }
+
   function handleConnectionRequest(context, request) {
     const { session, players, commands } = current();
     const item = displayed.get(context);
@@ -60,9 +88,13 @@ function createInspectorController({ displayed, current, browsers, ports, output
     const chosen = players.selected();
     const access = session.access;
     const failure = browsers?.recentDeckFailure;
+    const check = item?.membership;
+    if (check && (check.commands !== commands || now() >= check.until ||
+        check.target !== membershipTarget(item))) delete item.membership;
     const { playerStale, playerIdle } = playerFreshness(chosen?.[1], commands.canRefreshPlayer, now());
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,
+        ...(item?.membership && { playlistMembership: item.membership.result }),
         targets: browsers?.targets, selectionFailed: request.selectionFailed,
         browser: session.paired ? access.browser : null, pairingRequired: access?.pairingRequired === true,
         extensionOnline: session.extensionOnline(), playerActive: Boolean(chosen),
@@ -96,6 +128,15 @@ function createInspectorController({ displayed, current, browsers, ports, output
     // Stream Deck's property inspector is the only source of this event.
     if (!action?.startsWith(PLUGIN_ID + '.')) return;
     const request = payload?.type;
+    if (request === 'playlist-check') {
+      const item = displayed.get(context);
+      const preset = item?.settings.playlistDestination;
+      if (item?.action === action && ['playlist', 'playlistremove'].includes(actionName(action)) &&
+          preset?.id && preset.id === payload.id && preset.browser === payload.browser) {
+        void checkMembership(context, item);
+      }
+      return;
+    }
     if (request === 'playlist-options' && playlistModes.has(actionName(action))) {
       const item = displayed.get(context);
       if (!item || item.action !== action) return;

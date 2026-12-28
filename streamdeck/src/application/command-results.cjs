@@ -20,7 +20,7 @@ function createCommandResults({ getSession, history, wallNow, log, trace }) {
     if (action) actions.set(action, result);
   }
 
-  function begin(type, amount, { session, popup, action }) {
+  function begin(type, amount, { session, popup, action, readOnly }) {
     const source = !popup && actionName(action?.action || '');
     const deck = ACTION_NAMES.includes(source);
     const result = { error: '' };
@@ -28,7 +28,7 @@ function createCommandResults({ getSession, history, wallNow, log, trace }) {
     let issue, confirmRecovery;
 
     function capture(entry, stale) {
-      confirmRecovery = history?.begin(type, entry, deck, amount);
+      if (!readOnly) confirmRecovery = history?.begin(type, entry, deck, amount);
       const state = entry?.[1];
       const control = isVolumeAdjustment(type) ? 'volume' : type;
       if (state?.title && !stale) issue = state.controlIssues?.[control];
@@ -50,7 +50,7 @@ function createCommandResults({ getSession, history, wallNow, log, trace }) {
     }
 
     function reject(error) {
-      lastError = error;
+      if (!readOnly) lastError = error;
       return failAction(error);
     }
 
@@ -69,7 +69,7 @@ function createCommandResults({ getSession, history, wallNow, log, trace }) {
     }
 
     function queued() {
-      latest = result;
+      if (!readOnly) latest = result;
       return result;
     }
     return { capture, failAction, reject, queued, finish };
