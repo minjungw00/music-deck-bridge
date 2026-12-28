@@ -151,6 +151,22 @@ test('confirmed toggle icons survive transient feedback for one interval, withou
   assert.equal(h.calls.at(-1).mode, 'membership');
 });
 
+test('a second press before the saved icon is painted cannot request removal', async () => {
+  const h = harness();
+  const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };
+  h.send('a', 'willAppear', { settings: { playlistDestination: preset, playlistToggle: true } });
+  h.paint();
+  await h.calls[0].finish('absent');
+  assert.equal(h.paint().a, 'key');
+  h.send('a', 'keyDown');
+  assert.equal(h.paint().a, 'working');
+  await h.calls[1].finish('saved');
+  h.send('a', 'keyDown');
+  assert.equal(h.calls[2].expected, 'unknown');
+  await h.calls[2].finish('present');
+  assert.equal(h.paint().a, 'saved');
+});
+
 test('toggle binds its direction to the displayed song and refreshes on mismatch', async () => {
   const h = harness();
   const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };

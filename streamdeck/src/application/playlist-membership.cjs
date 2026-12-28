@@ -22,14 +22,7 @@ function membershipTarget({ session, players }, preset) {
 }
 
 function displayedMembership(item, target) {
-  if (!target) return 'unknown';
-  if (item.playlistFeedback) {
-    if (item.playlistFeedbackTarget !== target) return 'unknown';
-    if (item.playlistFeedback === 'saved') return 'present';
-    if (item.playlistFeedback === 'removed') return 'absent';
-    return 'unknown';
-  }
-  return item.playlistStatusTarget === target && ['present', 'absent'].includes(item.playlistStatus)
+  return target && item.playlistStatusTarget === target && ['present', 'absent'].includes(item.playlistStatus)
     ? item.playlistStatus : 'unknown';
 }
 
@@ -95,7 +88,14 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       item.playlistStatusTarget = target;
       if (!target || !runtime.commands.playlistMembershipAvailable) continue;
       active.add(target);
-      if (item.playlistBusy || item.playlistFeedback) continue;
+      if (item.playlistBusy) continue;
+      if (item.playlistFeedback) {
+        // Only a paint can change the expected direction. A second press
+        // between a browser receipt and this frame still sees the old key.
+        if (item.playlistFeedback === 'saved') item.playlistStatus = 'present';
+        if (item.playlistFeedback === 'removed') item.playlistStatus = 'absent';
+        continue;
+      }
       let record = records.get(target);
       if (!record || record.commands !== runtime.commands) {
         record = { id: preset.id, browser: preset.browser, commands: runtime.commands, until: 0 };
