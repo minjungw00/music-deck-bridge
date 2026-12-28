@@ -55,12 +55,17 @@ To check a preset Add or Remove key, open its playlist in exactly one tab of the
 
 추가·제거 키에 지정한 목록을 연결된 브라우저의 탭 하나에만 열고 끝까지 불러온 뒤 키 설정에서 **등록 상태 확인**을 누르세요. 재생 화면은 별도 탭에 두어도 됩니다. 불러온 화면을 기준으로 확인하므로 다른 곳에서 편집했다면 목록 탭을 새로고침하세요. 일부만 불러온 목록이나 곡 수를 확인할 수 없는 빈 목록, 같은 목록을 여러 탭에 연 경우에는 등록 여부를 확인할 수 없습니다. 조회만으로 곡이 추가되거나 제거되지는 않습니다.
 
-On a preset Add key, turn on **Show membership automatically** to check when the song changes and about every 30 seconds. Enable the small icon on artwork keys. A plus means no match, a check means one match, a circled check means multiple matches and a question mark means unknown. Pressing the key still requests a save with the usual duplicate checks. Its two-second feedback takes priority over the automatic icon.
+On a preset Add key, turn on **Show membership automatically** to check when the song changes and about every 30 seconds. Enable the small icon on artwork keys. A plus means no match, a check means one match, a circled check means multiple matches and a question mark means unknown. With toggle off, the key still requests a save with the usual duplicate checks. Its two-second feedback takes priority over the automatic icon.
 
-목록을 지정한 추가 키에서 **등록 상태 자동 표시**를 켜면 곡이 바뀔 때와 약 30초마다 확인합니다. 앨범 이미지 모드라면 작은 아이콘도 켜세요. 더하기는 미등록, 체크는 한 번 등록, 원 안의 체크는 중복 등록, 물음표는 확인 불가를 뜻합니다. 버튼을 누르면 기존 중복 확인을 거쳐 추가를 시도하며 곡을 제거하지 않습니다. 아래 조작 결과가 2초간 우선 표시됩니다.
+목록을 지정한 추가 키에서 **등록 상태 자동 표시**를 켜면 곡이 바뀔 때와 약 30초마다 확인합니다. 앨범 이미지 모드라면 작은 아이콘도 켜세요. 더하기는 미등록, 체크는 한 번 등록, 원 안의 체크는 중복 등록, 물음표는 확인 불가를 뜻합니다. 토글이 꺼져 있으면 버튼을 눌러도 기존 중복 확인을 거쳐 추가만 시도합니다. 아래 조작 결과가 2초간 우선 표시됩니다.
+
+**Toggle add and remove** is off by default. Update both components, select a preset on the Add key and enable the toggle. Keep each chosen playlist fully loaded in one Music tab. The player can be in a separate tab. The toggle includes automatic display. Each press checks again, adds a missing song or **removes a single match without confirmation**. Duplicates and unknown results stop the action. If the list still shows its old state after a press, reload the playlist before trying again.
+
+**추가·제거 토글**은 기본적으로 꺼져 있습니다. 플러그인과 확장 프로그램을 모두 업데이트한 뒤 추가 키에 목록을 지정하고 토글을 켜세요. 지정한 목록마다 Music 탭 하나에 전체 곡을 불러 두세요. 재생 화면은 별도 탭에 두어도 됩니다. 토글을 켜면 등록 상태가 자동 표시됩니다. 누를 때마다 다시 확인해 미등록 곡은 추가하고 **한 번 등록된 곡은 확인 없이 제거합니다**. 중복이거나 등록 여부를 확인할 수 없으면 변경하지 않습니다. 편집 후에도 이전 상태가 보이면 목록 탭을 새로고침한 뒤 다시 확인하세요.
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
+| + | No match on a checked key, or Music confirmed a toggle removal. | 조회 결과 미등록 또는 토글로 제거 완료 |
 | … | Waiting for Music | 처리 중 |
 | ✓ | Music reported a save or removal, or playback was observed. | Music의 저장·제거 안내 또는 재생 상태를 확인했습니다. |
 | Circled check / 원 안의 체크 | Already present or Music reported a duplicate. | 이미 등록된 곡을 감지했거나 Music에서 중복을 안내했습니다. |

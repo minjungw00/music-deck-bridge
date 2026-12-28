@@ -121,12 +121,13 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     if (type === 'playlist') {
       const mode = playlist?.mode;
       if (popup || !session.paired || !session.online) return feedback.reject('player-not-ready');
-      if (!['choose', 'list', 'save', 'play', 'remove', 'membership'].includes(mode)) return feedback.reject('command-failed');
+      if (!['choose', 'list', 'save', 'play', 'remove', 'membership', 'toggle'].includes(mode)) return feedback.reject('command-failed');
       if (!supports(type) || (mode === 'membership' && !supports('playlistMembership')) ||
+          (mode === 'toggle' && !supports('playlistToggle')) ||
           (['play', 'remove'].includes(mode) && !supports('playlistActions'))) {
         return feedback.reject('target-update-required');
       }
-      if (['save', 'play', 'remove', 'membership'].includes(mode) &&
+      if (['save', 'play', 'remove', 'membership', 'toggle'].includes(mode) &&
           (playlist.browser !== session.browser || !/^PL./.test(normalizePlaylistId(playlist.id)))) {
         return feedback.reject('player-changed');
       }

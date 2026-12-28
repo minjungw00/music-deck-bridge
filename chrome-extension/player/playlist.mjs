@@ -1,5 +1,6 @@
 import { chooseControl, usable } from './dom.mjs';
-import { currentVideo, inspectShelf, menuItems, model, playlistRows, visible } from './playlist-inspection.mjs';
+import { currentVideo, inspectShelf, inspectToggle, expectPlaylistChange,
+  menuItems, model, playlistRows, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve } from './playlist-result.mjs';
@@ -48,7 +49,12 @@ function closeChooser(dialog) {
   else dialog.closest('tp-yt-paper-dialog')?.close?.();
 }
 
+// The worker revalidates the source player before committing a removal
+// in another tab. That tab's own player may be paused on a different song.
 function matches(request, bar) {
+  if (request.remote && request.toggle && request.mode === 'remove') {
+    return pageNow(request.pageClock) < request.dispatchBy;
+  }
   const state = readPlayer('state');
   const watch = new URLSearchParams(location.search).get('v');
   return state.bar === bar && state.apiReady && state.playable && currentVideo(state) === request.videoId &&
@@ -59,11 +65,17 @@ function matches(request, bar) {
 // the site chooser and committing. Never accept a chooser left open by hand.
 export async function playlistAction(request) {
   const { mode, id, videoId, nonce, phase } = request;
-  if (!nonce || !['list', 'choose', 'save', 'remove', 'play', 'membership'].includes(mode)) return failure;
-  if (['play', 'remove', 'save'].includes(mode) && (typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id))) return failure;
+  if (!nonce || !['list', 'choose', 'save', 'remove', 'play', 'membership', 'toggle'].includes(mode)) return failure;
+  if (['play', 'remove', 'save', 'toggle'].includes(mode) && (typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id))) return failure;
   const previous = window[pending];
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
+  if (mode === 'toggle') {
+    if (phase === 'inspect') return inspectToggle(id, videoId);
+    if (phase !== 'edited' || !['present', 'absent'].includes(request.before)) return failure;
+    expectPlaylistChange(id, videoId, request.before);
+    return { ok: true };
+  }
   if (mode === 'membership') {
     const bar = readPlayer('state').bar;
     return bar && matches(request, bar) ? { ok: true } : changed;
@@ -71,9 +83,11 @@ export async function playlistAction(request) {
   if (phase === 'commit' || phase === 'cancel') {
     if (!previous || previous.nonce !== nonce || previous.mode !== mode) return changed;
     const { dialog, bar, button } = previous;
-    const unchanged = !previous.interrupted && previous.id === id && previous.videoId === videoId;
+    const unchanged = !previous.interrupted && previous.id === id && previous.videoId === videoId &&
+      previous.toggle === request.toggle && previous.remote === request.remote;
     if (mode === 'remove') {
       const commit = unchanged && phase === 'commit' && !choosers().length &&
+        (!request.toggle || inspectToggle(id, videoId) === 'present') &&
         sameRemoval(previous, request, menus()) && matches(request, bar);
       previous.release(commit);
       if (!commit) return changed;
@@ -101,8 +115,8 @@ export async function playlistAction(request) {
   }
   if (phase !== 'prepare' || previous || menus().length || choosers().length) return failure;
   const bar = readPlayer('state').bar;
-  if (!bar || !matches(request, bar)) return changed;
-  const task = { nonce, bar, id, videoId, mode };
+  if ((!bar && !request.remote) || !matches(request, bar)) return changed;
+  const task = { nonce, bar, id, videoId, mode, toggle: request.toggle, remote: request.remote };
   const controller = new AbortController();
   const release = (committing = false) => {
     controller.abort();
@@ -128,6 +142,7 @@ export async function playlistAction(request) {
   let ready = false;
   try {
     if (mode === 'remove') {
+      if (request.toggle && inspectToggle(id, videoId) !== 'present') return changed;
       ready = await prepareRemoval(task, request, waitFor, menus, valid) && valid();
       return ready ? { ok: true, status: 'ready' } : failure;
     }

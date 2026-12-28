@@ -92,6 +92,12 @@ The plugin stamps `issuedAt` and `expiresAt` in epoch milliseconds at delivery, 
 
 A browser advertising `playlistMembership: true`, `playlist: true` and `strictTargets: true` accepts the read-only `membership` mode of a Deck `playlist` command. It requires the preset browser and playlist ID and the original live song binding. The browser rechecks the selected song around the read. The playlist tab may differ from the player tab. The response carries only a `playlist.status` of `present`, `absent`, `duplicate` or `unknown`. No response authorizes an edit. Older workers receive no membership request.
 
+### Optional playlist toggle
+
+A Deck `playlist` command with `mode: "toggle"` requires `playlistToggle: true`, `playlist: true`, strict targets and a live song. One command covers both the decision and the edit. The worker scans the single matching playlist document independently of the display cache, prepares one operation, then verifies the list, pairing and source player before committing. It never redirects a toggle to a different document or retries the edit. A missing capability stops delivery.
+
+The receipt is `saved`, `removed`, `exists` or `requested` for the normal edit paths. A `duplicate` or `unknown` status means no edit was attempted. A change during preparation can fail the command.
+
 ### Optional Repeat and Shuffle controls
 
 The extension advertises `repeat: true` and `shuffle: true` on `/browser-listen` and reports `repeatMode` (`NONE`, `ALL`, `ONE` or `null`) and `shuffleEnabled` (boolean or `null`) in player metadata. Confirmation requires a mode change or a queue reorder for shuffle variants without a persistent toggle.

@@ -20,11 +20,21 @@ let membershipTimeout;
 const playlistHints = new Map([['playlist', 'playlistHint'], ['playlistremove', 'playlistRemoveHint'],
   ['playlistplay', 'playlistPlayHint'], ['playlistdial', 'playlistDialHint']]);
 
-function showMembership(status) {
-  const visible = ['playlist', 'playlistremove'].includes(controlKey) && !!editor.settings.playlistDestination?.id;
-  const auto = visible && controlKey === 'playlist';
+function showPlaylistMode() {
+  const preset = controlKey === 'playlist' && !!editor.settings.playlistDestination?.id;
+  const toggle = preset && $('playlistToggle').value === true;
+  $('playlistToggleRow').classList.toggle('hidden', !preset);
+  $('playlistToggleHint').classList.toggle('hidden', !preset);
+  $('playlistHint').classList.toggle('hidden', toggle);
+  const auto = preset && !toggle;
   $('playlistAutoRow').classList.toggle('hidden', !auto);
   $('playlistAutoHint').classList.toggle('hidden', !auto);
+}
+$('playlistToggle').addEventListener('valuechange', showPlaylistMode);
+
+function showMembership(status) {
+  const visible = ['playlist', 'playlistremove'].includes(controlKey) && !!editor.settings.playlistDestination?.id;
+  showPlaylistMode();
   $('playlistCheckRow').classList.toggle('hidden', !visible);
   $('playlistCheck').disabled = status === 'checking';
   const message = visible && status ? t('membership_' + status) : '';
@@ -149,6 +159,8 @@ function localize() {
   setLabel('playlistRow', t('playlistRow'));
   $('playlistDestination').setAttribute('aria-label', t('playlistRow'));
   $('playlistRefresh').textContent = t('playlistRefresh');
+  setLabel('playlistToggle', t('playlistToggle'));
+  $('playlistToggleHint').textContent = t('playlistToggleHint');
   setLabel('playlistAutoCheck', t('playlistAutoCheck'));
   $('playlistAutoHint').textContent = t('playlistAutoHint');
   $('playlistCheck').textContent = t('playlistCheck');

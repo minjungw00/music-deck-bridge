@@ -991,3 +991,98 @@ test('paired playlist removal, play key and push-only dial deliver distinct oper
   assert.equal((await ack(3)).playlist?.status, 'requested');
   await until(() => browser.pages().some(tab => tab.url() === musicURL + 'watch?list=PL_first'), 'preset playlist opened');
 });
+
+test('a paired toggle scans the open playlist afresh and edits only the selected song across tabs', async t => {
+  const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
+  const source = await browser.newPage();
+  await source.goto(watch);
+  await source.waitForFunction(() => ready && cued);
+  await source.evaluate(installPlaylist);
+  await source.evaluate(() => {
+    api.playVideo();
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+    rows[0].querySelector('button').addEventListener('click', () => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <yt-notification-action-renderer><tp-yt-paper-toast class="paper-toast-open">
+          <span id="text">Saved to Same title</span>
+        </tp-yt-paper-toast></yt-notification-action-renderer>`);
+    });
+  });
+  await until(() => worker.evaluate(async token => {
+    const player = (await post('/status', { token })).player;
+    return player?.playing && player.trackEpoch;
+  }, token), 'playing source');
+  settings.homeTrack = { index: 1, watch: false };
+  const url = musicURL + 'playlist?list=PL_first';
+  const created = browser.waitForEvent('page');
+  const tab = await worker.evaluate(async url => (await chrome.tabs.create({ url, active: false })).id, url);
+  const list = await created;
+  await list.waitForURL(url);
+  await list.waitForFunction(() => ready && cued);
+  await list.evaluate(installPlaylistControls);
+  await list.evaluate(() => {
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-responsive-header-renderer><span class="second-subtitle" id="count">1 song</span></ytmusic-responsive-header-renderer>`);
+    window.populate = (ids, total = ids.length) => {
+      const row = document.getElementById('trackRow');
+      shelf.replaceChildren(row);
+      count.textContent = total + ' songs';
+      shelf.data.contents = ids.map((videoId, index) => {
+        const item = index ? document.createElement('ytmusic-responsive-list-item-renderer') : row;
+        if (index) { item.textContent = 'Another song'; shelf.append(item); }
+        else item.querySelector('a').href = '/watch?v=' + videoId;
+        item.data = { playlistItemData: { videoId, playlistSetVideoId: 'set-' + (index + 1) } };
+        return { musicResponsiveListItemRenderer: structuredClone(item.data) };
+      });
+    };
+    populate(['aaaaaaaaaaa']);
+  });
+  const send = (event, payload) => bridge.post('/__test/event', { token, event: {
+    event, context: 'toggle-list', action: 'io.github.minjungw00.musicdeckbridge.playlist', payload,
+  } }, { origin });
+  let next = 0;
+  const ack = async () => {
+    const result = await until(() => worker.evaluate(i => acknowledgments[i], next), 'receipt ' + next);
+    next++;
+    return result;
+  };
+  await send('willAppear', { settings: { playlistToggle: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' } } });
+  assert.equal((await ack()).playlist?.status, 'present');
+  const press = async expected => {
+    await send('keyDown');
+    const result = await ack();
+    assert.equal(result.playlist?.status, expected, JSON.stringify(result));
+  };
+  await list.evaluate(() => populate(['aaaaaaaaaaa', 'aaaaaaaaaaa']));
+  await press('duplicate');
+  await list.evaluate(() => populate(['aaaaaaaaaaa'], 2));
+  await press('unknown');
+  assert.deepEqual(await list.evaluate(() => operations), []);
+  assert.deepEqual(await source.evaluate(() => presses), []);
+  await list.evaluate(() => populate(['bbbbbbbbbbb']));
+  await press('saved');
+  await press('unknown'); // The other tab still shows the pre-save list.
+  await list.evaluate(() => populate(['aaaaaaaaaaa']));
+  await press('removed');
+  await press('unknown');
+  assert.deepEqual(await source.evaluate(() => [presses, location.href, playing]), [['PL_first'], watch, true]);
+  assert.deepEqual(await list.evaluate(() => [operations, location.href, api.getVideoData().video_id]),
+    [['remove:set-1'], url, 'bbbbbbbbbbb']);
+  assert.equal(await worker.evaluate(async tab => (await chrome.tabs.get(tab)).active, tab), false);
+  await list.evaluate(() => populate(['bbbbbbbbbbb']));
+  await send('sendToPlugin', { type: 'playlist-check', browser: 'chrome', id: 'PL_first' });
+  assert.equal((await ack()).playlist?.status, 'absent');
+  // The menu opens for the right row, then the loaded list becomes partial.
+  await list.evaluate(() => {
+    populate(['aaaaaaaaaaa']);
+    openRow.addEventListener('click', () => { count.textContent = '2 songs'; });
+  });
+  await send('keyDown');
+  assert.equal((await ack()).ok, false);
+  assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
+  await list.close();
+  await press('unknown');
+  assert.deepEqual(await source.evaluate(() => presses), ['PL_first']);
+});

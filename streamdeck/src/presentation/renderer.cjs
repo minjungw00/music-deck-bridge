@@ -157,7 +157,9 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
   function renderActionKey(context, item, kind, chosen, track, tile) {
     const live = chosen?.[1];
     const feedback = playlistModes.has(kind) && item.playlistFeedback;
-    const symbol = ['playing', 'removed'].includes(feedback) ? 'saved' : feedback || membershipIcons[item.playlistStatus];
+    const symbol = feedback === 'removed' && kind === 'playlist' ? 'key' :
+      ['playing', 'removed'].includes(feedback) ? 'saved' :
+      membershipIcons[feedback] || feedback || membershipIcons[item.playlistStatus];
     const icon = symbol && symbol !== 'choose' ? `imgs/actions/playlist/${symbol}@2x.png` :
       keyIcon(kind, live ?? track, Boolean(live));
     const artwork = keyDisplay(item.settings) !== 'icon';

@@ -131,6 +131,7 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
         mode === 'choose' ? playlist?.status === 'choose' :
         mode === 'membership' ? ['present', 'absent', 'duplicate', 'unknown'].includes(playlist?.status) :
         mode === 'play' ? ['playing', 'requested'].includes(playlist?.status) :
+        mode === 'toggle' ? ['saved', 'removed', 'exists', 'requested', 'unknown', 'duplicate'].includes(playlist?.status) :
         mode === 'remove' ? ['removed', 'requested'].includes(playlist?.status) :
         ['requested', 'saved', 'exists'].includes(playlist?.status);
       if (!valid) return request.finish(false, 'delivery-uncertain');

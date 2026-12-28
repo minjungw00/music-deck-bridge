@@ -5,7 +5,7 @@
   const descriptor = Object.freeze({ protocolVersion: 1, minProtocolVersion: 1 });
   // Browser polls advertise independent features. Only a literal true opts in.
   const browserCapabilities = Object.freeze({
-    concurrent: true, strictTargets: true, repeat: true, shuffle: true, queueStartup: true, refreshPlayer: true, playlist: true, playlistActions: true, playlistMembership: true,
+    concurrent: true, strictTargets: true, repeat: true, shuffle: true, queueStartup: true, refreshPlayer: true, playlist: true, playlistActions: true, playlistMembership: true, playlistToggle: true,
   });
   function readBrowserCapabilities(peer) {
     return Object.fromEntries(Object.keys(browserCapabilities).map(key => [key, peer[key] === true]));

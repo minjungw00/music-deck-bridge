@@ -205,30 +205,93 @@
       }
     }
 
-    // Use an existing, unambiguous Music document. Never navigate a tab or
-    // open a chooser to check membership. A second player may own this tab.
+    // A read or toggle needs one existing, unambiguous playlist document.
+    async function playlistTab(id) {
+      const tabs = await musicTabs(chrome);
+      const matches = tabs?.filter(tab => {
+        if (!tab.url) return false;
+        const url = new URL(tab.url);
+        const lists = url.searchParams.getAll('list');
+        return url.pathname === '/playlist' && lists.length === 1 && lists[0] === id;
+      });
+      const tab = matches?.length === 1 && matches[0];
+      return tab && !tab.discarded && !tab.frozen && tab.status === 'complete' ? tab.id : null;
+    }
+
     let membershipRevision;
     async function readMembership(id, videoId) {
-      const find = async () => {
-        const tabs = await musicTabs(chrome);
-        const matches = tabs?.filter(tab => {
-          if (!tab.url) return false;
-          const url = new URL(tab.url);
-          const lists = url.searchParams.getAll('list');
-          return url.pathname === '/playlist' && lists.length === 1 && lists[0] === id;
-        });
-        const tab = matches?.length === 1 && matches[0];
-        return tab && !tab.discarded && !tab.frozen && tab.status === 'complete' ? tab.id : null;
-      };
-      const tabId = await find();
+      const tabId = await playlistTab(id);
       if (tabId == null) return 'unknown';
       const revision = membershipRevision ??= crypto.randomUUID();
       const [read] = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
         args: [{ type: 'playlist-membership', id, videoId, revision }],
       });
-      if (await find() !== tabId || revision !== membershipRevision) return 'unknown';
+      if (await playlistTab(id) !== tabId || revision !== membershipRevision) return 'unknown';
       return ['present', 'absent', 'duplicate'].includes(read?.result) ? read.result : 'unknown';
+    }
+
+    // Each document needs its own time origin and ticks, with the same
+    // command deadline. Never navigate the player to edit a second tab.
+    async function playlistPage(tabId, budget, deadline) {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] }, world: 'ISOLATED',
+        func: () => ({ ...window.__MUSIC_DECK_BRIDGE_BIND__?.(), originTime: performance.timeOrigin,
+          pageTicks: performance.now() }),
+      });
+      const binding = frame?.result;
+      if (!binding?.originTime) return;
+      const timing = budget.deadlines(deadline, binding.pageTicks);
+      const target = frame.documentId ? { tabId, documentIds: [frame.documentId] } : { tabId, frameIds: [0] };
+      async function invoke(request) {
+        const [response] = await chrome.scripting.executeScript({ target, world: 'MAIN',
+          func: root.MusicDeckPageControls.playerPlayback,
+          args: [{ ...request, originTime: binding.originTime, ...timing }] });
+        return response?.result;
+      }
+      return { tabId, pageId: binding.pageId, timing, invoke };
+    }
+
+    // Decide once from a fresh scan. A changed list or song cancels the
+    // prepared edit instead of reversing it or retrying a click.
+    async function togglePlaylist(player, request, budget, deadline, allowed, onAccepted) {
+      const { id } = request;
+      const sameSong = async () => (await player.invoke({ ...request, mode: 'membership', phase: 'verify' }))?.ok;
+      if (!await sameSong()) return;
+      const tabId = await playlistTab(id);
+      if (tabId == null) return { ok: true, status: 'unknown' };
+      const list = tabId === player.tabId ? player : await playlistPage(tabId, budget, deadline);
+      if (!list) return;
+      const inspect = () => list.invoke({ ...request, phase: 'inspect' });
+      const status = await inspect();
+      if (!['present', 'absent'].includes(status)) {
+        return { ok: true, status: status === 'duplicate' ? 'duplicate' : 'unknown' };
+      }
+      const remove = status === 'present';
+      const page = remove ? list : player;
+      const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
+        remote: remove && tabId !== player.tabId };
+      if (!await allowed(true) || !await sameSong()) return;
+      const prepared = await page.invoke({ ...edit, phase: 'prepare' });
+      if (!prepared?.ok || prepared.status !== 'ready') return;
+      let commit = false;
+      try {
+        if (await playlistTab(id) !== tabId || await inspect() !== status ||
+            !await allowed(true) || !await sameSong()) return;
+        membershipRevision = undefined;
+        commit = true;
+        const pending = page.invoke({ ...edit, phase: 'commit' });
+        onAccepted();
+        const result = await pending;
+        const valid = remove ? ['removed', 'requested'] : ['saved', 'exists', 'requested'];
+        if (!result?.ok || !valid.includes(result.status)) return;
+        // The edit has already been sent. Losing the tab now must not
+        // change its receipt or trigger a second click.
+        await list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
+        return result;
+      } finally {
+        if (!commit) await page.invoke({ ...edit, phase: 'cancel' }).catch(() => {});
+      }
     }
 
     // Only playlist playback can start without a live song. Edits must
@@ -236,8 +299,8 @@
     async function playlist(tab, command, diagnostic, allowed, budget, onAccepted) {
       const { mode, id } = command.playlist || {};
       const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
-      if (command.source !== 'deck' || !['choose', 'list', 'save', 'remove', 'play', 'membership'].includes(mode)) return false;
-      if (['save', 'remove', 'play', 'membership'].includes(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
+      if (command.source !== 'deck' || !['choose', 'list', 'save', 'remove', 'play', 'membership', 'toggle'].includes(mode)) return false;
+      if (['save', 'remove', 'play', 'membership', 'toggle'].includes(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
       if (mode === 'play' && !tab && command.preferredTabId == null && !command.pageId) {
         if (!await allowed(true)) return false;
         await chrome.tabs.create({ url: MUSIC_URL + 'watch?list=' + id });
@@ -247,25 +310,25 @@
       if (!tab || tab.discarded || tab.frozen || tab.status === 'loading') return false;
       if (mode !== 'play' && (!command.pageId || !command.trackEpoch || !videoId ||
           tab.id !== command.preferredTabId)) return false;
-      const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id, frameIds: [0] }, world: 'ISOLATED',
-        func: () => ({ ...window.__MUSIC_DECK_BRIDGE_BIND__?.(), originTime: performance.timeOrigin }),
-      });
-      const binding = frame?.result;
-      if (!binding?.originTime || (command.pageId && binding.pageId !== command.pageId)) return false;
-      const timing = budget.deadlines(Math.min(budget.expiresAt, budget.issued + dispatchBudget('playlist', mode)), binding.pageTicks);
+      const deadline = Math.min(budget.expiresAt, budget.issued + dispatchBudget('playlist', mode));
+      const player = await playlistPage(tab.id, budget, deadline);
+      if (!player || (command.pageId && player.pageId !== command.pageId)) return false;
       if (command.refreshPlayer) {
-        const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId: binding.pageId,
-          ...timing }, { frameId: 0 }).catch(() => null);
+        const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId: player.pageId,
+          ...player.timing }, { frameId: 0 }).catch(() => null);
         if (!refreshed?.ok) return false;
       }
       if (!await allowed(true)) return false;
-      const target = frame.documentId ? { tabId: tab.id, documentIds: [frame.documentId] } : { tabId: tab.id, frameIds: [0] };
-      const request = { type: 'playlist', mode, id, videoId, nonce: crypto.randomUUID(), originTime: binding.originTime, ...timing };
-      async function invoke(phase) {
-        const [response] = await chrome.scripting.executeScript({ target, world: 'MAIN',
-          func: root.MusicDeckPageControls.playerPlayback, args: [{ ...request, phase }] });
-        return response?.result;
+      const request = { type: 'playlist', mode, id, videoId, nonce: crypto.randomUUID() };
+      const invoke = phase => player.invoke({ ...request, phase });
+      if (mode === 'toggle') {
+        const result = await togglePlaylist(player, request, budget, deadline, allowed, onAccepted);
+        if (!result?.ok) {
+          diagnostic.reason = result?.reason || 'player-changed';
+          return false;
+        }
+        diagnostic.playlist = { status: result.status };
+        return true;
       }
       if (mode === 'membership') {
         onAccepted();

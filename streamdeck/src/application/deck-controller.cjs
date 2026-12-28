@@ -28,8 +28,9 @@ function createDeckController({ displayed, commands, session, ports, players, br
     if (!item || item.playlistBusy || actionName(item.action) !== kind) return;
     const { commands } = current();
     const selected = destination(item);
-    const mode = playlistModes.get(kind);
-    if (mode === 'save' || mode === 'remove') {
+    const toggle = kind === 'playlist' && selected?.id && item.settings.playlistToggle === true;
+    const mode = toggle ? 'toggle' : playlistModes.get(kind);
+    if (['save', 'remove', 'toggle'].includes(mode)) {
       monitor.invalidate(selected);
       for (const other of displayed.values()) {
         if (other.membership && (!selected || sameDestination(other.settings.playlistDestination, selected))) {

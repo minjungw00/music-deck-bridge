@@ -183,6 +183,32 @@ export function inspectShelf(pageId, videoId, onAligned) {
     currentTrackMatches: videoId ? counts.get(videoId) || 0 : null };
 }
 
+// A save from a different player tab can leave this document showing the
+// pre-click list. Until it catches up or reloads, don't repeat the edit.
+const unsettled = Symbol.for('music-deck-bridge.playlist-edits');
+
+export function expectPlaylistChange(id, videoId, before) {
+  if (window[unsettled]?.id !== id) window[unsettled] = { id, songs: new Map() };
+  window[unsettled].songs.set(videoId, before);
+}
+
+function membershipStatus(id, videoId, count) {
+  const status = count === 0 ? 'absent' : count === 1 ? 'present' : 'duplicate';
+  const edits = window[unsettled];
+  if (edits?.id === id) {
+    if (edits.songs.get(videoId) === status) return 'unknown';
+    edits.songs.delete(videoId);
+  }
+  return status;
+}
+
+export function inspectToggle(id, videoId) {
+  const lists = new URLSearchParams(location.search).getAll('list');
+  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return 'unknown';
+  const shelf = inspectShelf(id, videoId);
+  return shelf?.coverage === 'aligned' ? membershipStatus(id, videoId, shelf.currentTrackMatches) : 'unknown';
+}
+
 // Each playlist document keeps at most one verified index. It is only a
 // display hint. Neither a save nor a removal uses it to authorize a click.
 const membership = Symbol.for('music-deck-bridge.playlist-membership');
@@ -200,10 +226,7 @@ export function inspectMembership({ id, videoId, revision }) {
   let status = 'unknown';
   inspectShelf(id, videoId, ({ shelf, tracks, counts, rendered }) => {
     const started = ticks();
-    const lookup = video => {
-      const n = counts.get(video) || 0;
-      return n === 0 ? 'absent' : n === 1 ? 'present' : 'duplicate';
-    };
+    const lookup = video => membershipStatus(id, video, counts.get(video) || 0);
     const valid = () => {
       const data = model(shelf);
       const items = data?.contents;

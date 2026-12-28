@@ -5,7 +5,7 @@ const { actionName } = require('../domain/actions.cjs');
 const REFRESH_MS = 30000;
 
 function automatic(item) {
-  return actionName(item.action) === 'playlist' && item.settings.playlistAutoCheck === true &&
+  return actionName(item.action) === 'playlist' && (item.settings.playlistAutoCheck === true || item.settings.playlistToggle === true) &&
     Boolean(item.settings.playlistDestination?.id);
 }
 

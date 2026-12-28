@@ -96,7 +96,7 @@ test('real SDPI components localize their first rendered labels without changing
             checked: checkbox ? element.shadowRoot.querySelector('input').checked : undefined };
         });
       });
-      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 10);
+      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 11);
       const selects = await page.evaluate(async () => {
         const elements = [...document.querySelectorAll('sdpi-select')];
         await Promise.all(elements.map(element => element.items.taskComplete));
@@ -238,6 +238,8 @@ test('real SDPI components localize their first rendered labels without changing
         const destination = page.locator('#playlistDestination');
         const check = page.locator('#playlistCheck');
         const auto = page.locator('#playlistAutoCheck');
+        const toggle = page.locator('#playlistToggle');
+        assert.equal(await toggle.isVisible(), false);
         assert.equal(await auto.isVisible(), false);
         assert.equal(await check.isVisible(), false);
         assert.equal(await destination.inputValue(), '');
@@ -252,12 +254,23 @@ test('real SDPI components localize their first rendered labels without changing
         assert.deepEqual(change()?.payload, { ...settings, ...(dial && { playlistLibrary: library }), playlistDestination: {
           browser: 'chrome', name: '팝', id: 'PL_second',
         } });
+        assert.equal(await toggle.isVisible(), action === 'playlist');
         assert.equal(await auto.isVisible(), action === 'playlist');
         if (action === 'playlist') {
           await auto.locator('.checkable-symbol').click({ timeout: 2000 });
           const enabled = () => messages.slice(before).find(m => m.event === 'setSettings' && m.payload.playlistAutoCheck);
           for (let attempt = 0; attempt < 25 && !enabled(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
           assert.deepEqual(enabled()?.payload, { ...change().payload, playlistAutoCheck: true });
+          await toggle.locator('.checkable-symbol').click({ timeout: 2000 });
+          const toggled = () => messages.slice(before).find(m => m.event === 'setSettings' && m.payload.playlistToggle);
+          for (let attempt = 0; attempt < 25 && !toggled(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
+          assert.deepEqual(toggled()?.payload, { ...enabled().payload, playlistToggle: true });
+          assert.equal(await auto.isVisible(), false);
+          assert.equal(await page.locator('#playlistHint').isVisible(), false);
+          assert.equal(await page.locator('#playlistToggleHint').isVisible(), true);
+          await toggle.locator('.checkable-symbol').click({ timeout: 2000 });
+          assert.equal(await auto.isVisible(), true);
+          assert.equal(await auto.evaluate(element => element.value), true);
         }
         if (action === 'playlist' || action === 'playlistremove') {
           await check.click({ timeout: 2000 });

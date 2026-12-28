@@ -2373,3 +2373,27 @@ test('playlist membership reuses a complete index across songs and discards stal
   await page.evaluate(() => { history.replaceState(null, '', '/playlist?list=PL_other'); });
   assert.equal((await read())[0], 'unknown');
 });
+
+test('playlist toggle on the player page refuses a changed song or incomplete list through the final click', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-responsive-header-renderer><span class="second-subtitle" id="total">1 song</span></ytmusic-responsive-header-renderer>`);
+  });
+  const send = phase => page.evaluate(phase => run({ type: 'playlist', mode: 'remove', toggle: true,
+    phase, id: 'PL_first', videoId: 'aaaaaaaaaaa', nonce: 'test', dispatchBy: Date.now() + 1600 }), phase);
+  assert.equal((await send('prepare')).status, 'ready');
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await send('commit')).ok, false);
+  await page.evaluate(() => { song = 'aaaaaaaaaaa'; removeMenu.hidden = true; });
+  assert.equal((await send('prepare')).status, 'ready');
+  await page.evaluate(() => { total.textContent = '2 songs'; });
+  assert.equal((await send('commit')).ok, false);
+  await page.evaluate(() => { total.textContent = '1 song'; removeMenu.hidden = true; });
+  assert.equal((await send('prepare')).status, 'ready');
+  assert.equal((await send('commit')).status, 'removed');
+  assert.deepEqual(await page.evaluate(() => operations), ['remove:set-1']);
+});

@@ -1395,3 +1395,27 @@ test('membership needs explicit support, does not block edits and rejects edit r
   assert.equal(await edit, true);
   assert.equal(h.commands.lastError, '');
 });
+
+test('playlist toggle needs explicit support and never downgrades to save or retries a delivery', async () => {
+  const state = { pageId: 'page', trackEpoch: 'song', title: 'Song', playerTrackId: 'aaaaaaaaaaa', lastMediaSyncAt: 1000 };
+  const h = harness({ selected: ['7', state] });
+  Object.assign(h.session, { browser: 'chrome', online: true });
+  const sent = [];
+  const poll = playlistToggle => h.commands.listenBrowser({ reply: data => sent.push(...data.commands), onClose() {} },
+    { playlist: true, playlistActions: true, playlistMembership: true, playlistToggle,
+      strictTargets: true, concurrent: true, clientIds: [7] });
+  const press = () => h.commands.request('playlist', 0,
+    { playlist: { mode: 'toggle', browser: 'chrome', id: 'PL_check' } });
+  poll(false);
+  assert.equal(await press(), false);
+  assert.equal(h.commands.lastError, 'target-update-required');
+  assert.equal(sent.length, 0);
+  poll(true);
+  const edit = press();
+  assert.equal(await press(), false);
+  assert.equal(sent[0].playlist.mode, 'toggle');
+  h.commands.acknowledge(sent[0].id, true, undefined, false, undefined, { status: 'present' });
+  assert.equal(await edit, false);
+  poll(true);
+  assert.equal(sent.length, 1);
+});

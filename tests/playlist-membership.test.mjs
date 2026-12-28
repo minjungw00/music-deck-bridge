@@ -122,3 +122,28 @@ test('a checked Add key still saves, gives temporary feedback and forgets it on 
   await h.calls[4].finish('absent');
   assert.equal(h.paint().a, 'key');
 });
+
+test('toggle enables membership, serializes presses and shows the outcome without changing ordinary keys', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };
+  h.send('key', 'willAppear', { settings: { playlistDestination: preset, playlistToggle: true } });
+  h.paint();
+  assert.equal(h.calls[0].mode, 'membership');
+  await h.calls[0].finish('absent');
+  assert.equal(h.paint().key, 'key');
+  for (const [result, icon] of [['saved', 'saved'], ['removed', 'key'], ['duplicate', 'exists'], ['unknown', 'requested']]) {
+    const index = h.calls.length;
+    h.send('key', 'keyDown');
+    h.send('key', 'keyDown');
+    assert.equal(h.calls.length, index + 1);
+    assert.equal(h.calls[index].mode, 'toggle');
+    assert.equal(h.calls[index].id, preset.id);
+    await h.calls[index].finish(result);
+    assert.equal(h.paint().key, icon);
+  }
+  h.show('key', preset.id, false);
+  h.send('key', 'keyDown');
+  assert.equal(h.calls.at(-1).mode, 'save');
+  await h.calls.at(-1).finish('saved');
+});

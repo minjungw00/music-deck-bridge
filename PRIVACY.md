@@ -12,6 +12,8 @@ In 1.4.2-dev, **Load playlists** opens the YouTube Music chooser and sends eligi
 
 **Show membership automatically** is off by default. When enabled for a visible Add key, the plugin requests the same check on song changes and periodically while the song remains selected. Keys with the same destination share the result in memory. Only the preference is saved with the key. The plugin never uses the result to trigger an edit.
 
+**Toggle add and remove** is a separate per-key setting, off by default. It includes automatic display. A press checks the selected song and the complete playlist again. The extension uses the player's save menu for a missing song or the open playlist's row menu for a single match. Removal has no extra confirmation. The playlist document keeps the video ID and pre-edit state in memory to detect a list that has yet to update. The entry clears on observing a changed count category or reloading the page. No playlist entries are written to disk.
+
 Play sends the selected playlist ID to Music in the paired browser. Remove opens the selected playlist in the Music tab, may scroll to load more rows and checks the current song and its entry ID on the page before clicking the matching removal command. Music handles edits in the signed-in account. After a save or removal click, the extension briefly checks Music notifications for the result. Only a result code goes to the plugin. Notification text and playlist entry IDs stay on the page. These controls use no separate Google authorization or YouTube Data API credentials.
 
 ## Data used
