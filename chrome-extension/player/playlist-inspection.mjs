@@ -1,4 +1,4 @@
-import { adShowing, chooseControl, hidden, usable } from './dom.mjs';
+import { adShowing, chooseControl, compactClassic, disabled, hidden, usable } from './dom.mjs';
 import { ticks } from './timing.mjs';
 
 // Leave room in the worker's one-second inspection timeout for injection
@@ -24,6 +24,36 @@ export function currentVideo(state) {
   if (state.bar && state.videoId && state.videoTitle !== null && state.responseMatches && !adShowing()) {
     return state.videoId;
   }
+}
+
+export function playlistMenu(bar, videoId) {
+  const direct = chooseControl([...(bar?.querySelectorAll('ytmusic-menu-renderer.menu button, .menu[role="button"]') || [])]);
+  if (!videoId || !['hidden', 'missing'].includes(direct.status) || !compactClassic(bar)) return direct;
+  const layout = bar.closest('ytmusic-app-layout');
+  // The full mobile player exposes a separate menu next to the cover.
+  // The queue below it also has menus, sometimes for this very same song.
+  if (!layout) return direct;
+  const panels = visible(layout, 'ytmusic-player-page #main-panel > ytmusic-menu-renderer.context-menu-button');
+  if (panels.length > 1) return direct;
+  const folded = bar.querySelectorAll('.middle-controls-buttons > ytmusic-menu-renderer.menu');
+  const menu = panels[0] || (folded.length === 1 && folded[0]);
+  if (!menu) return direct;
+  const items = model(menu)?.items;
+  if (!Array.isArray(items)) return direct;
+  const saves = items.map(item => item?.menuNavigationItemRenderer?.navigationEndpoint?.addToPlaylistEndpoint).filter(Boolean);
+  if (saves.length !== 1 || saves[0].videoId !== videoId) return direct;
+  const buttons = [...menu.querySelectorAll('button')];
+  if (panels.length) return chooseControl(buttons);
+  // Only the classic mobile CSS fold is allowed to hide the trigger.
+  const [button] = buttons;
+  if (direct.count !== 1 || buttons.length !== 1 || disabled(button) ||
+      button.closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]') ||
+      getComputedStyle(menu).display !== 'none' || getComputedStyle(menu.parentElement).display !== 'none') return direct;
+  for (let node = button; node !== bar; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.visibility !== 'visible' || (style.display === 'none' && node !== menu && node !== menu.parentElement)) return direct;
+  }
+  return { status: 'enabled', button, count: 1 };
 }
 
 export function menuItems(menu) {
@@ -263,14 +293,12 @@ export function inspectMembership({ id, videoId, revision }) {
 }
 
 export function inspectPlaylist({ bar, ambiguous }, state) {
-  const menuButton = ambiguous ? 'ambiguous' : chooseControl([
-    ...(bar?.querySelectorAll('ytmusic-menu-renderer.menu button, .menu[role="button"]') || []),
-  ]).status;
+  const videoId = currentVideo(state);
+  const menuButton = ambiguous ? 'ambiguous' : playlistMenu(bar, videoId).status;
   const menus = visible(document, 'ytmusic-menu-popup-renderer');
   const dialogs = visible(document, 'ytmusic-add-to-playlist-renderer');
   const lists = location.pathname === '/playlist' ? new URLSearchParams(location.search).getAll('list') : [];
   const pageId = lists.length === 1 && validId(lists[0]) ? lists[0] : null;
-  const videoId = currentVideo(state);
   return { menuButton, menus: menus.length, dialogs: dialogs.length,
     ...(menus.length === 1 && inspectMenu(menus[0], videoId)),
     ...(dialogs.length === 1 && inspectChooser(dialogs[0], pageId)),

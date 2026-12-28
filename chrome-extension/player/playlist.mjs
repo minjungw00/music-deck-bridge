@@ -1,6 +1,6 @@
 import { chooseControl, usable } from './dom.mjs';
 import { currentVideo, inspectShelf, inspectToggle, expectPlaylistChange,
-  menuItems, model, playlistRows, visible } from './playlist-inspection.mjs';
+  menuItems, model, playlistMenu, playlistRows, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve } from './playlist-result.mjs';
@@ -146,7 +146,7 @@ export async function playlistAction(request) {
       ready = await prepareRemoval(task, request, waitFor, menus, valid) && valid();
       return ready ? { ok: true, status: 'ready' } : failure;
     }
-    const trigger = chooseControl([...bar.querySelectorAll('ytmusic-menu-renderer.menu button, .menu[role="button"]')]).button;
+    const trigger = playlistMenu(bar, videoId).button;
     if (!trigger) return failure;
     trigger.click();
     const menu = await waitFor(() => menus()[0]);

@@ -2191,6 +2191,63 @@ test('playlist inspection measures a large shelf and drops incomplete counts whe
   assert.equal(await page.evaluate(() => before === scrollY), true);
 });
 
+test('compact playlist controls recognize the mirrored player and only its current-song menu', async t => {
+  const { page, width } = await openPlayer(t);
+  await width(501);
+  await page.evaluate(installPlaylist);
+  await page.evaluate(() => {
+    const layout = document.createElement('ytmusic-app-layout');
+    layout.innerHTML = `<ytmusic-player-page><div id="main-panel">
+      <div id="movie_player"></div>
+      <ytmusic-menu-renderer class="context-menu-button"><button id="fullMenu">Options</button></ytmusic-menu-renderer>
+      <ytmusic-player-queue-item><ytmusic-menu-renderer class="menu"><button id="queueMenu">Queue</button></ytmusic-menu-renderer></ytmusic-player-queue-item>
+    </div></ytmusic-player-page>`;
+    document.body.append(layout);
+    layout.append(bar);
+    document.getElementById('movie_player').getVideoData = bar.playerApi.getVideoData;
+    document.getElementById('movie_player').getPlayerState = bar.playerApi.getPlayerState;
+    delete bar.playerApi;
+    bar.setAttribute('is-mweb-player-bar-modernization-enabled', '');
+    bar.insertAdjacentHTML('beforeend', '<button class="play-pause-button" id="play-pause-button-mweb">Play</button>');
+    actionsMenu.style.display = 'none';
+    const top = bar.cloneNode(true);
+    top.id = 'top-player-bar';
+    document.getElementById('main-panel').prepend(top);
+    window.mirrorTitle = top.querySelector('.title');
+    window.action = { videoId: song };
+    fullMenu.parentElement.data = { items: [{ menuNavigationItemRenderer: {
+      navigationEndpoint: { addToPlaylistEndpoint: action },
+    } }] };
+    fullMenu.onclick = () => { saveMenu.hidden = false; };
+    queueMenu.onclick = () => presses.push('queue');
+  });
+  const send = () => page.evaluate(() => run({ type: 'playlist', mode: 'list', phase: 'prepare',
+    nonce: 'compact', videoId: song, dispatchBy: Date.now() + 1500 }));
+  assert.equal((await page.evaluate(() => read())).trackConfirmed, true);
+  assert.equal((await send()).status, 'list');
+  await page.evaluate(() => { action.videoId = 'bbbbbbbbbbb'; });
+  assert.equal((await send()).reason, 'player-rejected');
+  await page.evaluate(() => { action.videoId = song; mirrorTitle.textContent = 'Other'; });
+  assert.equal((await send()).reason, 'player-changed');
+  await page.evaluate(() => { mirrorTitle.textContent = 'Song'; fullMenu.disabled = true; });
+  assert.equal((await send()).reason, 'player-rejected');
+  await page.evaluate(() => {
+    fullMenu.parentElement.hidden = true;
+    const menu = bar.querySelector('ytmusic-menu-renderer.menu');
+    const group = document.createElement('div');
+    group.className = 'middle-controls-buttons';
+    group.style.display = menu.style.display = 'none';
+    menu.data = fullMenu.parentElement.data;
+    menu.querySelector('button').style.display = '';
+    group.append(menu);
+    bar.append(group);
+  });
+  assert.equal((await send()).status, 'list');
+  await page.evaluate(() => { bar.querySelector('.middle-controls-buttons').inert = true; });
+  assert.equal((await send()).reason, 'player-rejected');
+  assert.deepEqual(await page.evaluate(() => presses), []);
+});
+
 test('playlist saves use a unique destination, reject stale selections and never retry', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);

@@ -22,7 +22,26 @@ export function resolveBar() {
   if (bars.length < 2) return { bar: bars[0], all, eligible: bars.length };
   const owners = bars.filter(bar => bar.querySelector('#movie_player') ||
     [...bar.querySelectorAll('video, audio')].some(media => media.readyState > 0));
+  if (!owners.length && bars.length === 2) {
+    const bar = compactMirrorOwner(bars);
+    if (bar) return { all, eligible: bars.length, bar };
+  }
   return { all, eligible: bars.length, ...(owners.length === 1 ? { bar: owners[0] } : { ambiguous: true }) };
+}
+
+// Music mounts a second copy of the compact bar inside the player page.
+// Only collapse this specific pair sharing one external player and layout.
+function compactMirrorOwner(bars) {
+  const top = bars.find(bar => bar.matches?.('ytmusic-player-bar#top-player-bar'));
+  const main = bars.find(bar => bar.matches?.('ytmusic-app-layout > ytmusic-player-bar:not(#top-player-bar)'));
+  const page = top?.closest('ytmusic-player-page');
+  if (!page || !main || page.closest('ytmusic-app-layout') !== main.parentElement ||
+      !compactClassic(top) || !compactClassic(main) || top.playerApi !== main.playerApi) return;
+  const movies = document.querySelectorAll('#movie_player');
+  if (movies.length !== 1 || !main.parentElement.contains(movies[0]) || movies[0].closest(barSelector)) return;
+  const { title, artist } = songLabels(main);
+  const mirror = songLabels(top);
+  if (title && title === mirror.title && artist === mirror.artist) return main;
 }
 
 export function inspectBar({ bar, all, eligible, ambiguous }) {
