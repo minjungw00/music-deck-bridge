@@ -6,8 +6,8 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | The installed build failed removal and gave inconsistent results when minimized. Revised page functions found the compact Save item and revalidated the removal target before the click. Full signed-in edits with the revision remain unverified. | Windows Chrome and its PWA, Virtual Stream Deck on `b06f962`, then non-writing PWA probes. |
-| [Playlist removal and playback fixtures](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. No signed-in edit or playback for these actions. |
+| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `8c70a42`, Add, duplicate prevention, toggle removal and playback worked in the PWA. Three removal timeouts had different outcomes. A hidden tab retained the song. | Windows Chrome and its PWA, Virtual Stream Deck, one private destination. |
+| [Playlist removal and playback fixtures](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. Physical dial operation remains unverified. |
 | [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The [key feedback tests](#december-29-playlist-feedback) distinguished a named save, a duplicate and an unconfirmed request. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
 | [Installed Windows build](#december-28-installed-windows-build) | All 34 traced commands succeeded. No automatic restart was observed for over a minute after pause in each browser. | Chrome app, minimized signed Firefox, Edge tab and a temporary Firefox miniplayer preview. The preview lacked rating buttons. |
@@ -51,6 +51,24 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 29 signed-in playlist toggle
 
+**Installed retest on `8c70a42` (1.4.2-dev).** After backup, four plugin files and six unpacked Chrome files changed. All 208 packaged files matched their respective builds in both the backup and the final installation. The CLI reported a restart but Stream Deck logged a developer-mode restriction. A normal app restart produced a new plugin process. After reloading the extension and PWA, the inspector showed both components connected without a new PIN.
+
+Windows UI Automation pressed three Virtual Stream Deck keys in a temporary profile. The private list started with one song. Every edit targeted the same second song. Results below use the site's rows after a fresh load, independently of key feedback.
+
+| Condition | Observed result |
+| --- | --- |
+| Maximized PWA showing the destination | Toggle saved once. The loaded page initially retained the old row count. After reload, Add without toggle showed the circled check and left exactly one probe. Toggle removed it and returned to plus. Play started the original song. |
+| PWA and a separate Chrome window on another display | With automatic tabs enabled, the first press opened a background list and changed unknown to plus. After saving, the check reverted to unknown. The tab still showed one row when selected. Reload showed two and restored the check. Toggle removed the probe. |
+| Narrow PWA (516 × 860 outer pixels) | With the player expanded, two quick presses gave an alert and no edit. Membership remained unknown after playback resumed. Collapsing the player restored plus. Two quick presses then saved exactly once. The separate Remove key navigated to the list and timed out, but the probe was gone. |
+| Restore minimized windows enabled | The minimized PWA reopened and saved once. With the separate Chrome list window minimized, toggle restored that window and removed the probe despite a timeout. |
+| Regular Chrome player and automatically opened inactive tab in the same window | After Add during playback, two membership queries reported one match. Toggle removal timed out. Activating the tab and reloading twice still showed the probe. The site's menu removed the verified probe row. |
+
+The three `command-timeout` results included two completed removals and one retained entry. Recheck the destination before retrying. The timing of the background refresh and the cause of the narrow player failure remain unresolved.
+
+The last reload showed only the original song. The maximized PWA was paused at 4/213 seconds. The temporary profile and test tabs were removed, the original virtual and physical profiles were reselected and the updated installation was retained. Playback history was left intact. All 44 local membership, inspector and rendering tests passed, including a three-choice dial fixture. This run did not exercise physical controls, multiple signed-in destinations, Firefox or Edge.
+
+**Earlier installed baseline and interim probes.**
+
 The installed Windows plugin bundle and unpacked Chrome extension files matched `b06f962` (1.4.2-dev). Windows UI Automation pressed Virtual Stream Deck keys in a temporary profile using the same private destination as the configured physical Add key. The original list contained one song. A different song served as the probe. Checks used the current-song key, membership query, on-screen key icons, plugin log and the site's own track rows. No physical key, Firefox or Edge was exercised in this run.
 
 | Condition | Observed result |
@@ -69,7 +87,7 @@ The installed Windows plugin bundle and unpacked Chrome extension files matched 
 
 **Follow-up on 1.4.2-dev.** In the signed-in Chrome PWA, opening a row menu made `ytmusic-app-layout` inert. Excluding rating buttons alone let preparation succeed but the final row check failed. With the captured layout used for read-only evidence, the same row, shelf, entry and removal action passed revalidation and the membership scan returned present. At 501 CSS pixels, Music could expose two compact bars and fold the regular menu. The revised trigger opened a visible Save item targeting the paused song. The probes left the original single track intact. The player was back at 4/213 seconds, paused, with the PWA maximized and DevTools closed.
 
-While the PWA stayed minimized, the menu had no rendered box after a 9-second observation budget. It appeared upon restoration. The worker now waits before opening a menu in a minimized edit window. The paired Chromium fixture simulates restoration, a slow menu spanning a status publication, an inert layout and a separate list tab. It checks single delivery and blocks stale repeats. The probe did not install the revision or press the final edit control on the account. Real saves, removals, key feedback and restoration timing still need an installed-build check.
+While the PWA stayed minimized, the menu had no rendered box after a 9-second observation budget. It appeared upon restoration. The worker now waits before opening a menu in a minimized edit window. The paired Chromium fixture simulates restoration, a slow menu spanning a status publication, an inert layout and a separate list tab. It checks single delivery and blocks stale repeats. The interim probe did not install the revision or press the final edit control on the account.
 
 Automated checks at `0b05a01` passed with 769 Node tests, 173 Chromium browser tests and 18 playlist-focused Firefox browser tests. Browser cases use local pages. Window restoration in the paired test uses simulated window state.
 
