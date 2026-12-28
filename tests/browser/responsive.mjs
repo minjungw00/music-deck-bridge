@@ -2426,6 +2426,26 @@ test('playlist play uses a list even with no current song and rejects arbitrary 
   assert.deepEqual(await page.evaluate(() => operations), ['play:PL_second', 'play:PL_first']);
 });
 
+test('playlist membership needs an explicit zero, matching empty shelf and no continuation for the first song', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-responsive-header-renderer><span class="second-subtitle" id="total">트랙 0개</span></ytmusic-responsive-header-renderer>
+      <ytmusic-playlist-shelf-renderer id="shelf" style="display:block"></ytmusic-playlist-shelf-renderer>`);
+    shelf.data = { playlistId: 'PL_first', contents: [] };
+  });
+  const read = () => page.evaluate(() => run({ type: 'playlist-membership',
+    id: 'PL_first', videoId: song, revision: 'empty' }));
+  assert.equal(await read(), 'absent');
+  await page.evaluate(() => { shelf.data.continuations = [{}]; });
+  assert.equal(await read(), 'unknown');
+  await page.evaluate(() => { delete shelf.data.continuations; total.textContent = ''; });
+  assert.equal(await read(), 'unknown');
+  await page.evaluate(() => { total.textContent = '0 songs'; shelf.data.playlistId = 'PL_other'; });
+  assert.equal(await read(), 'unknown');
+});
+
 test('playlist membership reuses a complete index across songs and discards stale or partial evidence', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(() => {

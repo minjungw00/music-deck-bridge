@@ -1034,9 +1034,10 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
     shelf.hidden = false;
     document.body.insertAdjacentHTML('beforeend', `
       <ytmusic-responsive-header-renderer><span class="second-subtitle" id="count">1 song</span></ytmusic-responsive-header-renderer>`);
+    const row = document.getElementById('trackRow');
     window.populate = (ids, total = ids.length) => {
-      const row = document.getElementById('trackRow');
-      shelf.replaceChildren(row);
+      shelf.replaceChildren();
+      if (ids.length) shelf.append(row);
       count.textContent = total + ' songs';
       shelf.data.contents = ids.map((videoId, index) => {
         const item = index ? document.createElement('ytmusic-responsive-list-item-renderer') : row;
@@ -1064,8 +1065,18 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
     await new Promise(resolve => setTimeout(resolve, 220));
     return result;
   };
-  await send('willAppear', { settings: { playlistToggle: true,
-    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' } } });
+  const playlistDestination = { browser: 'chrome', id: 'PL_first', name: 'Same title' };
+  await send('willAppear', { settings: { playlistAutoCheck: true, playlistDestination } });
+  assert.equal((await ack()).playlist?.status, 'present');
+  await send('keyDown');
+  assert.equal((await ack()).playlist?.status, 'exists');
+  await list.evaluate(() => populate(['aaaaaaaaaaa'], 100));
+  await send('keyDown');
+  assert.equal((await ack()).playlist?.status, 'exists');
+  assert.deepEqual(await source.evaluate(() => [presses, saveMenu.hidden, picker.hidden]), [[], true, true]);
+  await list.evaluate(() => populate(['aaaaaaaaaaa']));
+  await send('willDisappear');
+  await send('willAppear', { settings: { playlistToggle: true, playlistDestination } });
   assert.equal((await ack()).playlist?.status, 'present');
   await list.evaluate(() => { openRow.disabled = true; });
   await send('keyDown');
@@ -1082,7 +1093,7 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
   await press('unknown');
   assert.deepEqual(await list.evaluate(() => operations), []);
   assert.deepEqual(await source.evaluate(() => presses), []);
-  await list.evaluate(() => populate(['bbbbbbbbbbb']));
+  await list.evaluate(() => populate([]));
   await press('absent'); // Unknown becomes a plus, without adding.
   await list.evaluate(() => populate(['aaaaaaaaaaa']));
   await press('present'); // The plus must not remove a newly added song.

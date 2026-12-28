@@ -267,6 +267,16 @@
       return false;
     }
 
+    // Re-read the destination on Add, independently of the display cache.
+    // A missing document or unreadable shelf keeps the usual chooser checks.
+    async function alreadyListed(player, request, budget, deadline) {
+      const tabId = await playlistTab(request.id);
+      if (tabId == null) return false;
+      const list = tabId === player.tabId ? player : await playlistPage(tabId, budget, deadline);
+      return await list?.invoke({ ...request, mode: 'toggle', phase: 'contains' }) === true &&
+        await playlistTab(request.id) === tabId;
+    }
+
     // Decide once from a fresh scan. A changed list or song cancels the
     // prepared edit instead of reversing it or retrying a click.
     async function togglePlaylist(player, request, budget, deadline, allowed, onAccepted) {
@@ -364,15 +374,26 @@
       }
       if (mode === 'play' || mode === 'remove') onAccepted();
       if (mode === 'choose') membershipRevision = undefined;
+      if (mode === 'save' && await alreadyListed(player, request, budget, deadline)) {
+        if (!await allowed(true) || !(await player.invoke({ ...request, mode: 'membership', phase: 'verify' }))?.ok) return false;
+        diagnostic.playlist = { status: 'exists' };
+        return true;
+      }
       if (['save', 'remove'].includes(mode) && !await waitForWindow(tab.id, allowed)) {
         diagnostic.reason ||= budget.current() >= deadline ? 'command-timeout' : 'player-changed';
         return false;
       }
       let result = await invoke('prepare');
       if (['save', 'remove'].includes(mode) && result?.ok && result.status === 'ready') {
+        const exists = mode === 'save' && await alreadyListed(player, request, budget, deadline);
         if (!await allowed(true)) {
           await invoke('cancel').catch(() => {});
           return false;
+        }
+        if (exists) {
+          await invoke('cancel').catch(() => {});
+          diagnostic.playlist = { status: 'exists' };
+          return true;
         }
         // Keep unrelated controls responsive while the page waits for a toast.
         membershipRevision = undefined;

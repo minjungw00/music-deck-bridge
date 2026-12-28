@@ -1,5 +1,5 @@
 import { chooseControl, usable } from './dom.mjs';
-import { currentVideo, inspectShelf, inspectToggle, expectPlaylistChange,
+import { currentVideo, containsTrack, inspectToggle, expectPlaylistChange,
   menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
@@ -54,10 +54,7 @@ function destinations(dialog, videoId) {
 function alreadyAdded(choice, videoId, layout) {
   if (choice.data.containsSelectedVideos === 'ALL' || [choice.option, choice.button].some(node =>
     node.matches('[aria-checked="true"], [aria-pressed="true"]'))) return true;
-  const ids = new URLSearchParams(location.search).getAll('list');
-  if (location.pathname !== '/playlist' || ids.length !== 1 || ids[0] !== choice.id) return false;
-  const shelf = inspectShelf(choice.id, videoId, undefined, layout);
-  return shelf?.currentTrackMatches > 0 || shelf?.modelTrackMatches > 0;
+  return containsTrack(choice.id, videoId, layout);
 }
 
 function closeChooser(dialog) {
@@ -99,6 +96,7 @@ export async function playlistAction(request) {
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
   if (mode === 'toggle') {
+    if (phase === 'contains') return containsTrack(id, videoId);
     if (phase === 'inspect') return inspectToggle(id, videoId, previous?.nonce === nonce ? previous.layout : undefined);
     if (phase !== 'edited' || !['present', 'absent'].includes(request.before)) return failure;
     expectPlaylistChange(id, videoId, request.before);

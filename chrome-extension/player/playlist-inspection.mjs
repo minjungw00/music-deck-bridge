@@ -156,7 +156,7 @@ function declaredTrackCount(backdrop) {
     .filter(Boolean);
   if (matches.length !== 1) return null;
   const number = matches[0][1] || matches[0][2];
-  if (!/^(?:[1-9]\d{0,3}|[1-9],\d{3})$/.test(number)) return null;
+  if (!/^(?:0|[1-9]\d{0,3}|[1-9],\d{3})$/.test(number)) return null;
   const total = Number(number.replace(',', ''));
   return total <= maxTracks ? total : null;
 }
@@ -179,7 +179,7 @@ function inspectCoverage(shelf, tracks, videoId, backdrop) {
   let coverage = 'unknown';
   if (hasContinuation || (declaredTracks && (tracks.length < declaredTracks || ids?.length < declaredTracks))) {
     coverage = 'partial';
-  } else if (declaredTracks && data?.playlistId && contents?.length === declaredTracks &&
+  } else if (declaredTracks !== null && data?.playlistId && contents?.length === declaredTracks &&
       ids.length === declaredTracks && tracks.length === declaredTracks &&
       tracks.every((id, index) => id && id === ids[index])) {
     coverage = 'aligned';
@@ -247,6 +247,15 @@ export function inspectToggle(id, videoId, backdrop) {
   if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return 'unknown';
   const shelf = inspectShelf(id, videoId, undefined, backdrop);
   return shelf?.coverage === 'aligned' ? membershipStatus(id, videoId, shelf.currentTrackMatches) : 'unknown';
+}
+
+// A single positive match is enough to skip an Add, even in a long
+// playlist. Never infer absence or authorize removal from partial rows.
+export function containsTrack(id, videoId, backdrop) {
+  const lists = new URLSearchParams(location.search).getAll('list');
+  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return false;
+  const shelf = inspectShelf(id, videoId, undefined, backdrop);
+  return shelf?.currentTrackMatches > 0 || shelf?.modelTrackMatches > 0;
 }
 
 // Each playlist document keeps at most one verified index. It is only a
