@@ -239,7 +239,7 @@
       });
       chrome.tabs.onRemoved.addListener(tabId => managedLists.delete(tabId));
       chrome.tabs.onUpdated.addListener((tabId, change) => {
-        if (change.audible || (change.url && change.url !== managedLists.get(tabId))) managedLists.delete(tabId);
+        if (change.audible || (change.url && change.url !== managedLists.get(tabId)?.url)) managedLists.delete(tabId);
       });
     }
 
@@ -247,22 +247,47 @@
       if ((await playlistTabs(id))?.length !== 0 || !await allowed(true)) return;
       const url = MUSIC_URL + 'playlist?list=' + id;
       const tab = await chrome.tabs.create({ url, active: false });
-      if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, url);
+      if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
 
-    async function refreshManagedList(tabId, id) {
-      const url = MUSIC_URL + 'playlist?list=' + id;
-      if (managedLists.get(tabId) !== url) return;
-      const tab = await chrome.tabs.get(tabId);
-      if (managedLists.get(tabId) !== url || tab.url !== url || tab.active || tab.audible ||
-          tab.discarded || tab.frozen || tab.pendingUrl || tab.status !== 'complete') return;
-      await chrome.tabs.reload(tabId);
+    // The first load can still reflect the pre-edit server state. Retry
+    // only the read, once, on positive evidence of that exact stale state.
+    async function refreshManagedList(tabId, { id, videoId }, before) {
+      const owner = managedLists.get(tabId);
+      if (!owner || owner.url !== MUSIC_URL + 'playlist?list=' + id || owner.refreshing) return;
+      const owned = () => managedLists.get(tabId) === owner;
+      async function reload(bypassCache) {
+        if (!owned() || await playlistTab(id) !== tabId) return false;
+        const tab = await chrome.tabs.get(tabId);
+        if (!owned() || tab.url !== owner.url || tab.active || tab.audible ||
+            tab.discarded || tab.frozen || tab.pendingUrl || tab.status !== 'complete') return false;
+        await chrome.tabs.reload(tabId, { bypassCache });
+        return true;
+      }
+      owner.refreshing = videoId;
+      try {
+        await wait(500);
+        if (!await reload(false)) return;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          await wait(650);
+          if (!owned()) return;
+          const status = await Promise.race([readMembership(id, videoId, owner), wait(1100)]);
+          if (!status) return;
+          if (status === 'unknown') continue;
+          if (status === before) await reload(true);
+          return;
+        }
+      } finally {
+        delete owner.refreshing;
+      }
     }
 
     let membershipRevision;
-    async function readMembership(id, videoId) {
+    async function readMembership(id, videoId, refreshing) {
       const tabId = await playlistTab(id);
       if (tabId == null) return 'unknown';
+      const owner = managedLists.get(tabId);
+      if (refreshing ? owner !== refreshing : owner?.refreshing === videoId) return 'unknown';
       const revision = membershipRevision ??= crypto.randomUUID();
       const [read] = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
@@ -401,6 +426,7 @@
         if (options.manageTab === true) await openMissingList(id, allowed);
         return { ok: true, status: 'unknown' };
       }
+      if (managedLists.get(tabId)?.refreshing) return { ok: true, status: 'unknown' };
       const list = tabId === player.tabId ? player : await playlistPage(tabId, budget, deadline);
       if (!list) return;
       const inspect = () => list.invoke({ ...request, phase: 'inspect' });
@@ -425,9 +451,10 @@
       if (!result?.ok || !valid.includes(result.status)) return { ok: false, reason: 'delivery-uncertain' };
       // The edit has already been sent. Losing the tab now must not
       // change its receipt or trigger a second click.
-      await list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
+      const guard = list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
+      await Promise.race([guard, wait(250)]);
       if (options.manageTab === true && tabId !== player.tabId && result.status !== 'requested') {
-        await refreshManagedList(tabId, id).catch(() => {});
+        void refreshManagedList(tabId, request, status).catch(() => {});
       }
       return result;
     }

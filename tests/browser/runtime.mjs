@@ -1077,6 +1077,11 @@ test('opted-in playlist key opens only on press, restores once, and refreshes on
   await Promise.all([ack('removed'), reloaded]);
   assert.deepEqual(await worker.evaluate(() => restores), [{ state: 'normal' }]);
   assert.equal(browser.pages().filter(page => page.url() === url).length, 1);
+  // Simulate a first read that predates the removal. No new input may
+  // be needed for recovery and a second write must never occur.
+  const refreshed = list.waitForEvent('domcontentloaded', { timeout: 8000 });
+  await setup();
+  await refreshed;
   await setup();
   await list.bringToFront();
   await source.bringToFront();

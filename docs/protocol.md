@@ -98,7 +98,7 @@ A Deck `playlist` command with `mode: "toggle"` requires `guardedPlaylistToggle:
 
 The receipt is `saved`, `removed`, `exists` or `requested` for the normal edit paths. A mismatched `present` or `absent` refreshes the key without an edit. A `duplicate` or `unknown` status also means no edit was attempted. A change during preparation can fail the command.
 
-Only an explicit key press with `manageTab: true` on a toggle may open a missing destination in an inactive tab. Opening a tab ends that press without editing. The worker may refresh that tab after a confirmed edit until the user activates it, navigation changes its URL or the worker loses ownership.
+Only an explicit key press with `manageTab: true` on a toggle may open a missing destination in an inactive tab. Opening a tab ends that press without editing. The worker may refresh that tab after a confirmed edit until the user activates it, navigation changes its URL or the worker loses ownership. If a complete scan still reports the pre-edit membership, the worker may reload once more without repeating the edit.
 
 With `restoreWindow: true`, a preset save, remove or toggle may restore the minimized edit window once. With `switchTab: true`, a remove key or a toggle showing present may temporarily select the destination tab within its window if Music stalls opening the row menu. The command keeps the same pending menu and revalidates before committing. The worker restores the previous tab unless the user changes tabs or the destination moves or navigates. All three options default to false per key.
 
