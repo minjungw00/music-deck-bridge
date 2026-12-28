@@ -60,6 +60,7 @@
       try {
         if (await pairedToken() !== token) return;
         await post('/browser-result', { token, id: command.id, ok,
+          ...(ok && diagnostic.playlist && { playlist: diagnostic.playlist }),
           ...(ok && diagnostic.queueReordered && { queueReordered: true }),
           ...(!ok && { reason: diagnostic.reason, controlIssue: diagnostic.controlIssue }) });
       } finally {

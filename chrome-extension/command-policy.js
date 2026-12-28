@@ -15,7 +15,7 @@
   // A popup may still display a snapshot from before a track or queue
   // change. Preserve any extra identity supplied with that input.
   function targetFields(type, player) {
-    if (isRatingCommand(type)) return {
+    if (isRatingCommand(type) || type === 'playlist') return {
       ...(player?.playerTrackId && { playerTrackId: player.playerTrackId }),
       ...(player?.trackEpoch && { trackEpoch: player.trackEpoch }),
     };
@@ -52,7 +52,7 @@
   // The content script can request explicit Play on startup. Only Toggle
   // is exposed to the Deck and popup as a play/pause input.
   const isPlaybackCommand = type => type === 'play' || transport.includes(type) || isQueueControl(type);
-  const isBrowserCommand = type => type === 'open' || playerCommands.has(type);
+  const isBrowserCommand = type => type === 'open' || type === 'playlist' || playerCommands.has(type);
   const isLegacyCommand = type => legacyCommands.has(type);
   function isPopupCommand(type, amount) {
     if (type === 'volume_delta') return Number.isInteger(amount) && amount !== 0 && Math.abs(amount) <= 100;
@@ -63,7 +63,8 @@
 
   // Limits apply to dispatch on an existing player. Confirmation and cold
   // startup have independent deadlines.
-  const dispatchBudget = type => isVolumeCommand(type) ? 1000 : 2000;
+  // Opening the playlist chooser also waits for Music to load the account's lists.
+  const dispatchBudget = type => type === 'playlist' ? 4500 : isVolumeCommand(type) ? 1000 : 2000;
   const canRestoreTab = type => transport.includes(type) || isVolumeCommand(type);
   // Only Open may choose a window for the user. A control needs a unique
   // candidate or affirmative evidence linking it to the captured player.

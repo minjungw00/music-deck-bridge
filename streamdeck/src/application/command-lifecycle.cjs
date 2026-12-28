@@ -122,9 +122,16 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
     });
     if (watch) watchDeliveryGap(request, cold);
   }
-  function acknowledge(id, ok, reason, queueReordered, issue) {
+  function acknowledge(id, ok, reason, queueReordered, issue, playlist) {
     const request = pending.get(id) ?? detached.get(id);
     if (!request || !['delivered', 'detached'].includes(request.state)) return;
+    if (request.type === 'playlist' && ok === true && request.state === 'delivered') {
+      const mode = request.playlist.mode;
+      const valid = mode === 'list' ? playlist?.status === 'list' && Array.isArray(playlist.options) :
+        mode === 'choose' ? playlist?.status === 'choose' : ['requested', 'exists'].includes(playlist?.status);
+      if (!valid) return request.finish(false, 'delivery-uncertain');
+      request.onPlaylist?.(playlist);
+    }
     if (request.type === 'shuffle' && ok === true && queueReordered === true) request.result.queueReordered = true;
     if (ok !== true) request.issue = controlIssue(issue);
     request.finish(ok === true, reason);

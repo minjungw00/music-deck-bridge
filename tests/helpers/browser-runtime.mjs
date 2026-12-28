@@ -72,8 +72,8 @@ export async function createRuntime(t) {
           repeatMode: state.repeatMode, shuffleEnabled: state.shuffleEnabled, positionSeconds: state.positionSeconds });
       }
       if (url.endsWith('/browser-result')) {
-        const { ok, reason } = JSON.parse(options.body);
-        acknowledgments.push({ ok, reason, legacyPollsStarted });
+        const { ok, reason, playlist } = JSON.parse(options.body);
+        acknowledgments.push({ ok, reason, legacyPollsStarted, ...(playlist && { playlist }) });
       }
       const response = await original(url, options);
       if (url.endsWith('/sync') && response.ok) {

@@ -70,5 +70,9 @@
   "io.github.minjungw00.musicdeckbridge.shuffle": {
     "Name": "Aleatorio",
     "Tooltip": "Mezcla la cola actual de YouTube Music."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlist": {
+    "Name": "Añadir a una lista",
+    "Tooltip": "Guardar la canción actual en la lista elegida o abrir el selector."
   }
 }

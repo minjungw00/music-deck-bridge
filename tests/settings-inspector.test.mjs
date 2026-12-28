@@ -19,7 +19,7 @@ function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying',
     .map(([, value, textContent]) => ({ value, textContent }));
   elems.guideBrowser.value = elems.guideBrowser.options[0].value;
   const end = { id: 'scripts' };
-  const sections = ['keyArtworkSection', 'trackSection', 'dialSection', 'volumeSection', 'connectionSection'].map(id => elems[id]).concat(end);
+  const sections = ['keyArtworkSection', 'playlistSection', 'trackSection', 'dialSection', 'volumeSection', 'connectionSection'].map(id => elems[id]).concat(end);
   Object.defineProperty(elems.connectionSection, 'nextElementSibling', {
     get: () => sections[sections.indexOf(elems.connectionSection) + 1],
   });
@@ -71,7 +71,7 @@ test('uses bundled official SDPI components in dark style and locale-aware label
 });
 
 test('each action can generate a PIN, with real connection-state messages', async()=>{
-  for (const name of ['nowplaying','toggle','prev','next','mute','volumeup','volumedown','volume','trackdial','open','like','dislike','repeat','shuffle']) {
+  for (const name of ['nowplaying','toggle','prev','next','mute','volumeup','volumedown','volume','trackdial','open','like','dislike','repeat','shuffle','playlist']) {
     const pi=makeInspector('io.github.minjungw00.musicdeckbridge.'+name); await pi.ready();
     pi.elems.generatePin.listeners.click();await pi.ready();
     assert.equal(pi.calls.at(-1).payload.type,'generate-pin');
@@ -555,4 +555,25 @@ test('a browser override applies to one PIN without changing the guide or contro
   assert.equal(pinOptions.open, false);
   generatePin.listeners.click();
   assert.deepEqual({ ...pi.calls.at(-1).payload }, { type: 'generate-pin' });
+});
+
+test('playlist destinations are configured per key with the browser and ID, even for equal names', async () => {
+  const pi = makeInspector('io.github.minjungw00.musicdeckbridge.playlist');
+  await pi.ready();
+  const { playlistDestination: select, playlistRefresh, playlistSection } = pi.elems;
+  assert.equal(playlistSection.classList.hidden, false);
+  assert.equal(pi.calls.length, 1);
+  playlistRefresh.listeners.click();
+  assert.equal(pi.calls.at(-1).payload.type, 'playlist-options');
+  pi.subscribers.connection({ payload: { type: 'playlist-options', browser: 'chrome', ok: true,
+    options: [{ name: '가요', id: 'PL_first' }, { name: '가요', id: 'PL_second' }] } });
+  assert.notEqual(select.options[1].textContent, select.options[2].textContent);
+  select.value = select.options[2].value;
+  await select.listeners.change();
+  assert.equal(pi.calls.at(-1).settings.customFlag, true);
+  assert.equal(pi.calls.at(-1).settings.playlistDestination.id, 'PL_second');
+  assert.equal(pi.calls.at(-1).settings.playlistDestination.browser, 'chrome');
+  select.value = '';
+  await select.listeners.change();
+  assert.equal(pi.calls.at(-1).settings.playlistDestination, null);
 });

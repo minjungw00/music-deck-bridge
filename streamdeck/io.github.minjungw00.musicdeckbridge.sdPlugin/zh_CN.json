@@ -70,5 +70,9 @@
   "io.github.minjungw00.musicdeckbridge.shuffle": {
     "Name": "随机播放",
     "Tooltip": "打乱当前 YouTube Music 播放队列。"
+  },
+  "io.github.minjungw00.musicdeckbridge.playlist": {
+    "Name": "添加到播放列表",
+    "Tooltip": "将当前歌曲保存到指定的播放列表或打开选择窗口。"
   }
 }

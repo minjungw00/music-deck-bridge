@@ -205,6 +205,65 @@
       }
     }
 
+    // This command has no startup, wake, legacy delivery or retry path.
+    // Recheck the live Deck binding before the only possible write.
+    async function playlist(tab, command, diagnostic, allowed, budget) {
+      const { mode, id } = command.playlist || {};
+      const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
+      if (command.source !== 'deck' || !command.pageId || !command.trackEpoch || !videoId ||
+          !['choose', 'list', 'save'].includes(mode) || (mode === 'save' && !normalizePlaylistId(id)) ||
+          tab?.id !== command.preferredTabId || tab.discarded || tab.frozen || tab.status === 'loading') return false;
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id, frameIds: [0] }, world: 'ISOLATED',
+        func: () => ({ ...window.__MUSIC_DECK_BRIDGE_BIND__?.(), originTime: performance.timeOrigin }),
+      });
+      const binding = frame?.result;
+      if (binding?.pageId !== command.pageId || !binding.originTime) return false;
+      const timing = budget.deadlines(Math.min(budget.expiresAt, budget.issued + dispatchBudget('playlist')), binding.pageTicks);
+      if (command.refreshPlayer) {
+        const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId: binding.pageId,
+          ...timing }, { frameId: 0 }).catch(() => null);
+        if (!refreshed?.ok) return false;
+      }
+      if (!await allowed(true)) return false;
+      const target = frame.documentId ? { tabId: tab.id, documentIds: [frame.documentId] } : { tabId: tab.id, frameIds: [0] };
+      const request = { type: 'playlist', mode, id, videoId, nonce: crypto.randomUUID(), originTime: binding.originTime, ...timing };
+      async function invoke(phase) {
+        const [response] = await chrome.scripting.executeScript({ target, world: 'MAIN',
+          func: root.MusicDeckPageControls.playerPlayback, args: [{ ...request, phase }] });
+        return response?.result;
+      }
+      let result = await invoke('prepare');
+      if (mode === 'save' && result?.ok && result.status === 'ready') {
+        if (!await allowed(true)) {
+          await invoke('cancel').catch(() => {});
+          return false;
+        }
+        result = await invoke('commit');
+      }
+      if (!result?.ok) {
+        diagnostic.reason = ['player-changed', 'command-timeout'].includes(result?.reason) ? result.reason : 'player-rejected';
+        return false;
+      }
+      if (mode === 'list' && result.status === 'list' && Array.isArray(result.options)) {
+        const options = [];
+        // Bound the UTF-8 payload below the local bridge's request limit.
+        let bytes = 0;
+        for (const row of result.options) {
+          if (!normalizePlaylistId(row?.id) || !row.id.startsWith('PL') || typeof row.name !== 'string') continue;
+          const item = { id: row.id, name: row.name.slice(0, 120) };
+          bytes += new TextEncoder().encode(JSON.stringify(item)).length + 1;
+          if (bytes > 13000) break;
+          options.push(item);
+        }
+        diagnostic.playlist = { status: 'list', options, truncated: options.length < result.options.length };
+      } else if (mode === 'choose' && result.status === 'choose' ||
+          mode === 'save' && ['requested', 'exists'].includes(result.status)) {
+        diagnostic.playlist = { status: result.status };
+      } else return false;
+      return true;
+    }
+
     async function execute({ command, stillPaired, diagnostic, onAccepted, budget, slot }) {
       const { current, deadlines, issued, expiresAt } = budget;
       const start = current();
@@ -269,6 +328,11 @@
       }
       if (decision.error === 'player-changed') return changedDocument();
       if (decision.error) return reportFailure(decision.error);
+      if (command.type === 'playlist') {
+        deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
+        slot.delivering = true;
+        return playlist(tab, command, diagnostic, allowed, budget);
+      }
       if (savedDeck && slot.target.tabId != null && slot.target.tabId !== tab?.id) return changedDocument();
       if (tab) slot.target.tabId = tab.id;
       let savedArtist;

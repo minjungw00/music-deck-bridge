@@ -172,7 +172,12 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
         item.keyArtwork = null;
       }
     }
-    if (hideTitle || artwork) writeTitle(context, item, '');
+    if (kind === 'playlist') {
+      const label = item.settings.playlistDestination?.name;
+      const title = item.playlistFeedback ? tr('playlist_' + item.playlistFeedback) :
+        typeof label === 'string' ? ellipsis(label, 9) : '';
+      writeTitle(context, item, title);
+    } else if (hideTitle || artwork) writeTitle(context, item, '');
     else if (item.albumMode) writeTitle(context, item, undefined);
     item.albumMode = artwork;
     return frame?.expiresAt ?? Infinity;

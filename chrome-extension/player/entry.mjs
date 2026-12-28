@@ -1,3 +1,4 @@
+import { playlistAction } from './playlist.mjs';
 import { inspectPlaylist } from './playlist-inspection.mjs';
 import { pageNow } from './timing.mjs';
 import { resolveBar, inspectBar } from './dom.mjs';
@@ -25,6 +26,7 @@ export async function execute(request) {
     return { ok: false, reason: 'player-changed', diagnostic: { documentChanged: true } };
   }
   if (dispatchBy && pageNow(request.pageClock) >= dispatchBy) return { ok: false, reason: 'command-timeout' };
+  if (type === 'playlist') return playlistAction(request);
   if (type === 'rating-result') return checkRatingResult(player, request.identity);
   if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, request.identity, request);
   if (type === 'state' || type === 'inspect') return playerSnapshot(player, type === 'inspect', request.inspectPlaylist);

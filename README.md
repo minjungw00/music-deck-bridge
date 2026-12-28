@@ -10,6 +10,8 @@ The Chrome extension controls YouTube Music in a regular Chrome tab or in the ap
 
 **1.4.1** detects the browser during PIN pairing and supports the centered YouTube Music player bar. It pairs Chrome, Edge, Brave, Vivaldi, Opera and Firefox independently. Choose **Control browser** in any Stream Deck action to switch all keys and dials together. Each toolbar popup controls its own browser. Use the Chromium ZIP for Chromium browsers and a signed XPI for Firefox. [Installation](docs/installation.en.md#method-2-github-releases) · [Verification scope](docs/verification/runtime.md#december-23-browser-compatibility)
 
+**1.4.2-dev** adds a [playlist key](docs/troubleshooting.md#playlist-key). It can request one save even when Music does not show whether the song is already in the playlist. [재생목록 버튼 설정과 중복 주의사항](docs/troubleshooting.md#playlist-key)
+
 ## Installation
 
 **Install the Stream Deck plugin from [Elgato Marketplace](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) and the Chrome extension from [Chrome Web Store](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca).** Add both components, then complete PIN pairing. No separate Node.js, npm or Python installation is needed: Stream Deck provides the plugin runtime. Prebuilt packages are also available from [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest).

@@ -33,12 +33,12 @@ test('browser polls opt into individual capabilities regardless of the build lab
   const released = { concurrent: true, repeat: true, shuffle: true, queueStartup: true };
   for (const extensionVersion of ['1.3.0', '1.4.0-dev', '9.9.9']) {
     const peer = { ...released, extensionVersion, strictTargets: 'true', refreshPlayer: 1, token: 'private' };
-    assert.deepEqual(protocol.readBrowserCapabilities(peer), { ...released, strictTargets: false, refreshPlayer: false });
+    assert.deepEqual(protocol.readBrowserCapabilities(peer), { ...released, strictTargets: false, refreshPlayer: false, playlist: false });
     assert.deepEqual(protocol.readBrowserCapabilities({ ...peer, refreshPlayer: true }),
-      { ...released, strictTargets: false, refreshPlayer: true });
+      { ...released, strictTargets: false, refreshPlayer: true, playlist: false });
   }
   assert.deepEqual(protocol.readBrowserCapabilities(protocol.browserCapabilities),
-    { ...released, strictTargets: true, refreshPlayer: true });
+    { ...released, strictTargets: true, refreshPlayer: true, playlist: true });
 });
 
 test('malformed explicit protocol metadata never falls back to legacy compatibility', () => {

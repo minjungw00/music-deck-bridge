@@ -2,6 +2,14 @@
 (function (root) {
   root.MusicDeckInspectorStrings = {
   "en": {
+    "playlistRow": "Playlist",
+    "playlistRefresh": "Load playlists",
+    "playlistChoose": "Choose in YouTube Music",
+    "playlistHint": "Load with a song open. If membership is unknown, the key requests one save and may create a duplicate.",
+    "playlistLoading": "Loading…",
+    "playlistFailed": "Open a song in YouTube Music, close any menus and try again.",
+    "playlistEmpty": "No eligible playlists found.",
+    "playlistPartial": "Only part of the list is shown.",
     "siteAccessRecovered": "Site access confirmed since then",
     "siteAccessRequired": "In the browser’s extensions menu, allow Music Deck Bridge to always access music.youtube.com. Then try again.",
     "controlHidden": "This control is hidden. Widen the YouTube Music window.",
@@ -127,6 +135,14 @@
     "linkedGapInvalid": "Enter a whole percent from 0 to 100 for each gap."
   },
   "ko": {
+    "playlistRow": "재생목록",
+    "playlistRefresh": "재생목록 불러오기",
+    "playlistChoose": "YouTube Music에서 직접 선택",
+    "playlistHint": "곡을 연 상태에서 목록을 불러오세요. 등록 여부를 확인할 수 없으면 한 번 저장을 요청하므로 중복될 수 있습니다.",
+    "playlistLoading": "불러오는 중…",
+    "playlistFailed": "YouTube Music에서 곡을 열고 메뉴를 닫은 뒤 다시 시도하세요.",
+    "playlistEmpty": "추가할 수 있는 재생목록이 없습니다.",
+    "playlistPartial": "일부 목록만 표시됩니다.",
     "siteAccessRecovered": "이후 사이트 접근 권한 확인",
     "siteAccessRequired": "브라우저의 확장 프로그램 메뉴에서 Music Deck Bridge가 music.youtube.com에 항상 접근하도록 허용한 뒤 다시 시도하세요.",
     "controlHidden": "버튼이 숨겨져 있습니다. YouTube Music 창을 넓혀 주세요.",
@@ -252,6 +268,14 @@
     "linkedGapInvalid": "가로·세로 간격에 0~100 사이의 정수를 입력하세요."
   },
   "zh_CN": {
+    "playlistRow": "播放列表",
+    "playlistRefresh": "加载播放列表",
+    "playlistChoose": "在 YouTube Music 中选择",
+    "playlistHint": "先打开歌曲再加载列表。若无法确认是否已添加，将发送一次保存请求，可能导致重复。",
+    "playlistLoading": "正在加载…",
+    "playlistFailed": "请打开歌曲并关闭菜单，然后重试。",
+    "playlistEmpty": "没有可用的播放列表。",
+    "playlistPartial": "仅显示部分列表。",
     "siteAccessRecovered": "已确认后续网站访问权限",
     "siteAccessRequired": "请在浏览器的扩展菜单中允许 Music Deck Bridge 始终访问 music.youtube.com，然后重试。",
     "controlHidden": "此按钮已隐藏。请加宽 YouTube Music 窗口。",
@@ -377,6 +401,14 @@
     "linkedGapInvalid": "每个间距请输入 0 到 100 之间的整数。"
   },
   "zh_TW": {
+    "playlistRow": "播放清單",
+    "playlistRefresh": "載入播放清單",
+    "playlistChoose": "在 YouTube Music 選擇",
+    "playlistHint": "先開啟歌曲再載入清單。若無法確認是否已加入，會送出一次儲存要求，可能造成重複。",
+    "playlistLoading": "載入中…",
+    "playlistFailed": "請開啟歌曲並關閉選單，然後再試一次。",
+    "playlistEmpty": "沒有可用的播放清單。",
+    "playlistPartial": "僅顯示部分清單。",
     "siteAccessRecovered": "已確認後續網站存取權限",
     "siteAccessRequired": "請在瀏覽器的擴充功能選單中允許 Music Deck Bridge 一律存取 music.youtube.com，然後再試一次。",
     "controlHidden": "這個按鈕已隱藏。請加寬 YouTube Music 視窗。",
@@ -502,6 +534,14 @@
     "linkedGapInvalid": "每個間距請輸入 0 到 100 之間的整數。"
   },
   "ja": {
+    "playlistRow": "プレイリスト",
+    "playlistRefresh": "リストを読み込む",
+    "playlistChoose": "YouTube Music で選択",
+    "playlistHint": "曲を開いて読み込んでください。登録状況が不明な場合は保存を1回リクエストするため、重複することがあります。",
+    "playlistLoading": "読み込み中…",
+    "playlistFailed": "曲を開いてメニューを閉じ、再試行してください。",
+    "playlistEmpty": "対象となるリストがありません。",
+    "playlistPartial": "一部のみ表示しています。",
     "siteAccessRecovered": "その後、サイトへのアクセス権を確認済み",
     "siteAccessRequired": "ブラウザーの拡張機能メニューで Music Deck Bridge に music.youtube.com へのアクセスを常に許可してから、再試行してください。",
     "controlHidden": "ボタンが非表示です。YouTube Music のウィンドウを広げてください。",
@@ -627,6 +667,14 @@
     "linkedGapInvalid": "それぞれの間隔に 0～100 の整数を入力してください。"
   },
   "es": {
+    "playlistRow": "Lista",
+    "playlistRefresh": "Cargar listas",
+    "playlistChoose": "Elegir en YouTube Music",
+    "playlistHint": "Abre una canción para cargar las listas. Si no se puede comprobar si ya está, se enviará una solicitud que podría duplicarla.",
+    "playlistLoading": "Cargando…",
+    "playlistFailed": "Abre una canción, cierra los menús y vuelve a intentarlo.",
+    "playlistEmpty": "No hay listas compatibles.",
+    "playlistPartial": "Solo se muestra una parte.",
     "siteAccessRecovered": "Se confirmó el acceso al sitio posteriormente",
     "siteAccessRequired": "En el menú de extensiones del navegador, permite que Music Deck Bridge acceda siempre a music.youtube.com y vuelve a intentarlo.",
     "controlHidden": "El botón está oculto. Amplía la ventana de YouTube Music.",
@@ -752,6 +800,14 @@
     "linkedGapInvalid": "Introduce un porcentaje entero entre 0 y 100 para cada separación."
   },
   "fr": {
+    "playlistRow": "Playlist",
+    "playlistRefresh": "Charger les playlists",
+    "playlistChoose": "Choisir dans YouTube Music",
+    "playlistHint": "Ouvrez un titre pour charger les playlists. Si sa présence est inconnue, une demande est envoyée et peut créer un doublon.",
+    "playlistLoading": "Chargement…",
+    "playlistFailed": "Ouvrez un titre, fermez les menus et réessayez.",
+    "playlistEmpty": "Aucune playlist compatible.",
+    "playlistPartial": "Liste partielle.",
     "siteAccessRecovered": "Accès au site confirmé depuis",
     "siteAccessRequired": "Dans le menu des extensions du navigateur, autorisez Music Deck Bridge à toujours accéder à music.youtube.com, puis réessayez.",
     "controlHidden": "Ce bouton est masqué. Élargissez la fenêtre YouTube Music.",
@@ -877,6 +933,14 @@
     "linkedGapInvalid": "Saisissez un pourcentage entier de 0 à 100 pour chaque écart."
   },
   "de": {
+    "playlistRow": "Playlist",
+    "playlistRefresh": "Playlists laden",
+    "playlistChoose": "In YouTube Music auswählen",
+    "playlistHint": "Zum Laden einen Titel öffnen. Bei unbekanntem Status wird einmal gespeichert. Duplikate sind möglich.",
+    "playlistLoading": "Wird geladen…",
+    "playlistFailed": "Titel öffnen, Menüs schließen und erneut versuchen.",
+    "playlistEmpty": "Keine geeigneten Playlists gefunden.",
+    "playlistPartial": "Nur ein Teil wird angezeigt.",
     "siteAccessRecovered": "Websitezugriff inzwischen bestätigt",
     "siteAccessRequired": "Erlaube Music Deck Bridge im Erweiterungsmenü des Browsers immer den Zugriff auf music.youtube.com und versuche es erneut.",
     "controlHidden": "Dieses Steuerelement ist ausgeblendet. Verbreitere das YouTube Music-Fenster.",

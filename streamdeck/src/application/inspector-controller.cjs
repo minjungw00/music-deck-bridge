@@ -95,6 +95,24 @@ function createInspectorController({ displayed, current, browsers, ports, output
     // Stream Deck's property inspector is the only source of this event.
     if (!action?.startsWith(PLUGIN_ID + '.')) return;
     const request = payload?.type;
+    if (request === 'playlist-options' && actionName(action) === 'playlist') {
+      const item = displayed.get(context);
+      if (!item || item.action !== action) return;
+      const { commands, session } = current();
+      const browser = session.access.browser;
+      let list;
+      void commands.request('playlist', 0, {
+        playlist: { mode: 'list' }, onPlaylist: result => { list = result; },
+      }).then(ok => {
+        if (displayed.get(context) !== item) return;
+        const valid = ok && list && commands === current().commands && browser === session.access.browser;
+        output.send({ event: 'sendToPropertyInspector', context, payload: {
+          type: 'playlist-options', browser, ok: Boolean(valid), truncated: valid && list.truncated,
+          options: valid ? list.options : [],
+        } });
+      });
+      return;
+    }
     if (request === 'open-extension-store') {
       if (typeof payload.browser === 'string') void handleStoreRequest(context, payload.browser);
       return;

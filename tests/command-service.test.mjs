@@ -1311,3 +1311,39 @@ test('only a bounded restriction on the matching failed command overrides its in
     assert.equal(history.latest.controlIssue, expected);
   }
 });
+
+test('playlist requests require a live paired destination and never launch, overlap or retry a save', async () => {
+  const state = { pageId: 'page', trackEpoch: 'song', title: 'Song', playerTrackId: 'aaaaaaaaaaa', lastMediaSyncAt: 1000 };
+  const h = harness({ selected: ['7', state] });
+  const save = (browser = 'chrome') => h.commands.request('playlist', 0,
+    { playlist: { mode: 'save', browser, id: 'PL_second' } });
+  Object.assign(h.session, { browser: 'chrome', online: true });
+  const legacy = h.channel();
+  assert.equal(await save(), false);
+  assert.equal(legacy.replies.length, 0);
+  const sent = [];
+  const poll = () => h.commands.listenBrowser({ reply: data => sent.push(...data.commands), onClose() {} },
+    { playlist: true, strictTargets: true, concurrent: true, clientIds: [7], refreshPlayer: true });
+  poll();
+  assert.equal(await save('firefox'), false);
+  h.session.paired = false;
+  assert.equal(await save(), false);
+  h.session.paired = true;
+  h.select(null);
+  assert.equal(await save(), false);
+  h.select(['7', { ...state, retainedPlayerId: true }]);
+  assert.equal(await save(), false);
+  assert.equal(sent.length, 0);
+  h.select(['7', state]);
+  const result = save();
+  assert.equal(await save(), false);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].playerTrackId, state.playerTrackId);
+  assert.equal(sent[0].trackEpoch, state.trackEpoch);
+  assert.equal(sent[0].playlist.id, 'PL_second');
+  poll();
+  await h.advance(6001);
+  assert.equal(await result, false);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(h.launches, []);
+});

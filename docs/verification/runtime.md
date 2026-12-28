@@ -6,7 +6,7 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Playlist saving](#december-28-playlist-saving) | A private list held one track after a second selection and reload. The temporary list was deleted. | Signed-in Chrome via Windows accessibility controls. Firefox chooser unconfirmed. Development diagnostics tested separately on local pages. |
+| [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The development key requested one save for an unknown match and skipped known matches on local pages. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
 | [Installed Windows build](#december-28-installed-windows-build) | All 34 traced commands succeeded. No automatic restart was observed for over a minute after pause in each browser. | Chrome app, minimized signed Firefox, Edge tab and a temporary Firefox miniplayer preview. The preview lacked rating buttons. |
 | [Background dial and clock corrections](#december-28-background-dial-and-clock-corrections) | All 13 physical dial adjustments succeeded after the fix. The Chrome app previously lost the third step in both directions. | Signed-in Chrome app and minimized Firefox tab. Clock steps and timer throttling reproduced separately in fixtures. |
@@ -95,7 +95,9 @@ With 5,000 synthetic rows already rendered, the final runs including the test ro
 
 All 753 Node tests and 10 Firefox playlist tests passed. In the first Chromium run a saved volume command returned `player-changed` before the stale URL fixture reached its injection checkpoint. That test passed alone and all 161 tests passed on the unchanged rerun. The cause remains unknown.
 
-**Decision.** Keep writes disabled. A hidden tab's zero matches cannot exclude a later batch. The tested scrolling method cannot reliably verify an entire playlist without foreground interaction. A one-key save still needs a fresh membership check for the intended account and playlist and a final check of the song and destination.
+**Development key.** The earlier probe remains read-only. A hidden tab's zero matches cannot exclude a later batch. The key now skips positive matches from the chooser or loaded destination page and allows one click when membership is unknown. It never confirms a duplicate override. A request does not prove server acceptance.
+
+The paired Chromium fixture loaded same-title playlists through the extension worker, selected the configured ID once and opened the manual chooser after clearing the preset. Page fixtures covered ambiguous IDs, known membership, a partial destination shelf, a changed song, user input and repeated delivery. In a separate offline check, saved Music UI components rendered two synthetic playlists in Chromium and Firefox. Clicks were intercepted locally. Signed-in operation of the new key, minimized windows and physical Stream Deck input remain unverified.
 
 ### December 28 volume dial follow-up
 

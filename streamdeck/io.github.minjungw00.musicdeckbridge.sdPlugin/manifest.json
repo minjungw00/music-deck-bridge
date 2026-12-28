@@ -248,6 +248,24 @@
         }
       ],
       "Tooltip": "Shuffle the current YouTube Music queue."
+    },
+    {
+      "Name": "Add to Playlist",
+      "UUID": "io.github.minjungw00.musicdeckbridge.playlist",
+      "Icon": "imgs/actions/playlist/icon",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/actions/playlist/key",
+          "TitleAlignment": "bottom",
+          "FontSize": 10,
+          "ShowTitle": true
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Save the current song to a preset playlist or open the YouTube Music chooser."
     }
   ],
   "Author": "minjungw00",

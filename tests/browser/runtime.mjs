@@ -1,3 +1,4 @@
+import { installPlaylist } from '../helpers/playlist.mjs';
 import { installMiniPlayer } from '../helpers/music-page.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -917,3 +918,32 @@ for (const mini of [false, true]) {
     }
   });
 }
+
+test('paired playlist key sends one request for a live song through the bundled bridge', async t => {
+  const { browser, bridge, worker, token, watch, origin, postEvent, selectedTrack } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.evaluate(installPlaylist);
+  await until(selectedTrack, 'live player');
+  await until(() => worker.evaluate(async token => (await post('/status', { token })).player?.trackEpoch, token), 'song confirmed');
+  const event = (event, payload) => bridge.post('/__test/event', { token, event: {
+    event, context: 'playlist', action: 'io.github.minjungw00.musicdeckbridge.playlist', payload,
+  } }, { origin });
+  await page.waitForFunction(() => ready && cued);
+  await event('willAppear', { settings: { playlistDestination: { browser: 'chrome', id: 'PL_second', name: 'Same title' } } });
+  await event('sendToPlugin', { type: 'playlist-options' });
+  const list = await until(() => worker.evaluate(() => acknowledgments[0]), 'playlist options');
+  assert.deepEqual(list.playlist, { status: 'list', truncated: false, options: [
+    { id: 'PL_first', name: 'Same title' }, { id: 'PL_second', name: 'Same title' },
+  ] });
+  assert.deepEqual(await page.evaluate(() => presses), []);
+  await postEvent('playlist');
+  const ack = await until(() => worker.evaluate(() => acknowledgments[1]), 'playlist ACK');
+  assert.equal(ack.ok, true, JSON.stringify(ack));
+  assert.equal(ack.playlist.status, 'requested');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
+  await event('didReceiveSettings', { settings: {} });
+  await postEvent('playlist');
+  await until(() => page.evaluate(() => !picker.hidden), 'manual chooser');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
+});

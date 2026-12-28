@@ -2,6 +2,11 @@
 const { resolve: resolveLanguage } = require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/language.js');
 const STRINGS = {
   "ko": {
+    "playlist_working": "…",
+    "playlist_requested": "요청함",
+    "playlist_exists": "이미 있음",
+    "playlist_choose": "직접 선택",
+    "playlist_failed": "실패",
     "unavailable": "연결 안 됨",
     "offline": "오프라인",
     "pause": "일시정지",
@@ -13,6 +18,11 @@ const STRINGS = {
     "dislike": "싫어요"
   },
   "en": {
+    "playlist_working": "…",
+    "playlist_requested": "Sent",
+    "playlist_exists": "In list",
+    "playlist_choose": "Choose",
+    "playlist_failed": "Failed",
     "unavailable": "Disconnected",
     "offline": "Offline",
     "pause": "Pause",
@@ -24,6 +34,11 @@ const STRINGS = {
     "dislike": "Dislike"
   },
   "zh_CN": {
+    "playlist_working": "…",
+    "playlist_requested": "已请求",
+    "playlist_exists": "已存在",
+    "playlist_choose": "选择",
+    "playlist_failed": "失败",
     "unavailable": "未连接",
     "offline": "离线",
     "pause": "暂停",
@@ -35,6 +50,11 @@ const STRINGS = {
     "dislike": "不喜欢"
   },
   "zh_TW": {
+    "playlist_working": "…",
+    "playlist_requested": "已送出",
+    "playlist_exists": "已加入",
+    "playlist_choose": "選擇",
+    "playlist_failed": "失敗",
     "unavailable": "未連線",
     "offline": "離線",
     "pause": "暫停",
@@ -46,6 +66,11 @@ const STRINGS = {
     "dislike": "不喜歡"
   },
   "ja": {
+    "playlist_working": "…",
+    "playlist_requested": "送信済み",
+    "playlist_exists": "登録済み",
+    "playlist_choose": "選択",
+    "playlist_failed": "失敗",
     "unavailable": "未接続",
     "offline": "オフライン",
     "pause": "一時停止",
@@ -57,6 +82,11 @@ const STRINGS = {
     "dislike": "低評価"
   },
   "es": {
+    "playlist_working": "…",
+    "playlist_requested": "Enviado",
+    "playlist_exists": "Ya está",
+    "playlist_choose": "Elegir",
+    "playlist_failed": "Error",
     "unavailable": "Sin conexión",
     "offline": "Desconectado",
     "pause": "Pausar",
@@ -68,6 +98,11 @@ const STRINGS = {
     "dislike": "No me gusta"
   },
   "fr": {
+    "playlist_working": "…",
+    "playlist_requested": "Envoyé",
+    "playlist_exists": "Présent",
+    "playlist_choose": "Choisir",
+    "playlist_failed": "Échec",
     "unavailable": "Non connecté",
     "offline": "Hors ligne",
     "pause": "Pause",
@@ -79,6 +114,11 @@ const STRINGS = {
     "dislike": "Je n’aime pas"
   },
   "de": {
+    "playlist_working": "…",
+    "playlist_requested": "Gesendet",
+    "playlist_exists": "Vorhanden",
+    "playlist_choose": "Wählen",
+    "playlist_failed": "Fehler",
     "unavailable": "Nicht verbunden",
     "offline": "Offline",
     "pause": "Pause",

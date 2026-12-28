@@ -17,12 +17,12 @@
     #pinOutput:empty { display: none; }
     .inline { display: flex; align-items: center; gap: 8px; }
     .connection-actions { flex-wrap: wrap; align-items: flex-start; }
-    #guideBrowser, #targetBrowser, #pinBrowser {
+    #guideBrowser, #targetBrowser, #pinBrowser, #playlistDestination {
       background: #414141; color: #eee; border: 1px solid #595959; border-radius: 3px;
       height: 28px; padding: 0 4px; font: inherit; min-width: 0; flex: 1 0 120px;
     }
     /* SDPI uses a 95px label and a 241px control column. */
-    #targetBrowser, #guideRow .connection-actions { width: min(100%, 100vw - 103px); }
+    #targetBrowser, #playlistDestination, #guideRow .connection-actions { width: min(100%, 100vw - 103px); }
     /* Reserve the same space for browsers without a store listing. */
     #installExtension[inert] { visibility: hidden; }
     @media (max-width: 343px) {
@@ -118,6 +118,16 @@
       <p id="linkedGapHint" class="hint">Enter the gap as a percentage of a key's width or height. Use 0 to leave gaps out.</p>
       <p id="linkedGapError" class="hint hidden" role="status"></p>
     </div>
+  </section>
+  <section id="playlistSection" class="hidden">
+    <sdpi-item id="playlistRow" label="Playlist">
+      <select id="playlistDestination" aria-describedby="playlistHint"></select>
+    </sdpi-item>
+    <sdpi-item>
+      <sdpi-button id="playlistRefresh">Load playlists</sdpi-button>
+    </sdpi-item>
+    <div class="hint" id="playlistHint"></div>
+    <div class="status" role="status" id="playlistStatus"></div>
   </section>
   <section id="trackSection" class="hidden">
     <sdpi-item id="keyTitleRow" label="Song name">

@@ -8,11 +8,11 @@ const maxTracks = 5000;
 
 // A snapshot of UI the tester opened. A popup can belong to another song
 // or library row. None of these observations authorizes a click.
-function visible(root, selector) {
+export function visible(root, selector) {
   return [...root.querySelectorAll(selector)].filter(node => !hidden(node));
 }
 
-const model = element => element.polymerController?.data ?? element.data;
+export const model = element => element.polymerController?.data ?? element.data;
 const validId = value => typeof value === 'string' && /^[\w-]{1,180}$/.test(value);
 
 function label(item) {
@@ -20,16 +20,21 @@ function label(item) {
     item.textContent || '').trim().replace(/\s+/g, ' ');
 }
 
-function currentVideo(state) {
+export function currentVideo(state) {
   if (state.bar && state.videoId && state.videoTitle !== null && state.responseMatches && !adShowing()) {
     return state.videoId;
   }
 }
 
-function inspectMenu(menu, videoId) {
+export function menuItems(menu) {
   // In Korean the queue label also contains "재생목록에 추가".
   const items = visible(menu, 'ytmusic-menu-service-item-renderer, ytmusic-menu-navigation-item-renderer').filter(usable);
   const save = items.filter(item => ['재생목록에 저장', 'Save to playlist', 'Add to playlist'].includes(label(item)));
+  return { items, save };
+}
+
+function inspectMenu(menu, videoId) {
+  const { items, save } = menuItems(menu);
   const queue = items.filter(item => ['현재 재생목록에 추가', 'Add to queue'].includes(label(item)));
   const summary = { saveItems: save.length, queueItems: queue.length,
     saveTarget: save.length > 1 ? 'ambiguous' : 'unknown' };
@@ -65,19 +70,24 @@ function frequencies(ids) {
   return counts;
 }
 
-function inspectChooser(dialog, pageId) {
+export function playlistRows(dialog) {
   const options = visible(dialog, 'ytmusic-playlist-add-to-option-renderer');
   const rows = options.map(option => {
     const data = model(option);
-    return { data, ...identity([data?.playlistId, option.data?.playlistId,
+    return { option, data, ...identity([data?.playlistId, option.data?.playlistId,
       option.getAttribute('playlist-id'), option.getAttribute('data-playlist-id'), ...linkIds(option, '/playlist', 'list')]) };
   });
   const ids = frequencies(rows.map(row => row.id));
   const playlists = model(dialog)?.playlists;
   const listed = Array.isArray(playlists) ?
     frequencies(playlists.map(item => item?.playlistAddToOptionRenderer?.playlistId)) : null;
+  const linked = id => ids.get(id) === 1 && listed?.get(id) === 1;
+  return { options, rows, ids, playlists, listed, linked };
+}
+
+function inspectChooser(dialog, pageId) {
+  const { options, rows, ids, playlists, listed, linked } = playlistRows(dialog);
   const selector = '[aria-checked="true"], [aria-checked="false"], [aria-pressed="true"], [aria-pressed="false"]';
-  const linked = id => ids.get(id) === 1 && listed.get(id) === 1;
   return {
     options: options.length,
     listedOptions: listed ? playlists.length : null,
@@ -134,7 +144,7 @@ function inspectCoverage(shelf, tracks, videoId) {
     modelTrackMatches: videoId && ids ? ids.filter(id => id === videoId).length : null };
 }
 
-function inspectShelf(pageId, videoId) {
+export function inspectShelf(pageId, videoId) {
   const start = ticks();
   const stopped = scanStopped => ({ scanStopped, coverage: 'unknown', scanMs: Math.round(ticks() - start) });
   const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');

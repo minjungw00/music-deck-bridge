@@ -1,3 +1,4 @@
+import { installPlaylist } from '../helpers/playlist.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, firefox } from 'playwright';
@@ -2188,4 +2189,57 @@ test('playlist inspection measures a large shelf and drops incomplete counts whe
   });
   assert.equal((await inspect()).scanStopped, 'size');
   assert.equal(await page.evaluate(() => before === scrollY), true);
+});
+
+test('playlist saves use a unique destination, reject stale selections and never retry', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist);
+  const send = (mode, phase = 'prepare') => page.evaluate(([mode, phase]) => run({
+    type: 'playlist', mode, phase, nonce: 'one', videoId: 'aaaaaaaaaaa', id: 'PL_second', dispatchBy: Date.now() + 2000,
+  }), [mode, phase]);
+  const res = await send('list');
+  assert.deepEqual(res.options, [
+    { id: 'PL_first', name: 'Same title' }, { id: 'PL_second', name: 'Same title' },
+  ]);
+  assert.equal((await send('save')).status, 'ready');
+  assert.equal((await send('save', 'commit')).status, 'requested');
+  assert.equal((await send('save', 'commit')).ok, false);
+  await page.evaluate(() => { rows[1].data.containsSelectedVideos = 'ALL'; });
+  assert.equal((await send('save')).status, 'ready');
+  assert.equal((await send('save', 'commit')).status, 'exists');
+  await page.evaluate(() => { delete rows[1].data.containsSelectedVideos; });
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_second');
+    const shelf = document.createElement('ytmusic-playlist-shelf-renderer');
+    shelf.innerHTML = '<ytmusic-responsive-list-item-renderer><a href="/watch?v=aaaaaaaaaaa">Song</a></ytmusic-responsive-list-item-renderer>';
+    shelf.data = { playlistId: 'PL_second', continuations: [{}] };
+    document.body.append(shelf);
+  });
+  assert.equal((await send('save')).status, 'ready');
+  assert.equal((await send('save', 'commit')).status, 'exists');
+  await page.evaluate(() => { history.replaceState(null, '', '/'); });
+  assert.equal((await send('save')).status, 'ready');
+  await page.evaluate(() => {
+    rows[1].data.addToPlaylistServiceEndpoint = {
+      playlistEditEndpoint: { playlistId: 'PL_second', actions: [{ addedVideoId: 'bbbbbbbbbbb' }] },
+    };
+  });
+  assert.equal((await send('save', 'commit')).ok, false);
+  await page.evaluate(() => { delete rows[1].data.addToPlaylistServiceEndpoint; picker.hidden = true; });
+  assert.equal((await send('save')).status, 'ready');
+  await page.keyboard.press('Tab');
+  assert.equal((await send('save', 'commit')).ok, false);
+  assert.equal(await page.evaluate(() => picker.hidden), false);
+  await page.evaluate(() => { picker.hidden = true; });
+  assert.equal((await send('save')).status, 'ready');
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await send('save', 'commit')).ok, false);
+  await page.evaluate(() => { song = 'aaaaaaaaaaa'; rows[0].data.playlistId = 'PL_second'; });
+  assert.equal((await send('save')).ok, false);
+  await page.evaluate(() => { rows[0].data.playlistId = 'PL_first'; });
+  assert.equal((await send('choose')).status, 'choose');
+  assert.equal((await send('save')).ok, false);
+  await page.evaluate(() => { picker.hidden = true; saveItem.data.navigationEndpoint.addToPlaylistEndpoint.videoId = 'bbbbbbbbbbb'; });
+  assert.equal((await send('save')).ok, false);
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
 });

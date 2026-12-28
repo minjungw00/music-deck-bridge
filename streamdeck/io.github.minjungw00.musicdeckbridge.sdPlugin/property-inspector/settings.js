@@ -13,6 +13,58 @@ let portIsDirty = false;
 let volumeKey = false;
 let currentTrackKey = false;
 let queueKey = '';
+let playlistChoices = [];
+let playlistBrowser = '';
+let playlistTimeout;
+
+function renderPlaylists() {
+  const saved = editor.settings.playlistDestination;
+  const select = $('playlistDestination');
+  const choices = playlistChoices.slice();
+  if (saved?.id && (saved.browser !== playlistBrowser || !choices.some(row => row.id === saved.id))) {
+    choices.unshift(saved);
+  }
+  select.replaceChildren(...[null, ...choices].map(row => {
+    const option = document.createElement('option');
+    option.value = row ? JSON.stringify([row.browser || playlistBrowser, row.id]) : '';
+    const repeated = row && choices.some(other => other !== row && other.name === row.name);
+    option.textContent = row ? row.name + (repeated ? ' · ' + row.id.slice(-6) : '') : t('playlistChoose');
+    return option;
+  }));
+  select.value = saved?.id ? JSON.stringify([saved.browser, saved.id]) : '';
+}
+
+function receivePlaylists(payload) {
+  clearTimeout(playlistTimeout);
+  $('playlistRefresh').disabled = false;
+  playlistBrowser = payload.browser;
+  playlistChoices = payload.ok ? payload.options.filter(row =>
+    typeof row?.name === 'string' && /^PL[\w-]{1,178}$/.test(row.id)) : [];
+  renderPlaylists();
+  $('playlistStatus').textContent = !payload.ok ? t('playlistFailed') : payload.truncated ?
+    t('playlistPartial') : playlistChoices.length ? '' : t('playlistEmpty');
+}
+
+$('playlistRefresh').addEventListener('click', () => {
+  if (!connectedToHost || controlKey !== 'playlist' || $('playlistRefresh').disabled) return;
+  $('playlistRefresh').disabled = true;
+  $('playlistStatus').textContent = t('playlistLoading');
+  playlistTimeout = setTimeout(() => receivePlaylists({ ok: false }), 8000);
+  void requestConnection('playlist-options');
+});
+$('playlistDestination').addEventListener('change', async () => {
+  const value = $('playlistDestination').value;
+  const row = playlistChoices.find(item => JSON.stringify([playlistBrowser, item.id]) === value);
+  if (value && !row) return;
+  const playlistDestination = row ? { id: row.id, name: row.name, browser: playlistBrowser } : null;
+  try {
+    await client.setSettings({ ...editor.settings, playlistDestination });
+    editor.receive({ playlistDestination });
+  } catch {
+    renderPlaylists();
+    $('playlistStatus').textContent = t('playlistFailed');
+  }
+});
 let controlKey = '';
 const connectionSection = $('connectionSection');
 const connectionEnd = connectionSection.nextElementSibling;
@@ -46,6 +98,10 @@ function setLabel(id, value) {
 function localize() {
   document.documentElement.lang = MusicDeckLanguage.html(language);
   document.title = `Music Deck Bridge – ${t('settingsTitle')}`;
+  setLabel('playlistRow', t('playlistRow'));
+  $('playlistDestination').setAttribute('aria-label', t('playlistRow'));
+  $('playlistRefresh').textContent = t('playlistRefresh');
+  $('playlistHint').textContent = t('playlistHint');
   setLabel('keyDisplayRow', t('keyDisplay'));
   $('optKeyIcon').textContent = t('keyDisplayIcon');
   $('optKeyArtwork').textContent = t('dialArtwork');
@@ -375,6 +431,7 @@ async function requestConnection(type='get-connection', fields = {}) {
 }
 client.sendToPropertyInspector.subscribe(msg => {
   if (msg.payload?.type === 'store-result' && !msg.payload.ok) storeFailed(msg.payload.browser);
+  if (msg.payload?.type === 'playlist-options' && controlKey === 'playlist') receivePlaylists(msg.payload);
   if (msg.payload?.type === 'connection') {
     showConnection(msg.payload);
     linkedArtwork.receive(msg.payload);
@@ -394,6 +451,7 @@ client.sendToPropertyInspector.subscribe(msg => {
 client.didReceiveSettings.subscribe(msg => {
   // Native range is manually synchronized; sdpi-select persists titleMode/dialDisplay.
   editor.receive(msg.payload?.settings);
+  if (controlKey === 'playlist') renderPlaylists();
   updateVolumeFeedbackOptions(editor.settings.volumeShowValue !== false);
   updateArtworkOptions(editor.settings.dialDisplay || 'info', editor.settings.artworkShowTitle === true, editor.settings.artworkShowArtist === true);
   updateKeyArtworkOptions(msg.payload?.settings || {});
@@ -451,6 +509,11 @@ void (async () => {
     }
     queueKey = action.endsWith('.repeat') ? 'repeat' : action.endsWith('.shuffle') ? 'shuffle' : '';
     localize();
+    if (controlKey === 'playlist') {
+      document.body.insertBefore($('playlistSection'), $('keyArtworkSection'));
+      $('playlistSection').classList.remove('hidden');
+      renderPlaylists();
+    }
     if (action && !action.endsWith('.volume') && !action.endsWith('.trackdial')) $('keyArtworkSection').classList.remove('hidden');
     if (action.endsWith('.trackdial')) $('dialSection').classList.remove('hidden');
     if (volumeKey || action.endsWith('.volume')) $('volumeSection').classList.remove('hidden');

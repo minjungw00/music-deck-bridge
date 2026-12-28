@@ -13,7 +13,7 @@ function createBrowserLaunch({ getSession, launch, log, setTimeout, clearTimeout
       // still outstanding. The grace timer owns launch until that gap ends.
       if (request.state !== 'queued') return false;
       if (expired(request)) continue;
-      if (!request.target.popup && (request.target.queueStartup || !isQueueControl(request.type))) needed = true;
+      if (request.type !== 'playlist' && !request.target.popup && (request.target.queueStartup || !isQueueControl(request.type))) needed = true;
     }
     return needed;
   }

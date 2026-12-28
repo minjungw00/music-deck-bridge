@@ -34,6 +34,14 @@ test('real SDPI components localize their first rendered labels without changing
       if (event.event === 'getSettings') socket.send(JSON.stringify({ event: 'didReceiveSettings',
         action: fixture.action, context: fixture.context, device: fixture.device, payload: { settings: fixture.settings } }));
       if (event.event === 'sendToPlugin') {
+        if (event.payload.type === 'playlist-options') {
+          socket.send(JSON.stringify({ event: 'sendToPropertyInspector', payload: {
+            type: 'playlist-options', ok: true, browser: 'chrome', options: [
+              { id: 'PL_first', name: '가요' }, { id: 'PL_second', name: '팝' },
+            ],
+          } }));
+          return;
+        }
         if (event.payload.type === 'generate-pin') fixture.pinBrowser = event.payload.browser;
         if (event.payload.type === 'select-browser') fixture.browser = event.payload.browser;
         if (event.payload.type === 'clear-deck-failure' && event.payload.id === 17) fixture.cleared = true;
@@ -48,7 +56,8 @@ test('real SDPI components localize their first rendered labels without changing
     });
   });
   for (const language of supported) for (const settings of language === 'ko' ? [{}, saved, legacyTrack] : [{}, saved]) {
-    for (const action of ['nowplaying', 'trackdial', 'volumeup', 'volumedown']) {
+    for (const action of ['nowplaying', 'trackdial', 'volumeup', 'volumedown', 'playlist']) {
+      if (action === 'playlist' && language !== 'ko') continue;
       if (settings === legacyTrack && action !== 'nowplaying') continue;
       const page = await browser.newPage({ viewport: { width: 380, height: 900 } });
       const errors = [];
@@ -218,6 +227,17 @@ test('real SDPI components localize their first rendered labels without changing
         }
       }
       assert.deepEqual(messages.slice(before).filter(message => message.event === 'setSettings'), [], 'localization must not save defaults or change settings');
+      if (action === 'playlist') {
+        const destination = page.locator('#playlistDestination');
+        assert.equal(await destination.inputValue(), '');
+        await page.locator('#playlistRefresh').click();
+        await destination.selectOption({ label: '팝' }, { timeout: 2000 });
+        const change = () => messages.slice(before).find(m => m.event === 'setSettings');
+        for (let attempt = 0; attempt < 25 && !change(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
+        assert.deepEqual(change()?.payload, { ...settings, playlistDestination: {
+          browser: 'chrome', name: '팝', id: 'PL_second',
+        } });
+      }
       assert.deepEqual(errors, []);
       if (action === 'trackdial') {
         const dial = selects.find(select => select.id === 'dialDisplay');
@@ -309,5 +329,5 @@ test('real SDPI components localize their first rendered labels without changing
       await page.close();
     }
   }
-  t.diagnostic('Bundled sdpi-components 4.0.1 and real Shadow DOM; 65 locale/action/settings combinations. Mock Stream Deck host; no physical host observation.');
+  t.diagnostic('Bundled sdpi-components 4.0.1 and real Shadow DOM; 67 locale/action/settings combinations. Mock Stream Deck host; no physical host observation.');
 });

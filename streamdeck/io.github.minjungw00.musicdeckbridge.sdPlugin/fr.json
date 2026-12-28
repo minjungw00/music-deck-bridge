@@ -70,5 +70,9 @@
   "io.github.minjungw00.musicdeckbridge.shuffle": {
     "Name": "Aléatoire",
     "Tooltip": "Mélange la file d’attente actuelle de YouTube Music."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlist": {
+    "Name": "Ajouter à une playlist",
+    "Tooltip": "Enregistrer le titre dans la playlist choisie ou ouvrir le sélecteur."
   }
 }

@@ -69,6 +69,9 @@ function deliveryPlan(request, poll, selectedEntry) {
     return { error: 'player-changed' };
   }
   const queueStartup = target.queueStartup && (!target.playerKey || !originalPresent);
+  if (type === 'playlist' && (!poll.playlist || !poll.strictTargets || route !== 'live')) {
+    return { error: 'target-update-required' };
+  }
   if (isQueueControl(type) && (!poll[type] || (queueStartup && !poll.queueStartup))) {
     return { error: type + '-update-required' };
   }

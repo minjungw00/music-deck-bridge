@@ -70,5 +70,9 @@
   "io.github.minjungw00.musicdeckbridge.shuffle": {
     "Name": "셔플",
     "Tooltip": "현재 YouTube Music 재생 대기열을 섞습니다."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlist": {
+    "Name": "재생목록에 추가",
+    "Tooltip": "현재 곡을 지정한 재생목록에 저장하거나 YouTube Music 선택창을 엽니다."
   }
 }

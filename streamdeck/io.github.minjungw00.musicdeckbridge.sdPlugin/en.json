@@ -70,5 +70,9 @@
   "io.github.minjungw00.musicdeckbridge.shuffle": {
     "Name": "Shuffle",
     "Tooltip": "Shuffle the current YouTube Music queue."
+  },
+  "io.github.minjungw00.musicdeckbridge.playlist": {
+    "Name": "Add to Playlist",
+    "Tooltip": "Save the current song to a preset playlist or open the YouTube Music chooser."
   }
 }

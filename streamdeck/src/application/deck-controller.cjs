@@ -19,6 +19,34 @@ function createDeckController({ displayed, commands, session, ports, players, br
       if (ok === false && commands === current().commands && displayed.get(context) === item) output.send({ event: 'showAlert', context });
     });
   }
+  async function addToPlaylist(context) {
+    const item = displayed.get(context);
+    if (!item || item.playlistBusy) return;
+    const { commands } = current();
+    const destination = item.settings.playlistDestination;
+    const playlist = destination ? { mode: 'save', id: destination.id, browser: destination.browser } : { mode: 'choose' };
+    item.playlistBusy = true;
+    item.playlistFeedback = 'working';
+    onChange();
+    let status;
+    const ok = await commands.request('playlist', 0, { action: item, playlist, onPlaylist: result => { status = result.status; } });
+    item.playlistBusy = false;
+    if (displayed.get(context) !== item) return;
+    if (commands !== current().commands || ok === null) {
+      delete item.playlistFeedback;
+    } else {
+      item.playlistFeedback = ok ? status : 'failed';
+      if (!ok) output.send({ event: 'showAlert', context });
+    }
+    onChange();
+    clearTimeout(item.playlistTimer);
+    item.playlistTimer = setTimeout(() => {
+      if (displayed.get(context) !== item || item.playlistBusy) return;
+      delete item.playlistFeedback;
+      onChange();
+    }, 2200);
+    item.playlistTimer.unref?.();
+  }
   function volumeStep(context) {
     const item = displayed.get(context);
     const raw = Number(item?.volumePreview?.value ?? item?.settings?.volumeStep);
@@ -39,6 +67,10 @@ function createDeckController({ displayed, commands, session, ports, players, br
   function handleInput(e) {
     const kind = actionName(e.action || '');
     if (e.event === 'keyDown') {
+      if (kind === 'playlist') {
+        void addToPlaylist(e.context);
+        return;
+      }
       if (kind === 'volumeup' || kind === 'volumedown') {
         changeVolume(e.context, (kind === 'volumeup' ? 1 : -1) * volumeStep(e.context));
         return;

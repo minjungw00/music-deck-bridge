@@ -70,5 +70,9 @@
   "io.github.minjungw00.musicdeckbridge.shuffle": {
     "Name": "シャッフル",
     "Tooltip": "現在の YouTube Music のキューをシャッフルします。"
+  },
+  "io.github.minjungw00.musicdeckbridge.playlist": {
+    "Name": "プレイリストに追加",
+    "Tooltip": "現在の曲を指定したプレイリストに保存するか、選択画面を開きます。"
   }
 }

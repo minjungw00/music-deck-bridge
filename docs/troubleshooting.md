@@ -36,6 +36,18 @@ Use **Control browser** to switch between paired browsers without a PIN. **Setup
 
 ## Player controls and display / 재생과 화면
 
+<a id="playlist-key"></a>
+
+### Add to Playlist / 재생목록에 추가 (1.4.2-dev)
+
+Pair the development plugin and extension. Open a song in the selected browser and close any menus. Add **Add to Playlist** to a key, click **Load playlists** in its settings and choose a destination. Repeat for each key. **Choose in YouTube Music** opens the site's chooser for manual selection.
+
+Use the classic player bar with the Korean or English save menu. The dropdown includes ordinary playlists with a unique ID in the site's chooser. If a list is missing, bring the Music window forward, check the signed-in account and reload the choices. Select a new destination after switching browsers. **Sent** means the key clicked once. Check Music before pressing again. **In list** skips a known match. Missing evidence can lead to duplicates.
+
+개발 버전의 플러그인과 확장 프로그램을 연결하고 제어할 브라우저에서 곡을 연 뒤 메뉴를 닫으세요. Stream Deck 키에 **재생목록에 추가**를 배치하고 설정에서 **재생목록 불러오기**를 눌러 저장할 목록을 고르세요. 가요, 팝, 제이팝을 각각 다른 키에 지정할 수 있습니다. **YouTube Music에서 직접 선택**으로 두면 키를 누를 때 선택창이 열립니다.
+
+기본 플레이어 바의 한국어·영어 저장 메뉴를 지원합니다. 선택창에서 ID를 하나로 확인할 수 있는 일반 재생목록만 표시합니다. 목록이 빠지면 Music 창을 앞으로 가져와 로그인 계정을 확인하고 다시 불러오세요. 제어 브라우저를 바꾸면 저장할 목록을 다시 지정하세요. **이미 있음**은 추가를 건너뛴 경우입니다. 등록 여부를 확인할 수 없으면 한 번 저장을 요청하므로 중복될 수 있습니다. **요청함**이 표시되면 다시 누르기 전에 Music에서 실제 저장 결과를 확인하세요.
+
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |
 | Launch key shows an alert / 실행 버튼 경고 | Install matching plugin/extension builds and check pairing. For fully closed Chrome, use a standard Windows Chrome installation; custom paths are unsupported. | 플러그인·확장 프로그램 빌드와 PIN 연결을 확인하세요. Chrome이 완전히 종료됐다면 표준 Windows 설치 경로의 Chrome이 필요합니다. |

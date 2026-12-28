@@ -6,8 +6,9 @@ const { createCommandLifecycle } = require('./command-lifecycle.cjs');
 const crypto = require('node:crypto');
 const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeCommand, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
+const { restorableTrackId, normalizePlaylistId } = require('../../../chrome-extension/track-identity.js');
 const { captureTarget, restoringPlayer, restoreBatch, deliveryPlan } = require('../domain/command-target.cjs');
-const { isPlayerStale } = require('../domain/player-state.cjs');
+const { trackKey, isPlayerStale } = require('../domain/player-state.cjs');
 const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
 const { createCommandResults } = require('./command-results.cjs');
 
@@ -70,7 +71,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     browserWaiter.onDelivery?.();
     const pollWaitMs = Math.max(0, at - browserWaiter.started);
     browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount, pollWaitMs,
-      ...plan.fields, issuedAt: sent - (at - request.issuedAt), expiresAt: sent + remainingMs, remainingMs, nativeLaunched,
+      ...plan.fields, ...(request.playlist && { playlist: request.playlist }), issuedAt: sent - (at - request.issuedAt), expiresAt: sent + remainingMs, remainingMs, nativeLaunched,
       ...(checkResume && { resumeFromPageId: request.target.pageId }) }] });
   }
   function listenForBrowser(channel, { clientIds, workerId, ...capabilities } = {}) {
@@ -100,7 +101,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const available = type === 'repeat' ? Boolean(state?.repeatMode) : typeof state?.shuffleEnabled === 'boolean';
     return supports(type) && (stale(state) ? canRefresh(state) : available) ? '' : `${type}-unavailable`;
   }
-  async function requestPlayerCommand(type, amount = 0, { playerKey, action, dialTicks } = {}) {
+  async function requestPlayerCommand(type, amount = 0, { playerKey, action, dialTicks, playlist, onPlaylist } = {}) {
     if (!isBrowserCommand(type)) return false;
     const session = getSession();
     const popup = Boolean(playerKey);
@@ -115,6 +116,17 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const playerStale = stale(state);
     feedback.capture(entry, playerStale);
     if (popup && playerStale && !canRefresh(state)) return feedback.failAction('player-not-ready');
+    if (type === 'playlist') {
+      if (popup || !session.paired || !state?.pageId || !state.trackEpoch || !restorableTrackId(state) ||
+          !state.title || (playerStale && !canRefresh(state)) || !session.online) return feedback.reject('player-not-ready');
+      if (!supports(type)) return feedback.reject('target-update-required');
+      if (!['choose', 'list', 'save'].includes(playlist?.mode)) return feedback.reject('command-failed');
+      if (playlist.mode === 'save' && (playlist.browser !== session.browser || !normalizePlaylistId(playlist.id))) {
+        return feedback.reject('player-changed');
+      }
+      if ([...browserRequests.values()].some(item => item.type === type)) return false;
+      playerKey = trackKey(state);
+    } else playlist = undefined;
     const isQueue = isQueueControl(type);
     const target = captureTarget(type, entry, { popup, playerKey, savedTrack, stale: playerStale, listening: !!browserWaiter });
     if (isRatingCommand(type) && !target.trackKey) return feedback.reject('player-not-ready');
@@ -153,13 +165,13 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const issuedAt = now();
     const restoredTab = pageId && !popup && canRestoreTab(type) && browserChannel?.restoring === state;
     const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
-    const timeout = isQueue && !queueStartup ? 4000 : 45000;
+    const timeout = type === 'playlist' ? 6000 : isQueue && !queueStartup ? 4000 : 45000;
     const request = {
-      id: newId(), type, amount, dialTicks, promise, resolve, result: feedback.queued(),
+      id: newId(), type, amount, dialTicks, playlist, onPlaylist, promise, resolve, result: feedback.queued(),
       target, issuedAt, duplicateOf, gapUntil,
       route: restoredTab ? 'restored' : target.cold ? 'startup' : 'live',
       restoredId: restoredTab ? target.tabId : undefined,
-      live: waiting.length > 0 && !cold,
+      live: type === 'playlist' || (waiting.length > 0 && !cold),
       expiresAt: issuedAt + timeout, wallLimit: wallNow() + 45000,
       onResult(ok, reason) {
         feedback.finish(request, ok, reason);
