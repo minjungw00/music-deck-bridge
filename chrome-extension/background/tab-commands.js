@@ -225,9 +225,18 @@
     // Only a key press with the option enabled may open a missing list.
     // Forget ownership when the user takes over, navigates or closes it.
     const managedLists = new Map();
+    const switches = new Map();
     const canTrack = chrome.tabs?.onActivated && chrome.tabs.onRemoved && chrome.tabs.onUpdated;
     if (canTrack) {
-      chrome.tabs.onActivated.addListener(({ tabId }) => managedLists.delete(tabId));
+      chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+        const change = switches.get(windowId);
+        if (change?.selecting && change.target === tabId && !change.activated) {
+          change.activated = true;
+          return;
+        }
+        if (change) change.interrupted = true;
+        managedLists.delete(tabId);
+      });
       chrome.tabs.onRemoved.addListener(tabId => managedLists.delete(tabId));
       chrome.tabs.onUpdated.addListener((tabId, change) => {
         if (change.audible || (change.url && change.url !== managedLists.get(tabId))) managedLists.delete(tabId);
@@ -303,6 +312,74 @@
       return false;
     }
 
+    // Track user tab changes from the start of preparation, including
+    // the interval before we know whether the menu needs help.
+    async function watchSelection(target) {
+      const { active, windowId } = await chrome.tabs.get(target);
+      if (active || !Number.isInteger(windowId)) return;
+      const [prior] = await chrome.tabs.query({ windowId, active: true });
+      if (!prior?.id || prior.id === target || switches.has(windowId)) return;
+      const change = { windowId, target, prior: prior.id };
+      switches.set(windowId, change);
+      return change;
+    }
+
+    // Keep the original preparation alive. Never open a second menu or
+    // focus a different window. A user's later selection wins.
+    async function revealMenu(change, id, pending, invoke, allowed) {
+      const { target, windowId } = change;
+      while (await Promise.race([pending.then(() => false), wait(500).then(() => true)])) {
+        if (change.interrupted || !await allowed()) return;
+        if (await invoke('waiting') !== true) continue;
+        const tab = await chrome.tabs.get(target);
+        if (tab.active || tab.windowId !== windowId || tab.pendingUrl ||
+            (await chrome.windows.get(windowId)).state === 'minimized' ||
+            await playlistTab(id) !== target || !await allowed(true) || change.interrupted) return;
+        change.url = tab.url;
+        change.selecting = true;
+        await chrome.tabs.update(target, { active: true });
+        return;
+      }
+    }
+
+    async function restoreSelection(change) {
+      const { windowId, prior, target, url } = change;
+      try {
+        if (!change.selecting || change.interrupted) return;
+        const previous = await chrome.tabs.get(prior);
+        const current = await chrome.tabs.get(target);
+        if (!change.interrupted && previous.windowId === windowId && current.windowId === windowId &&
+            current.active && current.url === url && !current.pendingUrl) {
+          await chrome.tabs.update(prior, { active: true });
+        }
+      } catch { /* Closing either tab must not overwrite an edit receipt. */ }
+      finally { switches.delete(windowId); }
+    }
+
+    async function editPlaylist(page, request, options, allowed, verify, onAccepted) {
+      const invoke = phase => page.invoke({ ...request, phase });
+      const change = request.mode === 'remove' && options.switchTab === true && canTrack
+        ? await watchSelection(page.tabId) : undefined;
+      let prepared, committed = false;
+      try {
+        const pending = invoke('prepare');
+        if (change) await revealMenu(change, request.id, pending, invoke, allowed);
+        prepared = await pending;
+        if (!prepared?.ok || prepared.status !== 'ready') return prepared;
+        const verdict = await verify();
+        if (verdict === 'exists') return { ok: true, status: 'exists' };
+        if (!verdict || change?.interrupted) return { ok: false, reason: 'player-changed' };
+        membershipRevision = undefined;
+        committed = true;
+        const result = invoke('commit');
+        onAccepted();
+        return await result;
+      } finally {
+        if (prepared?.status === 'ready' && !committed) await invoke('cancel').catch(() => {});
+        if (change) await restoreSelection(change);
+      }
+    }
+
     // Re-read the destination on Add, independently of the display cache.
     // A missing document or unreadable shelf keeps the usual chooser checks.
     async function alreadyListed(player, request, budget, deadline) {
@@ -340,31 +417,19 @@
         remote: remove && tabId !== player.tabId };
       if (!await waitForWindow(page.tabId, allowed, options.restoreWindow) || !await sameSong() ||
           await playlistTab(id) !== tabId || await inspect() !== status) return;
-      const prepared = await page.invoke({ ...edit, phase: 'prepare' });
-      if (!prepared?.ok) return prepared;
-      if (prepared.status !== 'ready') return { ok: false, reason: 'player-rejected' };
-      let commit = false;
-      try {
-        if (await playlistTab(id) !== tabId || await inspect() !== status ||
-            !await allowed(true) || !await sameSong()) return;
-        membershipRevision = undefined;
-        commit = true;
-        const pending = page.invoke({ ...edit, phase: 'commit' });
-        onAccepted();
-        const result = await pending;
-        const valid = remove ? ['removed', 'requested'] : ['saved', 'exists', 'requested'];
-        if (result?.ok === false) return result;
-        if (!result?.ok || !valid.includes(result.status)) return { ok: false, reason: 'delivery-uncertain' };
-        // The edit has already been sent. Losing the tab now must not
-        // change its receipt or trigger a second click.
-        await list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
-        if (options.manageTab === true && tabId !== player.tabId && result.status !== 'requested') {
-          await refreshManagedList(tabId, id).catch(() => {});
-        }
-        return result;
-      } finally {
-        if (!commit) await page.invoke({ ...edit, phase: 'cancel' }).catch(() => {});
+      const verify = async () => await playlistTab(id) === tabId && await inspect() === status &&
+        await allowed(true) && await sameSong();
+      const result = await editPlaylist(page, edit, options, allowed, verify, onAccepted);
+      const valid = remove ? ['removed', 'requested'] : ['saved', 'exists', 'requested'];
+      if (result?.ok === false) return result;
+      if (!result?.ok || !valid.includes(result.status)) return { ok: false, reason: 'delivery-uncertain' };
+      // The edit has already been sent. Losing the tab now must not
+      // change its receipt or trigger a second click.
+      await list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
+      if (options.manageTab === true && tabId !== player.tabId && result.status !== 'requested') {
+        await refreshManagedList(tabId, id).catch(() => {});
       }
+      return result;
     }
 
     // Only playlist playback can start without a live song. Edits must
@@ -425,24 +490,14 @@
         diagnostic.reason ||= budget.current() >= deadline ? 'command-timeout' : 'player-changed';
         return false;
       }
-      let result = await invoke('prepare');
-      if (['save', 'remove'].includes(mode) && result?.ok && result.status === 'ready') {
+      const verify = async () => {
         const exists = mode === 'save' && await alreadyListed(player, request, budget, deadline);
-        if (!await allowed(true)) {
-          await invoke('cancel').catch(() => {});
-          return false;
-        }
-        if (exists) {
-          await invoke('cancel').catch(() => {});
-          diagnostic.playlist = { status: 'exists' };
-          return true;
-        }
-        // Keep unrelated controls responsive while the page waits for a toast.
-        membershipRevision = undefined;
-        const pending = invoke('commit');
-        onAccepted();
-        result = await pending;
-      }
+        if (!await allowed(true)) return false;
+        return exists ? 'exists' : true;
+      };
+      const result = ['save', 'remove'].includes(mode)
+        ? await editPlaylist(player, request, command.playlist, allowed, verify, onAccepted)
+        : await invoke('prepare');
       if (!result?.ok) {
         diagnostic.reason = ['player-changed', 'command-timeout'].includes(result?.reason) ? result.reason : 'player-rejected';
         return false;

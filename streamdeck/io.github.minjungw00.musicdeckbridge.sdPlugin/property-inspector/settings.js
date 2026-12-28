@@ -26,8 +26,9 @@ function showPlaylistMode() {
   $('playlistToggleRow').classList.toggle('hidden', !preset);
   $('playlistToggleHint').classList.toggle('hidden', !preset);
   $('playlistManageTabRow').classList.toggle('hidden', !toggle);
-  $('playlistRestoreWindowRow').classList.toggle('hidden', !preset &&
-    !(controlKey === 'playlistremove' && editor.settings.playlistDestination?.id));
+  const remove = controlKey === 'playlistremove' && !!editor.settings.playlistDestination?.id;
+  $('playlistSwitchTabRow').classList.toggle('hidden', !toggle && !remove);
+  $('playlistRestoreWindowRow').classList.toggle('hidden', !preset && !remove);
   $('playlistHint').classList.toggle('hidden', toggle);
   const auto = preset && !toggle;
   $('playlistAutoRow').classList.toggle('hidden', !auto);
@@ -165,6 +166,7 @@ function localize() {
   setLabel('playlistToggle', t('playlistToggle'));
   $('playlistToggleHint').textContent = t('playlistToggleHint');
   setLabel('playlistManageTab', t('playlistManageTab'));
+  setLabel('playlistSwitchTab', t('playlistSwitchTab'));
   setLabel('playlistRestoreWindow', t('playlistRestoreWindow'));
   setLabel('playlistAutoCheck', t('playlistAutoCheck'));
   $('playlistAutoHint').textContent = t('playlistAutoHint');

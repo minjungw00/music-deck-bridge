@@ -47,6 +47,9 @@ function createDeckController({ displayed, commands, session, ports, players, br
       playlist.expected = expected;
       if (item.settings.playlistManageTab === true) playlist.manageTab = true;
     }
+    if (selected && (mode === 'remove' || (toggle && expected === 'present')) && item.settings.playlistSwitchTab === true) {
+      playlist.switchTab = true;
+    }
     if (selected && ['save', 'remove', 'toggle'].includes(mode) && item.settings.playlistRestoreWindow === true) {
       playlist.restoreWindow = true;
     }

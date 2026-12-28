@@ -4,6 +4,7 @@
   "en": {
     "playlistToggle": "Toggle add and remove",
     "playlistManageTab": "Open missing playlist in background and refresh after edits",
+    "playlistSwitchTab": "Temporarily switch to the playlist tab if the removal menu won't open",
     "playlistRestoreWindow": "Restore minimized window for edits",
     "playlistToggleHint": "Load the entire list in one Music tab. Press + to add or ✓ to remove without confirmation. If the status changed or is unknown, press once to check. Duplicates are left alone.",
     "playlistAutoCheck": "Show membership automatically",
@@ -153,6 +154,7 @@
   "ko": {
     "playlistToggle": "추가·제거 토글",
     "playlistManageTab": "목록이 없으면 백그라운드 탭에 열고 편집 후 새로고침",
+    "playlistSwitchTab": "제거 메뉴가 열리지 않으면 목록 탭으로 잠시 전환",
     "playlistRestoreWindow": "편집할 때 최소화된 창 복원",
     "playlistToggleHint": "Music 탭 하나에 목록 전체를 불러오세요. +는 추가, ✓는 확인 없이 제거합니다. 표시가 다르거나 상태를 모르면 첫 입력은 조회만 합니다. 중복된 곡은 변경하지 않습니다.",
     "playlistAutoCheck": "등록 상태 자동 표시",
@@ -302,6 +304,7 @@
   "zh_CN": {
     "playlistToggle": "切换添加和移除",
     "playlistManageTab": "在后台打开未打开的歌单并在编辑后刷新",
+    "playlistSwitchTab": "无法打开移除菜单时暂时切换到歌单标签页",
     "playlistRestoreWindow": "编辑时还原最小化的窗口",
     "playlistToggleHint": "在一个 Music 标签页中加载完整歌单。按 + 添加，按 ✓ 直接移除。状态变化或不明时首次按键只检查。重复歌曲不处理。",
     "playlistAutoCheck": "自动显示歌曲收藏状态",
@@ -451,6 +454,7 @@
   "zh_TW": {
     "playlistToggle": "切換加入與移除",
     "playlistManageTab": "在背景開啟尚未開啟的播放清單並在編輯後重新整理",
+    "playlistSwitchTab": "無法開啟移除選單時暫時切換至播放清單分頁",
     "playlistRestoreWindow": "編輯時還原最小化的視窗",
     "playlistToggleHint": "在一個 Music 分頁載入完整清單。按 + 新增，按 ✓ 直接移除。狀態改變或不明時第一次按鍵只檢查。不處理重複歌曲。",
     "playlistAutoCheck": "自動顯示歌曲收藏狀態",
@@ -600,6 +604,7 @@
   "ja": {
     "playlistToggle": "追加・削除を切り替える",
     "playlistManageTab": "開いていないリストを背景タブで開き、編集後に再読み込み",
+    "playlistSwitchTab": "削除メニューが開かないときは再生リストのタブに一時的に切り替える",
     "playlistRestoreWindow": "編集時に最小化したウィンドウを元に戻す",
     "playlistToggleHint": "Music のタブ1つにリスト全体を読み込んでください。+ で追加、✓ で確認なしに削除します。状態が変わった場合や不明な場合、初回は確認のみです。重複曲は変更しません。",
     "playlistAutoCheck": "登録状況を自動表示",
@@ -749,6 +754,7 @@
   "es": {
     "playlistToggle": "Alternar añadir y quitar",
     "playlistManageTab": "Abrir la lista en segundo plano si falta y actualizar tras editar",
+    "playlistSwitchTab": "Cambiar temporalmente a la pestaña de la lista si no se abre el menú para quitar la canción",
     "playlistRestoreWindow": "Restaurar la ventana minimizada al editar",
     "playlistToggleHint": "Carga la lista completa en una pestaña de Music. Pulsa + para añadir o ✓ para quitar sin confirmar. Si el estado cambia o se desconoce, la primera pulsación solo lo comprueba. No se modifican duplicados.",
     "playlistAutoCheck": "Mostrar estado automáticamente",
@@ -898,6 +904,7 @@
   "fr": {
     "playlistToggle": "Ajouter ou retirer",
     "playlistManageTab": "Ouvrir la playlist manquante en arrière-plan et actualiser après modification",
+    "playlistSwitchTab": "Si le menu de suppression ne s’ouvre pas, passer temporairement à l’onglet de la playlist",
     "playlistRestoreWindow": "Restaurer la fenêtre réduite pour modifier",
     "playlistToggleHint": "Chargez la playlist complète dans un onglet Music. Appuyez sur + pour ajouter ou ✓ pour retirer sans confirmation. Si le statut change ou est inconnu, le premier appui vérifie seulement le statut. Les doublons restent inchangés.",
     "playlistAutoCheck": "Afficher automatiquement le statut",
@@ -1047,6 +1054,7 @@
   "de": {
     "playlistToggle": "Hinzufügen oder entfernen",
     "playlistManageTab": "Fehlende Playlist im Hintergrund öffnen und nach Änderungen neu laden",
+    "playlistSwitchTab": "Wenn sich das Entfernen-Menü nicht öffnet, kurz zum Playlist-Tab wechseln",
     "playlistRestoreWindow": "Minimiertes Fenster zum Bearbeiten wiederherstellen",
     "playlistToggleHint": "Die ganze Playlist in einem Music-Tab laden. + fügt hinzu, ✓ entfernt ohne Rückfrage. Bei geändertem oder unbekanntem Status prüft der erste Druck nur den Eintrag. Duplikate bleiben unverändert.",
     "playlistAutoCheck": "Status automatisch anzeigen",

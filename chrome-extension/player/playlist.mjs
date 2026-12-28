@@ -95,6 +95,10 @@ export async function playlistAction(request) {
   const previous = window[pending];
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
+  if (mode === 'remove' && phase === 'waiting') {
+    return previous?.nonce === nonce && previous.mode === mode && previous.id === id &&
+      previous.videoId === videoId && previous.waitingForMenu && !previous.interrupted && !menus().length;
+  }
   if (mode === 'toggle') {
     if (phase === 'contains') return containsTrack(id, videoId);
     if (phase === 'inspect') return inspectToggle(id, videoId, previous?.nonce === nonce ? previous.layout : undefined);

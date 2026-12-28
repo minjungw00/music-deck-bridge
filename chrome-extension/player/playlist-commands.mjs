@@ -103,7 +103,9 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
   if (!trigger) return false;
   task.layout = trigger.closest('ytmusic-app-layout');
   trigger.click();
+  task.waitingForMenu = true;
   const menu = await waitFor(() => menus()[0]);
+  task.waitingForMenu = false;
   if (!menu || menus().length !== 1) return false;
   task.dismiss = () => {
     if (!task.interrupted && menus()[0] === menu && trigger.getAttribute('aria-expanded') === 'true' &&

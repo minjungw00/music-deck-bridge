@@ -1088,6 +1088,73 @@ test('opted-in playlist key opens only on press, restores once, and refreshes on
   assert.equal(source.url(), watch);
 });
 
+test('a stalled row menu can temporarily select its tab only by opt-in and respects later user selection', async t => {
+  const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
+  const source = await browser.newPage();
+  await source.goto(watch);
+  await source.waitForFunction(() => ready && cued);
+  await source.evaluate(() => { api.playVideo(); document.dispatchEvent(new Event('yt-navigate-finish')); });
+  await until(() => worker.evaluate(async token => (await post('/status', { token })).player?.playing, token), 'source');
+  settings.homeTrack = { index: 1, watch: false };
+  const url = musicURL + 'playlist?list=PL_first';
+  const list = await browser.newPage();
+  await list.goto(url);
+  await list.waitForFunction(() => ready && cued);
+  await list.evaluate(installPlaylistControls);
+  await list.evaluate(() => {
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="second-subtitle">1 song</span></ytmusic-responsive-header-renderer>`);
+    openRow.onclick = () => { operations.push('menu'); };
+  });
+  const other = await browser.newPage();
+  await source.bringToFront();
+  const active = () => worker.evaluate(async () => (await chrome.tabs.query({ active: true }))[0].id);
+  const original = await active();
+  const target = await worker.evaluate(async url => (await chrome.tabs.query({ url }))[0].id, url);
+  const send = (event, payload) => bridge.post('/__test/event', { token, event: {
+    event, context: 'switch', action: 'io.github.minjungw00.musicdeckbridge.playlist', payload,
+  } }, { origin });
+  let next = 0;
+  const ack = async () => {
+    const result = await until(() => worker.evaluate(i => acknowledgments[i], next), 'receipt ' + next);
+    next++;
+    await new Promise(resolve => setTimeout(resolve, 220));
+    return result;
+  };
+  const preset = { playlistToggle: true, playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'List' } };
+  await send('willAppear', { settings: preset });
+  assert.equal((await ack()).playlist.status, 'present');
+  await send('keyDown');
+  await until(() => list.evaluate(() => operations.length), 'menu opened');
+  await new Promise(resolve => setTimeout(resolve, 800));
+  assert.equal(await active(), original);
+  await list.evaluate(() => { removeMenu.hidden = false; edit.actions[0].setVideoId = 'wrong'; });
+  assert.equal((await ack()).ok, false);
+  await list.evaluate(() => { removeMenu.hidden = true; edit.actions[0].setVideoId = 'set-1'; });
+  await send('willDisappear');
+  await send('willAppear', { settings: { ...preset, playlistSwitchTab: true } });
+  assert.equal((await ack()).playlist.status, 'present');
+  await send('keyDown');
+  await until(async () => await active() === target, 'temporary tab');
+  await other.bringToFront();
+  const chosen = await active();
+  await list.evaluate(() => { removeMenu.hidden = false; });
+  assert.equal((await ack()).ok, false);
+  assert.equal(await active(), chosen);
+  await list.evaluate(() => { removeMenu.hidden = true; });
+  await source.bringToFront();
+  // Wait for the failure badge to expire and the key to repaint the
+  // automatic membership check. A manual receipt alone isn't a frame.
+  assert.equal((await ack()).playlist.status, 'present');
+  await send('keyDown');
+  await until(async () => await active() === target, 'second temporary tab');
+  await list.evaluate(() => { removeMenu.hidden = false; });
+  assert.equal((await ack()).playlist.status, 'removed');
+  assert.equal(await active(), original);
+  assert.deepEqual(await list.evaluate(() => operations), ['menu', 'menu', 'menu', 'remove:set-1']);
+});
+
 test('a paired toggle scans the open playlist afresh and edits only the selected song across tabs', async t => {
   const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
   const source = await browser.newPage();
