@@ -73,6 +73,10 @@ While the PWA stayed minimized, the menu had no rendered box after a 9-second ob
 
 Automated checks at `0b05a01` passed with 769 Node tests, 173 Chromium browser tests and 18 playlist-focused Firefox browser tests. Browser cases use local pages. Window restoration in the paired test uses simulated window state.
 
+**Guarded toggle revision.** On local Chromium pages, the earlier build removed a newly added entry while the last membership reply was absent. A save-only key also clicked after a positive lookup in another tab. The revised paired tests observed no write on a stale plus, stale check, unknown indication or confirmed duplicate. A verified zero count and empty shelf allowed an absent result. A paused simulated PWA kept transport priority but a different playing tab blocked playlist editing.
+
+The optional tab test created an inactive Chromium tab on a key press, observed a reload after a confirmed edit and verified no further reload after user activation. Window state and restoration were simulated. All 176 Chromium tests passed. After the final display timing change at `50489fc`, the four affected paired cases passed again. The Firefox page suite passed 19 playlist-related cases. All 772 Node tests and 16 Python tests passed. These tests did not involve a signed-in account or physical hardware.
+
 ### December 29 playlist feedback
 
 The maintainer reported that Music blocked a duplicate with `이미 재생목록에 추가된 트랙입니다.`. This confirms the site's behavior in that trial. The new key feedback was tested separately.
