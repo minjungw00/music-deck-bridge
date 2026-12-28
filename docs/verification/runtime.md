@@ -60,6 +60,12 @@ Local page tests rejected an old success, a hidden duplicate and a notice naming
 
 Local fixtures rejected a changed song or entry ID, a mismatched playlist, multiple matching entries, extra edits and a repeated commit. A paired Chromium fixture exercised both keys and the dial through the bridge. Closing the Music tab before pressing Play opened the preset URL with an unconfirmed result. Settings and display tests covered reopening the dial, a failed refresh, wrapping, equal names, rotation during delivery and press-only playback. These checks do not establish signed-in removal, successful autoplay, complete loading of long lists or physical dial operation.
 
+**Read-only toggle feasibility.** A paired Chromium fixture passed the Deck song ID to the existing shelf reader in a second, inactive Music tab with a different song. The test harness supplied the rows and performed the lookup. The reader distinguished zero, one and two matches on aligned lists and flagged partial lists with and without a match. The original playback URL and song epoch stayed unchanged. A subsequent volume command moved the original player's volume from 50 to 54 and left the other at 50.
+
+Playwright's default focus emulation reported the inactive document as visible. A separate temporary Chromium profile with focus emulation disabled confirmed `document.hidden`. The target held during playback, pause and playback behind an unrelated tab. When the original player paused and the inactive player started, the bridge selected the newly playing tab. Any pending membership result must be discarded on a target change.
+
+This shows that already loaded rows can be read without navigating the player. It does not establish automatic loading in a hidden tab. The earlier [background loading trials](#december-28-playlist-saving) stalled at 100 of 268 tracks. A signed-out request for the public playlist HTML yielded no track rows. No signed-in changes or account-wide membership scans were performed in this experiment.
+
 ### December 28 playlist saving
 
 **1.4.2-dev feasibility check.** The following site actions used Windows UI Automation on a paused song. The extension did not issue a save command. No Stream Deck playlist action was installed.
