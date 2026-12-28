@@ -8,8 +8,18 @@ const maxTracks = 5000;
 
 // A snapshot of UI the tester opened. A popup can belong to another song
 // or library row. None of these observations authorizes a click.
-export function visible(root, selector) {
-  return [...root.querySelectorAll(selector)].filter(node => !hidden(node));
+// Music makes the layout inert behind its popup. Only the layout that
+// owned our trigger may still supply read-only song and shelf evidence.
+// All clickable controls continue to use the normal visibility checks.
+export function readable(node, backdrop) {
+  if (!backdrop?.inert || node.closest('[inert]') !== backdrop) return !hidden(node);
+  return node.isConnected && !node.closest('[hidden], [aria-hidden="true"]') &&
+    !backdrop.parentElement?.closest('[inert]') &&
+    node.checkVisibility?.({ visibilityProperty: true }) !== false && node.getClientRects().length > 0;
+}
+
+export function visible(root, selector, backdrop) {
+  return [...root.querySelectorAll(selector)].filter(node => readable(node, backdrop));
 }
 
 export const model = element => element.polymerController?.data ?? element.data;
@@ -77,9 +87,9 @@ function inspectMenu(menu, videoId) {
   return summary;
 }
 
-function linkIds(row, path, key) {
+function linkIds(row, path, key, backdrop) {
   const ids = [];
-  for (const link of visible(row, 'a[href]')) {
+  for (const link of visible(row, 'a[href]', backdrop)) {
     let url;
     try { url = new URL(link.href, location.href); } catch { continue; }
     if (url.origin === 'https://music.youtube.com' && url.pathname === path) ids.push(...url.searchParams.getAll(key));
@@ -136,10 +146,10 @@ function inspectChooser(dialog, pageId) {
   };
 }
 
-function declaredTrackCount() {
-  const headers = visible(document, 'ytmusic-responsive-header-renderer');
+function declaredTrackCount(backdrop) {
+  const headers = visible(document, 'ytmusic-responsive-header-renderer', backdrop);
   if (headers.length !== 1) return null;
-  const subtitles = visible(headers[0], '.second-subtitle');
+  const subtitles = visible(headers[0], '.second-subtitle', backdrop);
   if (subtitles.length !== 1) return null;
   const matches = subtitles[0].textContent.split('•')
     .map(part => /^(?:트랙\s*([\d,]+)개|([\d,]+)\s+(?:songs?|tracks?))$/i.exec(part.trim()))
@@ -151,19 +161,19 @@ function declaredTrackCount() {
   return total <= maxTracks ? total : null;
 }
 
-function continuation(shelf, data, contents) {
-  const marker = visible(shelf, 'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation');
+function continuation(shelf, data, contents, backdrop) {
+  const marker = visible(shelf, 'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation', backdrop);
   return marker.length > 0 || Boolean(data?.continuations?.length) ||
     (contents && contents.some(item => item?.continuationItemRenderer != null));
 }
 
 // Loading can advance ahead of rendering. Compare the sequences including
 // duplicates. Alignment is local evidence only, never permission to save.
-function inspectCoverage(shelf, tracks, videoId) {
+function inspectCoverage(shelf, tracks, videoId, backdrop) {
   const data = model(shelf);
   const contents = Array.isArray(data?.contents) ? data.contents : null;
-  const declaredTracks = declaredTrackCount();
-  const hasContinuation = continuation(shelf, data, contents);
+  const declaredTracks = declaredTrackCount(backdrop);
+  const hasContinuation = continuation(shelf, data, contents, backdrop);
   const ids = contents?.filter(item => item?.musicResponsiveListItemRenderer)
     .map(item => item.musicResponsiveListItemRenderer.playlistItemData?.videoId);
   let coverage = 'unknown';
@@ -178,10 +188,10 @@ function inspectCoverage(shelf, tracks, videoId) {
     modelTrackMatches: videoId && ids ? ids.filter(id => id === videoId).length : null };
 }
 
-export function inspectShelf(pageId, videoId, onAligned) {
+export function inspectShelf(pageId, videoId, onAligned, backdrop) {
   const start = ticks();
   const stopped = scanStopped => ({ scanStopped, coverage: 'unknown', scanMs: Math.round(ticks() - start) });
-  const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
+  const shelves = visible(document, 'ytmusic-playlist-shelf-renderer', backdrop);
   if (shelves.length !== 1) return;
   const [shelf] = shelves;
   const owner = identity([pageId, model(shelf)?.playlistId, shelf.data?.playlistId]);
@@ -196,14 +206,14 @@ export function inspectShelf(pageId, videoId, onAligned) {
   const tracks = [], rendered = onAligned && [];
   for (const row of rows) {
     if (ticks() - start >= scanBudgetMs) return stopped('timeout');
-    if (hidden(row)) continue;
+    if (!readable(row, backdrop)) continue;
     rendered?.push(row);
     const { id } = identity([model(row)?.playlistItemData?.videoId, row.data?.playlistItemData?.videoId,
-      ...linkIds(row, '/watch', 'v')]);
+      ...linkIds(row, '/watch', 'v', backdrop)]);
     tracks.push(id?.length === 11 ? id : undefined);
   }
   const counts = frequencies(tracks);
-  const coverage = inspectCoverage(shelf, tracks, videoId);
+  const coverage = inspectCoverage(shelf, tracks, videoId, backdrop);
   const elapsed = ticks() - start;
   if (elapsed >= scanBudgetMs) return stopped('timeout');
   if (coverage.coverage === 'aligned') onAligned?.({ shelf, tracks, counts, rendered });
@@ -232,10 +242,10 @@ function membershipStatus(id, videoId, count) {
   return status;
 }
 
-export function inspectToggle(id, videoId) {
+export function inspectToggle(id, videoId, backdrop) {
   const lists = new URLSearchParams(location.search).getAll('list');
   if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return 'unknown';
-  const shelf = inspectShelf(id, videoId);
+  const shelf = inspectShelf(id, videoId, undefined, backdrop);
   return shelf?.coverage === 'aligned' ? membershipStatus(id, videoId, shelf.currentTrackMatches) : 'unknown';
 }
 

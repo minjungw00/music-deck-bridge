@@ -69,7 +69,7 @@
   // Limits apply to dispatch on an existing player. Confirmation and cold
   // startup have independent deadlines.
   // Opening the playlist chooser also waits for Music to load the account's lists.
-  const dispatchBudget = (type, mode) => type === 'playlist' ? (mode === 'remove' ? 9000 : 4500) : isVolumeCommand(type) ? 1000 : 2000;
+  const dispatchBudget = (type, mode) => type === 'playlist' ? (['save', 'remove', 'toggle'].includes(mode) ? 9000 : 4500) : isVolumeCommand(type) ? 1000 : 2000;
   const canRestoreTab = type => transport.includes(type) || isVolumeCommand(type);
   // Only Open may choose a window for the user. A control needs a unique
   // candidate or affirmative evidence linking it to the captured player.

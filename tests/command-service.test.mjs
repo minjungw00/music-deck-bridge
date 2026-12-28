@@ -1341,8 +1341,11 @@ test('playlist requests require a live paired destination and never launch, over
   assert.equal(sent[0].playerTrackId, state.playerTrackId);
   assert.equal(sent[0].trackEpoch, state.trackEpoch);
   assert.equal(sent[0].playlist.id, 'PL_second');
+  assert.equal(sent[0].expiresAt - sent[0].issuedAt, 11000);
   poll();
   await h.advance(6001);
+  assert.equal(h.commands.playlistBusy, true);
+  await h.advance(5000);
   assert.equal(await result, false);
   assert.equal(sent.length, 1);
   assert.deepEqual(h.launches, []);

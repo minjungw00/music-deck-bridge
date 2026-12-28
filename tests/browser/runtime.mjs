@@ -999,6 +999,16 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
   await source.waitForFunction(() => ready && cued);
   await source.evaluate(installPlaylist);
   await source.evaluate(() => {
+    const layout = document.createElement('ytmusic-app-layout');
+    document.body.append(layout);
+    layout.append(actionsMenu.closest('ytmusic-player-bar'));
+    actionsMenu.addEventListener('click', () => {
+      layout.inert = true;
+      // Keep the popup open across the regular 800 ms player publication.
+      saveItem.hidden = true;
+      setTimeout(() => { saveItem.hidden = false; }, 1050);
+    });
+    picker.addEventListener('click', () => { layout.inert = false; });
     api.playVideo();
     document.dispatchEvent(new Event('yt-navigate-finish'));
     rows[0].querySelector('button').addEventListener('click', () => {
@@ -1036,6 +1046,11 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
         return { musicResponsiveListItemRenderer: structuredClone(item.data) };
       });
     };
+    const layout = document.createElement('ytmusic-app-layout');
+    document.body.append(layout);
+    layout.append(count.parentElement, shelf);
+    openRow.addEventListener('click', () => { layout.inert = true; });
+    removeItem.addEventListener('click', () => { layout.inert = false; });
     populate(['aaaaaaaaaaa']);
   });
   const send = (event, payload) => bridge.post('/__test/event', { token, event: {
@@ -1066,7 +1081,22 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
   assert.deepEqual(await list.evaluate(() => operations), []);
   assert.deepEqual(await source.evaluate(() => presses), []);
   await list.evaluate(() => populate(['bbbbbbbbbbb']));
-  await press('saved');
+  await worker.evaluate(() => {
+    const get = chrome.windows.get.bind(chrome.windows);
+    globalThis.minimizedChecks = 0;
+    chrome.windows.get = async id => {
+      minimizedChecks++;
+      if (minimizedChecks <= 2) return { state: 'minimized' };
+      chrome.windows.get = get;
+      return get(id);
+    };
+  });
+  await send('keyDown');
+  await until(() => worker.evaluate(() => minimizedChecks > 0), 'waiting for restore');
+  assert.equal(await source.evaluate(() => saveMenu.hidden && picker.hidden && !presses.length), true);
+  const restored = await ack();
+  assert.equal(restored.playlist?.status, 'saved', JSON.stringify(restored));
+  assert.equal(await worker.evaluate(() => minimizedChecks), 3);
   await press('unknown'); // The other tab still shows the pre-save list.
   await list.evaluate(() => populate(['aaaaaaaaaaa']));
   await press('removed');

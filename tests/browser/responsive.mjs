@@ -2248,6 +2248,43 @@ test('compact playlist controls recognize the mirrored player and only its curre
   assert.deepEqual(await page.evaluate(() => presses), []);
 });
 
+test('playlist preparation follows staged rendering despite throttled timers and an inert backdrop', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist);
+  await page.evaluate(() => {
+    const layout = document.createElement('ytmusic-app-layout');
+    document.body.append(layout);
+    layout.append(bar);
+    const schedule = window.setTimeout.bind(window);
+    window.setTimeout = (fn, ms) => schedule(fn, Math.max(2000, ms));
+    saveItem.hidden = rows[1].hidden = true;
+    actionsMenu.onclick = () => {
+      layout.inert = true;
+      saveMenu.hidden = false;
+      schedule(() => { saveItem.hidden = false; }, 60);
+    };
+    saveItem.addEventListener('click', () => schedule(() => { rows[1].hidden = false; }, 60));
+    rows[1].querySelector('button').addEventListener('click', () => {
+      layout.inert = false;
+      document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
+        <tp-yt-paper-toast class="paper-toast-open"><span id="text">Saved to Same title</span></tp-yt-paper-toast>
+      </yt-notification-action-renderer>`);
+    });
+  });
+  const send = (phase, mode = 'save') => page.evaluate(([phase, mode]) => run({
+    type: 'playlist', mode, phase, nonce: 'slow', videoId: 'aaaaaaaaaaa', id: 'PL_second', dispatchBy: Date.now() + 1100,
+  }), [phase, mode]);
+  assert.equal((await send('prepare')).status, 'ready');
+  assert.equal((await send('verify', 'membership')).ok, true);
+  assert.equal((await send('commit')).status, 'saved');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
+  await page.evaluate(() => { rows[1].hidden = true; });
+  assert.equal((await send('prepare')).status, 'ready');
+  await page.evaluate(() => { bar.inert = true; });
+  assert.equal((await send('commit')).ok, false);
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
+});
+
 test('playlist saves use a unique destination, reject stale selections and never retry', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);

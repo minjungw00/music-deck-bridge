@@ -1,4 +1,4 @@
-import { playlistAction } from './playlist.mjs';
+import { playlistAction, playlistObservation } from './playlist.mjs';
 import { inspectMembership, inspectPlaylist } from './playlist-inspection.mjs';
 import { pageNow } from './timing.mjs';
 import { resolveBar, inspectBar } from './dom.mjs';
@@ -74,10 +74,11 @@ function playerSnapshot(player, diagnostics, includePlaylist) {
     return { bar: inspectBar(scope), controls, api,
       ...(includePlaylist && { playlist: observe(() => inspectPlaylist(scope, state), null) }) };
   }
-  return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
+  const observed = (!scope.eligible && playlistObservation()) || state;
+  return { observedTrackId: observed.videoId, ...(observed.videoTitle !== '' && { observedTitle: observed.videoTitle }),
     ...(handlerRating && { handlerRating }),
-    playing: state.playing, playbackConfirmed: state.playable && started(state), muted: state.muted,
+    playing: observed.playing, playbackConfirmed: observed.playable && started(observed), muted: observed.muted,
     ...(volume?.volumeStatus === 'enabled' && { volume: volume.control.displayed }),
     repeatMode, shuffleEnabled, ...(Object.keys(issues).length && { controlIssues: issues }),
-    ...playbackTime(state) };
+    ...playbackTime(observed) };
 }

@@ -244,12 +244,27 @@
       const timing = budget.deadlines(deadline, binding.pageTicks);
       const target = frame.documentId ? { tabId, documentIds: [frame.documentId] } : { tabId, frameIds: [0] };
       async function invoke(request) {
+        // Only the post-click stale-list guard can outlive dispatch.
+        const dispatchBy = request.mode === 'toggle' && request.phase === 'edited' ? timing.expiresAt : timing.dispatchBy;
         const [response] = await chrome.scripting.executeScript({ target, world: 'MAIN',
           func: root.MusicDeckPageControls.playerPlayback,
-          args: [{ ...request, originTime: binding.originTime, ...timing }] });
+          args: [{ ...request, originTime: binding.originTime, ...timing, dispatchBy }] });
         return response?.result;
       }
       return { tabId, pageId: binding.pageId, timing, invoke };
+    }
+
+    // A minimized Music window can defer opening a menu until restoration.
+    // Wait before sending even the opener. Do not focus or restore a window.
+    async function waitForWindow(tabId, allowed) {
+      while (await allowed()) {
+        const tab = await chrome.tabs.get(tabId);
+        if (!Number.isInteger(tab.windowId) || (await chrome.windows.get(tab.windowId)).state !== 'minimized') {
+          return allowed(true);
+        }
+        await wait(200);
+      }
+      return false;
     }
 
     // Decide once from a fresh scan. A changed list or song cancels the
@@ -271,7 +286,8 @@
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
         remote: remove && tabId !== player.tabId };
-      if (!await allowed(true) || !await sameSong()) return;
+      if (!await waitForWindow(page.tabId, allowed) || !await sameSong() ||
+          await playlistTab(id) !== tabId || await inspect() !== status) return;
       const prepared = await page.invoke({ ...edit, phase: 'prepare' });
       if (!prepared?.ok) return prepared;
       if (prepared.status !== 'ready') return { ok: false, reason: 'player-rejected' };
@@ -327,7 +343,7 @@
         const result = await togglePlaylist(player, request, budget, deadline, allowed, onAccepted);
         if (!result?.ok) {
           diagnostic.reason = ['player-rejected', 'delivery-uncertain', 'command-timeout'].includes(result?.reason)
-            ? result.reason : 'player-changed';
+            ? result.reason : budget.current() >= deadline ? 'command-timeout' : 'player-changed';
           return false;
         }
         diagnostic.playlist = { status: result.status };
@@ -343,6 +359,10 @@
       }
       if (mode === 'play' || mode === 'remove') onAccepted();
       if (mode === 'choose') membershipRevision = undefined;
+      if (['save', 'remove'].includes(mode) && !await waitForWindow(tab.id, allowed)) {
+        diagnostic.reason ||= budget.current() >= deadline ? 'command-timeout' : 'player-changed';
+        return false;
+      }
       let result = await invoke('prepare');
       if (['save', 'remove'].includes(mode) && result?.ok && result.status === 'ready') {
         if (!await allowed(true)) {

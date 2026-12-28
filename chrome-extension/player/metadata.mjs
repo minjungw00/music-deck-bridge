@@ -3,6 +3,7 @@ import { resolveBar, activeBar, controlDiagnostic, mediaFor, volumeControlTarget
   isVolumeSlider, displayedVolume, songLabels } from './dom.mjs';
 import { readRatings, ratingSnapshot, observeRating, dislikedBeforeSkip } from './rating-controls.mjs';
 import { createArtworkReader } from './artwork.mjs';
+import { readable, visible } from './playlist-inspection.mjs';
 
 // A document owns one playlist selection. The first list may arrive
 // after startup. Once a known list is lost or replaced, even returning
@@ -56,13 +57,19 @@ export function create({ document, window, location, navigator }) {
     return { value, renderer: route.renderer, available: route.status === 'enabled' || !!route.rendererOnly,
       diagnostic: controlDiagnostic(route) };
   }
+  let lastBar;
   function current() {
     const scope = resolveBar();
     const { bar } = scope;
-    const el = media(bar);
+    // A slow chooser can span several status publications. Continue
+    // reading labels from the original bar, never its inactive controls.
+    const layout = !scope.eligible && lastBar?.closest?.('ytmusic-app-layout[inert]');
+    if (!layout || !readable(lastBar, layout) ||
+        !visible(document, 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer').length) lastBar = bar;
+    const el = media(lastBar);
     return {
       pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,
-      ...track(bar), ...getCoverWithFallback(bar), ...ratingSnapshot(scope),
+      ...track(lastBar), ...getCoverWithFallback(bar), ...ratingSnapshot(scope),
       ...playlist.current(),
       playing: el ? !el.paused && !el.ended : false,
       playbackConfirmed: Boolean(el && el.readyState >= 2 && !el.paused && !el.ended),

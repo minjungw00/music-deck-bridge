@@ -63,6 +63,10 @@ On a preset Add key, turn on **Show membership automatically** to check when the
 
 **추가·제거 토글**은 기본적으로 꺼져 있습니다. 플러그인과 확장 프로그램을 모두 업데이트한 뒤 추가 키에 목록을 지정하고 토글을 켜세요. 지정한 목록마다 Music 탭 하나에 전체 곡을 불러 두세요. 재생 화면은 별도 탭에 두어도 됩니다. 토글을 켜면 등록 상태가 자동 표시됩니다. 누를 때마다 다시 확인해 미등록 곡은 추가하고 **한 번 등록된 곡은 확인 없이 제거합니다**. 중복이거나 등록 여부를 확인할 수 없으면 변경하지 않습니다. 편집 후에도 이전 상태가 보이면 목록 탭을 새로고침한 뒤 다시 확인하세요.
 
+Keep the window that opens the menu visible. Adding uses the player window. Toggle removal uses the window showing the list. If that window is minimized, the bridge waits for you to restore it within the 9-second dispatch limit. It never restores the window automatically. A confirmed toggle result can remain on the key until the next check (about 30 seconds). Each press still checks the list again.
+
+추가할 때는 재생 창을, 토글로 제거할 때는 목록이 열린 창을 최소화하지 마세요. 해당 창이 최소화돼 있으면 버튼을 누른 시점부터 최대 9초 동안 직접 복원하기를 기다립니다. 창을 자동으로 띄우지는 않습니다. 토글 결과가 확인되면 다음 조회까지 약 30초간 아이콘이 유지될 수 있습니다. 이때도 버튼을 누르면 목록을 다시 확인합니다.
+
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
 | + | No match on a checked key, or Music confirmed a toggle removal. | 조회 결과 미등록 또는 토글로 제거 완료 |

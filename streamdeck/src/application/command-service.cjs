@@ -57,7 +57,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     if (plan.error) return request.finish(false, plan.error);
     if (browserWaiter.concurrent && pending.filter(item => item.state === 'delivered').length >= 8) return;
     if (plan.live &&
-        now() - request.issuedAt >= dispatchBudget(request.type)) {
+        now() - request.issuedAt >= dispatchBudget(request.type, request.playlist?.mode)) {
       return request.finish(false, 'command-timeout');
     }
     const at = now(), sent = wallNow();
@@ -178,7 +178,8 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const issuedAt = now();
     const restoredTab = pageId && !popup && canRestoreTab(type) && browserChannel?.restoring === state;
     const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
-    const timeout = type === 'playlist' ? (playlist.mode === 'remove' ? 11000 : 6000) : isQueue && !queueStartup ? 4000 : 45000;
+    const timeout = type === 'playlist' ? (['save', 'remove', 'toggle'].includes(playlist.mode) ? 11000 : 6000) :
+      isQueue && !queueStartup ? 4000 : 45000;
     const request = {
       id: newId(), type, amount, dialTicks, playlist, onPlaylist, promise, resolve, result: feedback.queued(),
       target, issuedAt, duplicateOf, gapUntil,

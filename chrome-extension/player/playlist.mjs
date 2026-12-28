@@ -1,6 +1,6 @@
 import { chooseControl, usable } from './dom.mjs';
 import { currentVideo, inspectShelf, inspectToggle, expectPlaylistChange,
-  menuItems, model, playlistMenu, playlistRows, visible } from './playlist-inspection.mjs';
+  menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve } from './playlist-result.mjs';
@@ -11,6 +11,23 @@ const menus = () => visible(document, 'ytmusic-menu-popup-renderer');
 const choosers = () => visible(document, 'ytmusic-add-to-playlist-renderer');
 const failure = { ok: false, reason: 'player-rejected' };
 const changed = { ok: false, reason: 'player-changed' };
+const timeout = { ok: false, reason: 'command-timeout' };
+
+// Background timers can be clamped to a second. Wake on rendering as
+// well, keeping a fallback for model changes that do not touch the DOM.
+function waitForRender() {
+  return new Promise(resolve => {
+    const observer = new MutationObserver(done);
+    const timer = setTimeout(done, 50);
+    function done() {
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve();
+    }
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'disabled', 'aria-disabled', 'class', 'style'] });
+  });
+}
 
 function destinations(dialog, videoId) {
   const { rows, linked } = playlistRows(dialog);
@@ -34,12 +51,12 @@ function destinations(dialog, videoId) {
   return choices;
 }
 
-function alreadyAdded(choice, videoId) {
+function alreadyAdded(choice, videoId, layout) {
   if (choice.data.containsSelectedVideos === 'ALL' || [choice.option, choice.button].some(node =>
     node.matches('[aria-checked="true"], [aria-pressed="true"]'))) return true;
   const ids = new URLSearchParams(location.search).getAll('list');
   if (location.pathname !== '/playlist' || ids.length !== 1 || ids[0] !== choice.id) return false;
-  const shelf = inspectShelf(choice.id, videoId);
+  const shelf = inspectShelf(choice.id, videoId, undefined, layout);
   return shelf?.currentTrackMatches > 0 || shelf?.modelTrackMatches > 0;
 }
 
@@ -49,13 +66,24 @@ function closeChooser(dialog) {
   else dialog.closest('tp-yt-paper-dialog')?.close?.();
 }
 
+// Read through Music's own modal backdrop only while observing the
+// captured player. Never expose its inactive controls as available.
+export function playlistObservation(task = globalThis[pending]) {
+  if (!task?.layout?.inert || !task.bar || !task.layout.contains?.(task.bar) || !readable(task.bar, task.layout)) return;
+  const state = readPlayer('state', undefined, { bar: task.bar });
+  if (state.api === task.api) return state;
+}
+
 // The worker revalidates the source player before committing a removal
 // in another tab. That tab's own player may be paused on a different song.
-function matches(request, bar) {
+function matches(request, bar, task = window[pending]) {
   if (request.remote && request.toggle && request.mode === 'remove') {
     return pageNow(request.pageClock) < request.dispatchBy;
   }
-  const state = readPlayer('state');
+  let state = readPlayer('state');
+  // Never resolve a new target behind a popup. Re-read the exact player
+  // captured while interactive, including its API identity and live song.
+  if (!state.bar && bar && task?.nonce === request.nonce && task.bar === bar) state = playlistObservation(task) || state;
   const watch = new URLSearchParams(location.search).get('v');
   return state.bar === bar && state.apiReady && state.playable && currentVideo(state) === request.videoId &&
     (!watch || watch === request.videoId) && pageNow(request.pageClock) < request.dispatchBy;
@@ -71,13 +99,13 @@ export async function playlistAction(request) {
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
   if (mode === 'toggle') {
-    if (phase === 'inspect') return inspectToggle(id, videoId);
+    if (phase === 'inspect') return inspectToggle(id, videoId, previous?.nonce === nonce ? previous.layout : undefined);
     if (phase !== 'edited' || !['present', 'absent'].includes(request.before)) return failure;
     expectPlaylistChange(id, videoId, request.before);
     return { ok: true };
   }
   if (mode === 'membership') {
-    const bar = readPlayer('state').bar;
+    const bar = previous?.nonce === nonce ? previous.bar : readPlayer('state').bar;
     return bar && matches(request, bar) ? { ok: true } : changed;
   }
   if (phase === 'commit' || phase === 'cancel') {
@@ -87,36 +115,36 @@ export async function playlistAction(request) {
       previous.toggle === request.toggle && previous.remote === request.remote;
     if (mode === 'remove') {
       const commit = unchanged && phase === 'commit' && !choosers().length &&
-        (!request.toggle || inspectToggle(id, videoId) === 'present') &&
+        (!request.toggle || inspectToggle(id, videoId, previous.layout) === 'present') &&
         sameRemoval(previous, request, menus()) && matches(request, bar);
       previous.release(commit);
       if (!commit) return changed;
       const status = await editAndObserve({ button }, request);
       return status === 'failed' ? failure : { ok: true, status };
     }
-    previous.release();
+    previous.release(true);
     if (!unchanged) return changed;
     if (choosers().length !== 1 || choosers()[0] !== dialog) return changed;
-    if (phase === 'cancel' || mode !== 'save' || !matches(request, bar)) {
+    if (phase !== 'commit' || mode !== 'save' || !matches(request, bar, previous)) {
       closeChooser(dialog);
       return changed;
     }
     const choice = destinations(dialog, videoId).find(row => row.id === id && row.button === button);
     if (!choice) return changed;
-    if (alreadyAdded(choice, videoId)) {
+    if (alreadyAdded(choice, videoId, previous.layout)) {
       closeChooser(dialog);
       return { ok: true, status: 'exists' };
     }
-    if (!matches(request, bar) || !usable(button)) return changed;
+    if (!matches(request, bar, previous) || !usable(button)) return changed;
     // Missing membership evidence is common. Send exactly one request and
     // never accept an override prompt or retry an uncertain delivery.
     const status = await editAndObserve(choice, request);
     return status === 'failed' ? failure : { ok: true, status };
   }
   if (phase !== 'prepare' || previous || menus().length || choosers().length) return failure;
-  const bar = readPlayer('state').bar;
+  const { bar, api } = readPlayer('state');
   if ((!bar && !request.remote) || !matches(request, bar)) return changed;
-  const task = { nonce, bar, id, videoId, mode, toggle: request.toggle, remote: request.remote };
+  const task = { nonce, bar, api, id, videoId, mode, toggle: request.toggle, remote: request.remote };
   const controller = new AbortController();
   const release = (committing = false) => {
     controller.abort();
@@ -124,7 +152,7 @@ export async function playlistAction(request) {
     if (window[pending] === task) delete window[pending];
     if (!committing) task.dismiss?.();
   };
-  const timer = setTimeout(release, mode === 'remove' ? 10000 : 5500);
+  const timer = setTimeout(release, ['remove', 'save'].includes(mode) ? 10000 : 5500);
   task.release = release;
   window[pending] = task;
   for (const event of ['pointerdown', 'keydown', 'click']) {
@@ -132,11 +160,12 @@ export async function playlistAction(request) {
       { capture: true, signal: controller.signal });
   }
   const valid = () => !task.interrupted && window[pending] === task && matches(request, bar);
+  const stopped = () => pageNow(request.pageClock) >= request.dispatchBy ? timeout : changed;
   async function waitFor(find) {
     while (valid()) {
       const result = find();
       if (result !== undefined) return result;
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await waitForRender();
     }
   }
   let ready = false;
@@ -144,38 +173,56 @@ export async function playlistAction(request) {
     if (mode === 'remove') {
       if (request.toggle && inspectToggle(id, videoId) !== 'present') return changed;
       ready = await prepareRemoval(task, request, waitFor, menus, valid) && valid();
-      return ready ? { ok: true, status: 'ready' } : failure;
+      if (ready) return { ok: true, status: 'ready' };
+      return valid() ? failure : stopped();
     }
     const trigger = playlistMenu(bar, videoId).button;
     if (!trigger) return failure;
+    task.layout = trigger.closest('ytmusic-app-layout');
     trigger.click();
-    const menu = await waitFor(() => menus()[0]);
-    if (!menu || menus().length !== 1 || choosers().length || !valid()) return failure;
-    const { save } = menuItems(menu);
-    if (save.length !== 1 || model(save[0])?.navigationEndpoint?.addToPlaylistEndpoint?.videoId !== videoId) {
-      if (trigger.getAttribute('aria-expanded') === 'true' && usable(trigger)) trigger.click();
-      return changed;
-    }
-    (save[0].querySelector('#navigation-endpoint') || save[0]).click();
+    let menu;
+    task.dismiss = () => {
+      if (menu && !task.interrupted && menus().length === 1 && menus()[0] === menu &&
+          trigger.getAttribute('aria-expanded') === 'true' && usable(trigger)) trigger.click();
+    };
+    const item = await waitFor(() => {
+      const open = menus();
+      if (open.length > 1 || choosers().length || (menu && open[0] !== menu)) return null;
+      if (!open.length) return;
+      menu = open[0];
+      const { save } = menuItems(menu);
+      if (!save.length) return;
+      if (save.length !== 1) return null;
+      const target = model(save[0])?.navigationEndpoint?.addToPlaylistEndpoint?.videoId;
+      if (target != null) return target === videoId ? save[0] : null;
+    });
+    if (!item || !valid()) return stopped();
+    delete task.dismiss;
+    (item.querySelector('#navigation-endpoint') || item).click();
     const dialog = await waitFor(() => choosers()[0]);
-    if (!dialog || choosers().length !== 1 || !valid()) return changed;
+    if (!dialog || choosers().length !== 1 || !valid()) return stopped();
     if (mode === 'choose') return { ok: true, status: 'choose' };
+    task.dismiss = () => {
+      if (!task.interrupted && choosers().length === 1 && choosers()[0] === dialog) closeChooser(dialog);
+    };
     const options = await waitFor(() => {
       if (choosers()[0] !== dialog || choosers().length !== 1) return [];
       if (!Array.isArray(model(dialog)?.playlists)) return;
-      if (model(dialog).playlists.length && !visible(dialog, 'ytmusic-playlist-add-to-option-renderer').length) return;
+      const listed = model(dialog).playlists;
+      const rendered = visible(dialog, 'ytmusic-playlist-add-to-option-renderer');
+      if (listed.length && !rendered.length) return;
+      if (id && listed.some(entry => entry?.playlistAddToOptionRenderer?.playlistId === id) &&
+          !rendered.some(row => model(row)?.playlistId === id)) return;
       return destinations(dialog, videoId);
     });
-    if (!options || !valid() || choosers()[0] !== dialog || choosers().length !== 1) return changed;
+    if (!options || !valid() || choosers()[0] !== dialog || choosers().length !== 1) {
+      return stopped();
+    }
     if (mode === 'list') {
-      closeChooser(dialog);
       return { ok: true, status: 'list', options: options.map(({ id, name }) => ({ id, name })) };
     }
     const choice = options.find(row => row.id === id);
-    if (!choice) {
-      closeChooser(dialog);
-      return failure;
-    }
+    if (!choice) return failure;
     Object.assign(task, { dialog, button: choice.button });
     ready = true;
     return { ok: true, status: 'ready' };

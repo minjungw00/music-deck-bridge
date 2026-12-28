@@ -37,8 +37,8 @@ function atPlaylist(id) {
 }
 
 const itemSelector = 'ytmusic-responsive-list-item-renderer';
-function findRow({ id, videoId }) {
-  const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
+function findRow({ id, videoId }, backdrop) {
+  const shelves = visible(document, 'ytmusic-playlist-shelf-renderer', backdrop);
   if (shelves.length !== 1) return;
   const [shelf] = shelves;
   const data = model(shelf);
@@ -50,7 +50,7 @@ function findRow({ id, videoId }) {
   // A set ID identifies one occurrence. Never issue a bulk removal by video ID.
   const setId = matches[0].playlistSetVideoId;
   if (matches.length !== 1 || typeof setId !== 'string' || !setId || setId === 'to_be_updated_by_client') return null;
-  const rows = visible(shelf, itemSelector).filter(row => model(row)?.playlistItemData?.videoId === videoId);
+  const rows = visible(shelf, itemSelector, backdrop).filter(row => model(row)?.playlistItemData?.videoId === videoId);
   if (!rows.length) return;
   if (rows.length !== 1 || model(rows[0]).playlistItemData.playlistSetVideoId !== setId) return null;
   const [row] = rows;
@@ -101,6 +101,7 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
   const trigger = chooseControl([...target.row.querySelectorAll('ytmusic-menu-renderer.menu button')]
     .filter(button => !button.closest('#top-level-buttons'))).button;
   if (!trigger) return false;
+  task.layout = trigger.closest('ytmusic-app-layout');
   trigger.click();
   const menu = await waitFor(() => menus()[0]);
   if (!menu || menus().length !== 1) return false;
@@ -109,7 +110,13 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
         usable(trigger)) trigger.click();
   };
   if (!atPlaylist(id)) return false;
-  const button = removalControl(menu, request, target.setId);
+  const button = await waitFor(() => {
+    const open = menus();
+    if (!atPlaylist(id) || open.length !== 1 || open[0] !== menu) return null;
+    const items = visible(menu, 'ytmusic-menu-service-item-renderer');
+    if (!items.some(item => model(item)?.serviceEndpoint?.playlistEditEndpoint)) return;
+    return removalControl(menu, request, target.setId);
+  });
   if (!button) return false;
   Object.assign(task, { menu, button, ...target });
   return true;
@@ -117,7 +124,7 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
 
 export function sameRemoval(task, request, menus) {
   if (!atPlaylist(request.id) || menus.length !== 1 || menus[0] !== task.menu) return false;
-  const found = findRow(request);
+  const found = findRow(request, task.layout);
   return found?.row === task.row && found.shelf === task.shelf && found.setId === task.setId &&
     removalControl(task.menu, request, task.setId) === task.button;
 }
