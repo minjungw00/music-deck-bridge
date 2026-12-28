@@ -184,16 +184,17 @@ test('playlist dial wraps locally, captures the pressed ID and ignores late resu
   const options = [{ id: 'PL_a', name: '팝' }, { id: 'PL_b', name: '팝' }, { id: 'PL_c', name: '가요' }];
   const settings = { playlistLibrary: { browser: 'chrome', options },
     playlistDestination: { browser: 'chrome', ...options[1] } };
+  const header = { title: 'YouTube Music', icon: 'imgs/actions/playlistplay/key-overlay.png' };
   send('willAppear', { settings: {} });
+  assert.deepEqual(frames.at(-1), { ...header, value: 'Playlists', time: 'Load playlists' });
   send('dialDown');
   send('didReceiveSettings', { settings });
-  assert.equal(frames.at(-1).title, '2 / 3');
-  const hint = frames.at(-1).time;
+  assert.deepEqual(frames.at(-1), { ...header, value: '팝', time: '2 / 3' });
   send('dialRotate', { ticks: -2 });
   assert.equal(frames.at(-1).value, '가요');
   send('dialRotate', { ticks: 4 });
   send('touchTap');
-  assert.equal(frames.at(-1).title, '1 / 3');
+  assert.deepEqual(frames.at(-1), { ...header, value: '팝', time: '1 / 3' });
   assert.deepEqual(requests, []);
   send('dialDown');
   send('dialDown');
@@ -201,6 +202,11 @@ test('playlist dial wraps locally, captures the pressed ID and ignores late resu
   finish();
   await Promise.resolve();
   assert.deepEqual(requests, [{ browser: 'chrome', mode: 'play', id: 'PL_a' }]);
-  assert.equal(frames.at(-1).title, '2 / 3');
-  assert.equal(frames.at(-1).time, hint);
+  assert.deepEqual(frames.at(-1), { ...header, value: '팝', time: '2 / 3' });
+  send('dialDown');
+  finish();
+  await Promise.resolve();
+  assert.deepEqual(frames.at(-1), { ...header, value: '팝', time: 'Playing' });
+  t.mock.timers.tick(2000);
+  assert.deepEqual(frames.at(-1), { ...header, value: '팝', time: '2 / 3' });
 });

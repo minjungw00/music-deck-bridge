@@ -322,7 +322,7 @@
       "Tooltip": "Turn to select a playlist and press to play.",
       "Encoder": {
         "Icon": "imgs/actions/playlistplay/key",
-        "layout": "layouts/current-track-title.json",
+        "layout": "layouts/current-track-info.json",
         "TriggerDescription": {
           "Push": "Play playlist",
           "Rotate": "Select playlist"

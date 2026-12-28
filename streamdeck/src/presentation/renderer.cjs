@@ -201,9 +201,11 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
   function renderPlaylistDial(context, item) {
     const selected = dialSelection(item);
     const feedback = {
-      title: selected ? `${selected.index + 1} / ${selected.count}` : tr('playlist_title'),
-      value: selected?.name || tr('playlist_load'),
-      time: item.playlistFeedback ? tr('playlist_' + item.playlistFeedback) : selected ? tr('playlist_push') : '',
+      title: 'YouTube Music',
+      icon: transparentBadge(keyIcon('playlistplay')),
+      value: selected?.name || tr('playlist_title'),
+      time: item.playlistFeedback ? tr('playlist_' + item.playlistFeedback) :
+        selected ? `${selected.index + 1} / ${selected.count}` : tr('playlist_load'),
     };
     cache.write(context, item, 'lastPlaylistFeedback', feedback, next => setFeedback(context, next), JSON.stringify(feedback));
   }

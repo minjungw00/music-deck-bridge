@@ -24,10 +24,12 @@ test('manifest exposes the supported actions and shares the property inspector',
 
 test('dial names, default icons and touch descriptions match their controls', () => {
   const dial = m.Actions.find(a => a.UUID.endsWith('.trackdial'));
+  const playlist = m.Actions.find(a => a.UUID.endsWith('.playlistdial'));
   const volume = m.Actions.find(a => a.UUID.endsWith('.volume'));
   assert.equal(dial.Name, 'Current Track Dial');
   assert.equal(dial.Icon, 'imgs/actions/toggle/icon');
   assert.equal(dial.Encoder.layout, 'layouts/current-track-info.json');
+  assert.equal(playlist.Encoder.layout, dial.Encoder.layout);
   assert.equal(volume.Encoder.layout, '$B1');
   const info = JSON.parse(readFileSync(join(root, dial.Encoder.layout), 'utf8'));
   const title = JSON.parse(readFileSync(join(root, 'layouts/current-track-title.json'), 'utf8'));
@@ -35,6 +37,11 @@ test('dial names, default icons and touch descriptions match their controls', ()
   assert.deepEqual(info.items.find(item => item.key === 'title'), header);
   assert.deepEqual(title.items.find(item => item.key === 'title'), header);
   assert.deepEqual(info.items.find(item => item.key === 'icon'), { key: 'icon', type: 'pixmap', rect: [16, 40, 48, 48] });
+  for (const key of ['value', 'time']) {
+    const text = info.items.find(item => item.key === key);
+    assert.equal(text.alignment, 'right');
+    assert.ok(text.rect[0] >= 16 + 48);
+  }
   assert.ok(title.items.every(item => item.type === 'text'));
   assert.equal(volume.Encoder.TriggerDescription.Touch, 'Mute');
   const ko = JSON.parse(readFileSync(join(root, 'ko.json'), 'utf8'));

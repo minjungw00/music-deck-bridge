@@ -4,7 +4,6 @@ const STRINGS = {
   "ko": {
     "playlist_title": "재생목록",
     "playlist_load": "목록 불러오기",
-    "playlist_push": "눌러서 재생",
     "playlist_playing": "재생 중",
     "playlist_removed": "제거 완료",
     "playlist_working": "…",
@@ -26,7 +25,6 @@ const STRINGS = {
   "en": {
     "playlist_title": "Playlists",
     "playlist_load": "Load playlists",
-    "playlist_push": "Press to play",
     "playlist_playing": "Playing",
     "playlist_removed": "Removed",
     "playlist_working": "…",
@@ -48,7 +46,6 @@ const STRINGS = {
   "zh_CN": {
     "playlist_title": "播放列表",
     "playlist_load": "加载列表",
-    "playlist_push": "按下播放",
     "playlist_playing": "正在播放",
     "playlist_removed": "已移除",
     "playlist_working": "…",
@@ -70,7 +67,6 @@ const STRINGS = {
   "zh_TW": {
     "playlist_title": "播放清單",
     "playlist_load": "載入清單",
-    "playlist_push": "按下播放",
     "playlist_playing": "播放中",
     "playlist_removed": "已移除",
     "playlist_working": "…",
@@ -92,7 +88,6 @@ const STRINGS = {
   "ja": {
     "playlist_title": "プレイリスト",
     "playlist_load": "一覧を読み込む",
-    "playlist_push": "押して再生",
     "playlist_playing": "再生中",
     "playlist_removed": "削除済み",
     "playlist_working": "…",
@@ -114,7 +109,6 @@ const STRINGS = {
   "es": {
     "playlist_title": "Listas",
     "playlist_load": "Cargar listas",
-    "playlist_push": "Pulsa para reproducir",
     "playlist_playing": "Reproduciendo",
     "playlist_removed": "Quitada",
     "playlist_working": "…",
@@ -136,7 +130,6 @@ const STRINGS = {
   "fr": {
     "playlist_title": "Playlists",
     "playlist_load": "Charger les listes",
-    "playlist_push": "Appuyer pour lire",
     "playlist_playing": "Lecture",
     "playlist_removed": "Retiré",
     "playlist_working": "…",
@@ -158,7 +151,6 @@ const STRINGS = {
   "de": {
     "playlist_title": "Playlists",
     "playlist_load": "Listen laden",
-    "playlist_push": "Zum Abspielen drücken",
     "playlist_playing": "Wiedergabe",
     "playlist_removed": "Entfernt",
     "playlist_working": "…",
