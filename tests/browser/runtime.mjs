@@ -722,13 +722,21 @@ test('the worker injects the playlist probe only in development diagnostics', as
       dialog.data = { playlists: [{ playlistAddToOptionRenderer: row.data }] };
       dialog.append(row);
       document.body.append(dialog);
+      history.replaceState(null, '', '/playlist?list=private_list');
+      document.body.insertAdjacentHTML('beforeend', `<ytmusic-playlist-shelf-renderer>
+        <ytmusic-responsive-list-item-renderer><a href="/watch?v=aaaaaaaaaaa">private title</a></ytmusic-responsive-list-item-renderer>
+      </ytmusic-playlist-shelf-renderer>`);
     });
     const report = await inspect();
     assert.equal(report.playlist.options, 1);
     assert.equal(report.playlist.distinctIds, 1);
     assert.equal(report.playlist.linkedOptions, 1);
     assert.equal(report.playlist.membershipSignals, 0);
-    assert.doesNotMatch(JSON.stringify(report), /private/);
+    assert.equal(report.playlist.pageLinked, true);
+    assert.equal(report.playlist.trackRows, 1);
+    assert.equal(report.playlist.identifiedTracks, 1);
+    assert.equal(report.playlist.repeatedTrackIds, 0);
+    assert.doesNotMatch(JSON.stringify(report), /private|aaaaaaaaaaa/);
   } else assert.equal('playlist' in await inspect(), false);
 });
 

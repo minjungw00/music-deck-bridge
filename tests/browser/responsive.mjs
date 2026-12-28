@@ -1983,11 +1983,13 @@ test('playlist diagnostics distinguish same-name rows, repeated IDs and conflict
     chooser.data = { playlists };
     document.body.append(chooser);
     window.choices = chooser.children;
+    history.replaceState(null, '', '/playlist?list=PL_private_a');
   });
   const initial = await inspect();
   assert.equal(initial.distinctIds, 3);
   assert.equal(initial.modelIds, 3);
   assert.equal(initial.linkedOptions, 3);
+  assert.equal(initial.pageLinked, true);
   assert.equal(initial.listedOptions, 3);
   assert.equal(initial.membershipSignals, 0);
   assert.equal(initial.selectionSignals, 0);
@@ -2001,6 +2003,7 @@ test('playlist diagnostics distinguish same-name rows, repeated IDs and conflict
   assert.equal(partial.listedOptions, 3);
   assert.equal(partial.options, 2);
   assert.equal(partial.linkedOptions, 2);
+  assert.equal(partial.pageLinked, true);
   await page.evaluate(() => {
     choices[2].hidden = false;
     choices[0].polymerController.data.containsSelectedVideos = 'ALL';
@@ -2015,6 +2018,47 @@ test('playlist diagnostics distinguish same-name rows, repeated IDs and conflict
   assert.equal(changed.conflictingIds, 1);
   assert.equal(changed.membershipSignals, 1);
   assert.equal(changed.linkedOptions, 0);
+  assert.equal(changed.pageLinked, false);
+  await page.evaluate(() => { history.replaceState(null, '', '/playlist?list=PL_private_a&list=PL_private_b'); });
+  assert.equal((await inspect()).pageLinked, undefined);
   await page.evaluate(() => { choices[0].parentElement.hidden = true; });
   assert.deepEqual(await inspect(), { menuButton: 'missing', menus: 0, dialogs: 0 });
+});
+
+test('playlist page diagnostics count repeated video IDs without inferring absence from partial rows', async t => {
+  const { page } = await openPlayer(t);
+  const inspect = () => page.evaluate(async () => (await run({ type: 'inspect', inspectPlaylist: true })).playlist);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_private');
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-playlist-shelf-renderer id="shelf">
+        <ytmusic-responsive-list-item-renderer><a href="/watch?v=aaaaaaaaaaa&list=PL_private">First</a></ytmusic-responsive-list-item-renderer>
+        <ytmusic-responsive-list-item-renderer>Second</ytmusic-responsive-list-item-renderer>
+        <ytmusic-responsive-list-item-renderer><a href="/watch?v=aaaaaaaaaaa">Conflict</a></ytmusic-responsive-list-item-renderer>
+        <ytmusic-responsive-list-item-renderer><a href="https://example.org/watch?v=aaaaaaaaaaa">Outside</a></ytmusic-responsive-list-item-renderer>
+        <ytmusic-responsive-list-item-renderer hidden><a href="/watch?v=aaaaaaaaaaa">Hidden</a></ytmusic-responsive-list-item-renderer>
+      </ytmusic-playlist-shelf-renderer>
+      <ytmusic-shelf-renderer><ytmusic-responsive-list-item-renderer><a href="/watch?v=aaaaaaaaaaa">Suggested</a></ytmusic-responsive-list-item-renderer></ytmusic-shelf-renderer>`);
+    shelf.data = { playlistId: 'PL_private' };
+    shelf.children[1].polymerController = { data: { playlistItemData: { videoId: song } } };
+    shelf.children[2].data = { playlistItemData: { videoId: 'bbbbbbbbbbb' } };
+  });
+  const initial = await inspect();
+  assert.equal(initial.trackRows, 4);
+  assert.equal(initial.identifiedTracks, 2);
+  assert.equal(initial.repeatedTrackIds, 1);
+  assert.equal(initial.currentTrackMatches, 2);
+  assert.doesNotMatch(JSON.stringify(initial), /private|aaaaaaaaaaa|bbbbbbbbbbb|First/);
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await inspect()).currentTrackMatches, 0);
+  await page.evaluate(() => { song = ''; });
+  assert.equal((await inspect()).currentTrackMatches, null);
+  assert.equal((await inspect()).repeatedTrackIds, 1);
+  await page.evaluate(() => { history.replaceState(null, '', '/playlist?list=PL_other'); });
+  assert.equal((await inspect()).trackRows, undefined);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_private');
+    document.body.append(shelf.cloneNode(true));
+  });
+  assert.equal((await inspect()).trackRows, undefined);
 });

@@ -169,6 +169,7 @@ test('playlist evidence is bounded, dev-only and excludes names, links and IDs e
       return [{ result: { bar: {}, api: {}, controls: {}, playlist: {
         menuButton: 'private', menus: -1, dialogs: 1, options: 2, selectionSignals: 1.5,
         saveTarget: 'private', modelIds: 2, repeatedIds: -2, linkedOptions: 0, conflictingIds: 'private',
+        pageLinked: 'private', trackRows: 2, identifiedTracks: 1.5, repeatedTrackIds: -1, currentTrackMatches: 'private',
         membershipSignals: ['private'], distinctIds: 1001, saveItems: 'private', queueItems: 0, playlistId: 'private', name: 'private', url: 'private',
       } } }];
     } };
@@ -179,6 +180,7 @@ test('playlist evidence is bounded, dev-only and excludes names, links and IDs e
       menuButton: null, menus: null, dialogs: 1, options: 2, selectionSignals: null,
       distinctIds: null, saveItems: null, queueItems: 0, saveTarget: null, modelIds: 2, listedOptions: null,
       repeatedIds: null, linkedOptions: 0, conflictingIds: null, membershipSignals: null,
+      pageLinked: null, trackRows: 2, identifiedTracks: null, repeatedTrackIds: null, currentTrackMatches: null,
     });
     else assert.equal('playlist' in report.currentPlayer, false);
   }

@@ -14,32 +14,39 @@ function label(item) {
     item.textContent || '').trim().replace(/\s+/g, ' ');
 }
 
-function inspectMenu(menu, state) {
+function currentVideo(state) {
+  if (state.bar && state.videoId && state.videoTitle !== null && state.responseMatches && !adShowing()) {
+    return state.videoId;
+  }
+}
+
+function inspectMenu(menu, videoId) {
   // In Korean the queue label also contains "재생목록에 추가".
   const items = visible(menu, 'ytmusic-menu-service-item-renderer, ytmusic-menu-navigation-item-renderer').filter(usable);
   const save = items.filter(item => ['재생목록에 저장', 'Save to playlist', 'Add to playlist'].includes(label(item)));
   const queue = items.filter(item => ['현재 재생목록에 추가', 'Add to queue'].includes(label(item)));
   const summary = { saveItems: save.length, queueItems: queue.length,
     saveTarget: save.length > 1 ? 'ambiguous' : 'unknown' };
-  if (save.length === 1 && state.bar && state.videoId && state.videoTitle !== null && state.responseMatches && !adShowing()) {
+  if (save.length === 1 && videoId) {
     const target = model(save[0])?.navigationEndpoint?.addToPlaylistEndpoint?.videoId;
     if (typeof target === 'string' && /^[\w-]{11}$/.test(target)) {
-      summary.saveTarget = target === state.videoId ? 'match' : 'different';
+      summary.saveTarget = target === videoId ? 'match' : 'different';
     }
   }
   return summary;
 }
 
-function optionIdentity(option, data) {
-  const candidates = [data?.playlistId, option.data?.playlistId,
-    option.getAttribute('playlist-id'), option.getAttribute('data-playlist-id')];
-  for (const link of visible(option, 'a[href]')) {
+function linkIds(row, path, key) {
+  const ids = [];
+  for (const link of visible(row, 'a[href]')) {
     let url;
     try { url = new URL(link.href, location.href); } catch { continue; }
-    if (url.origin === 'https://music.youtube.com' && url.pathname === '/playlist') {
-      candidates.push(...url.searchParams.getAll('list'));
-    }
+    if (url.origin === 'https://music.youtube.com' && url.pathname === path) ids.push(...url.searchParams.getAll(key));
   }
+  return ids;
+}
+
+function identity(candidates) {
   const present = candidates.filter(value => value != null);
   const ids = new Set(present.filter(validId));
   const conflict = ids.size > 1 || present.some(value => !validId(value));
@@ -52,17 +59,19 @@ function frequencies(ids) {
   return counts;
 }
 
-function inspectChooser(dialog) {
+function inspectChooser(dialog, pageId) {
   const options = visible(dialog, 'ytmusic-playlist-add-to-option-renderer');
   const rows = options.map(option => {
     const data = model(option);
-    return { data, ...optionIdentity(option, data) };
+    return { data, ...identity([data?.playlistId, option.data?.playlistId,
+      option.getAttribute('playlist-id'), option.getAttribute('data-playlist-id'), ...linkIds(option, '/playlist', 'list')]) };
   });
   const ids = frequencies(rows.map(row => row.id));
   const playlists = model(dialog)?.playlists;
   const listed = Array.isArray(playlists) ?
     frequencies(playlists.map(item => item?.playlistAddToOptionRenderer?.playlistId)) : null;
   const selector = '[aria-checked="true"], [aria-checked="false"], [aria-pressed="true"], [aria-pressed="false"]';
+  const linked = id => ids.get(id) === 1 && listed.get(id) === 1;
   return {
     options: options.length,
     listedOptions: listed ? playlists.length : null,
@@ -72,12 +81,33 @@ function inspectChooser(dialog) {
     repeatedIds: [...ids.values()].filter(count => count > 1).length,
     // Match by ID across redraws and sorting. Neither a title nor an index
     // proves that an option belongs to the current chooser.
-    linkedOptions: listed ? rows.filter(({ id }) => ids.get(id) === 1 && listed.get(id) === 1).length : null,
+    linkedOptions: listed ? rows.filter(({ id }) => linked(id)).length : null,
+    ...(pageId && listed && { pageLinked: linked(pageId) }),
     // These are counts of possible signals. Missing signals and unchecked
     // controls cannot prove the song is absent.
     membershipSignals: rows.filter(row => ['ALL', 'NONE', 'SOME'].includes(row.data?.containsSelectedVideos)).length,
     selectionSignals: options.filter(option => option.matches(selector) || visible(option, selector).length > 0).length,
   };
+}
+
+// A shelf can be partial or stale during navigation. Only report counts
+// for rendered rows. Even zero matches cannot establish absence.
+function inspectShelf(pageId, videoId) {
+  const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
+  if (shelves.length !== 1) return;
+  const [shelf] = shelves;
+  const owner = identity([pageId, model(shelf)?.playlistId, shelf.data?.playlistId]);
+  if (owner.conflict) return;
+  const rows = visible(shelf, 'ytmusic-responsive-list-item-renderer');
+  const tracks = rows.map(row => {
+    const { id } = identity([model(row)?.playlistItemData?.videoId, row.data?.playlistItemData?.videoId,
+      ...linkIds(row, '/watch', 'v')]);
+    return id?.length === 11 ? id : undefined;
+  });
+  const counts = frequencies(tracks);
+  return { trackRows: rows.length, identifiedTracks: tracks.filter(Boolean).length,
+    repeatedTrackIds: [...counts.values()].filter(count => count > 1).length,
+    currentTrackMatches: videoId ? counts.get(videoId) || 0 : null };
 }
 
 export function inspectPlaylist({ bar, ambiguous }, state) {
@@ -86,7 +116,11 @@ export function inspectPlaylist({ bar, ambiguous }, state) {
   ]).status;
   const menus = visible(document, 'ytmusic-menu-popup-renderer');
   const dialogs = visible(document, 'ytmusic-add-to-playlist-renderer');
+  const lists = location.pathname === '/playlist' ? new URLSearchParams(location.search).getAll('list') : [];
+  const pageId = lists.length === 1 && validId(lists[0]) ? lists[0] : null;
+  const videoId = currentVideo(state);
   return { menuButton, menus: menus.length, dialogs: dialogs.length,
-    ...(menus.length === 1 && inspectMenu(menus[0], state)),
-    ...(dialogs.length === 1 && inspectChooser(dialogs[0])) };
+    ...(menus.length === 1 && inspectMenu(menus[0], videoId)),
+    ...(dialogs.length === 1 && inspectChooser(dialogs[0], pageId)),
+    ...(pageId && inspectShelf(pageId, videoId)) };
 }

@@ -30,6 +30,10 @@
     if (includePlaylist && data.playlist) {
       playlist.menuButton = allowed(data.playlist.menuButton, ['enabled', 'missing', 'ambiguous', 'hidden', 'disabled']);
       playlist.saveTarget = allowed(data.playlist.saveTarget, ['match', 'different', 'ambiguous', 'unknown']);
+      playlist.pageLinked = flag(data.playlist.pageLinked);
+      for (const key of ['trackRows', 'identifiedTracks', 'repeatedTrackIds', 'currentTrackMatches']) {
+        playlist[key] = count(data.playlist[key], 5000);
+      }
       for (const key of ['menus', 'dialogs', 'saveItems', 'queueItems', 'options', 'distinctIds', 'selectionSignals',
         'listedOptions', 'modelIds', 'repeatedIds', 'conflictingIds', 'linkedOptions', 'membershipSignals']) {
         playlist[key] = count(data.playlist[key], 1000);
