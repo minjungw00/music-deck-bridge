@@ -160,6 +160,11 @@ test('playlist cover badges follow feedback and honor the icon visibility settin
   renderer.paint();
   assert.match(badge, /playlist\/exists-overlay.png$/);
   assert.equal(title, 'Pop');
+  delete item.playlistFeedback;
+  item.playlistStatus = 'present';
+  renderer.paint();
+  assert.match(badge, /playlist\/saved-overlay.png$/);
+  assert.equal(title, 'Pop');
   item.settings.keyArtworkShowIcon = false;
   item.playlistFeedback = 'saved';
   renderer.paint();

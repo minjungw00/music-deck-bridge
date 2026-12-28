@@ -1,0 +1,91 @@
+'use strict';
+const { restorableTrackId } = require('../../../chrome-extension/track-identity.js');
+const { actionName } = require('../domain/actions.cjs');
+
+const REFRESH_MS = 30000;
+
+function automatic(item) {
+  return actionName(item.action) === 'playlist' && item.settings.playlistAutoCheck === true &&
+    Boolean(item.settings.playlistDestination?.id);
+}
+
+// A result belongs to an uninterrupted song in one document and pairing.
+function membershipTarget({ session, players }, preset) {
+  if (!preset || !session.paired || !session.extensionOnline()) return;
+  const access = session.access;
+  const [tab, state] = players.selected() || [];
+  const video = state && restorableTrackId(state);
+  if (preset.browser !== access.browser || access.blocked || !state?.pageId || !state.trackEpoch ||
+      !video || !state.title) return;
+  return JSON.stringify([access.generation, access.contactEpoch, preset.browser, preset.id,
+    tab, state.pageId, state.trackEpoch, video]);
+}
+
+function createPlaylistMonitor({ displayed, current, onChange, now }) {
+  const records = new Map();
+
+  function invalidate(preset) {
+    for (const [target, record] of records) {
+      if (!preset || (record.id === preset.id && record.browser === preset.browser)) records.delete(target);
+    }
+  }
+
+  // Manual checks bypass cached results but can join an outstanding read.
+  function read(target, { id, browser }) {
+    const { commands } = current();
+    const record = records.get(target);
+    if (record?.pending) return record.pending;
+    let status;
+    const pending = commands.request('playlist', 0, {
+      playlist: { mode: 'membership', id, browser }, onPlaylist: result => { status = result.status; },
+    }).then(ok => {
+      const result = ok && status ? status : 'unknown';
+      if (record && records.get(target) === record) {
+        record.pending = null;
+        record.status = result;
+        record.until = now() + REFRESH_MS;
+        onChange();
+      }
+      return result;
+    });
+    if (record) record.pending = pending;
+    return pending;
+  }
+
+  // Use the regular display refresh. Only visible presets participate, and
+  // each completed read schedules a paint for the next waiting destination.
+  function refresh() {
+    const runtime = current();
+    const active = new Set();
+    let next;
+    for (const item of displayed.values()) {
+      if (!automatic(item)) {
+        delete item.playlistStatus;
+        continue;
+      }
+      const preset = item.settings.playlistDestination;
+      const target = membershipTarget(runtime, preset);
+      if (item.playlistFeedback && item.playlistFeedbackTarget !== target) {
+        clearTimeout(item.playlistTimer);
+        delete item.playlistFeedback;
+      }
+      item.playlistStatus = 'unknown';
+      if (!target || !runtime.commands.playlistMembershipAvailable || item.playlistBusy || item.playlistFeedback) continue;
+      active.add(target);
+      let record = records.get(target);
+      if (!record || record.commands !== runtime.commands) {
+        record = { id: preset.id, browser: preset.browser, commands: runtime.commands, until: 0 };
+        records.set(target, record);
+      }
+      item.playlistStatus = record.status || 'checking';
+      if (!record.pending && now() >= record.until && (!next || record.until < next.record.until)) {
+        next = { target, record };
+      }
+    }
+    for (const key of records.keys()) if (!active.has(key)) records.delete(key);
+    if (next && !runtime.commands.playlistBusy) void read(next.target, next.record);
+  }
+  return { refresh, invalidate, read };
+}
+
+module.exports = { createPlaylistMonitor, membershipTarget, automatic };

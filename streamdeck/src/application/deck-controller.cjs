@@ -4,12 +4,14 @@ const { actionName } = require('../domain/actions.cjs');
 const { playlistModes, dialSelection, destination } = require('../domain/playlists.cjs');
 const { limit } = require('../domain/values.cjs');
 const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
+const { createPlaylistMonitor, membershipTarget, automatic } = require('./playlist-membership.cjs');
 const { createInspectorController } = require('./inspector-controller.cjs');
 
 function createDeckController({ displayed, commands, session, ports, players, browsers, output, onChange, openStore,
   version, now = monotonicNow }) {
   const current = () => browsers?.current ?? { commands, session, players };
-  const inspector = createInspectorController({ displayed, current, browsers, ports, output, onChange, openStore, version, now });
+  const monitor = createPlaylistMonitor({ displayed, current, onChange, now });
+  const inspector = createInspectorController({ displayed, current, monitor, browsers, ports, output, onChange, openStore, version, now });
 
   function controlPlayer(context, type, amount = 0, dialTicks) {
     const { commands } = current();
@@ -28,6 +30,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const selected = destination(item);
     const mode = playlistModes.get(kind);
     if (mode === 'save' || mode === 'remove') {
+      monitor.invalidate(selected);
       for (const other of displayed.values()) {
         if (other.membership && (!selected || sameDestination(other.settings.playlistDestination, selected))) {
           delete other.membership;
@@ -37,6 +40,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const playlist = selected ? { mode, id: selected.id, browser: selected.browser } :
       mode === 'save' ? { mode: 'choose' } : null;
     clearTimeout(item.playlistTimer);
+    item.playlistFeedbackTarget = automatic(item) ? membershipTarget(current(), selected) : undefined;
     item.playlistBusy = true;
     item.playlistFeedback = 'working';
     onChange();
@@ -45,7 +49,8 @@ function createDeckController({ displayed, commands, session, ports, players, br
       { action: item, playlist, onPlaylist: result => { status = result.status; } }) : false;
     item.playlistBusy = false;
     if (displayed.get(context) !== item) return;
-    if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected)) {
+    if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected) ||
+        (automatic(item) && item.playlistFeedbackTarget !== membershipTarget(current(), selected))) {
       delete item.playlistFeedback;
       onChange();
       return;
@@ -154,6 +159,6 @@ function createDeckController({ displayed, commands, session, ports, players, br
     if (e.event === 'sendToPlugin') return inspector.handleRequest(e);
     handleInput(e);
   }
-  return { handle: handleDeckEvent };
+  return { handle: handleDeckEvent, refreshPlaylists: monitor.refresh };
 }
 module.exports = { createDeckController };

@@ -9,6 +9,7 @@ const { currentTrackKeySettings } = require('../../io.github.minjungw00.musicdec
 const { KEY_ACTION_NAMES } = require('../domain/actions.cjs');
 const { playlistModes, dialSelection } = require('../domain/playlists.cjs');
 const { trackKey } = require('../domain/player-state.cjs');
+const membershipIcons = { checking: 'working', present: 'saved', duplicate: 'exists', unknown: 'requested' };
 const keyActions = new Set(KEY_ACTION_NAMES);
 const EMPTY_KEY_IMAGE = 'data:image/svg+xml;base64,' +
   btoa('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="black"/></svg>');
@@ -156,7 +157,7 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
   function renderActionKey(context, item, kind, chosen, track, tile) {
     const live = chosen?.[1];
     const feedback = playlistModes.has(kind) && item.playlistFeedback;
-    const symbol = ['playing', 'removed'].includes(feedback) ? 'saved' : feedback;
+    const symbol = ['playing', 'removed'].includes(feedback) ? 'saved' : feedback || membershipIcons[item.playlistStatus];
     const icon = symbol && symbol !== 'choose' ? `imgs/actions/playlist/${symbol}@2x.png` :
       keyIcon(kind, live ?? track, Boolean(live));
     const artwork = keyDisplay(item.settings) !== 'icon';

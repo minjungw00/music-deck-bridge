@@ -22,6 +22,9 @@ const playlistHints = new Map([['playlist', 'playlistHint'], ['playlistremove', 
 
 function showMembership(status) {
   const visible = ['playlist', 'playlistremove'].includes(controlKey) && !!editor.settings.playlistDestination?.id;
+  const auto = visible && controlKey === 'playlist';
+  $('playlistAutoRow').classList.toggle('hidden', !auto);
+  $('playlistAutoHint').classList.toggle('hidden', !auto);
   $('playlistCheckRow').classList.toggle('hidden', !visible);
   $('playlistCheck').disabled = status === 'checking';
   const message = visible && status ? t('membership_' + status) : '';
@@ -92,13 +95,17 @@ $('playlistRefresh').addEventListener('click', () => {
   playlistTimeout = setTimeout(() => receivePlaylists({ ok: false }), 8000);
   void requestConnection('playlist-options');
 });
+// Keep the native selector and SDPI checkboxes on the same settings snapshot
+// even before Stream Deck echoes the new destination.
+const [, saveDestination] = SDPIComponents.useSettings('playlistDestination', null, 0);
 $('playlistDestination').addEventListener('change', async () => {
   const value = $('playlistDestination').value;
   const row = playlistChoices.find(item => JSON.stringify([playlistBrowser, item.id]) === value);
   if (value && !row) return;
   const playlistDestination = row ? { id: row.id, name: row.name, browser: playlistBrowser } : null;
   try {
-    await client.setSettings({ ...editor.settings, playlistDestination });
+    if (controlKey === 'playlistdial') await client.setSettings({ ...editor.settings, playlistDestination });
+    else await saveDestination(playlistDestination);
     editor.receive({ playlistDestination });
     showMembership();
   } catch {
@@ -142,6 +149,8 @@ function localize() {
   setLabel('playlistRow', t('playlistRow'));
   $('playlistDestination').setAttribute('aria-label', t('playlistRow'));
   $('playlistRefresh').textContent = t('playlistRefresh');
+  setLabel('playlistAutoCheck', t('playlistAutoCheck'));
+  $('playlistAutoHint').textContent = t('playlistAutoHint');
   $('playlistCheck').textContent = t('playlistCheck');
   $('playlistHint').textContent = t(playlistHints.get(controlKey) || 'playlistHint');
   setLabel('keyDisplayRow', t('keyDisplay'));

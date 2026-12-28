@@ -27,6 +27,7 @@ const paint = createPaintScheduler(() => {
   for (const { lastTrack, session, players } of browsers.all) {
     if (lastTrack.hasPending && (!session.extensionOnline() || !players.selected())) lastTrack.flush();
   }
+  controller.refreshPlaylists();
   renderer.paint();
 });
 const drawSoon = paint.request;

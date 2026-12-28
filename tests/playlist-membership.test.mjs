@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDeckController } from '../streamdeck/src/application/deck-controller.cjs';
+import { createRenderer } from '../streamdeck/src/presentation/renderer.cjs';
+import { actionName, PLUGIN_ID } from '../streamdeck/src/domain/actions.cjs';
+
+function harness() {
+  let time = 0, reply;
+  const displayed = new Map(), images = {}, calls = [];
+  const state = { title: 'Song', pageId: 'doc', trackEpoch: 'first', playerTrackId: 'aaaaaaaaaaa' };
+  const session = { paired: true, extensionOnline: () => true, access: { browser: 'chrome', generation: 1 } };
+  const selected = () => ['1', state];
+  const commands = {
+    playlistMembershipAvailable: true, errorFor: () => '',
+    get playlistBusy() { return calls.some(call => !call.done); },
+    request(type, amount, { playlist, onPlaylist }) {
+      assert.equal(type, 'playlist');
+      return new Promise(resolve => calls.push({ ...playlist, async finish(status) {
+        this.done = true;
+        onPlaylist({ status });
+        resolve(true);
+        await Promise.resolve();
+      } }));
+    },
+  };
+  const controller = createDeckController({ displayed, commands, session, players: { selected }, ports: {},
+    now: () => time, onChange() {}, output: { send(event) { reply = event.payload; } } });
+  const renderer = createRenderer({ displayed, actionName, selectedEntry: selected,
+    output: { setTitle() {}, setImage: (key, image) => { images[key] = image.split('/').at(-1).split('@')[0]; } } });
+  const send = (context, event, payload, kind = 'playlist') => controller.handle({
+    context, event, payload, action: PLUGIN_ID + '.' + kind,
+  });
+  const show = (key, id, enabled = true, kind) => send(key, displayed.has(key) ? 'didReceiveSettings' : 'willAppear',
+    { settings: { playlistAutoCheck: enabled, playlistDestination: id && { id, browser: 'chrome', name: id } } }, kind);
+  function paint() {
+    controller.refreshPlaylists();
+    renderer.paint();
+    return { ...images };
+  }
+  return { show, send, paint, calls, commands, session, state, advance(ms) { time += ms; }, reply: () => reply };
+}
+
+test('only opted-in visible Add presets read, serially and once per destination until expiry', async () => {
+  const h = harness();
+  h.show('a', 'PL_one', false);
+  h.show('b', null);
+  h.show('c', 'PL_one', true, 'playlistremove');
+  h.paint();
+  assert.equal(h.calls.length, 0);
+  h.show('a', 'PL_one');
+  h.show('b', 'PL_one');
+  h.show('d', 'PL_two');
+  assert.deepEqual(h.paint(), { a: 'working', b: 'working', c: 'key', d: 'working' });
+  h.paint();
+  assert.equal(h.calls.length, 1);
+  await h.calls[0].finish('present');
+  assert.deepEqual(h.paint(), { a: 'saved', b: 'saved', c: 'key', d: 'working' });
+  await h.calls[1].finish('absent');
+  h.advance(29999);
+  assert.equal(h.paint().d, 'key');
+  assert.deepEqual(h.calls.map(call => [call.mode, call.id]), [['membership', 'PL_one'], ['membership', 'PL_two']]);
+  h.show('a', 'PL_one', false);
+  h.send('b', 'willDisappear');
+  h.advance(1);
+  assert.equal(h.paint().a, 'key');
+  assert.equal(h.calls[2].id, 'PL_two');
+  await h.calls[2].finish('unknown');
+  assert.equal(h.paint().d, 'requested');
+  h.advance(2000);
+  h.paint();
+  assert.equal(h.calls.length, 3);
+});
+
+test('discard old song and connection results and join manual checks for the same destination', async () => {
+  const h = harness();
+  h.show('a', 'PL_one');
+  h.paint();
+  h.state.trackEpoch = 'second';
+  h.paint();
+  await h.calls[0].finish('present');
+  assert.equal(h.paint().a, 'working');
+  h.send('a', 'sendToPlugin', { type: 'playlist-check', id: 'PL_one', browser: 'chrome' });
+  assert.equal(h.calls.length, 2);
+  await h.calls[1].finish('duplicate');
+  assert.equal(h.reply().playlistMembership.status, 'duplicate');
+  assert.equal(h.paint().a, 'exists');
+  h.session.access.generation++;
+  assert.equal(h.paint().a, 'working');
+  h.state.retainedPlayerId = true;
+  await h.calls[2].finish('present');
+  assert.equal(h.paint().a, 'requested');
+  h.state.retainedPlayerId = false;
+  h.session.paired = false;
+  h.paint();
+  h.session.paired = true;
+  h.commands.playlistMembershipAvailable = false;
+  assert.equal(h.paint().a, 'requested');
+  assert.equal(h.calls.length, 3);
+});
+
+test('a checked Add key still saves, gives temporary feedback and forgets it on a song change', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  h.show('a', 'PL_one');
+  h.paint();
+  await h.calls[0].finish('present');
+  assert.equal(h.paint().a, 'saved');
+  h.send('a', 'keyDown');
+  assert.equal(h.calls[1].mode, 'save');
+  await h.calls[1].finish('exists');
+  t.mock.timers.tick(1999);
+  assert.equal(h.paint().a, 'exists');
+  t.mock.timers.tick(1);
+  assert.equal(h.paint().a, 'working');
+  h.send('a', 'keyDown');
+  assert.equal(h.calls[3].mode, 'save');
+  await h.calls[2].finish('absent');
+  await h.calls[3].finish('saved');
+  assert.equal(h.paint().a, 'saved');
+  h.state.playerTrackId = 'bbbbbbbbbbb';
+  assert.equal(h.paint().a, 'working');
+  await h.calls[4].finish('absent');
+  assert.equal(h.paint().a, 'key');
+});

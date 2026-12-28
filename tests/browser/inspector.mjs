@@ -96,7 +96,7 @@ test('real SDPI components localize their first rendered labels without changing
             checked: checkbox ? element.shadowRoot.querySelector('input').checked : undefined };
         });
       });
-      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 9);
+      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 10);
       const selects = await page.evaluate(async () => {
         const elements = [...document.querySelectorAll('sdpi-select')];
         await Promise.all(elements.map(element => element.items.taskComplete));
@@ -237,6 +237,8 @@ test('real SDPI components localize their first rendered labels without changing
         assert.equal(await page.locator('#keyArtworkSection').isVisible(), !dial);
         const destination = page.locator('#playlistDestination');
         const check = page.locator('#playlistCheck');
+        const auto = page.locator('#playlistAutoCheck');
+        assert.equal(await auto.isVisible(), false);
         assert.equal(await check.isVisible(), false);
         assert.equal(await destination.inputValue(), '');
         await page.locator('#playlistRefresh').click();
@@ -250,6 +252,13 @@ test('real SDPI components localize their first rendered labels without changing
         assert.deepEqual(change()?.payload, { ...settings, ...(dial && { playlistLibrary: library }), playlistDestination: {
           browser: 'chrome', name: '팝', id: 'PL_second',
         } });
+        assert.equal(await auto.isVisible(), action === 'playlist');
+        if (action === 'playlist') {
+          await auto.locator('.checkable-symbol').click({ timeout: 2000 });
+          const enabled = () => messages.slice(before).find(m => m.event === 'setSettings' && m.payload.playlistAutoCheck);
+          for (let attempt = 0; attempt < 25 && !enabled(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
+          assert.deepEqual(enabled()?.payload, { ...change().payload, playlistAutoCheck: true });
+        }
         if (action === 'playlist' || action === 'playlistremove') {
           await check.click({ timeout: 2000 });
           await page.waitForFunction(() => document.getElementById('playlistMembership').textContent.includes('한 번'),

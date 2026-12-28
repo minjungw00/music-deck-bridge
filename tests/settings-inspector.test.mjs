@@ -37,7 +37,11 @@ function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying',
     setSettings:async settings=>{calls.push({event:'setSettings',settings})},
     send:async(event,payload)=>{calls.push({event,payload})},
   };
-  const sandbox={SDPIComponents:{streamDeckClient:client},
+  const useSettings = key => [null, async value => {
+    const { actionInfo } = await client.getConnectionInfo();
+    await client.setSettings({ ...actionInfo.payload.settings, [key]: value });
+  }];
+  const sandbox={SDPIComponents:{streamDeckClient:client, useSettings},
     document:{getElementById:id=>elems[id],createElement:()=>({}),documentElement:{lang:''},body},
     window:{addEventListener:()=>{}},Date,Number,Math,Promise,JSON,
     setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}};
@@ -613,11 +617,13 @@ test('playlist membership check is scoped to the configured edit key without per
   for (const name of ['playlist', 'playlistremove', 'playlistplay', 'playlistdial']) {
     const pi = makeInspector('io.github.minjungw00.musicdeckbridge.' + name);
     await pi.ready();
-    const { playlistCheckRow, playlistCheck, playlistMembership } = pi.elems;
+    const { playlistAutoRow, playlistCheckRow, playlistCheck, playlistMembership } = pi.elems;
+    assert.equal(playlistAutoRow.classList.hidden, true);
     assert.equal(playlistCheckRow.classList.hidden, true);
     pi.subscribers.settings({ payload: { settings: { playlistDestination: preset } } });
     const editable = ['playlist', 'playlistremove'].includes(name);
     assert.equal(playlistCheckRow.classList.hidden, !editable);
+    assert.equal(playlistAutoRow.classList.hidden, name !== 'playlist');
     if (!editable) continue;
     playlistCheck.listeners.click();
     assert.equal(pi.calls.at(-1).payload.type, 'playlist-check');

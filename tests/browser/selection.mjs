@@ -80,6 +80,20 @@ test('reading a playlist in an inactive tab preserves the Deck target and distin
   await check('unknown');
   await copy.close();
   await check('duplicate');
+  const auto = playlistAutoCheck => event('didReceiveSettings', {
+    settings: { playlistDestination: preset, playlistAutoCheck },
+  });
+  await auto(true);
+  assert.deepEqual((await ack()).playlist, { status: 'duplicate' });
+  await source.evaluate(() => {
+    index = 2;
+    history.replaceState(null, '', '/watch?v=ccccccccccc');
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  assert.deepEqual((await ack()).playlist, { status: 'absent' });
+  await auto(false);
+  assert.equal(await worker.evaluate(async id => (await chrome.tabs.get(id)).active, tabId), false);
+  assert.deepEqual(await source.evaluate(() => [api.getVideoData().video_id, playing]), ['ccccccccccc', true]);
   // Inactivity alone cannot pin the song. If playback moves to the other
   // tab, an earlier membership observation belongs to the previous target.
   await source.evaluate(() => { api.pauseVideo(); document.dispatchEvent(new Event('yt-navigate-finish')); });

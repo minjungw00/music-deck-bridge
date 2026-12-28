@@ -214,6 +214,10 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     get shuffleError() { return queueError('shuffle', selectedEntry()?.[1]); },
     clearProtocolError: results.clearProtocolError,
     get canRefreshPlayer() { return canRefresh(selectedEntry()?.[1]); },
+    get playlistMembershipAvailable() {
+      return Boolean(supports('playlist') && supports('playlistMembership') && browserWaiter?.siteAccess !== false);
+    },
+    get playlistBusy() { return [...browserRequests.values()].some(item => item.type === 'playlist'); },
     get siteAccessRequired() { return browserWaiter?.siteAccess === false; },
     refreshBrowserPoll() { browserWaiter?.reply({ commands: [] }); },
     get browserPolling() { return Boolean(browserWaiter); },

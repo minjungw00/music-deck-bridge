@@ -2,6 +2,8 @@
 (function (root) {
   root.MusicDeckInspectorStrings = {
   "en": {
+    "playlistAutoCheck": "Show membership automatically",
+    "playlistAutoHint": "For automatic checks, keep the full playlist open in one Music tab. Pressing the key never removes a song.",
     "playlistCheck": "Check current song",
     "membership_checking": "Checking…",
     "membership_present": "Current song found once.",
@@ -145,6 +147,8 @@
     "linkedGapInvalid": "Enter a whole percent from 0 to 100 for each gap."
   },
   "ko": {
+    "playlistAutoCheck": "등록 상태 자동 표시",
+    "playlistAutoHint": "자동 표시를 사용하려면 Music 탭 하나에 목록 전체를 열어 두세요. 버튼을 눌러도 곡이 제거되지는 않습니다.",
     "playlistCheck": "등록 상태 확인",
     "membership_checking": "확인 중…",
     "membership_present": "현재 곡이 한 번 등록되어 있습니다.",
@@ -288,6 +292,8 @@
     "linkedGapInvalid": "가로·세로 간격에 0~100 사이의 정수를 입력하세요."
   },
   "zh_CN": {
+    "playlistAutoCheck": "自动显示歌曲收藏状态",
+    "playlistAutoHint": "如需自动检查，请在一个 Music 标签页中打开并加载完整的播放列表。按键不会移除歌曲。",
     "playlistCheck": "检查当前歌曲",
     "membership_checking": "正在检查…",
     "membership_present": "当前歌曲已添加一次。",
@@ -431,6 +437,8 @@
     "linkedGapInvalid": "每个间距请输入 0 到 100 之间的整数。"
   },
   "zh_TW": {
+    "playlistAutoCheck": "自動顯示歌曲收藏狀態",
+    "playlistAutoHint": "如需自動檢查，請在一個 Music 分頁中開啟並載入完整的播放清單。按鍵不會移除歌曲。",
     "playlistCheck": "檢查目前歌曲",
     "membership_checking": "正在檢查…",
     "membership_present": "目前歌曲已加入一次。",
@@ -574,6 +582,8 @@
     "linkedGapInvalid": "每個間距請輸入 0 到 100 之間的整數。"
   },
   "ja": {
+    "playlistAutoCheck": "登録状況を自動表示",
+    "playlistAutoHint": "自動表示には、Music のタブを1つだけ使い、再生リスト全体を開いておいてください。キーを押しても曲は削除されません。",
     "playlistCheck": "登録状況を確認",
     "membership_checking": "確認中…",
     "membership_present": "現在の曲は1件登録されています。",
@@ -717,6 +727,8 @@
     "linkedGapInvalid": "それぞれの間隔に 0～100 の整数を入力してください。"
   },
   "es": {
+    "playlistAutoCheck": "Mostrar estado automáticamente",
+    "playlistAutoHint": "Para la comprobación automática, mantén la lista completa abierta en una sola pestaña de Music. La tecla nunca quita canciones.",
     "playlistCheck": "Comprobar canción",
     "membership_checking": "Comprobando…",
     "membership_present": "La canción aparece una vez.",
@@ -860,6 +872,8 @@
     "linkedGapInvalid": "Introduce un porcentaje entero entre 0 y 100 para cada separación."
   },
   "fr": {
+    "playlistAutoCheck": "Afficher automatiquement le statut",
+    "playlistAutoHint": "Pour la vérification automatique, gardez la playlist complète ouverte dans un seul onglet Music. La touche ne retire aucun titre.",
     "playlistCheck": "Vérifier le titre",
     "membership_checking": "Vérification…",
     "membership_present": "Le titre apparaît une fois.",
@@ -1003,6 +1017,8 @@
     "linkedGapInvalid": "Saisissez un pourcentage entier de 0 à 100 pour chaque écart."
   },
   "de": {
+    "playlistAutoCheck": "Status automatisch anzeigen",
+    "playlistAutoHint": "Für die automatische Prüfung die vollständige Playlist in genau einem Music-Tab geöffnet lassen. Die Taste entfernt keine Titel.",
     "playlistCheck": "Titel prüfen",
     "membership_checking": "Prüfung läuft…",
     "membership_present": "Der Titel ist einmal vorhanden.",

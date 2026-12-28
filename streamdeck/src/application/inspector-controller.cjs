@@ -1,4 +1,5 @@
 'use strict';
+const { membershipTarget } = require('./playlist-membership.cjs');
 const protocol = require('../../../chrome-extension/protocol.js');
 const { PLUGIN_ID, VOLUME_ACTION_NAMES, actionName } = require('../domain/actions.cjs');
 const { playlistModes } = require('../domain/playlists.cjs');
@@ -7,7 +8,7 @@ const { validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
 const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'clear-deck-failure', 'set-linked-fit', 'set-linked-gap']);
 
-function createInspectorController({ displayed, current, browsers, ports, output, onChange, openStore, version, now }) {
+function createInspectorController({ displayed, current, monitor, browsers, ports, output, onChange, openStore, version, now }) {
   function retainPreview(item, incoming, previewName, setting, validate = Number) {
     const preview = item[previewName];
     if (!preview) return;
@@ -53,30 +54,15 @@ function createInspectorController({ displayed, current, browsers, ports, output
     return albumSettings(group);
   }
 
-  // A check follows the original key, browser, document and uninterrupted
-  // song. Never store its result in persistent Stream Deck settings.
-  function membershipTarget(item) {
-    const { session, players } = current();
-    const [tab, state] = players.selected() || [];
-    const preset = item.settings.playlistDestination;
-    if (!preset || !session.paired || !session.extensionOnline() || preset.browser !== session.access.browser ||
-        !state?.pageId || !state.trackEpoch) return;
-    return JSON.stringify([session.access.generation, preset.browser, preset.id, tab, state.pageId,
-      state.trackEpoch, state.playerTrackId || state.trackId]);
-  }
-
   async function checkMembership(context, item) {
     const { commands } = current();
     const { id, browser } = item.settings.playlistDestination;
-    const target = membershipTarget(item);
+    const target = membershipTarget(current(), item.settings.playlistDestination);
     const check = { target, commands, result: { id, browser, status: 'checking' }, until: now() + 7000 };
     item.membership = check;
-    let status;
-    const ok = target && await commands.request('playlist', 0, {
-      playlist: { mode: 'membership', id, browser }, onPlaylist: result => { status = result.status; },
-    });
+    const status = target && await monitor.read(target, item.settings.playlistDestination);
     if (displayed.get(context) !== item || item.membership !== check) return;
-    check.result.status = ok && status ? status : 'unknown';
+    check.result.status = status || 'unknown';
     check.until = now() + 5000;
     handleConnectionRequest(context, {});
   }
@@ -90,7 +76,7 @@ function createInspectorController({ displayed, current, browsers, ports, output
     const failure = browsers?.recentDeckFailure;
     const check = item?.membership;
     if (check && (check.commands !== commands || now() >= check.until ||
-        check.target !== membershipTarget(item))) delete item.membership;
+        check.target !== membershipTarget(current(), item.settings.playlistDestination))) delete item.membership;
     const { playerStale, playerIdle } = playerFreshness(chosen?.[1], commands.canRefreshPlayer, now());
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,

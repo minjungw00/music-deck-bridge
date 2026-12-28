@@ -10,6 +10,8 @@ In 1.4.2-dev, **Load playlists** opens the YouTube Music chooser and sends eligi
 
 **Check current song** sends the current video ID to the single open Music tab matching the preset. The extension compares the displayed entries with Music's page data. A complete match allows reuse of the video IDs and occurrence counts in that page's memory for up to 30 seconds. The index is never written to disk or sent to the plugin. Only the result code crosses the paired local bridge. Stream Deck briefly shows it in the key settings. Checking never opens a tab or edits a playlist.
 
+**Show membership automatically** is off by default. When enabled for a visible Add key, the plugin requests the same check on song changes and periodically while the song remains selected. Keys with the same destination share the result in memory. Only the preference is saved with the key. The plugin never uses the result to trigger an edit.
+
 Play sends the selected playlist ID to Music in the paired browser. Remove opens the selected playlist in the Music tab, may scroll to load more rows and checks the current song and its entry ID on the page before clicking the matching removal command. Music handles edits in the signed-in account. After a save or removal click, the extension briefly checks Music notifications for the result. Only a result code goes to the plugin. Notification text and playlist entry IDs stay on the page. These controls use no separate Google authorization or YouTube Data API credentials.
 
 ## Data used
