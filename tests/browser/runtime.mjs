@@ -723,9 +723,15 @@ test('the worker injects the playlist probe only in development diagnostics', as
       dialog.append(row);
       document.body.append(dialog);
       history.replaceState(null, '', '/playlist?list=private_list');
-      document.body.insertAdjacentHTML('beforeend', `<ytmusic-playlist-shelf-renderer>
+      document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-responsive-header-renderer><span class="second-subtitle">1,001 songs</span></ytmusic-responsive-header-renderer>
+      <ytmusic-playlist-shelf-renderer>
         <ytmusic-responsive-list-item-renderer><a href="/watch?v=aaaaaaaaaaa">private title</a></ytmusic-responsive-list-item-renderer>
       </ytmusic-playlist-shelf-renderer>`);
+      document.querySelector('ytmusic-playlist-shelf-renderer').data = { playlistId: 'private_list', contents: [
+        { musicResponsiveListItemRenderer: { playlistItemData: { videoId: 'aaaaaaaaaaa' } } },
+        { continuationItemRenderer: { token: 'private_token' } },
+      ] };
     });
     const report = await inspect();
     assert.equal(report.playlist.options, 1);
@@ -736,6 +742,10 @@ test('the worker injects the playlist probe only in development diagnostics', as
     assert.equal(report.playlist.trackRows, 1);
     assert.equal(report.playlist.identifiedTracks, 1);
     assert.equal(report.playlist.repeatedTrackIds, 0);
+    assert.equal(report.playlist.declaredTracks, 1001);
+    assert.equal(report.playlist.modelTracks, 1);
+    assert.equal(report.playlist.hasContinuation, true);
+    assert.equal(report.playlist.coverage, 'partial');
     assert.doesNotMatch(JSON.stringify(report), /private|aaaaaaaaaaa/);
   } else assert.equal('playlist' in await inspect(), false);
 });

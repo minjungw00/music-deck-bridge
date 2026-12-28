@@ -2048,6 +2048,8 @@ test('playlist page diagnostics count repeated video IDs without inferring absen
   assert.equal(initial.identifiedTracks, 2);
   assert.equal(initial.repeatedTrackIds, 1);
   assert.equal(initial.currentTrackMatches, 2);
+  assert.equal(initial.coverage, 'unknown');
+  assert.equal(initial.modelTrackMatches, null);
   assert.doesNotMatch(JSON.stringify(initial), /private|aaaaaaaaaaa|bbbbbbbbbbb|First/);
   await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
   assert.equal((await inspect()).currentTrackMatches, 0);
@@ -2061,4 +2063,71 @@ test('playlist page diagnostics count repeated video IDs without inferring absen
     document.body.append(shelf.cloneNode(true));
   });
   assert.equal((await inspect()).trackRows, undefined);
+});
+
+test('playlist coverage follows pagination and finds the current song in the final batch', async t => {
+  const { page } = await openPlayer(t);
+  const inspect = () => page.evaluate(async () => (await run({ type: 'inspect', inspectPlaylist: true })).playlist);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_paged');
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-responsive-header-renderer id="heading"><span class="second-subtitle">조회수 123회 • 트랙 268개 • 12시간</span></ytmusic-responsive-header-renderer>
+      <ytmusic-playlist-shelf-renderer id="shelf"></ytmusic-playlist-shelf-renderer>`);
+    window.populate = (loaded, rendered) => {
+      const contents = Array.from({ length: loaded }, (_, index) => ({
+        musicResponsiveListItemRenderer: { playlistItemData: { videoId: index === 267 ? song : String(index).padStart(11, '0') } },
+      }));
+      shelf.replaceChildren();
+      for (const entry of contents.slice(0, rendered)) {
+        const row = document.createElement('ytmusic-responsive-list-item-renderer');
+        row.data = entry.musicResponsiveListItemRenderer;
+        row.textContent = 'Same name';
+        shelf.append(row);
+      }
+      if (loaded < 268) contents.push({ continuationItemRenderer: { token: 'secret' } });
+      shelf.data = { playlistId: 'PL_paged', contents };
+    };
+    populate(100, 100);
+  });
+  for (const size of [100, 200]) {
+    if (size === 200) await page.evaluate(() => populate(200, 200));
+    const partial = await inspect();
+    assert.equal(partial.coverage, 'partial');
+    assert.equal(partial.declaredTracks, 268);
+    assert.equal(partial.modelTracks, size);
+    assert.equal(partial.hasContinuation, true);
+    assert.equal(partial.modelTrackMatches, 0);
+    assert.doesNotMatch(JSON.stringify(partial), /secret|PL_paged|Same name/);
+  }
+  await page.evaluate(() => populate(268, 200));
+  const pending = await inspect();
+  assert.equal(pending.currentTrackMatches, 0);
+  assert.equal(pending.modelTrackMatches, 1);
+  assert.equal(pending.hasContinuation, false);
+  assert.equal(pending.coverage, 'partial');
+  await page.evaluate(() => populate(268, 268));
+  const end = await inspect();
+  assert.equal(end.currentTrackMatches, 1);
+  assert.equal(end.coverage, 'aligned');
+  await page.evaluate(() => { shelf.data.contents.reverse(); });
+  assert.equal((await inspect()).coverage, 'unknown');
+  await page.evaluate(() => {
+    shelf.data.contents.reverse();
+    shelf.data.contents[1].musicResponsiveListItemRenderer.playlistItemData.videoId = 'bad';
+  });
+  assert.equal((await inspect()).coverage, 'unknown');
+  await page.evaluate(() => {
+    populate(268, 268);
+    heading.firstElementChild.textContent = '268 songs • 12 hours';
+    shelf.data.continuations = [{}];
+  });
+  assert.equal((await inspect()).coverage, 'partial');
+  await page.evaluate(() => { delete shelf.data.continuations; });
+  assert.equal((await inspect()).coverage, 'aligned');
+  await page.evaluate(() => { delete shelf.data.playlistId; });
+  assert.equal((await inspect()).coverage, 'unknown');
+  await page.evaluate(() => { populate(268, 268); heading.firstElementChild.textContent = 'about 268'; });
+  assert.equal((await inspect()).coverage, 'unknown');
+  await page.evaluate(() => { heading.firstElementChild.textContent = '트랙 268개 • 트랙 300개'; });
+  assert.equal((await inspect()).declaredTracks, null);
 });

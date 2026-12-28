@@ -90,8 +90,44 @@ function inspectChooser(dialog, pageId) {
   };
 }
 
-// A shelf can be partial or stale during navigation. Only report counts
-// for rendered rows. Even zero matches cannot establish absence.
+function declaredTrackCount() {
+  const headers = visible(document, 'ytmusic-responsive-header-renderer');
+  if (headers.length !== 1) return null;
+  const subtitles = visible(headers[0], '.second-subtitle');
+  if (subtitles.length !== 1) return null;
+  const matches = subtitles[0].textContent.split('•')
+    .map(part => /^(?:트랙\s*([\d,]+)개|([\d,]+)\s+(?:songs?|tracks?))$/i.exec(part.trim()))
+    .filter(Boolean);
+  if (matches.length !== 1) return null;
+  const number = matches[0][1] || matches[0][2];
+  if (!/^(?:[1-9]\d{0,3}|[1-9],\d{3})$/.test(number)) return null;
+  const total = Number(number.replace(',', ''));
+  return total <= 5000 ? total : null;
+}
+
+// Loading can advance ahead of rendering. Compare the sequences including
+// duplicates. Alignment is local evidence only, never permission to save.
+function inspectCoverage(shelf, tracks, videoId) {
+  const data = model(shelf);
+  const contents = Array.isArray(data?.contents) ? data.contents : null;
+  const declaredTracks = declaredTrackCount();
+  const marker = visible(shelf, 'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation');
+  const hasContinuation = marker.length > 0 || Boolean(data?.continuations?.length) ||
+    (contents && contents.some(item => item?.continuationItemRenderer != null));
+  const ids = contents?.filter(item => item?.musicResponsiveListItemRenderer)
+    .map(item => item.musicResponsiveListItemRenderer.playlistItemData?.videoId);
+  let coverage = 'unknown';
+  if (hasContinuation || (declaredTracks && (tracks.length < declaredTracks || ids?.length < declaredTracks))) {
+    coverage = 'partial';
+  } else if (declaredTracks && data?.playlistId && contents?.length === declaredTracks &&
+      ids.length === declaredTracks && tracks.length === declaredTracks &&
+      tracks.every((id, index) => id && id === ids[index])) {
+    coverage = 'aligned';
+  }
+  return { coverage, declaredTracks, hasContinuation, modelTracks: ids?.length ?? null,
+    modelTrackMatches: videoId && ids ? ids.filter(id => id === videoId).length : null };
+}
+
 function inspectShelf(pageId, videoId) {
   const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
   if (shelves.length !== 1) return;
@@ -105,7 +141,8 @@ function inspectShelf(pageId, videoId) {
     return id?.length === 11 ? id : undefined;
   });
   const counts = frequencies(tracks);
-  return { trackRows: rows.length, identifiedTracks: tracks.filter(Boolean).length,
+  return { ...inspectCoverage(shelf, tracks, videoId),
+    trackRows: rows.length, identifiedTracks: tracks.filter(Boolean).length,
     repeatedTrackIds: [...counts.values()].filter(count => count > 1).length,
     currentTrackMatches: videoId ? counts.get(videoId) || 0 : null };
 }

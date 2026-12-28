@@ -68,7 +68,17 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 - The earlier player-menu trial ended with one row. The entry point and reload sequence differed, so the cause of the different outcomes is unresolved. A save notification cannot establish that a duplicate was prevented.
 - The development probe now compares the open playlist URL with chooser IDs and counts matching and repeated video IDs in rendered playlist rows. Chromium and Firefox fixtures cover missing player data, conflicting sources, partial rows, recommendations and stale shelves. The live test used separate instrumentation.
 
-**Decision.** Keep writes disabled. A visible match can flag a possible duplicate. Zero matches cannot rule out unrendered tracks. Before enabling one-key saves, verify complete membership for the intended account and playlist, recheck the song and destination at dispatch, and test interruption and cleanup in background windows.
+**Long playlist follow-up.** A signed-out Chromium session reached a Premium page. In Windows Chrome, a separate window displayed a [public playlist](https://music.youtube.com/playlist?list=PLRXZN7fxv1BAlKxNnehJ7T5k4VAhZFNpz) with 268 tracks. Scrolling to the last loaded row twice produced the following observations. No tracks were played or saved. Both test windows, the temporary read-only extension and its files were removed.
+
+| Loaded rows | Video IDs in shelf data | Continuation items | Development probe |
+| ---: | ---: | ---: | --- |
+| 100 | 100 | 1 | `partial` |
+| 200 | 200 | 1 | `partial` |
+| 268 | 268 | 0 | `aligned` |
+
+The first implementation missed the count in the second of three subtitle segments. After correction, the temporary extension ran the development shelf inspection function on the full page and on reloads at 200 and 100 rows. The final loaded ID supplied as a test target matched once in each source. The player supplied no current ID. The separate browser fixture places the target at row 268 throughout loading and tests a delayed redraw.
+
+**Decision.** Keep writes disabled. This sample supports checking the loaded rows against the total. It does not establish freshness, completeness for private or filtered lists, or the ability to load all rows in a background tab. Before enabling one-key saves, verify membership for the intended account and playlist, recheck the song and destination at dispatch, and test interruption and cleanup.
 
 ### December 28 volume dial follow-up
 
