@@ -71,7 +71,8 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     browserWaiter.onDelivery?.();
     const pollWaitMs = Math.max(0, at - browserWaiter.started);
     browserWaiter.reply({ commands: [{ id: request.id, type: request.type, amount: request.amount, pollWaitMs,
-      ...plan.fields, ...(request.playlist && { playlist: request.playlist }), issuedAt: sent - (at - request.issuedAt), expiresAt: sent + remainingMs, remainingMs, nativeLaunched,
+      ...plan.fields, ...(request.playlist && { playlist: { ...request.playlist, reportResult: true } }),
+      issuedAt: sent - (at - request.issuedAt), expiresAt: sent + remainingMs, remainingMs, nativeLaunched,
       ...(checkResume && { resumeFromPageId: request.target.pageId }) }] });
   }
   function listenForBrowser(channel, { clientIds, workerId, ...capabilities } = {}) {

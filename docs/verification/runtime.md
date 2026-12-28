@@ -1,12 +1,12 @@
 # Runtime verification
 
-Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The development key requested one save for an unknown match and skipped known matches on local pages. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
+| [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The [key feedback tests](#december-29-playlist-feedback) distinguished a named save, a duplicate and an unconfirmed request. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
 | [Installed Windows build](#december-28-installed-windows-build) | All 34 traced commands succeeded. No automatic restart was observed for over a minute after pause in each browser. | Chrome app, minimized signed Firefox, Edge tab and a temporary Firefox miniplayer preview. The preview lacked rating buttons. |
 | [Background dial and clock corrections](#december-28-background-dial-and-clock-corrections) | All 13 physical dial adjustments succeeded after the fix. The Chrome app previously lost the third step in both directions. | Signed-in Chrome app and minimized Firefox tab. Clock steps and timer throttling reproduced separately in fixtures. |
@@ -46,6 +46,14 @@ Evidence through December 28, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 29 playlist feedback
+
+The maintainer reported that Music blocked a duplicate with `이미 재생목록에 추가된 트랙입니다.`. This confirms the site's behavior in that trial. The new key feedback was tested separately.
+
+In Chromium and Firefox, saved Music components with synthetic data rendered a named save notice and the reported duplicate text. Each intercepted click reached the selected row once. The page returned `saved` and `exists` respectively. The first offline harness blocked its own notification listener and returned `requested` twice. Moving the listener before the click interception produced the expected notices without changing product code.
+
+Local page tests rejected an old success, a hidden duplicate and a notice naming a different playlist. Simulated Stream Deck tests covered key and cover icons, the two-second reset and changing a destination during delivery. No signed-in save or physical key was used to verify the new icons.
 
 ### December 28 playlist saving
 

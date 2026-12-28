@@ -1,0 +1,80 @@
+import { visible } from './playlist-inspection.mjs';
+import { pageNow } from './timing.mjs';
+
+const normalize = text => text.replace(/\s+/g, ' ').trim();
+const selector = 'yt-notification-action-renderer tp-yt-paper-toast, ytmusic-notification-text-renderer tp-yt-paper-toast';
+
+function notifications() {
+  const messages = new Map();
+  for (const toast of visible(document, selector)) {
+    if (!toast.opened && !toast.classList.contains('paper-toast-open')) continue;
+    // Read only the notification, excluding Change, Undo and other actions.
+    const label = toast.querySelector('#text') || toast.querySelector('#label');
+    const subtitle = toast.querySelector('#sub-text:not([hidden])');
+    if (label) messages.set(toast, normalize(label.textContent + ' ' + (subtitle?.textContent || '')));
+  }
+  return messages;
+}
+
+function classify(message, destination) {
+  const text = message.replace(/[.!]$/, '');
+  if (/^(?:이미 재생목록에 추가된 트랙입니다|(?:This )?(?:song|track) is already in (?:this|the) playlist|Already in playlist)$/i.test(text)) {
+    return 'exists';
+  }
+  if (/^(?:재생목록에 추가하지 못했습니다|재생목록에 저장하지 못했습니다|Couldn't (?:add to|save to) playlist)$/i.test(text)) {
+    return 'failed';
+  }
+  // A generic "Saved" can belong to another action in the same tab.
+  const name = normalize(destination);
+  for (const title of [name, '"' + name + '"', '“' + name + '”', '‘' + name + '’']) {
+    if (text === 'Saved to ' + title || text === 'Added to ' + title ||
+        text === title + '에 저장되었습니다' || text === title + ' 재생목록에 저장되었습니다' ||
+        text === title + '에 추가되었습니다' || text === title + ' 저장되었습니다') return 'saved';
+  }
+}
+
+// The site can reuse a toast or insert one synchronously during the click.
+// Keep the text in the page. Only a bounded result code crosses the bridge.
+export function saveAndObserve(choice, request) {
+  const before = notifications();
+  const now = () => pageNow(request.pageClock);
+  const end = Math.min(now() + 1600, (request.expiresAt ?? Infinity) - 300);
+  if (now() >= request.dispatchBy) return 'failed';
+  return new Promise(resolve => {
+    const observer = new MutationObserver(records => {
+      // Ignore unrelated player progress and animation changes.
+      if (records.some(record => record.type !== 'attributes' ||
+          record.target.closest('tp-yt-paper-toast, yt-notification-action-renderer, ytmusic-notification-text-renderer'))) check();
+    });
+    const timer = setTimeout(() => finish('requested'), Math.max(0, end - now()));
+    const events = new AbortController();
+    function cleanup() {
+      observer.disconnect();
+      events.abort();
+      clearTimeout(timer);
+    }
+    function finish(status) {
+      cleanup();
+      resolve(status);
+    }
+    function check() {
+      if (now() >= end) return finish('requested');
+      const statuses = new Set();
+      for (const [toast, text] of notifications()) {
+        if (before.get(toast) === text) continue;
+        const status = classify(text, choice.name);
+        if (status) statuses.add(status);
+      }
+      if (statuses.size) finish(statuses.size === 1 ? statuses.values().next().value : 'requested');
+    }
+    for (const event of ['pointerdown', 'keydown', 'click']) {
+      window.addEventListener(event, e => { if (e.isTrusted) finish('requested'); },
+        { capture: true, signal: events.signal });
+    }
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ['aria-hidden', 'hidden', 'class'] });
+    try { choice.button.click(); }
+    catch (error) { cleanup(); throw error; }
+    check();
+  });
+}

@@ -100,3 +100,69 @@ test('control changes promote one pending frame without postponing an earlier pa
   advance(200);
   assert.equal(frames.length, 2);
 });
+
+test('playlist feedback keeps the label, restores the key and never marks a changed destination', async t => {
+  const { createDeckController } = await import('../streamdeck/src/application/deck-controller.cjs');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const displayed = new Map(), images = [], titles = [], alerts = [];
+  const renderer = createRenderer({ displayed, actionName: action => action.split('.').at(-1),
+    selectedEntry: () => null, output: {
+      setImage: (_, image) => images.push(image), setTitle: (_, title) => titles.push(title),
+    } });
+  let finish;
+  const controller = createDeckController({ displayed, onChange: renderer.paint,
+    commands: { request: (_, amount, { onPlaylist }) => new Promise(resolve => {
+      finish = status => { if (status !== 'failed') onPlaylist({ status }); resolve(status !== 'failed'); };
+    }) }, output: { send: event => alerts.push(event) } });
+  const send = (event, name = '가요') => controller.handle({ event, context: 'key',
+    action: 'io.github.minjungw00.musicdeckbridge.playlist',
+    payload: { settings: { playlistDestination: { browser: 'chrome', name, id: 'PL_' + name } } } });
+  const icon = () => images.at(-1).split('/').at(-1);
+  send('willAppear');
+  assert.equal(icon(), 'key@2x.png');
+  for (const status of ['saved', 'exists', 'requested', 'failed']) {
+    send('keyDown');
+    assert.equal(icon(), 'working@2x.png');
+    finish(status);
+    await Promise.resolve();
+    t.mock.timers.tick(1999);
+    assert.equal(icon(), status + '@2x.png');
+    t.mock.timers.tick(1);
+    assert.equal(icon(), 'key@2x.png');
+  }
+  assert.deepEqual(titles, ['가요']);
+  assert.deepEqual(alerts, []);
+  send('keyDown');
+  send('didReceiveSettings', '팝');
+  finish('saved');
+  await Promise.resolve();
+  assert.equal(icon(), 'key@2x.png');
+  assert.equal(titles.at(-1), '팝');
+  send('keyDown');
+  finish('saved');
+  await Promise.resolve();
+  assert.equal(icon(), 'saved@2x.png');
+  send('didReceiveSettings', '팝');
+  assert.equal(icon(), 'saved@2x.png');
+  send('didReceiveSettings', '가요');
+  assert.equal(icon(), 'key@2x.png');
+  assert.equal(titles.at(-1), '가요');
+});
+
+test('playlist cover badges follow feedback and honor the icon visibility setting', () => {
+  const item = { action: 'playlist', settings: { keyDisplay: 'artwork', keyArtworkShowIcon: true,
+    playlistDestination: { name: 'Pop' } }, playlistFeedback: 'exists' };
+  let badge, title;
+  const renderer = createRenderer({ displayed: new Map([['key', item]]), actionName: name => name,
+    selectedEntry: () => ['player', { image: 'cover' }],
+    keyTextBackground: (cover, lines, tile, icon) => { badge = icon; return cover; },
+    output: { setImage() {}, setTitle: (_, value) => { title = value; } } });
+  renderer.paint();
+  assert.match(badge, /playlist\/exists-overlay.png$/);
+  assert.equal(title, 'Pop');
+  item.settings.keyArtworkShowIcon = false;
+  item.playlistFeedback = 'saved';
+  renderer.paint();
+  assert.equal(badge, '');
+  assert.equal(title, 'Saved');
+});

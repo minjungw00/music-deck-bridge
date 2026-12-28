@@ -42,11 +42,21 @@ Use **Control browser** to switch between paired browsers without a PIN. **Setup
 
 Pair the development plugin and extension. Open a song in the selected browser and close any menus. Add **Add to Playlist** to a key, click **Load playlists** in its settings and choose a destination. Repeat for each key. **Choose in YouTube Music** opens the site's chooser for manual selection.
 
-Use the classic player bar with the Korean or English save menu. The dropdown includes ordinary playlists with a unique ID in the site's chooser. If a list is missing, bring the Music window forward, check the signed-in account and reload the choices. Select a new destination after switching browsers. **Sent** means the key clicked once. Check Music before pressing again. **In list** skips a known match. Missing evidence can lead to duplicates.
+Use the classic player bar with the Korean or English save menu. The dropdown includes ordinary playlists with a unique ID in the site's chooser. If a list is missing, bring the Music window forward, check the signed-in account and reload the choices. Select a new destination after switching browsers. When membership is unknown, the key requests one save. Duplicates remain possible. The key shows the result for two seconds, then returns to the plus sign.
 
 개발 버전의 플러그인과 확장 프로그램을 연결하고 제어할 브라우저에서 곡을 연 뒤 메뉴를 닫으세요. Stream Deck 키에 **재생목록에 추가**를 배치하고 설정에서 **재생목록 불러오기**를 눌러 저장할 목록을 고르세요. 가요, 팝, 제이팝을 각각 다른 키에 지정할 수 있습니다. **YouTube Music에서 직접 선택**으로 두면 키를 누를 때 선택창이 열립니다.
 
-기본 플레이어 바의 한국어·영어 저장 메뉴를 지원합니다. 선택창에서 ID를 하나로 확인할 수 있는 일반 재생목록만 표시합니다. 목록이 빠지면 Music 창을 앞으로 가져와 로그인 계정을 확인하고 다시 불러오세요. 제어 브라우저를 바꾸면 저장할 목록을 다시 지정하세요. **이미 있음**은 추가를 건너뛴 경우입니다. 등록 여부를 확인할 수 없으면 한 번 저장을 요청하므로 중복될 수 있습니다. **요청함**이 표시되면 다시 누르기 전에 Music에서 실제 저장 결과를 확인하세요.
+기본 플레이어 바의 한국어·영어 저장 메뉴를 지원합니다. 선택창에서 ID를 하나로 확인할 수 있는 일반 재생목록만 표시합니다. 목록이 빠지면 Music 창을 앞으로 가져와 로그인 계정을 확인하고 다시 불러오세요. 제어 브라우저를 바꾸면 저장할 목록을 다시 지정하세요. 등록 여부를 확인할 수 없으면 한 번 저장을 요청하므로 중복될 수 있습니다. 결과는 2초간 표시된 뒤 더하기 기호로 돌아갑니다.
+
+| Icon / 아이콘 | English | 한국어 |
+| --- | --- | --- |
+| … | Waiting for Music | 처리 중 |
+| ✓ | Music reported a save to the selected playlist. | Music에서 지정한 목록에 저장됐다고 안내했습니다. |
+| Circled check / 원 안의 체크 | Already present or Music reported a duplicate. | 이미 등록된 곡을 감지했거나 Music에서 중복을 안내했습니다. |
+| ? | Save requested. Check Music before pressing again. | 저장을 요청했지만 결과를 확인하지 못했습니다. 다시 누르기 전에 Music에서 확인하세요. |
+| ! | Command failed. Check the connection and playlist. | 명령에 실패했습니다. 연결과 재생목록을 확인하세요. |
+
+### Other controls / 기타 조작
 
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |

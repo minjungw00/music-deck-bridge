@@ -2,6 +2,7 @@ import { chooseControl, usable } from './dom.mjs';
 import { currentVideo, inspectShelf, menuItems, model, playlistRows, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
+import { saveAndObserve } from './playlist-result.mjs';
 
 const pending = Symbol.for('music-deck-bridge.playlist');
 const menus = () => visible(document, 'ytmusic-menu-popup-renderer');
@@ -77,8 +78,8 @@ export async function playlistAction(request) {
     if (!matches(request, bar) || !usable(button)) return changed;
     // Missing membership evidence is common. Send exactly one request and
     // never accept an override prompt or retry an uncertain delivery.
-    button.click();
-    return { ok: true, status: 'requested' };
+    const status = await saveAndObserve(choice, request);
+    return status === 'failed' ? failure : { ok: true, status };
   }
   if (phase !== 'prepare' || previous || menus().length || choosers().length) return failure;
   const bar = readPlayer('state').bar;

@@ -154,7 +154,9 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
   }
   function renderActionKey(context, item, kind, chosen, track, tile) {
     const live = chosen?.[1];
-    const icon = keyIcon(kind, live ?? track, Boolean(live));
+    const feedback = kind === 'playlist' && item.playlistFeedback;
+    const icon = feedback && feedback !== 'choose' ? `imgs/actions/playlist/${feedback}@2x.png` :
+      keyIcon(kind, live ?? track, Boolean(live));
     const artwork = keyDisplay(item.settings) !== 'icon';
     const frame = artwork ? null : item.volumeFeedback?.frame(chosen, item.settings, now());
     const value = frame?.volume != null ? volumeKeyImage?.(frame.volume, item.settings?.volumeShowPercent === true) : null;
@@ -174,8 +176,10 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
     }
     if (kind === 'playlist') {
       const label = item.settings.playlistDestination?.name;
-      const title = item.playlistFeedback ? tr('playlist_' + item.playlistFeedback) :
-        typeof label === 'string' ? ellipsis(label, 9) : '';
+      // Respect artwork-only keys. Give them a short text result if their
+      // overlay is disabled, keeping the destination visible on icon keys.
+      const textFeedback = feedback && (feedback === 'choose' || (artwork && !item.settings.keyArtworkShowIcon));
+      const title = textFeedback ? tr('playlist_' + feedback) : typeof label === 'string' ? ellipsis(label, 9) : '';
       writeTitle(context, item, title);
     } else if (hideTitle || artwork) writeTitle(context, item, '');
     else if (item.albumMode) writeTitle(context, item, undefined);

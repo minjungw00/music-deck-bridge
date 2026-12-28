@@ -3,6 +3,7 @@ const { resolve: resolveLanguage } = require('../../io.github.minjungw00.musicde
 const STRINGS = {
   "ko": {
     "playlist_working": "…",
+    "playlist_saved": "추가 완료",
     "playlist_requested": "요청함",
     "playlist_exists": "이미 있음",
     "playlist_choose": "직접 선택",
@@ -19,6 +20,7 @@ const STRINGS = {
   },
   "en": {
     "playlist_working": "…",
+    "playlist_saved": "Saved",
     "playlist_requested": "Sent",
     "playlist_exists": "In list",
     "playlist_choose": "Choose",
@@ -35,6 +37,7 @@ const STRINGS = {
   },
   "zh_CN": {
     "playlist_working": "…",
+    "playlist_saved": "已保存",
     "playlist_requested": "已请求",
     "playlist_exists": "已存在",
     "playlist_choose": "选择",
@@ -51,6 +54,7 @@ const STRINGS = {
   },
   "zh_TW": {
     "playlist_working": "…",
+    "playlist_saved": "已儲存",
     "playlist_requested": "已送出",
     "playlist_exists": "已加入",
     "playlist_choose": "選擇",
@@ -67,6 +71,7 @@ const STRINGS = {
   },
   "ja": {
     "playlist_working": "…",
+    "playlist_saved": "保存済み",
     "playlist_requested": "送信済み",
     "playlist_exists": "登録済み",
     "playlist_choose": "選択",
@@ -83,6 +88,7 @@ const STRINGS = {
   },
   "es": {
     "playlist_working": "…",
+    "playlist_saved": "Guardado",
     "playlist_requested": "Enviado",
     "playlist_exists": "Ya está",
     "playlist_choose": "Elegir",
@@ -99,6 +105,7 @@ const STRINGS = {
   },
   "fr": {
     "playlist_working": "…",
+    "playlist_saved": "Enregistré",
     "playlist_requested": "Envoyé",
     "playlist_exists": "Présent",
     "playlist_choose": "Choisir",
@@ -115,6 +122,7 @@ const STRINGS = {
   },
   "de": {
     "playlist_working": "…",
+    "playlist_saved": "Gespeichert",
     "playlist_requested": "Gesendet",
     "playlist_exists": "Vorhanden",
     "playlist_choose": "Wählen",

@@ -2243,3 +2243,42 @@ test('playlist saves use a unique destination, reject stale selections and never
   assert.equal((await send('save')).ok, false);
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
 });
+
+test('playlist results require a fresh Music toast and confirmation for the selected destination', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <yt-notification-action-renderer>
+        <tp-yt-paper-toast class="paper-toast-open"><span id="text">가요에 저장되었습니다.</span>
+        <button>변경</button></tp-yt-paper-toast>
+      </yt-notification-action-renderer>
+      <ytmusic-notification-text-renderer>
+        <tp-yt-paper-toast hidden><span id="label">이미 재생목록에 추가된 트랙입니다.</span></tp-yt-paper-toast>
+      </ytmusic-notification-text-renderer>`);
+    rows[1].querySelector('#title').textContent = '가요';
+    const toast = document.querySelector('ytmusic-notification-text-renderer tp-yt-paper-toast');
+    const text = document.querySelector('yt-notification-action-renderer #text');
+    window.save = async (message, duplicate) => {
+      const request = { type: 'playlist', mode: 'save', nonce: 'test', videoId: song,
+        id: 'PL_second', dispatchBy: Date.now() + 2000, expiresAt: Date.now() + 800 };
+      const ready = await run({ ...request, phase: 'prepare' });
+      if (ready.status !== 'ready') throw Error('Playlist chooser failed');
+      rows[1].querySelector('button').addEventListener('click', () => {
+        if (duplicate) {
+          toast.hidden = false;
+          toast.classList.add('paper-toast-open');
+        } else if (message) setTimeout(() => { text.textContent = message; }, 35);
+      }, { once: true });
+      return run({ ...request, phase: 'commit' });
+    };
+  });
+  // Previously open success, hidden duplicate, then a save for another list.
+  assert.equal((await page.evaluate(() => save())).status, 'requested');
+  assert.equal((await page.evaluate(() => save('팝에 저장되었습니다.'))).status, 'requested');
+  assert.deepEqual(await page.evaluate(() => save('가요에 저장되었습니다.')), { ok: true, status: 'saved' });
+  assert.deepEqual(await page.evaluate(() => save('Saved to 가요')), { ok: true, status: 'saved' });
+  assert.equal((await page.evaluate(() => save('재생목록에 추가하지 못했습니다.'))).ok, false);
+  assert.deepEqual(await page.evaluate(() => save(null, true)), { ok: true, status: 'exists' });
+  assert.deepEqual(await page.evaluate(() => presses), Array(6).fill('PL_second'));
+});

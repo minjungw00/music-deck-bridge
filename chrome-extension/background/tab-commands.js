@@ -207,7 +207,7 @@
 
     // This command has no startup, wake, legacy delivery or retry path.
     // Recheck the live Deck binding before the only possible write.
-    async function playlist(tab, command, diagnostic, allowed, budget) {
+    async function playlist(tab, command, diagnostic, allowed, budget, onAccepted) {
       const { mode, id } = command.playlist || {};
       const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
       if (command.source !== 'deck' || !command.pageId || !command.trackEpoch || !videoId ||
@@ -239,7 +239,10 @@
           await invoke('cancel').catch(() => {});
           return false;
         }
-        result = await invoke('commit');
+        // Keep unrelated controls responsive while the page waits for a toast.
+        const pending = invoke('commit');
+        onAccepted();
+        result = await pending;
       }
       if (!result?.ok) {
         diagnostic.reason = ['player-changed', 'command-timeout'].includes(result?.reason) ? result.reason : 'player-rejected';
@@ -258,8 +261,10 @@
         }
         diagnostic.playlist = { status: 'list', options, truncated: options.length < result.options.length };
       } else if (mode === 'choose' && result.status === 'choose' ||
-          mode === 'save' && ['requested', 'exists'].includes(result.status)) {
-        diagnostic.playlist = { status: result.status };
+          mode === 'save' && ['requested', 'saved', 'exists'].includes(result.status)) {
+        // Earlier development plugins only accept requested and exists.
+        const legacy = command.playlist.reportResult !== true && result.status === 'saved';
+        diagnostic.playlist = { status: legacy ? 'requested' : result.status };
       } else return false;
       return true;
     }
@@ -331,7 +336,7 @@
       if (command.type === 'playlist') {
         deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
         slot.delivering = true;
-        return playlist(tab, command, diagnostic, allowed, budget);
+        return playlist(tab, command, diagnostic, allowed, budget, onAccepted);
       }
       if (savedDeck && slot.target.tabId != null && slot.target.tabId !== tab?.id) return changedDocument();
       if (tab) slot.target.tabId = tab.id;

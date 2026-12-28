@@ -942,8 +942,19 @@ test('paired playlist key sends one request for a live song through the bundled 
   assert.equal(ack.ok, true, JSON.stringify(ack));
   assert.equal(ack.playlist.status, 'requested');
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
+  await page.evaluate(() => {
+    rows[1].querySelector('button').addEventListener('click', () => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <yt-notification-action-renderer><tp-yt-paper-toast class="paper-toast-open">
+          <span id="text">Saved to Same title</span><button>Change</button>
+        </tp-yt-paper-toast></yt-notification-action-renderer>`);
+    }, { once: true });
+  });
+  await postEvent('playlist');
+  const saved = await until(() => worker.evaluate(() => acknowledgments[2]), 'save result');
+  assert.deepEqual(saved.playlist, { status: 'saved' });
   await event('didReceiveSettings', { settings: {} });
   await postEvent('playlist');
   await until(() => page.evaluate(() => !picker.hidden), 'manual chooser');
-  assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_second', 'PL_second']);
 });

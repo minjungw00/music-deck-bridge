@@ -19,12 +19,14 @@ function createDeckController({ displayed, commands, session, ports, players, br
       if (ok === false && commands === current().commands && displayed.get(context) === item) output.send({ event: 'showAlert', context });
     });
   }
+  const sameDestination = (a, b) => a?.id === b?.id && a?.browser === b?.browser;
   async function addToPlaylist(context) {
     const item = displayed.get(context);
     if (!item || item.playlistBusy) return;
     const { commands } = current();
     const destination = item.settings.playlistDestination;
     const playlist = destination ? { mode: 'save', id: destination.id, browser: destination.browser } : { mode: 'choose' };
+    clearTimeout(item.playlistTimer);
     item.playlistBusy = true;
     item.playlistFeedback = 'working';
     onChange();
@@ -32,19 +34,19 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const ok = await commands.request('playlist', 0, { action: item, playlist, onPlaylist: result => { status = result.status; } });
     item.playlistBusy = false;
     if (displayed.get(context) !== item) return;
-    if (commands !== current().commands || ok === null) {
+    if (commands !== current().commands || ok === null || !sameDestination(item.settings.playlistDestination, destination)) {
       delete item.playlistFeedback;
-    } else {
-      item.playlistFeedback = ok ? status : 'failed';
-      if (!ok) output.send({ event: 'showAlert', context });
+      onChange();
+      return;
     }
+    // A native showAlert would cover the key's own failure glyph.
+    item.playlistFeedback = ok ? status : 'failed';
     onChange();
-    clearTimeout(item.playlistTimer);
     item.playlistTimer = setTimeout(() => {
       if (displayed.get(context) !== item || item.playlistBusy) return;
       delete item.playlistFeedback;
       onChange();
-    }, 2200);
+    }, 2000);
     item.playlistTimer.unref?.();
   }
   function volumeStep(context) {
@@ -115,7 +117,15 @@ function createDeckController({ displayed, commands, session, ports, players, br
       if (removed) onChange();
       return;
     }
-    if (e.event === 'didReceiveSettings') return inspector.applySettings(e.context, e.payload?.settings || {});
+    if (e.event === 'didReceiveSettings') {
+      const item = displayed.get(e.context);
+      const settings = e.payload?.settings || {};
+      if (item?.playlistFeedback && !sameDestination(item.settings.playlistDestination, settings.playlistDestination)) {
+        clearTimeout(item.playlistTimer);
+        delete item.playlistFeedback;
+      }
+      return inspector.applySettings(e.context, settings);
+    }
     if (e.event === 'sendToPlugin') return inspector.handleRequest(e);
     handleInput(e);
   }

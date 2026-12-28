@@ -135,11 +135,32 @@ def render(kind, size, background, square_background=False, transparent_surface=
         elif kind == "shuffle_unavailable":
             draw.line([box((174, 169)), box((338, 335))], fill=0, width=34 * scale)
             line([(174, 169), (338, 335)], 14)
-    elif kind == "playlist":
+    elif kind == "playlist" or kind.startswith("playlist_"):
         for y, end in [(193, 326), (246, 253), (299, 231)]:
             line([(172, y), (end, y)], 20)
-        line([(269, 294), (347, 294)], 20)
-        line([(308, 255), (308, 333)], 20)
+        if kind == "playlist":
+            line([(269, 294), (347, 294)], 20)
+            line([(308, 255), (308, 333)], 20)
+        elif kind == "playlist_working":
+            for x in (270, 308, 346):
+                draw.ellipse(box((x - 12, 282, x + 12, 306)), fill=255)
+        elif kind == "playlist_saved":
+            line([(266, 294), (296, 324), (355, 260)], 20)
+            draw.ellipse(box((286, 314, 306, 334)), fill=255)
+        elif kind == "playlist_exists":
+            draw.ellipse(box((262, 236, 378, 352)), outline=255, width=14 * scale)
+            line([(296, 294), (313, 311), (344, 276)], 13)
+            draw.ellipse(box((306, 304, 320, 318)), fill=255)
+        elif kind in ("playlist_failed", "playlist_requested"):
+            if kind == "playlist_failed":
+                line([(310, 244), (310, 298)], 22)
+            else:
+                draw.arc(box((273, 231, 347, 301)), 190, 436, fill=255, width=19 * scale)
+                line([(277, 262), (282, 262)], 15)
+                line([(323, 289), (310, 297), (310, 302)], 18)
+            draw.ellipse(box((298, 324, 322, 348)), fill=255)
+        else:
+            raise ValueError(f"Unknown icon kind: {kind}")
     elif kind == "open":
         line([(290, 184), (174, 184), (174, 330), (330, 330), (330, 280)], 18)
         line([(242, 270), (340, 172)], 24)
@@ -210,8 +231,11 @@ def main():
             for suffix, scale in [("", 1), ("@2x", 2)]:
                 outputs[f"{plugin}/actions/{kind}/{name}{suffix}.png"] = (kind, size * scale, background, background)
     queue_states = {"repeat": ("none", "all", "one", "unavailable"), "shuffle": ("off", "on", "unavailable")}
+    playlist_states = ("working", "saved", "exists", "failed", "requested")
     for suffix, scale in [("", 1), ("@2x", 2)]:
         outputs[f"{plugin}/actions/toggle/pause{suffix}.png"] = ("pause", 72 * scale, True, True)
+        for state in playlist_states:
+            outputs[f"{plugin}/actions/playlist/{state}{suffix}.png"] = (f"playlist_{state}", 72 * scale, True, True)
         for action, states in queue_states.items():
             outputs[f"{plugin}/actions/{action}/icon{suffix}.png"] = (f"{action}_{states[0]}", 20 * scale, False)
             for state in states:
@@ -223,6 +247,8 @@ def main():
                                                   "volume", "open", "playlist", "like", "dislike")}
     overlays.update({("toggle", "pause"): "pause", ("like", "selected"): "like_selected",
                      ("dislike", "selected"): "dislike_selected"})
+    for state in playlist_states:
+        overlays["playlist", state] = f"playlist_{state}"
     for action, states in queue_states.items():
         for state in states:
             overlays[action, state] = f"{action}_{state}"
