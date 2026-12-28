@@ -2,7 +2,7 @@
 
 ## v1.4.2-dev — Unreleased
 
-- Development builds include read-only playlist menu and chooser counts in Copy diagnostics. Saving from Stream Deck remains under investigation.
+- In development builds, Copy diagnostics checks whether the open Save to playlist menu targets the current song and counts playlist IDs that match between the chooser and its visible rows. Saving from Stream Deck remains under investigation.
 - Show current and saved tracks directly below the extension name in the popup. Screen readers still distinguish between them.
 
 ## v1.4.1 — 2026-12-28

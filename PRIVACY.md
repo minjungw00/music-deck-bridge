@@ -4,7 +4,7 @@ This policy describes Music Deck Bridge 1.4.1. Published packages retain the pol
 
 Music Deck Bridge connects the YouTube Music web player in your browser to a Stream Deck plugin on the same computer. It has no project-operated server, analytics, advertising or telemetry. It does not read Google passwords, account tokens, payment information or browser history. Normal YouTube Music and browser network activity is governed by their providers' policies.
 
-In 1.4.2-dev, **Copy diagnostics** also checks the displayed Music tab for an open playlist menu or chooser. Menu labels, playlist ID candidates in DOM attributes or links, and selection indicators are examined on the page. Only control status and bounded counts enter the report. The probe does not store the information, open menus, or change playlists.
+In 1.4.2-dev, **Copy diagnostics** also checks the displayed Music tab for an open playlist menu or chooser. The page compares the menu’s target video ID with the player and checks playlist ID candidates in visible rows, links and the chooser’s display data. It counts selection and membership indicators. Only fixed status categories and bounded counts enter the report. No menu labels, titles or IDs are copied. The probe does not store the information, open menus, or change playlists.
 
 ## Data used
 

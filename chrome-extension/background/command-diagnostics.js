@@ -29,7 +29,9 @@
     const playlist = {};
     if (includePlaylist && data.playlist) {
       playlist.menuButton = allowed(data.playlist.menuButton, ['enabled', 'missing', 'ambiguous', 'hidden', 'disabled']);
-      for (const key of ['menus', 'dialogs', 'saveItems', 'queueItems', 'options', 'distinctIds', 'selectionSignals']) {
+      playlist.saveTarget = allowed(data.playlist.saveTarget, ['match', 'different', 'ambiguous', 'unknown']);
+      for (const key of ['menus', 'dialogs', 'saveItems', 'queueItems', 'options', 'distinctIds', 'selectionSignals',
+        'listedOptions', 'modelIds', 'repeatedIds', 'conflictingIds', 'linkedOptions', 'membershipSignals']) {
         playlist[key] = count(data.playlist[key], 1000);
       }
     }

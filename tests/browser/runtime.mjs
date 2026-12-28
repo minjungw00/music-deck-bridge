@@ -714,12 +714,20 @@ test('the worker injects the playlist probe only in development diagnostics', as
   });
   const dev = await worker.evaluate(() => chrome.runtime.getManifest().version_name?.endsWith('-dev'));
   if (dev) {
-    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend',
-      '<ytmusic-add-to-playlist-renderer><ytmusic-playlist-add-to-option-renderer playlist-id="private_list">' +
-      'private name</ytmusic-playlist-add-to-option-renderer></ytmusic-add-to-playlist-renderer>'));
+    await page.evaluate(() => {
+      const dialog = document.createElement('ytmusic-add-to-playlist-renderer');
+      const row = document.createElement('ytmusic-playlist-add-to-option-renderer');
+      row.innerHTML = '<button>private name</button>';
+      row.data = { playlistId: 'private_list' };
+      dialog.data = { playlists: [{ playlistAddToOptionRenderer: row.data }] };
+      dialog.append(row);
+      document.body.append(dialog);
+    });
     const report = await inspect();
     assert.equal(report.playlist.options, 1);
     assert.equal(report.playlist.distinctIds, 1);
+    assert.equal(report.playlist.linkedOptions, 1);
+    assert.equal(report.playlist.membershipSignals, 0);
     assert.doesNotMatch(JSON.stringify(report), /private/);
   } else assert.equal('playlist' in await inspect(), false);
 });

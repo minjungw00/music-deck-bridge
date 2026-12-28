@@ -168,7 +168,8 @@ test('playlist evidence is bounded, dev-only and excludes names, links and IDs e
       observed = args[0].inspectPlaylist;
       return [{ result: { bar: {}, api: {}, controls: {}, playlist: {
         menuButton: 'private', menus: -1, dialogs: 1, options: 2, selectionSignals: 1.5,
-        distinctIds: 1001, saveItems: 'private', queueItems: 0, playlistId: 'private', name: 'private', url: 'private',
+        saveTarget: 'private', modelIds: 2, repeatedIds: -2, linkedOptions: 0, conflictingIds: 'private',
+        membershipSignals: ['private'], distinctIds: 1001, saveItems: 'private', queueItems: 0, playlistId: 'private', name: 'private', url: 'private',
       } } }];
     } };
     const { report } = await h.send({ type: 'diagnostics', playerId: '7' });
@@ -176,7 +177,8 @@ test('playlist evidence is bounded, dev-only and excludes names, links and IDs e
     assert.doesNotMatch(JSON.stringify(report), /private|playlistId/);
     if (dev) assert.deepEqual({ ...report.currentPlayer.playlist }, {
       menuButton: null, menus: null, dialogs: 1, options: 2, selectionSignals: null,
-      distinctIds: null, saveItems: null, queueItems: 0,
+      distinctIds: null, saveItems: null, queueItems: 0, saveTarget: null, modelIds: 2, listedOptions: null,
+      repeatedIds: null, linkedOptions: 0, conflictingIds: null, membershipSignals: null,
     });
     else assert.equal('playlist' in report.currentPlayer, false);
   }

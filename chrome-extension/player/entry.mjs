@@ -69,7 +69,7 @@ function playerSnapshot(player, diagnostics, includePlaylist) {
       api[name] = observe(() => typeof state.api?.[name] === 'function', false);
     }
     return { bar: inspectBar(scope), controls, api,
-      ...(includePlaylist && { playlist: observe(() => inspectPlaylist(scope), null) }) };
+      ...(includePlaylist && { playlist: observe(() => inspectPlaylist(scope, state), null) }) };
   }
   return { observedTrackId: state.videoId, ...(state.videoTitle !== '' && { observedTitle: state.videoTitle }),
     ...(handlerRating && { handlerRating }),

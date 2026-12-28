@@ -1928,15 +1928,93 @@ test('playlist inspection distinguishes Save from queue and only counts visible 
         <ytmusic-playlist-add-to-option-renderer aria-hidden="true" aria-checked="true">Stale</ytmusic-playlist-add-to-option-renderer>
       </ytmusic-add-to-playlist-renderer>`);
   });
-  assert.deepEqual(await snapshot(), { menuButton: 'enabled', menus: 1, dialogs: 0, saveItems: 0, queueItems: 1 });
+  assert.deepEqual(await snapshot(), { menuButton: 'enabled', menus: 1, dialogs: 0, saveItems: 0, queueItems: 1, saveTarget: 'unknown' });
   await page.evaluate(() => { actions.children[1].hidden = false; });
   assert.equal((await snapshot()).saveItems, 1);
   await page.evaluate(() => { actions.hidden = true; chooser.hidden = false; });
   assert.deepEqual(await snapshot(), { menuButton: 'enabled', menus: 0, dialogs: 1,
-    options: 4, distinctIds: 2, selectionSignals: 1 });
+    options: 4, distinctIds: 2, selectionSignals: 1, modelIds: 0, listedOptions: null, linkedOptions: null,
+    conflictingIds: 0, repeatedIds: 1, membershipSignals: 0 });
   await page.evaluate(() => document.body.append(chooser.cloneNode(true)));
   assert.deepEqual(await snapshot(), { menuButton: 'enabled', menus: 0, dialogs: 2 });
   assert.equal(await page.evaluate(async () => 'playlist' in await run({ type: 'state', inspectPlaylist: true })), false);
   assert.equal(await page.evaluate(async () => 'playlist' in await run({ type: 'inspect' })), false);
   assert.equal(await page.evaluate(() => clicks), 0);
+});
+
+test('playlist menu diagnostics check the navigation target against the current player without dispatch', async t => {
+  const { page } = await openPlayer(t);
+  const inspect = () => page.evaluate(async () => (await run({ type: 'inspect', inspectPlaylist: true })).playlist);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-menu-popup-renderer id="menuPopup">
+        <ytmusic-menu-service-item-renderer>현재 재생목록에 추가</ytmusic-menu-service-item-renderer>
+        <ytmusic-menu-navigation-item-renderer id="saveRow" aria-label="재생목록에 저장">
+          <span class="text">재생목록에 저장</span>
+        </ytmusic-menu-navigation-item-renderer>
+      </ytmusic-menu-popup-renderer>`);
+    saveRow.data = { navigationEndpoint: { addToPlaylistEndpoint: { videoId: song } } };
+    saveRow.onclick = () => log.push('save');
+  });
+  assert.equal((await inspect()).saveTarget, 'match');
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await inspect()).saveTarget, 'different');
+  await page.evaluate(() => { bar.playerApi.getPlayerResponse = () => ({ videoDetails: { videoId: 'aaaaaaaaaaa' } }); });
+  assert.equal((await inspect()).saveTarget, 'unknown');
+  await page.evaluate(() => { menuPopup.append(saveRow.cloneNode(true)); });
+  assert.equal((await inspect()).saveTarget, 'ambiguous');
+  assert.deepEqual(await page.evaluate(() => log), []);
+});
+
+test('playlist diagnostics distinguish same-name rows, repeated IDs and conflicting sources', async t => {
+  const { page } = await openPlayer(t);
+  const inspect = () => page.evaluate(async () => (await run({ type: 'inspect', inspectPlaylist: true })).playlist);
+  await page.evaluate(() => {
+    const chooser = document.createElement('ytmusic-add-to-playlist-renderer');
+    const playlists = [];
+    for (const playlistId of ['PL_private_a', 'PL_private_b', 'LM']) {
+      const row = document.createElement('ytmusic-playlist-add-to-option-renderer');
+      row.innerHTML = '<button aria-label="private">Same name</button>';
+      const data = { playlistId };
+      row.polymerController = { data };
+      playlists.push({ playlistAddToOptionRenderer: data });
+      chooser.append(row);
+    }
+    chooser.data = { playlists };
+    document.body.append(chooser);
+    window.choices = chooser.children;
+  });
+  const initial = await inspect();
+  assert.equal(initial.distinctIds, 3);
+  assert.equal(initial.modelIds, 3);
+  assert.equal(initial.linkedOptions, 3);
+  assert.equal(initial.listedOptions, 3);
+  assert.equal(initial.membershipSignals, 0);
+  assert.equal(initial.selectionSignals, 0);
+  assert.doesNotMatch(JSON.stringify(initial), /private|Same name|LM/);
+  await page.evaluate(() => {
+    choices[0].parentElement.data.playlists.reverse();
+    choices[1].querySelector('button').textContent = 'Renamed';
+    choices[2].hidden = true;
+  });
+  const partial = await inspect();
+  assert.equal(partial.listedOptions, 3);
+  assert.equal(partial.options, 2);
+  assert.equal(partial.linkedOptions, 2);
+  await page.evaluate(() => {
+    choices[2].hidden = false;
+    choices[0].polymerController.data.containsSelectedVideos = 'ALL';
+    choices[1].polymerController.data.playlistId = 'PL_private_a';
+    choices[2].dataset.playlistId = 'other';
+    choices[0].parentElement.prepend(choices[2]);
+  });
+  const changed = await inspect();
+  assert.equal(changed.modelIds, 3);
+  assert.equal(changed.distinctIds, 1);
+  assert.equal(changed.repeatedIds, 1);
+  assert.equal(changed.conflictingIds, 1);
+  assert.equal(changed.membershipSignals, 1);
+  assert.equal(changed.linkedOptions, 0);
+  await page.evaluate(() => { choices[0].parentElement.hidden = true; });
+  assert.deepEqual(await inspect(), { menuButton: 'missing', menus: 0, dialogs: 0 });
 });
