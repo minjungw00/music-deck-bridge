@@ -992,6 +992,38 @@ test('paired playlist removal, play key and push-only dial deliver distinct oper
   await until(() => browser.pages().some(tab => tab.url() === musicURL + 'watch?list=PL_first'), 'preset playlist opened');
 });
 
+test('a playing tab blocks a playlist edit on a differently cued paused PWA', async t => {
+  const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
+  const app = await browser.newPage();
+  await app.goto(watch);
+  await app.waitForFunction(() => ready && cued);
+  await app.evaluate(installPlaylist);
+  await worker.evaluate(async watch => {
+    const [tab] = await chrome.tabs.query({ url: watch });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'ISOLATED', func: () => {
+      window.matchMedia = query => ({ matches: query === '(display-mode: standalone)' });
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    } });
+  }, watch);
+  const status = () => worker.evaluate(token => post('/status', { token }), token);
+  await until(async () => (await status()).standalone, 'paused PWA');
+  settings.homeTrack = { index: 1, watch: false };
+  const tab = await browser.newPage();
+  await tab.goto(musicURL);
+  await tab.waitForFunction(() => ready && cued);
+  await tab.evaluate(() => api.playVideo());
+  await until(async () => (await status()).playlistConflict, 'different playing song');
+  assert.equal((await status()).standalone, true);
+  const send = (event, payload) => bridge.post('/__test/event', { token, event: {
+    event, context: 'playlist-conflict', action: 'io.github.minjungw00.musicdeckbridge.playlist', payload,
+  } }, { origin });
+  await send('willAppear', { settings: { playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'List' } } });
+  await send('keyDown');
+  const result = await until(() => worker.evaluate(() => acknowledgments[0]), 'edit blocked');
+  assert.equal(result.reason, 'player-changed');
+  assert.deepEqual(await app.evaluate(() => [saveMenu.hidden, picker.hidden, presses]), [true, true, []]);
+});
+
 test('a paired toggle scans the open playlist afresh and edits only the selected song across tabs', async t => {
   const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
   const source = await browser.newPage();

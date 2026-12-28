@@ -72,6 +72,23 @@ test('sync reports the same player used for snapshot observation, with stable pr
   assert.deepEqual(observed, ['first', 'first', 'app', 'app', 'second']);
 });
 
+test('a paused PWA keeps transport priority but cannot edit a different playing song', () => {
+  let time = 100;
+  const players = createPlayerRegistry({ now: () => time, onChange() {} });
+  const app = { title: 'PWA', standalone: true, playing: false, playerTrackId: 'aaaaaaaaaaa' };
+  players.sync('app', app);
+  const conflict = () => players.playlistConflict(...players.selected());
+  assert.equal(conflict(), false);
+  players.sync('tab', { title: 'Tab', playing: true, trackId: 'aaaaaaaaaaa' });
+  assert.equal(conflict(), false);
+  players.sync('tab', { title: 'Tab', playing: true, trackId: 'bbbbbbbbbbb' });
+  assert.equal(players.selected()[0], 'app');
+  assert.equal(conflict(), true);
+  time += LIVE_MS;
+  players.sync('app', app);
+  assert.equal(conflict(), false);
+});
+
 test('English and Korean localized action-list names are bundled',()=>{
   const p=join(dirname(fileURLToPath(import.meta.url)),'..','streamdeck','io.github.minjungw00.musicdeckbridge.sdPlugin');
   const ko=JSON.parse(readFileSync(join(p,'ko.json'),'utf8'));

@@ -3,6 +3,7 @@ const { monotonicNow } = require('../domain/clock.cjs');
 const { normalizeState, selectPlayer, LIVE_MS } = require('../domain/player-state.cjs');
 const { controlSignature } = require('../../../chrome-extension/player-fields.js');
 const { acceptForeground } = require('../../../chrome-extension/player-priority.js');
+const { restorableTrackId } = require('../../../chrome-extension/track-identity.js');
 
 function createPlayerRegistry({ onChange, onControlChange = onChange, onObserved = () => {}, now = monotonicNow }) {
   const candidates = new Map();
@@ -15,6 +16,18 @@ function createPlayerRegistry({ onChange, onControlChange = onChange, onObserved
   }
   return {
     selected,
+    // A paused installed app can outrank a playing browser tab. Preserve
+    // the selected player for transport, but don't edit the wrong song.
+    playlistConflict(id, state) {
+      if (!state?.standalone || state.playing) return false;
+      const song = restorableTrackId(state);
+      const at = now();
+      for (const [otherId, other] of candidates) {
+        if (otherId !== id && other.playing && at - other.lastMediaSyncAt < LIVE_MS &&
+            (!song || restorableTrackId(other) !== song)) return true;
+      }
+      return false;
+    },
     sync(clientId, data, focus) {
       const timestamp = now();
       foreground = acceptForeground(foreground, focus);

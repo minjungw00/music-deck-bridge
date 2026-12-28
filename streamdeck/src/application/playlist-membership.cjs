@@ -16,7 +16,7 @@ function membershipTarget({ session, players }, preset) {
   const [tab, state] = players.selected() || [];
   const video = state && restorableTrackId(state);
   if (preset.browser !== access.browser || access.blocked || !state?.pageId || !state.trackEpoch ||
-      !video || !state.title) return;
+      !video || !state.title || players.playlistConflict?.(tab, state)) return;
   return JSON.stringify([access.generation, access.contactEpoch, preset.browser, preset.id,
     tab, state.pageId, state.trackEpoch, video]);
 }

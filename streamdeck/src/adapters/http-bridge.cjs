@@ -100,6 +100,7 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     return { paired: true, browser: session.access.browser, compatibility: session.compatibility, active: !!chosen,
       popupControls: true, popupVolume: true, popupQueueControls: true, player: chosen ? playerInfo(chosen) : null,
       track: chosen ? chosen[1].title : '', standalone: chosen ? chosen[1].standalone : false,
+      ...(chosen && players.playlistConflict(...chosen) && { playlistConflict: true }),
       extensionOnline: session.extensionOnline(),
       ...(commands.siteAccessRequired && { siteAccessRequired: true }),
       ...playerFreshness(chosen?.[1], canRefreshPlayer),
