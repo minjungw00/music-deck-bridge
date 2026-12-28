@@ -151,6 +151,26 @@ test('confirmed toggle icons survive transient feedback for one interval, withou
   assert.equal(h.calls.at(-1).mode, 'membership');
 });
 
+test('toggle binds its direction to the displayed song and refreshes on mismatch', async () => {
+  const h = harness();
+  const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };
+  h.send('a', 'willAppear', { settings: { playlistDestination: preset, playlistToggle: true } });
+  h.paint();
+  await h.calls[0].finish('absent');
+  assert.equal(h.paint().a, 'key');
+  h.send('a', 'keyDown');
+  assert.equal(h.calls[1].expected, 'absent');
+  await h.calls[1].finish('present');
+  assert.equal(h.paint().a, 'saved');
+  h.send('a', 'keyDown');
+  assert.equal(h.calls[2].expected, 'present');
+  await h.calls[2].finish('removed');
+  assert.equal(h.paint().a, 'key');
+  h.state.trackEpoch = 'another-song';
+  h.send('a', 'keyDown');
+  assert.equal(h.calls[3].expected, 'unknown');
+});
+
 test('toggle enables membership, serializes presses and shows the outcome without changing ordinary keys', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();

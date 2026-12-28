@@ -94,9 +94,9 @@ A browser advertising `playlistMembership: true`, `playlist: true` and `strictTa
 
 ### Optional playlist toggle
 
-A Deck `playlist` command with `mode: "toggle"` requires `playlistToggle: true`, `playlist: true`, strict targets and a live song. One command covers both the decision and the edit. The worker scans the single matching playlist document independently of the display cache, prepares one operation, then verifies the list, pairing and source player before committing. It never redirects a toggle to a different document or retries the edit. A missing capability stops delivery.
+A Deck `playlist` command with `mode: "toggle"` requires `guardedPlaylistToggle: true`, `playlist: true`, strict targets and a live song. The former `playlistToggle` capability is insufficient. The key supplies `expected` from the displayed state for the captured song and destination. Only `absent` permits adding and only `present` permits removal. An `unknown` expectation permits a read only. The worker scans the single matching playlist document independently of the display cache and requires agreement before preparing one operation. It verifies the list, pairing and source player again before committing. It never redirects a toggle to a different document or retries the edit.
 
-The receipt is `saved`, `removed`, `exists` or `requested` for the normal edit paths. A `duplicate` or `unknown` status means no edit was attempted. A change during preparation can fail the command.
+The receipt is `saved`, `removed`, `exists` or `requested` for the normal edit paths. A mismatched `present` or `absent` refreshes the key without an edit. A `duplicate` or `unknown` status also means no edit was attempted. A change during preparation can fail the command.
 
 ### Optional Repeat and Shuffle controls
 

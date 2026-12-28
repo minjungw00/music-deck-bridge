@@ -21,6 +21,18 @@ function membershipTarget({ session, players }, preset) {
     tab, state.pageId, state.trackEpoch, video]);
 }
 
+function displayedMembership(item, target) {
+  if (!target) return 'unknown';
+  if (item.playlistFeedback) {
+    if (item.playlistFeedbackTarget !== target) return 'unknown';
+    if (item.playlistFeedback === 'saved') return 'present';
+    if (item.playlistFeedback === 'removed') return 'absent';
+    return 'unknown';
+  }
+  return item.playlistStatusTarget === target && ['present', 'absent'].includes(item.playlistStatus)
+    ? item.playlistStatus : 'unknown';
+}
+
 function createPlaylistMonitor({ displayed, current, onChange, now }) {
   const records = new Map();
 
@@ -33,7 +45,8 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   // The open playlist may still show the pre-edit rows. Keep a confirmed
   // receipt for one display interval only. Presses always scan the site.
   function confirm(target, { id, browser }, result) {
-    const status = result === 'removed' ? 'absent' : result === 'saved' || result === 'exists' ? 'present' : null;
+    const status = ['removed', 'absent'].includes(result) ? 'absent' :
+      ['saved', 'exists', 'present'].includes(result) ? 'present' : null;
     if (!status) return;
     records.set(target, { id, browser, commands: current().commands, status, until: now() + REFRESH_MS });
   }
@@ -69,6 +82,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     for (const item of displayed.values()) {
       if (!automatic(item)) {
         delete item.playlistStatus;
+        delete item.playlistStatusTarget;
         continue;
       }
       const preset = item.settings.playlistDestination;
@@ -78,6 +92,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         delete item.playlistFeedback;
       }
       item.playlistStatus = 'unknown';
+      item.playlistStatusTarget = target;
       if (!target || !runtime.commands.playlistMembershipAvailable) continue;
       active.add(target);
       if (item.playlistBusy || item.playlistFeedback) continue;
@@ -97,4 +112,4 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   return { refresh, invalidate, confirm, read };
 }
 
-module.exports = { createPlaylistMonitor, membershipTarget, automatic };
+module.exports = { createPlaylistMonitor, membershipTarget, displayedMembership, automatic };

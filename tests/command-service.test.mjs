@@ -1404,11 +1404,11 @@ test('playlist toggle needs explicit support and never downgrades to save or ret
   const h = harness({ selected: ['7', state] });
   Object.assign(h.session, { browser: 'chrome', online: true });
   const sent = [];
-  const poll = playlistToggle => h.commands.listenBrowser({ reply: data => sent.push(...data.commands), onClose() {} },
-    { playlist: true, playlistActions: true, playlistMembership: true, playlistToggle,
+  const poll = guardedPlaylistToggle => h.commands.listenBrowser({ reply: data => sent.push(...data.commands), onClose() {} },
+    { playlist: true, playlistActions: true, playlistMembership: true, playlistToggle: true, guardedPlaylistToggle,
       strictTargets: true, concurrent: true, clientIds: [7] });
   const press = () => h.commands.request('playlist', 0,
-    { playlist: { mode: 'toggle', browser: 'chrome', id: 'PL_check' } });
+    { playlist: { mode: 'toggle', expected: 'present', browser: 'chrome', id: 'PL_check' } });
   poll(false);
   assert.equal(await press(), false);
   assert.equal(h.commands.lastError, 'target-update-required');

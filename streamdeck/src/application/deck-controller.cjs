@@ -4,7 +4,7 @@ const { actionName } = require('../domain/actions.cjs');
 const { playlistModes, dialSelection, destination } = require('../domain/playlists.cjs');
 const { limit } = require('../domain/values.cjs');
 const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
-const { createPlaylistMonitor, membershipTarget, automatic } = require('./playlist-membership.cjs');
+const { createPlaylistMonitor, membershipTarget, displayedMembership, automatic } = require('./playlist-membership.cjs');
 const { createInspectorController } = require('./inspector-controller.cjs');
 
 function createDeckController({ displayed, commands, session, ports, players, browsers, output, onChange, openStore,
@@ -30,6 +30,8 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const selected = destination(item);
     const toggle = kind === 'playlist' && selected?.id && item.settings.playlistToggle === true;
     const mode = toggle ? 'toggle' : playlistModes.get(kind);
+    const target = automatic(item) ? membershipTarget(current(), selected) : undefined;
+    const expected = toggle && displayedMembership(item, target);
     if (['save', 'remove', 'toggle'].includes(mode)) {
       monitor.invalidate(selected);
       for (const other of displayed.values()) {
@@ -41,7 +43,8 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const playlist = selected ? { mode, id: selected.id, browser: selected.browser } :
       mode === 'save' ? { mode: 'choose' } : null;
     clearTimeout(item.playlistTimer);
-    item.playlistFeedbackTarget = automatic(item) ? membershipTarget(current(), selected) : undefined;
+    if (toggle) playlist.expected = expected;
+    item.playlistFeedbackTarget = target;
     item.playlistBusy = true;
     item.playlistFeedback = 'working';
     onChange();
@@ -56,7 +59,15 @@ function createDeckController({ displayed, commands, session, ports, players, br
       onChange();
       return;
     }
-    if (ok && toggle && item.playlistFeedbackTarget) monitor.confirm(item.playlistFeedbackTarget, selected, status);
+    if (ok && toggle && target) {
+      monitor.confirm(target, selected, status);
+      if (status === 'present' || status === 'absent') {
+        // A mismatch refreshed the key without editing the list.
+        delete item.playlistFeedback;
+        onChange();
+        return;
+      }
+    }
     // A native showAlert would cover the key's own failure glyph.
     item.playlistFeedback = ok ? status : 'failed';
     onChange();

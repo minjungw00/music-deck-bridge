@@ -122,8 +122,9 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
       const mode = playlist?.mode;
       if (popup || !session.paired || !session.online) return feedback.reject('player-not-ready');
       if (!['choose', 'list', 'save', 'play', 'remove', 'membership', 'toggle'].includes(mode)) return feedback.reject('command-failed');
+      if (mode === 'toggle' && !['present', 'absent', 'unknown'].includes(playlist.expected)) return feedback.reject('command-failed');
       if (!supports(type) || (mode === 'membership' && !supports('playlistMembership')) ||
-          (mode === 'toggle' && !supports('playlistToggle')) ||
+          (mode === 'toggle' && !supports('guardedPlaylistToggle')) ||
           (['play', 'remove'].includes(mode) && !supports('playlistActions'))) {
         return feedback.reject('target-update-required');
       }

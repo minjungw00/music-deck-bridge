@@ -1060,6 +1060,8 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
   const ack = async () => {
     const result = await until(() => worker.evaluate(i => acknowledgments[i], next), 'receipt ' + next);
     next++;
+    // The worker records the ACK before the plugin's 120 ms paint cycle.
+    await new Promise(resolve => setTimeout(resolve, 220));
     return result;
   };
   await send('willAppear', { settings: { playlistToggle: true,
@@ -1081,6 +1083,13 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
   assert.deepEqual(await list.evaluate(() => operations), []);
   assert.deepEqual(await source.evaluate(() => presses), []);
   await list.evaluate(() => populate(['bbbbbbbbbbb']));
+  await press('absent'); // Unknown becomes a plus, without adding.
+  await list.evaluate(() => populate(['aaaaaaaaaaa']));
+  await press('present'); // The plus must not remove a newly added song.
+  assert.deepEqual(await list.evaluate(() => operations), []);
+  await list.evaluate(() => populate(['bbbbbbbbbbb']));
+  await press('absent'); // A stale check must not add it back either.
+  assert.deepEqual(await source.evaluate(() => presses), []);
   await worker.evaluate(() => {
     const get = chrome.windows.get.bind(chrome.windows);
     globalThis.minimizedChecks = 0;
@@ -1099,6 +1108,7 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
   assert.equal(await worker.evaluate(() => minimizedChecks), 3);
   await press('unknown'); // The other tab still shows the pre-save list.
   await list.evaluate(() => populate(['aaaaaaaaaaa']));
+  await press('present');
   await press('removed');
   await press('unknown');
   assert.deepEqual(await source.evaluate(() => [presses, location.href, playing]), [['PL_first'], watch, true]);
@@ -1113,6 +1123,7 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
     populate(['aaaaaaaaaaa']);
     openRow.addEventListener('click', () => { count.textContent = '2 songs'; });
   });
+  await press('present');
   await send('keyDown');
   assert.equal((await ack()).ok, false);
   assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);

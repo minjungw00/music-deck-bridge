@@ -282,6 +282,9 @@
       if (!['present', 'absent'].includes(status)) {
         return { ok: true, status: status === 'duplicate' ? 'duplicate' : 'unknown' };
       }
+      // Never invert the action shown on the Deck. An unknown or stale
+      // indication makes this press a read, even if the list is now complete.
+      if (status !== request.expected) return { ok: true, status };
       const remove = status === 'present';
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
@@ -340,6 +343,8 @@
       const request = { type: 'playlist', mode, id, videoId, nonce: crypto.randomUUID() };
       const invoke = phase => player.invoke({ ...request, phase });
       if (mode === 'toggle') {
+        if (!['present', 'absent', 'unknown'].includes(command.playlist.expected)) return false;
+        request.expected = command.playlist.expected;
         const result = await togglePlaylist(player, request, budget, deadline, allowed, onAccepted);
         if (!result?.ok) {
           diagnostic.reason = ['player-rejected', 'delivery-uncertain', 'command-timeout'].includes(result?.reason)
