@@ -266,9 +266,6 @@
   "playlists": {
     "message": "Playlists"
   },
-  "playlistCurrent": {
-    "message": "Titre actuel"
-  },
   "playlistAdd": {
     "message": "Ajouter"
   },
@@ -280,9 +277,6 @@
   },
   "playlistCheck": {
     "message": "Vérifier la présence du titre"
-  },
-  "playlistHint": {
-    "message": "Ajoutez ou retirez le titre actuel."
   },
   "playlistUncertain": {
     "message": "Vérification impossible. Un ajout risque de créer un doublon."

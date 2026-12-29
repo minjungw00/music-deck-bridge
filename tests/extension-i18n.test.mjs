@@ -53,7 +53,7 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
     assert.equal(element('openPlayer').textContent, catalog.openPlayer.message);
     assert.equal(element('lists').getAttribute('aria-label'), catalog.playlists.message);
     assert.equal(element('libraryTitle').textContent, catalog.playlists.message);
-    assert.equal(element('libraryHint').textContent, catalog.playlistCurrent.message);
+    assert.equal(nodes.has('libraryHint'), false);
     assert.equal(element('lists').disabled, true);
     assert.equal(element('status').textContent, catalog.paired.message);
     status = { ok: false, error: catalog.updateExtension.message, compatibility: {

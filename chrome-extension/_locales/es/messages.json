@@ -266,9 +266,6 @@
   "playlists": {
     "message": "Listas"
   },
-  "playlistCurrent": {
-    "message": "Canción actual"
-  },
   "playlistAdd": {
     "message": "Añadir"
   },
@@ -280,9 +277,6 @@
   },
   "playlistCheck": {
     "message": "Comprobar si está en la lista"
-  },
-  "playlistHint": {
-    "message": "Añade o quita la canción actual."
   },
   "playlistUncertain": {
     "message": "No se pudo comprobar. Si la añades, podría duplicarse."

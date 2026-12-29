@@ -266,9 +266,6 @@
   "playlists": {
     "message": "プレイリスト"
   },
-  "playlistCurrent": {
-    "message": "現在の曲"
-  },
   "playlistAdd": {
     "message": "追加"
   },
@@ -280,9 +277,6 @@
   },
   "playlistCheck": {
     "message": "登録状況を確認"
-  },
-  "playlistHint": {
-    "message": "現在の曲を追加または削除できます。"
   },
   "playlistUncertain": {
     "message": "登録状況を確認できません。追加すると重複する場合があります。"

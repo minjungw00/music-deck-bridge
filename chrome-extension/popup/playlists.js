@@ -12,9 +12,8 @@
     }
     label(button, t('playlists'));
     $('libraryTitle').textContent = t('playlists');
-    $('libraryHint').textContent = t('playlistCurrent');
     const notify = (key, name) => {
-      $('playlistResult').textContent = (name ? name + ' · ' : '') + t(key);
+      $('playlistResult').textContent = key ? (name ? name + ' · ' : '') + t(key) : '';
     };
 
     function invalidate() {
@@ -85,7 +84,7 @@
       row.action.hidden = row.play.hidden = false;
       row.cancel.hidden = row.confirm.hidden = true;
       row.action.focus();
-      notify('playlistHint');
+      notify();
     }
     function membership(row, status) {
       const known = status === 'present' || status === 'absent';
@@ -94,9 +93,11 @@
       if (known) row.matched = status === 'present';
       if (status === 'duplicate' || status === 'found') row.matched = true;
       row.state = known ? status : 'unknown';
-      row.action.dataset.state = row.state;
-      const key = !known ? 'playlistCheck' : status === 'present' ? 'playlistConfirm' : 'playlistAdd';
-      label(row.action, row.name + ' · ' + t(key));
+      const partial = status === 'found' || status === 'duplicate';
+      row.action.dataset.state = partial ? status : row.state;
+      const key = { present: 'playlistConfirm', absent: 'playlistAdd', duplicate: 'playlistDuplicate',
+        found: 'playlistPresent' }[status] || 'playlistCheck';
+      label(row.action, row.name + ' · ' + t(key) + (partial ? ' · ' + t('playlistCheck') : ''));
     }
     function render(result) {
       const names = new Set(), repeated = new Set();
@@ -127,7 +128,7 @@
         row.play.addEventListener('click', () => void run('play', row));
         rows.append(node);
       }
-      notify(result.truncated ? 'playlistPartial' : result.options.length ? 'playlistHint' : 'playlistEmpty');
+      notify(result.truncated ? 'playlistPartial' : result.options.length ? null : 'playlistEmpty');
     }
 
     function outcome(row, mode, result) {

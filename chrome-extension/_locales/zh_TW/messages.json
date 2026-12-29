@@ -266,9 +266,6 @@
   "playlists": {
     "message": "播放清單"
   },
-  "playlistCurrent": {
-    "message": "目前歌曲"
-  },
   "playlistAdd": {
     "message": "新增"
   },
@@ -280,9 +277,6 @@
   },
   "playlistCheck": {
     "message": "檢查是否已新增"
-  },
-  "playlistHint": {
-    "message": "新增或移除目前歌曲。"
   },
   "playlistUncertain": {
     "message": "無法確認是否已新增。繼續操作可能會重複新增。"

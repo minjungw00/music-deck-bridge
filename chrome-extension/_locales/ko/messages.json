@@ -266,9 +266,6 @@
   "playlists": {
     "message": "재생목록"
   },
-  "playlistCurrent": {
-    "message": "현재 곡 기준"
-  },
   "playlistAdd": {
     "message": "추가"
   },
@@ -280,9 +277,6 @@
   },
   "playlistCheck": {
     "message": "등록 여부 확인"
-  },
-  "playlistHint": {
-    "message": "현재 곡을 추가하거나 제거할 수 있습니다."
   },
   "playlistUncertain": {
     "message": "등록 여부를 확인할 수 없습니다. 추가하면 중복될 수 있습니다."

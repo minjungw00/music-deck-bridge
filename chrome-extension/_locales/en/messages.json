@@ -266,9 +266,6 @@
   "playlists": {
     "message": "Playlists"
   },
-  "playlistCurrent": {
-    "message": "Current song"
-  },
   "playlistAdd": {
     "message": "Add"
   },
@@ -280,9 +277,6 @@
   },
   "playlistCheck": {
     "message": "Check membership"
-  },
-  "playlistHint": {
-    "message": "Add or remove the current song."
   },
   "playlistUncertain": {
     "message": "Unable to check. Adding may create a duplicate."

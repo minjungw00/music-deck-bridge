@@ -72,8 +72,8 @@
     #trackTitle { line-height: 1.4; text-wrap: pretty; word-break: keep-all; margin: 0; color: white; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     #trackArtist { margin: 3px 0 0; color: #abb3c5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .player-controls, .volume-controls, .song-actions, .ratings, .list-header, .playlist-row { display: flex; align-items: center; }
-    .player-controls, .list-header { justify-content: space-between; }
+    .player-controls, .volume-controls, .song-actions, .ratings, .playlist-row { display: flex; align-items: center; }
+    .player-controls { justify-content: space-between; }
     .song-actions { gap: 12px; margin-top: 4px; }
     .ratings { position: relative; }
     .ratings::after { content: ''; position: absolute; left: 50%; width: 1px; height: 16px; background: #41495b; pointer-events: none; }
@@ -87,7 +87,7 @@
     .media-button:where(:hover:enabled) { background-color: #ffffff12; }
     .media-button:active:not(:disabled) svg { transform: scale(.93); }
     .media-button:focus-visible { outline-color: var(--accent); outline-offset: -2px; }
-    .media-button[aria-pressed="true"], .membership[data-state="present"] { color: var(--accent); }
+    .media-button[aria-pressed="true"], .membership:is([data-state="present"], [data-state="duplicate"], [data-state="found"]) { color: var(--accent); }
     /* Keep the 44px hit targets while painting each half of the 36px pill. */
     .ratings .media-button { isolation: isolate; background: transparent; }
     .ratings .media-button::before {
@@ -147,9 +147,7 @@
       text-box: trim-both cap alphabetic;
     }
     #library { margin-top: 8px; border-top: 1px solid #333a48; padding-top: 12px; }
-    .list-header h2 { margin: 0; }
-    .list-header { gap: 8px; margin-bottom: 8px; }
-    #libraryHint { color: #b6c2d5; font-size: 11px; text-align: right; }
+    #libraryTitle { margin: 0 0 8px; }
     #playlistRows {
       --row-height: 50px;
       max-height: calc(3 * var(--row-height));
@@ -167,9 +165,11 @@
     .playlist-name { flex: 1; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; padding-left: 5px; }
     .membership[data-state="present"] svg { stroke-width: 2.4; }
     .membership:not([data-state="present"]) .present, .membership:not([data-state="absent"]) .absent,
+    .membership:not([data-state="duplicate"]) .duplicate, .membership:not([data-state="found"]) .found,
     .membership:not([data-state="unknown"]) .unknown { display: none; }
     .playlist-row .confirm, .playlist-row .cancel { font-size: 12px; white-space: normal; overflow-wrap: anywhere; padding: 4px 6px; max-width: 32%; min-height: 44px; }
     #playlistResult { font-size: 12px; color: #c5cddd; margin: 7px 0 0; line-height: 18px; overflow-wrap: anywhere; }
+    #playlistResult:empty { margin: 0; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .connection-status { border-top: 1px solid #303747; margin-top: 14px; }
     #status, #feedback, #accessNotice, #controlFeedback { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
@@ -216,13 +216,19 @@
       <output id="volumeValue" aria-labelledby="volumeLabel">—</output>
     </div>
     <section id="library" aria-labelledby="libraryTitle" hidden>
-      <div class="list-header"><h2 id="libraryTitle">Playlists</h2><span id="libraryHint"></span></div>
+      <h2 id="libraryTitle">Playlists</h2>
       <div id="playlistRows"></div>
       <p id="playlistResult" role="status"></p>
       <template id="playlistRow">
         <div class="playlist-row">
           <span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h15M4 10h7M4 15h4M17 18v-8l4-1"/><ellipse cx="14" cy="18" rx="3" ry="2.4"/></svg></span><span class="playlist-name" dir="auto"></span>
-          <button class="media-button membership"><svg class="absent" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><svg class="present" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg><svg class="unknown" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5.2 2c-.8.8-2.2 1-2.2 3m0 3v.1"/></svg></button>
+          <button class="media-button membership">
+            <svg class="absent" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+            <svg class="present" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
+            <svg class="duplicate" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+            <svg class="found" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 5 5 9-10M7 19v.1m5-.1v.1m5-.1v.1"/></svg>
+            <svg class="unknown" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5.2 2c-.8.8-2.2 1-2.2 3m0 3v.1"/></svg>
+          </button>
           <button class="media-button playlist-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="none" fill="currentColor" d="M6.6 5.3c0-1.5 1.5-2.2 2.8-1.4l10.3 6.6c1.1.7 1.1 2.3 0 3L9.4 20.1c-1.3.8-2.8.1-2.8-1.4Z"/></svg></button>
           <button class="cancel" hidden></button><button class="confirm" hidden></button>
         </div>
