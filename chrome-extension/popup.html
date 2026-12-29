@@ -101,8 +101,8 @@
     #lists svg { width: 23px; height: 23px; }
     #previous, #next { color: #f4f6fb; }
     :is(#previous, #playPause, #next) svg { width: 25px; height: 25px; }
-    #playPause { width: 48px; height: 48px; color: white; outline-offset: 2px; background: var(--brand-gradient); }
-    #connect { background: linear-gradient(#1519234d, #1519234d), var(--brand-gradient); color: white; }
+    #playPause { width: 48px; height: 48px; outline-offset: 2px; }
+    #playPause, #connect { background: var(--brand-gradient); color: white; }
     :is(#playPause, #connect):hover:not(:disabled) { filter: brightness(1.1); }
     :is(#repeat, #shuffle)[aria-pressed="false"] { color: #bec7da; }
     :is(#repeat, #shuffle)[aria-pressed="true"]::after {
