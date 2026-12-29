@@ -1,10 +1,9 @@
 'use strict';
-function validFeedbackSeconds(value) {
-  if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return null;
-  const seconds = Number(value);
-  return Number.isFinite(seconds) && seconds >= 0 && seconds <= 3 ? Math.round(seconds * 10) / 10 : null;
-}
+const { validFeedbackSeconds, defaultSeconds, validStep, configuredStep } =
+  require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/volume-settings.js');
+
 function volumeFeedbackDuration(settings) {
-  return Math.round((validFeedbackSeconds(settings?.volumeFeedbackSeconds) ?? 2) * 1000);
+  return Math.round((validFeedbackSeconds(settings?.volumeFeedbackSeconds) ?? defaultSeconds) * 1000);
 }
-module.exports = { validFeedbackSeconds, volumeFeedbackDuration };
+
+module.exports = { validStep, configuredStep, validFeedbackSeconds, volumeFeedbackDuration };

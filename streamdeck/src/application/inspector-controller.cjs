@@ -4,7 +4,7 @@ const protocol = require('../../../chrome-extension/protocol.js');
 const { PLUGIN_ID, VOLUME_ACTION_NAMES, actionName } = require('../domain/actions.cjs');
 const { playlistModes } = require('../domain/playlists.cjs');
 const { playerFreshness } = require('../domain/player-state.cjs');
-const { validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
+const { validStep, validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
 const CONNECTION_REQUESTS = new Set(['generate-pin', 'get-connection', 'clear-deck-failure', 'set-linked-fit', 'set-linked-gap']);
 
@@ -158,8 +158,8 @@ function createInspectorController({ displayed, current, monitor, browsers, port
       // Saved settings can arrive after the next key press or dial rotation.
       // Update the active action immediately, even while the inspector is being dragged.
       const item = displayed.get(context);
-      const value = Number(payload?.value);
-      if (item && VOLUME_ACTION_NAMES.includes(actionName(item.action)) && Number.isInteger(value) && value >= 1 && value <= 5) {
+      const value = validStep(payload?.value);
+      if (item && VOLUME_ACTION_NAMES.includes(actionName(item.action)) && value !== null) {
         item.volumePreview = { value, at: now() };
         item.settings.volumeStep = value;
       }

@@ -1,19 +1,11 @@
 'use strict';
 (function (root) {
-  function validVolume(value) {
-    const v = Number(value);
-    return Number.isInteger(v) && v >= 1 && v <= 5 ? v : null;
-  }
-  function validDuration(value) {
-    if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return null;
-    const v = Number(value);
-    return Number.isFinite(v) && v >= 0 && v <= 3 ? Math.round(v * 10) / 10 : null;
-  }
+  const { validStep, validFeedbackSeconds, defaultStep, defaultSeconds } = root.MusicDeckVolumeSettings;
   function createVolumeEditor({ onValue, onPreview, onSave, onDurationValue = () => {}, onDurationPreview = () => {} }) {
     let settings = {};
     const fields = {
-      volumeStep: { validate: validVolume, latest: 4, onValue, onPreview },
-      volumeFeedbackSeconds: { validate: validDuration, latest: 2, onValue: onDurationValue, onPreview: onDurationPreview },
+      volumeStep: { validate: validStep, latest: defaultStep, onValue, onPreview },
+      volumeFeedbackSeconds: { validate: validFeedbackSeconds, latest: defaultSeconds, onValue: onDurationValue, onPreview: onDurationPreview },
     };
     function input(name, raw) {
       const field = fields[name], value = field.validate(raw);
@@ -56,5 +48,5 @@
       },
     };
   }
-  root.MusicDeckVolumeEditor = Object.freeze({ validVolume, validDuration, createVolumeEditor });
+  root.MusicDeckVolumeEditor = Object.freeze({ createVolumeEditor });
 })(globalThis);

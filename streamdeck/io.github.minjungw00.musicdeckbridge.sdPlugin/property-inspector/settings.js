@@ -19,8 +19,8 @@ const connectionEnd = connectionSection.nextElementSibling;
 const guideBrowser = $('guideBrowser');
 const targetBrowser = $('targetBrowser');
 const browsers = new Map(Array.from(guideBrowser.options, option => [option.value, option.textContent]));
-const { validVolume, validDuration, createVolumeEditor } = MusicDeckVolumeEditor;
-const editor = createVolumeEditor({
+const { validStep, validFeedbackSeconds, defaultStep, defaultSeconds } = MusicDeckVolumeSettings;
+const editor = MusicDeckVolumeEditor.createVolumeEditor({
   onValue(value) { $('volumeStep').value = String(value); updateVolumeLabel(); },
   onPreview(value) {
     if (connectedToHost) void client.send('sendToPlugin', { type: 'volume-preview', value }).catch(() => {});
@@ -145,15 +145,15 @@ function localize() {
     'artworkArtistPosition', 'artworkTitleMode']) $(id).refresh?.();
 }
 function updateVolumeLabel() {
-  const value = validVolume($('volumeStep').value) ?? 4;
-  $('stepLabel').textContent = `${Number.isFinite(value) ? Math.max(1, Math.min(5, value)) : 4}%`;
+  const value = validStep($('volumeStep').value) ?? defaultStep;
+  $('stepLabel').textContent = `${value}%`;
 }
 function updateVolumeFeedbackOptions(showValue = $('volumeShowValue').value) {
   $('volumePercentRow').classList.toggle('hidden', showValue === false);
   $('volumeDurationOptions').classList.toggle('hidden', showValue === false);
 }
 function updateDurationLabel() {
-  const label = `${validDuration($('volumeFeedbackSeconds').value) ?? 2}${t('feedbackDurationUnit')}`;
+  const label = `${validFeedbackSeconds($('volumeFeedbackSeconds').value) ?? defaultSeconds}${t('feedbackDurationUnit')}`;
   $('feedbackDurationLabel').textContent = label;
   $('volumeFeedbackSeconds').setAttribute('aria-valuetext', label);
 }

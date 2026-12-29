@@ -3,6 +3,7 @@ const { monotonicNow } = require('../domain/clock.cjs');
 const { actionName } = require('../domain/actions.cjs');
 const { playlistModes } = require('../domain/playlists.cjs');
 const { limit } = require('../domain/values.cjs');
+const { configuredStep } = require('../domain/volume-feedback.cjs');
 const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
 const { createPlaylistController, resetPlaylistState } = require('./playlist-controller.cjs');
 const { createPlaylistMonitor } = require('./playlist-membership.cjs');
@@ -26,8 +27,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
   }
   function volumeStep(context) {
     const item = displayed.get(context);
-    const raw = Number(item?.volumePreview?.value ?? item?.settings?.volumeStep);
-    return Number.isInteger(raw) ? limit(raw, 1, 5) : 4;
+    return configuredStep(item?.volumePreview?.value ?? item?.settings?.volumeStep);
   }
   function changeVolume(context, amount) {
     const { commands, players } = current();
