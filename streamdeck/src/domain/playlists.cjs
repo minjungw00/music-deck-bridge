@@ -1,4 +1,5 @@
 'use strict';
+const { playlistPolicy } = require('../../../chrome-extension/command-policy.js');
 
 const playlistModes = new Map([
   ['playlist', 'save'], ['playlistremove', 'remove'], ['playlistplay', 'play'], ['playlistdial', 'play'],
@@ -22,4 +23,23 @@ function destination(item) {
   return item.action.endsWith('.playlistdial') ? dialSelection(item) : item.settings.playlistDestination;
 }
 
-module.exports = { playlistModes, dialSelection, destination };
+function sameDestination(a, b) {
+  return a?.id === b?.id && a?.browser === b?.browser;
+}
+
+// Only include options that can affect this operation. Older peers can
+// still receive an ordinary preset or open the manual chooser.
+function playlistRequest(mode, selected, settings, expected) {
+  if (!selected) return mode === 'save' ? { mode: 'choose' } : null;
+  const request = { mode, id: selected.id, browser: selected.browser };
+  if (mode === 'toggle') {
+    request.expected = expected;
+    if (settings.playlistManageTab === true) request.manageTab = true;
+  }
+  const removing = mode === 'remove' || (mode === 'toggle' && expected === 'present');
+  if (removing && settings.playlistSwitchTab === true) request.switchTab = true;
+  if (playlistPolicy.edits(mode) && settings.playlistRestoreWindow === true) request.restoreWindow = true;
+  return request;
+}
+
+module.exports = { playlistModes, dialSelection, destination, sameDestination, playlistRequest };

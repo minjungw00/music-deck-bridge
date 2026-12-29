@@ -1,16 +1,18 @@
 'use strict';
 const { monotonicNow } = require('../domain/clock.cjs');
 const { actionName } = require('../domain/actions.cjs');
-const { playlistModes, dialSelection, destination } = require('../domain/playlists.cjs');
+const { playlistModes } = require('../domain/playlists.cjs');
 const { limit } = require('../domain/values.cjs');
 const { createVolumeKeyFeedback } = require('./volume-key-feedback.cjs');
-const { createPlaylistMonitor, membershipTarget, displayedMembership, automatic } = require('./playlist-membership.cjs');
+const { createPlaylistController, resetPlaylistState } = require('./playlist-controller.cjs');
+const { createPlaylistMonitor } = require('./playlist-membership.cjs');
 const { createInspectorController } = require('./inspector-controller.cjs');
 
 function createDeckController({ displayed, commands, session, ports, players, browsers, output, onChange, openStore,
   version, now = monotonicNow }) {
   const current = () => browsers?.current ?? { commands, session, players };
   const monitor = createPlaylistMonitor({ displayed, current, onChange, now });
+  const playlists = createPlaylistController({ displayed, current, monitor, onChange });
   const inspector = createInspectorController({ displayed, current, monitor, browsers, ports, output, onChange, openStore, version, now });
 
   function controlPlayer(context, type, amount = 0, dialTicks) {
@@ -21,80 +23,6 @@ function createDeckController({ displayed, commands, session, ports, players, br
     void commands.request(type, amount, options).then(ok => {
       if (ok === false && commands === current().commands && displayed.get(context) === item) output.send({ event: 'showAlert', context });
     });
-  }
-  const sameDestination = (a, b) => a?.id === b?.id && a?.browser === b?.browser;
-  async function runPlaylist(context, kind) {
-    const item = displayed.get(context);
-    if (!item || item.playlistBusy || actionName(item.action) !== kind) return;
-    const { commands } = current();
-    const selected = destination(item);
-    const toggle = kind === 'playlist' && selected?.id && item.settings.playlistToggle === true;
-    const mode = toggle ? 'toggle' : playlistModes.get(kind);
-    const editing = ['save', 'remove', 'toggle'].includes(mode);
-    const target = editing && selected ? membershipTarget(current(), selected) : undefined;
-    const expected = toggle && displayedMembership(item, target);
-    if (editing) {
-      monitor.invalidate(selected);
-      for (const other of displayed.values()) {
-        if (other.membership && (!selected || sameDestination(other.settings.playlistDestination, selected))) {
-          delete other.membership;
-        }
-      }
-    }
-    const playlist = selected ? { mode, id: selected.id, browser: selected.browser } :
-      mode === 'save' ? { mode: 'choose' } : null;
-    clearTimeout(item.playlistTimer);
-    if (toggle) {
-      playlist.expected = expected;
-      if (item.settings.playlistManageTab === true) playlist.manageTab = true;
-    }
-    if (selected && (mode === 'remove' || (toggle && expected === 'present')) && item.settings.playlistSwitchTab === true) {
-      playlist.switchTab = true;
-    }
-    if (selected && editing && item.settings.playlistRestoreWindow === true) {
-      playlist.restoreWindow = true;
-    }
-    item.playlistFeedbackTarget = target;
-    item.playlistBusy = true;
-    item.playlistFeedback = 'working';
-    onChange();
-    let status;
-    const ok = playlist ? await commands.request('playlist', 0,
-      { action: item, playlist, onPlaylist: result => { status = result.status; } }) : false;
-    item.playlistBusy = false;
-    if (displayed.get(context) !== item) return;
-    const sameTrack = !editing || target === membershipTarget(current(), selected);
-    if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected) ||
-        (automatic(item) && !sameTrack)) {
-      delete item.playlistFeedback;
-      onChange();
-      return;
-    }
-    if (ok && target && sameTrack && (toggle || status === 'saved' || status === 'removed')) {
-      monitor.confirm(target, selected, status);
-      // A later edit supersedes the two-second feedback on sibling keys.
-      for (const other of displayed.values()) {
-        if (other !== item && !other.playlistBusy && other.playlistFeedbackTarget === target) {
-          clearTimeout(other.playlistTimer);
-          delete other.playlistFeedback;
-        }
-      }
-      if (status === 'present' || status === 'absent') {
-        // A mismatch refreshed the key without editing the list.
-        delete item.playlistFeedback;
-        onChange();
-        return;
-      }
-    }
-    // A native showAlert would cover the key's own failure glyph.
-    item.playlistFeedback = ok ? status : 'failed';
-    onChange();
-    item.playlistTimer = setTimeout(() => {
-      if (displayed.get(context) !== item || item.playlistBusy) return;
-      delete item.playlistFeedback;
-      onChange();
-    }, 2000);
-    item.playlistTimer.unref?.();
   }
   function volumeStep(context) {
     const item = displayed.get(context);
@@ -117,7 +45,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const kind = actionName(e.action || '');
     if (e.event === 'keyDown') {
       if (playlistModes.has(kind) && kind !== 'playlistdial') {
-        void runPlaylist(e.context, kind);
+        void playlists.press(e.context, kind);
         return;
       }
       if (kind === 'volumeup' || kind === 'volumedown') {
@@ -129,25 +57,17 @@ function createDeckController({ displayed, commands, session, ports, players, br
       if (type) controlPlayer(e.context, type);
     } else if (e.event === 'dialRotate') {
       const ticks = Number(e.payload?.ticks) || 0;
-      if (kind === 'playlistdial' && Number.isSafeInteger(ticks) && ticks !== 0) {
-        const item = displayed.get(e.context);
-        const next = item && dialSelection(item, ticks);
-        if (!next) return;
-        item.playlistCursor = next.id;
-        clearTimeout(item.playlistTimer);
-        delete item.playlistFeedback;
-        onChange();
-        return;
-      }
-      if (kind === 'volume' && Number.isSafeInteger(ticks) && ticks !== 0) {
+      if (!Number.isSafeInteger(ticks) || !ticks) return;
+      if (kind === 'playlistdial') return playlists.rotate(e.context, ticks);
+      if (kind === 'volume') {
         controlPlayer(e.context, 'volume_delta', limit(ticks * volumeStep(e.context), -100, 100), ticks);
       }
-      if (kind === 'trackdial' && Number.isSafeInteger(ticks) && ticks !== 0) {
+      if (kind === 'trackdial') {
         const count = Math.min(Math.abs(ticks), 5);
         for (let i = 0; i < count; i++) controlPlayer(e.context, ticks > 0 ? 'next' : 'prev');
       }
     } else if (e.event === 'dialDown' || e.event === 'touchTap') {
-      if (kind === 'playlistdial' && e.event === 'dialDown') void runPlaylist(e.context, kind);
+      if (kind === 'playlistdial' && e.event === 'dialDown') void playlists.press(e.context, kind);
       if (kind === 'volume') controlPlayer(e.context, 'mute');
       if (kind === 'trackdial') controlPlayer(e.context, 'toggle');
     }
@@ -178,15 +98,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
     if (e.event === 'didReceiveSettings') {
       const item = displayed.get(e.context);
       const settings = e.payload?.settings || {};
-      if (item && (!sameDestination(item.settings.playlistDestination, settings.playlistDestination) ||
-          item.settings.playlistToggle !== settings.playlistToggle ||
-          (item.playlistCursor && !settings.playlistLibrary?.options?.some(row => row.id === item.playlistCursor)))) {
-        delete item.playlistCursor;
-        delete item.membership;
-        clearTimeout(item.playlistTimer);
-        delete item.playlistFeedback;
-        delete item.playlistStatusTarget;
-      }
+      if (item) resetPlaylistState(item, settings);
       return inspector.applySettings(e.context, settings);
     }
     if (e.event === 'sendToPlugin') return inspector.handleRequest(e);

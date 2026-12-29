@@ -1,8 +1,15 @@
 'use strict';
 const { restorableTrackId } = require('../../../chrome-extension/track-identity.js');
+const { sameDestination } = require('../domain/playlists.cjs');
 const { actionName } = require('../domain/actions.cjs');
 
 const REFRESH_MS = 30000;
+
+function clearFeedback(item) {
+  clearTimeout(item.playlistTimer);
+  delete item.playlistTimer;
+  delete item.playlistFeedback;
+}
 
 function automatic(item) {
   return actionName(item.action) === 'playlist' && (item.settings.playlistAutoCheck === true || item.settings.playlistToggle === true) &&
@@ -31,7 +38,10 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
 
   function invalidate(preset) {
     for (const [target, record] of records) {
-      if (!preset || (record.id === preset.id && record.browser === preset.browser)) records.delete(target);
+      if (!preset || sameDestination(record, preset)) records.delete(target);
+    }
+    for (const item of displayed.values()) {
+      if (item.membership && (!preset || sameDestination(item.settings.playlistDestination, preset))) delete item.membership;
     }
   }
 
@@ -81,8 +91,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       const preset = item.settings.playlistDestination;
       const target = membershipTarget(runtime, preset);
       if (item.playlistFeedback && item.playlistFeedbackTarget !== target) {
-        clearTimeout(item.playlistTimer);
-        delete item.playlistFeedback;
+        clearFeedback(item);
       }
       item.playlistStatus = 'unknown';
       item.playlistStatusTarget = target;
@@ -112,4 +121,4 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   return { refresh, invalidate, confirm, read };
 }
 
-module.exports = { createPlaylistMonitor, membershipTarget, displayedMembership, automatic };
+module.exports = { createPlaylistMonitor, membershipTarget, displayedMembership, automatic, clearFeedback };
