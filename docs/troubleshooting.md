@@ -73,9 +73,9 @@ All three options default to off. If the selected PWA is paused while a differen
 
 세 옵션 모두 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
 
-In Firefox, keep part of the Music window visible when adding or removing a song. If another window fully covers the selected tab, the bridge waits within the same 9-second limit. Uncover it without pressing the key again. After a timeout, check the playlist before retrying.
+In Firefox, preset edits can run while another window covers the selected Music tab. If Music cannot supply a matching command, uncover the window within the original nine-second limit without pressing again. After a timeout, check the playlist before retrying. Keep the window visible when loading playlists in settings or choosing a playlist manually.
 
-Firefox에서 곡을 추가하거나 제거할 때는 YouTube Music 창이 일부 보이도록 두세요. 선택한 탭이 다른 창에 완전히 가려지면 기존 명령 기한인 최대 9초 안에서 기다립니다. 이때 키를 다시 누르지 말고 창을 보이게 하세요. 시간이 초과되면 재생목록을 확인한 뒤 다시 시도하세요.
+Firefox에서 선택된 YouTube Music 탭이 다른 창에 완전히 가려져 있어도 지정 목록에 곡을 추가하거나 제거할 수 있습니다. Music에서 대상에 맞는 명령을 확인할 수 없으면 기존 명령 기한인 최대 9초 안에 창을 보이게 하세요. 이때 키를 다시 누르지 마세요. 시간이 초과되면 재생목록을 확인한 뒤 다시 시도하세요. 설정에서 목록을 불러오거나 Music에서 직접 선택할 때는 창을 보이게 두세요.
 
 When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. An outdated list can make the toggle show **?** and skip the edit. If the count changes but the song is missing, reopen the playlist before removing it. Scroll to the end of long lists and check again.
 
