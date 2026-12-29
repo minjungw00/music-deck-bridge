@@ -8,7 +8,7 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 | --- | --- | --- |
 | [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `44e3fff` separate Add and Remove keys updated the toggle and automatic indicators together. A stale list blocked toggling. Repeating Add left one song. | Windows Virtual Stream Deck, signed-in Chrome PWA and a separate list tab. The minimized and narrow window checks used `7fd5053`. |
 | [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
-| [Playlist keys in Edge and Firefox](#december-29-edge-and-firefox-playlist-keys) | Edge added and removed a song. Firefox added it and warned on repeat. Firefox Remove failed and required manual cleanup. | Windows Virtual Stream Deck and signed-in Music windows on `8ec137d`. |
+| [Playlist keys in Edge and Firefox](#december-29-edge-and-firefox-playlist-keys) | On `75e7fa6` both browsers added and removed a song after a separate playlist window refreshed. Firefox still had menu timeouts with the source completely covered. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
 | [Playlist dial](#december-29-edge-and-firefox-playlist-keys) | The maintainer confirmed rotation changed selection without playback and pressing played the selected list. | Physical Stream Deck + with Chrome. [Automated coverage](#december-29-playlist-feedback) also covers playback with the Music tab closed. |
 | [Playlist saving](#december-29-signed-in-playlist-toggle) | Music blocked a repeat through the same player menu. On `3fd308d`, Add restored a removed song across two windows and another press left one entry. | Signed-in Windows Chrome. An [earlier mixed-menu trial](#december-28-playlist-saving) produced two entries for the same video. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
@@ -58,9 +58,23 @@ On `8ec137d` (1.4.2-dev) the maintainer confirmed that turning the physical Stre
 - **Edge.** The initial cued player returned `player-not-ready`. After brief playback and pause, Add saved one song. With the source window active, a second cycle showed one song after Add, one after pressing Add again and zero after Remove. No duplicate override was used. These counts do not identify which layer prevented another save.
 - **Firefox.** A save attempt with the Music tab in the background timed out. With the tab selected and the menu closed, Add showed a save notification and a reload confirmed one song. A repeat showed Music's duplicate warning and the count stayed at one. Remove navigated to the destination but returned `player-rejected`. A later attempt with the pointer over the row timed out. Both windows still showed one song. Removing the single test entry through Music's row menu restored zero in both windows.
 
-Both browsers intermittently reported `player-not-ready` after refreshing the separate list window. Those inputs do not establish duplicate prevention. The cause of the readiness failures and Firefox removal failures remains unresolved.
+Both browsers intermittently reported `player-not-ready` after refreshing the separate list window. Those inputs do not establish duplicate prevention.
 
 The original Deck profiles and Chrome selection were restored. The temporary profile and test windows were removed. Firefox returned to its minimized Music home tab paused at six seconds. Edge retained the updated unpacked extension after a 60-file backup. Firefox retained the [temporary extension until restart](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) with the existing signed 1.4.1 package on disk. All 62 Edge and 64 Firefox development files matched their packages. No signing request was submitted.
+
+#### Separate playlist windows and Firefox menu visibility
+
+On `ebb75bc` Firefox still reported `player-not-ready` after the second window refreshed. Refocusing the paused player allowed Add and Remove to complete. The first fixture had assigned `queueOnly` to a titleless playlist. Passing the actual extension observation through the registry reproduced the wrong selection. The extension classifies that document as empty. On `75e7fa6` it identifies browsing before the first song so the plugin can retain the previous live player. The regression test also covers a pending player ID followed by loss of identity.
+
+Windows UI Automation pressed the Virtual Stream Deck keys on `75e7fa6`. A separate signed-in playlist window was refreshed to verify each count.
+
+| Condition | Observation |
+| --- | --- |
+| Edge, paused at one second | Refreshing the second window before each key left the source usable. Add changed zero to one and Remove restored zero. |
+| Firefox, paused at six seconds, source partially visible | Add and Remove worked with the second window in front. Removal from Music home also restored zero after navigating to the destination. |
+| Firefox, source completely covered | Add timed out with zero songs. A separate Remove from home reached the correct row and edit action but timed out waiting for the menu. The list still held one song. Uncovering the window exposed the delayed menu. After dismissing it and returning home, the partially visible trial succeeded. Removal with the list already open also succeeded once while covered. |
+
+These observations explain a menu timeout but do not establish the cause of the earlier `player-rejected`. No automatic retry or window focus change was added. The test list ended empty. The diagnostic extension, temporary windows and virtual profile were removed. The original Deck profiles, Chrome target and minimized Firefox home player paused at six seconds were restored. After backups and reloads, all 338 packaged files across the plugin and three extensions matched `75e7fa6`. Firefox still uses the temporary installation. Chrome playlist edits were not repeated on this build.
 
 ### December 29 signed-in playlist toggle
 
