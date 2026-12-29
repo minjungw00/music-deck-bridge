@@ -6,7 +6,7 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Extension popup](#december-30-extension-popup-playlists) | On `0cc889d`, all three browsers controlled volume. Chrome added and removed a song. Edge and Firefox rejected edits with a song-change warning. | Signed-in Windows toolbar popups. Edge also removed a Chrome-added song. Firefox removal remained unconfirmed. |
+| [Extension popup](#december-30-extension-popup-playlists) | On `8f625f6`, Edge and Firefox applied and cleared both ratings and added and removed a song. Firefox also removed a Chrome PWA addition during playback. | Signed-in Windows toolbar popups. Chrome's existing rating was preserved. Firefox used a temporary extension. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
@@ -57,6 +57,18 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 30 extension popup playlists
 
+**05:11–05:31 KST, 1.4.2-dev `8f625f6` follow-up.** Temporary Edge diagnostics on the previous build showed two separate failures. After the chooser opened, the popup's fresh reader lost the title while the player ID remained available. Reusing the document's reader keeps the original bar available for fresh label checks. With an inert layout, paired and standalone toolbar tests failed before the change and passed afterward. A changed label and a detached bar were also tested.
+
+Edge's visible rating control and its three actions agreed on a different ID from the playing video. The new path requires matching playback responses and watch endpoint, the same rating model on the player bar and overlay, and consistent actions and rating state. Dislike confirmation checks the rating target even after automatic advancement. Local tests rejected stale or inconsistent bindings.
+
+After removing diagnostics, the three Windows extensions were backed up for the changed files and reloaded. All 293 installed files including the unchanged plugin matched the packages. Signed-in toolbar checks found the following.
+
+- Edge and Firefox applied Like and cleared it. Dislike advanced the queue in both. Returning to the original 3:33 song showed Dislike on in Edge and in a fresh Firefox window. Clearing it restored both buttons to off. The first Firefox return had shown both off, so advancement alone was inconclusive.
+- Both browsers kept the panel open during Add and Remove. Fresh destination reads went from zero to one to zero in each. Chrome saved the paused 4:13 PWA song once. Firefox played it, navigated back to the destination, removed it with the popup still active and paused at 0:15. Fresh reads in Chrome and Firefox showed zero. The earlier Firefox loss of controls did not recur in this sequence.
+- The original PWA and Firefox player ended paused at 0:03 and 0:06. Test windows were closed. The Firefox installation remains temporary. Chrome ratings, physical hardware and forced duplicate saves were outside this follow-up.
+
+Static checks and 783 Node, 202 Chromium, 81 Firefox responsive and 16 Python cases passed.
+
 **04:36–05:06 KST, 1.4.2-dev `0cc889d`.** All 293 installed files across the three extensions and Stream Deck plugin matched the build. Windows UI Automation used the installed toolbar popups with signed-in Music. Chrome targeted a PWA, Edge and Firefox targeted browser tabs. The Firefox extension was temporary.
 
 | Popup operation | Observed result |
@@ -69,7 +81,7 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 The Firefox test window required confirmation to leave the page. Its test track advanced beyond the intended pause while the popup had lost the player. After that window closed, a fresh destination check showed zero songs. The original Chrome PWA and Firefox tab ended paused at 0:03 and 0:06 respectively, with their original ratings and volume. Edge returned to the test song at 27% and its temporary windows were closed.
 
-The source of the song-change warnings is unresolved. The tests did not force duplicate saves, reset pairing, change ports or exercise physical hardware. Installed-window pixel reads were inconclusive. Local Chromium and Firefox sample renders showed matching rail and thumb colors at rest, on hover and during drag. Static checks, 783 Node cases, 200 browser cases and 16 Python cases passed despite the signed-in failures.
+The source of the song-change warnings was unresolved in this run. The tests did not force duplicate saves, reset pairing, change ports or exercise physical hardware. Installed-window pixel reads were inconclusive. Local Chromium and Firefox sample renders showed matching rail and thumb colors at rest, on hover and during drag. Static checks, 783 Node cases, 200 browser cases and 16 Python cases passed despite the signed-in failures.
 
 **Earlier read-only check.**
 
