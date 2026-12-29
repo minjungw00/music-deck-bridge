@@ -801,7 +801,12 @@
       return reportFailure(diagnostic.reason || 'command-timeout');
     }
 
-    return { ...createCommandQueue(execute, diagnostics), onReplaced,
+    function temporarySelection(tab) {
+      const change = switches.get(tab.windowId);
+      return change?.selecting && !change.interrupted && change.target === tab.id && change.url === tab.url;
+    }
+
+    return { ...createCommandQueue(execute, diagnostics), onReplaced, temporarySelection,
       get lastFailure() { return diagnostics.lastFailure; },
       get playbackTrace() { return diagnostics.playbackTrace; } };
   }

@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer }) {
+  function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer, temporarySelection }) {
     const identities = lastPlayer?.identities ?? root.MusicDeckTrackMemory.create(chrome.scripting, chrome.tabs, chrome.storage?.session);
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
@@ -70,6 +70,9 @@
       const observedAt = lastForegroundTime = Math.max(time, lastForegroundTime + 0.001);
       try {
         const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true, url: 'https://music.youtube.com/*' });
+        // Keep publishing both players, but don't let our own temporary
+        // menu activation change the user's priority between paused songs.
+        if (tab && temporarySelection?.(tab)) return undefined;
         return { tabId: Number.isSafeInteger(tab?.id) && tab.id >= 0 ? tab.id : null, observedAt };
       } catch { return undefined; }
     }

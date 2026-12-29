@@ -23,7 +23,7 @@ const management = MusicDeckManagementService.create({ client: bridgeClient, bro
   hasMusicAccess: () => MusicDeckTabCommands.hasMusicAccess(extensionApi),
   translate: key => extensionApi.i18n?.getMessage?.(key) || '' });
 const players = MusicDeckPlayerSyncService.create({ chrome: extensionApi, client: bridgeClient,
-  browserChannel, pageControls: MusicDeckPageControls, lastPlayer });
+  browserChannel, pageControls: MusicDeckPageControls, lastPlayer, temporarySelection: tabCommands.temporarySelection });
 const router = MusicDeckMessageRouter.create({ chrome: extensionApi, client: bridgeClient,
   pageControls: MusicDeckPageControls, management, players, localPlayer,
   diagnostics: async playerId => {

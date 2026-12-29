@@ -1177,8 +1177,19 @@ test('a stalled row menu can temporarily select its tab only by opt-in and respe
   // Wait for the failure badge to expire and the key to repaint the
   // automatic membership check. A manual receipt alone isn't a frame.
   assert.equal((await ack()).playlist.status, 'present');
+  const selected = () => worker.evaluate(async token => (await post('/status', { token })).player, token);
+  await source.evaluate(() => { api.pauseVideo(); document.dispatchEvent(new Event('yt-navigate-finish')); });
+  await until(async () => {
+    const player = await selected();
+    return player?.id === String(original) && !player.playing;
+  }, 'paused source');
   await send('keyDown');
   await until(async () => await active() === target, 'second temporary tab');
+  // Both tabs are paused. Publishing foreground observations while the
+  // menu is stalled must not hand selection to the helper tab.
+  await list.evaluate(() => document.dispatchEvent(new Event('yt-navigate-finish')));
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  assert.equal((await selected()).id, String(original));
   await list.evaluate(() => { removeMenu.hidden = false; });
   assert.equal((await ack()).playlist.status, 'removed');
   assert.equal(await active(), original);
