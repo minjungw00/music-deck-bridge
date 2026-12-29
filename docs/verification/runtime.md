@@ -6,7 +6,7 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `44e3fff` separate Add and Remove keys updated the toggle and automatic indicators together. A stale list blocked toggling. Repeating Add left one song. | Windows Virtual Stream Deck, signed-in Chrome PWA and a separate list tab. The minimized and narrow window checks used `7fd5053`. |
+| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `6b212e1` both Chrome and Edge completed a toggle cycle and a separate Add, repeat Add and Remove cycle. Repeating Add left one song. | Windows Virtual Stream Deck, signed-in Chrome PWA and Edge, separate playlist window reloaded after each press. The minimized and narrow window checks used `7fd5053`. |
 | [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
 | [Playlist keys in Edge and Firefox](#separate-playlist-windows-and-firefox-menu-visibility) | Both browsers edited the list after a separate window refreshed on `75e7fa6`. On `75d9d2a` Firefox completed Add, repeat Add and Remove while fully covered. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
 | [Covered Firefox toggle](#separate-playlist-windows-and-firefox-menu-visibility) | On `6b212e1` the same key added and removed the song. The covered destination still showed one song at five seconds and zero at eight seconds. | Signed-in Firefox, Virtual Stream Deck. The Music tab was selected in each covered window. |
@@ -105,9 +105,15 @@ On `75d9d2a`, 779 Node, 16 Python, 33 focused Chromium and 20 focused Firefox te
 
 On a timed toggle repeat the covered playlist showed one song at 1, 3 and 5 seconds after Remove, then zero at 8 seconds without another press or manual reload. Reloading afterward confirmed zero. This observation does not identify which read updated the count or bound the delay. Browser fixtures separately verified one in-app read for a stale count and none for a current, visible, paginated or different list. Worker tests covered a tab switch during preparation, including a switch away and back.
 
-Static checks and 781 Node, 16 Python, 34 focused Chromium and 21 focused Firefox tests passed. After backup and reload, all 338 installed plugin and extension files matched the build. Only Firefox had signed-in edits on this revision, using a temporary extension. The original profiles, Chrome target and minimized Firefox home player paused at six seconds were restored. The test list was empty. The temporary windows and profile were removed.
+Static checks and 781 Node, 16 Python, 34 focused Chromium and 21 focused Firefox tests passed. After backup and reload, all 338 installed plugin and extension files matched the build. This run used a temporary Firefox extension for signed-in edits. The original profiles, Chrome target and minimized Firefox home player paused at six seconds were restored. The test list was empty. The temporary windows and profile were removed.
 
 ### December 29 signed-in playlist toggle
+
+**Chrome and Edge follow-up on `6b212e1` (1.4.2-dev).** Windows UI Automation pressed Virtual Stream Deck keys with the signed-in player in front. The Chrome PWA was paused at seven seconds. Edge played a test song briefly and paused at one second. In each browser, reloading the separate private playlist window after each input showed 0 → 1 → 0 for two presses of the same toggle and 0 → 1 → 1 → 0 for Add, repeat Add and Remove.
+
+In both browsers the separate window still showed zero after Add and one after the standalone Remove before reload. The trial did not test a second toggle against an unrefreshed window. No duplicate override was used. The counts alone cannot identify which layer prevented another save.
+
+The test playlist ended empty. The Chrome PWA returned to the original one-song list at seven seconds. The Chrome target and both Deck profiles were restored, temporary windows and profiles removed, and all 338 installed files matched the build.
 
 **Remove after re-adding on `8ec137d` (1.4.2-dev).** After backup, Stream Deck restart and Chrome extension reload, all 212 installed files matched the build. Windows UI Automation pressed separate Add and Remove keys on a temporary Virtual Stream Deck profile. A fresh read in another Chrome window showed one song after Add. Remove left the PWA showing zero while the second window still showed one. Add restored the song. About 2.3 seconds later the PWA showed one song and a single Remove press returned it to zero. Reloading the second window confirmed zero. The original one-song list was restored with playback paused at four seconds. Both original profiles were reselected and the temporary profile and window removed.
 
