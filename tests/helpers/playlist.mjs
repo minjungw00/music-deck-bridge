@@ -1,5 +1,5 @@
 // Run inside the browser. All actions stay within the fixture document.
-export function installPlaylist() {
+export function installPlaylist(playlistIds = ['PL_first', 'PL_second', 'LM']) {
   const bar = document.querySelector('ytmusic-player-bar:not([hidden])');
   const player = [...document.querySelectorAll('ytmusic-player-bar')].find(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible') || bar;
   player.insertAdjacentHTML('beforeend', '<ytmusic-menu-renderer class="menu"><button id="actionsMenu">Menu</button></ytmusic-menu-renderer>');
@@ -14,7 +14,7 @@ export function installPlaylist() {
   window.presses = [];
   window.rows = [];
   picker.data = { playlists: [] };
-  for (const playlistId of ['PL_first', 'PL_second', 'LM']) {
+  for (const playlistId of playlistIds) {
     const row = document.createElement('ytmusic-playlist-add-to-option-renderer');
     row.innerHTML = '<button><span id="title">Same title</span></button>';
     row.data = { playlistId };

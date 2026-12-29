@@ -1054,6 +1054,43 @@ async function toolbarPopup(browser, worker, origin) {
   return { popupEvaluate, lastStatus: () => popupStatus, close };
 }
 
+test('toolbar playlists scroll independently after three rows and keep the last playlist playable', async t => {
+  const { browser, origin, worker, watch } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.waitForFunction(() => ready && cued);
+  const ids = Array.from({ length: 30 }, (_, i) => 'PL_list_' + i);
+  await page.evaluate(installPlaylist, ids);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    api.playVideo();
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('document.getElementById("lists")?.disabled === false'), 'live song');
+    await ui('document.getElementById("lists").click()');
+    await until(async () => (await ui('document.querySelectorAll(".playlist-row").length')) === ids.length, 'all playlists');
+    const bounds = await ui(`(() => {
+      const rows = document.getElementById('playlistRows');
+      const top = element => element.getBoundingClientRect().top;
+      const bottom = element => element.getBoundingClientRect().bottom;
+      const header = document.getElementById('libraryTitle');
+      const before = top(header);
+      const firstThree = bottom(rows.children[2]) - top(rows);
+      rows.scrollTop = rows.scrollHeight;
+      return { firstThree, height: rows.clientHeight, overflow: getComputedStyle(rows).overflowY,
+        scrolled: rows.scrollTop > 0, lastVisible: bottom(rows.lastElementChild) <= bottom(rows),
+        headerMoved: top(header) !== before };
+    })()`);
+    assert.equal(bounds.height, bounds.firstThree);
+    assert.equal(bounds.overflow, 'auto');
+    assert.ok(bounds.scrolled && bounds.lastVisible && !bounds.headerMoved);
+    await ui('document.querySelector(".playlist-row:last-child .playlist-play").click()');
+    await until(() => page.evaluate(id => operations.includes('play:' + id), ids.at(-1)), 'last playlist');
+  } finally { await close(); }
+});
+
 for (const mode of ['bridge', 'local']) {
   test(`toolbar playlists check, edit and play by ID in ${mode} mode`, async t => {
     const { browser, origin, page, list, worker } = await ordinaryPlaylistKeys(t);

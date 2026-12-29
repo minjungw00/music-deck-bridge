@@ -101,8 +101,15 @@
     .list-header h2 { margin: 0; }
     .list-header { gap: 8px; margin-bottom: 8px; }
     #libraryHint { color: #b6c2d5; font-size: 11px; text-align: right; }
-    #playlistRows { max-height: 156px; overflow-y: auto; overscroll-behavior: contain; }
-    .playlist-row { min-height: 50px; gap: 6px; }
+    #playlistRows {
+      --row-height: 50px;
+      max-height: calc(3 * var(--row-height));
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      scrollbar-width: thin;
+      scrollbar-color: #68748c transparent;
+    }
+    .playlist-row { min-height: var(--row-height); gap: 6px; }
     .playlist-row + .playlist-row { border-top: 1px solid #252b39; }
     .tile { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #ffabd4; background: #352038; }
     .tile svg { width: 17px; height: 17px; }
