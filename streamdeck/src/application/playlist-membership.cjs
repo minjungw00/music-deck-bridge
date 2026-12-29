@@ -11,7 +11,7 @@ function automatic(item) {
 
 // A result belongs to an uninterrupted song in one document and pairing.
 function membershipTarget({ session, players }, preset) {
-  if (!preset || !session.paired || !session.extensionOnline()) return;
+  if (!preset || !session?.paired || !session.extensionOnline()) return;
   const access = session.access;
   const [tab, state] = players.selected() || [];
   const video = state && restorableTrackId(state);
