@@ -6,7 +6,7 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `8c70a42`, Add, duplicate prevention, toggle removal and playback worked in the PWA. Three removal timeouts had different outcomes. A hidden tab retained the song. | Windows Chrome and its PWA, Virtual Stream Deck, one private destination. |
+| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `55706c9` a paused Chrome player saved one song. With temporary tab switching enabled, removal returned to the source tab and the key returned to plus without a manual check. | Virtual Stream Deck, one private destination. Earlier builds also exercised the PWA, minimized windows and the narrow layout. |
 | [Playlist removal and playback fixtures](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. Physical dial operation remains unverified. |
 | [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The [key feedback tests](#december-29-playlist-feedback) distinguished a named save, a duplicate and an unconfirmed request. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
@@ -50,6 +50,20 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 29 signed-in playlist toggle
+
+**Inactive tab follow-up on `55706c9` (1.4.2-dev).** A temporary Virtual Stream Deck profile targeted the same private playlist in signed-in Windows Chrome. The tab switch was off by default and enabled only on the toggle key along with automatic tab management. The first press opened an inactive list. The next press saved the paused probe song. The check icon and one registered occurrence agreed.
+
+During removal the list tab became active about 530 ms after input and the original tab returned at 2,202 ms. These times sample the Chrome window title in one trial. The key returned to plus without a manual check. Both the loaded list and a fresh reload showed only the original song. No new playlist failure appeared in the plugin log. The Play key started the original song in the restored PWA.
+
+The intermediate checks distinguished three failure modes.
+
+- A paused Add timed out on `7e178ef`. The loaded list showed no match but reload showed one. A fixture withholding only the post-click observation now yields `requested` after one click. This does not establish where the earlier live timeout occurred.
+- On `d064c22`, removal succeeded but the key still showed unknown after nine seconds. A local check during a managed reload reproduced an unknown result. Waiting for the new rows allowed the same check to report absent.
+- On `b07837f`, tab switching coincided with `player-changed` and left both songs in place. The site's menu removed the verified probe. With two paused local players, publishing the temporarily selected list changed the selected player ID. Ignoring only that temporary foreground signal kept the original ID. Manually choosing a third tab still cancelled the edit.
+
+The final installation matched all 208 packaged files after backup. The temporary profile and test tabs were removed, both original profiles were reselected and the maximized PWA was paused at 4/213 seconds. Playback history was retained. The latest trial did not cover physical hardware, multiple destinations, a minimized or narrow player, or live Firefox or Edge.
+
+At `55706c9`, 772 Node tests and all 178 Chromium tests passed. An earlier default-parallel Chromium run had five timeouts and one later run was interrupted. The completed rerun used two concurrent test files with unchanged time limits. The 20 Firefox page tests passed at `d064c22` with the same page control bundle. They did not exercise the subsequent worker changes.
 
 **Installed retest on `8c70a42` (1.4.2-dev).** After backup, four plugin files and six unpacked Chrome files changed. All 208 packaged files matched their respective builds in both the backup and the final installation. The CLI reported a restart but Stream Deck logged a developer-mode restriction. A normal app restart produced a new plugin process. After reloading the extension and PWA, the inspector showed both components connected without a new PIN.
 
