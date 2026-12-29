@@ -135,17 +135,27 @@
       return { tabId, pageId: binding.pageId, timing, invoke, remaining: () => budget.expiresAt - budget.current() };
     }
 
-    // A minimized Music window can defer opening a menu until restoration.
-    // Do not focus a tab. Restore only on explicit opt-in, at most once.
+    // Firefox can defer a menu until a fully covered window is exposed,
+    // even after the command expires. Wait in the worker before opening it.
+    // Inactive tabs have their own optional menu reveal path.
     async function waitForWindow(tabId, allowed, restore) {
+      let covered = false;
       while (await allowed()) {
         const tab = await chrome.tabs.get(tabId);
-        if (!Number.isInteger(tab.windowId) || (await chrome.windows.get(tab.windowId)).state !== 'minimized') {
-          return allowed(true);
-        }
-        if (restore === true && await allowed(true)) {
-          restore = false;
-          await chrome.windows.update(tab.windowId, { state: 'normal' });
+        if (covered && !tab.active) return false;
+        if (Number.isInteger(tab.windowId) && (await chrome.windows.get(tab.windowId)).state === 'minimized') {
+          if (restore === true && await allowed(true)) {
+            restore = false;
+            await chrome.windows.update(tab.windowId, { state: 'normal' });
+          }
+        } else {
+          if (!tab.active || root.location?.protocol !== 'moz-extension:') return allowed(true);
+          const [frame] = await chrome.scripting.executeScript({
+            target: { tabId, frameIds: [0] }, world: 'ISOLATED', func: () => document.hidden,
+          });
+          if (frame?.result === false) return allowed(true);
+          if (frame?.result !== true) return false;
+          covered = true;
         }
         await wait(200);
       }
