@@ -68,3 +68,74 @@ test('only a covered active Firefox tab can prepare a menu-free edit before beco
     assert.equal(result.ready, !options.minimized);
   }
 });
+
+async function coveredEdit({ switchAt, fallback = true }) {
+  const context = vm.createContext({
+    location: { protocol: 'moz-extension:' }, URL, crypto, TextEncoder,
+    MusicDeckTabCommands: { musicTabs: async () => [] }, MusicDeckPageControls: {},
+    setTimeout: fn => queueMicrotask(fn),
+  });
+  for (const path of ['command-policy', 'track-identity', 'background/playlist-tabs', 'background/playlist-commands']) {
+    vm.runInContext(readFileSync(new URL('../chrome-extension/' + path + '.js', import.meta.url), 'utf8'), context);
+  }
+  const tab = { id: 8, active: true, windowId: 3, status: 'complete' };
+  const document = { hidden: true };
+  const calls = [];
+  let activate, callsToAllowed = 0;
+  function select(id) {
+    tab.active = id === tab.id;
+    activate({ windowId: tab.windowId, tabId: id });
+  }
+  const chrome = {
+    tabs: {
+      get: async () => ({ ...tab }), onActivated: { addListener(fn) { activate = fn; } },
+      onUpdated: { addListener() {} }, onRemoved: { addListener() {} },
+    },
+    windows: { get: async () => ({ state: 'normal' }) },
+    scripting: { executeScript: async ({ func, world, args }) => {
+      if (world === 'ISOLATED') {
+        const window = { __MUSIC_DECK_BRIDGE_BIND__: () => ({ pageId: 'page' }) };
+        return [{ result: vm.runInNewContext('(' + func + ')()', { document, window, performance }) }];
+      }
+      const [request] = args;
+      const phase = request.phase;
+      calls.push(phase === 'prepare' && request.covered ? 'covered' : phase);
+      if (phase === 'prepare') {
+        if (request.covered) {
+          if (switchAt === 'prepare' || switchAt === 'return') select(9);
+          if (switchAt === 'return') select(tab.id);
+          if (fallback) {
+            document.hidden = !tab.active;
+            return [{ result: { ok: false, status: 'needs-window' } }];
+          }
+        }
+        return [{ result: { ok: true, status: 'ready' } }];
+      }
+      return [{ result: { ok: true, status: 'saved' } }];
+    } },
+  };
+  const diagnostic = {};
+  await context.MusicDeckPlaylistCommands.create(chrome).execute(tab, {
+    source: 'deck', preferredTabId: 8, pageId: 'page', trackEpoch: 'aa', playerKey: 'aaaaaaaaaaa',
+    playlist: { mode: 'save', id: 'PL_one', reportResult: true },
+  }, diagnostic, {
+    allowed: async () => {
+      if (switchAt === 'verify' && calls.length && !document.hidden && tab.active) select(9);
+      return ++callsToAllowed < 20;
+    },
+    onAccepted() {}, deadline: 9000, budget: { current: () => 0, deadlines: () => ({ dispatchBy: 9000 }) },
+  });
+  return { calls, reason: diagnostic.reason };
+}
+
+test('a tab change during covered preparation prevents fallback and commit even after switching back', async () => {
+  for (const switchAt of ['prepare', 'return', 'verify']) {
+    assert.deepEqual(await coveredEdit({ switchAt }), { calls: ['covered'], reason: 'player-changed' }, switchAt);
+  }
+  assert.deepEqual(await coveredEdit({ switchAt: 'prepare', fallback: false }),
+    { calls: ['covered', 'cancel'], reason: 'player-changed' });
+});
+
+test('uncovering the same Firefox tab allows one visible fallback and one commit', async () => {
+  assert.deepEqual(await coveredEdit({}), { calls: ['covered', 'prepare', 'commit'], reason: undefined });
+});

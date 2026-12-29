@@ -166,6 +166,7 @@ export async function playlistAction(request) {
     return status === 'failed' ? failure : { ok: true, status };
   }
   if (phase !== 'prepare' || previous || menus().length || choosers().length) return failure;
+  if (request.visibleMenu && document.hidden) return changed;
   const { bar, api } = playlistPlayer();
   if ((!bar && !request.remote) || !matches(request, bar)) return changed;
   const task = { nonce, bar, api, id, videoId, mode, toggle: request.toggle, remote: request.remote };

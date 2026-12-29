@@ -24,29 +24,35 @@
 
     async function editPlaylist(page, request, options, { allowed, onAccepted, budget, deadline }, verify) {
       const invoke = phase => page.invoke({ ...request, phase });
-      const change = request.mode === 'remove' && options.switchTab === true
-        ? await tabs.watchSelection(page.tabId) : undefined;
+      const covered = request.covered === true;
+      const change = covered || (request.mode === 'remove' && options.switchTab === true)
+        ? await tabs.watchSelection(page.tabId, covered) : undefined;
+      const changed = { ok: false, reason: 'player-changed' };
+      if (covered && !change) return changed;
       let prepared, committed = false;
       try {
         const pending = invoke('prepare');
-        if (change) await tabs.revealMenu(change, request.id, pending, invoke, allowed);
+        if (change && !covered) await tabs.revealMenu(change, request.id, pending, invoke, allowed);
         prepared = await pending;
+        if (change?.interrupted) return changed;
         // No edit was dispatched. Fall back to the visible menu only if the
         // window is uncovered in time and the original target still matches.
-        if (request.covered && prepared?.status === 'needs-window') {
+        if (covered && prepared?.status === 'needs-window') {
           delete request.covered;
-          if (!await tabs.waitForWindow(page.tabId, allowed, false)) {
+          const selected = async confirm => !change.interrupted && await allowed(confirm) && !change.interrupted;
+          if (!await tabs.waitForWindow(page.tabId, selected, false)) {
             return { ok: false, reason: budget.current() >= deadline ? 'command-timeout' : 'player-changed' };
           }
           const verdict = await verify();
           if (verdict === 'exists') return { ok: true, status: 'exists' };
-          if (!verdict) return { ok: false, reason: 'player-changed' };
+          if (!verdict || change.interrupted) return changed;
+          request.visibleMenu = true;
           prepared = await invoke('prepare');
         }
         if (!prepared?.ok || prepared.status !== 'ready') return prepared;
         const verdict = await verify();
         if (verdict === 'exists') return { ok: true, status: 'exists' };
-        if (!verdict || change?.interrupted) return { ok: false, reason: 'player-changed' };
+        if (!verdict || change?.interrupted) return changed;
         tabs.invalidateMembership();
         committed = true;
         const pendingClick = page.invoke({ ...request, phase: 'commit', deferResult: true });

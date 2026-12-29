@@ -168,10 +168,19 @@
 
     // Track user tab changes from the start of preparation, including
     // the interval before we know whether the menu needs help.
-    async function watchSelection(target) {
+    async function watchSelection(target, covered) {
       if (!canTrack) return;
       const { active, windowId } = await chrome.tabs.get(target);
-      if (active || !Number.isInteger(windowId)) return;
+      if (!Number.isInteger(windowId) || switches.has(windowId)) return;
+      // A covered edit already owns the selected tab. Remember even an
+      // away-and-back switch, without selecting or restoring any tab.
+      if (covered) {
+        if (!active) return;
+        const change = { windowId, target };
+        switches.set(windowId, change);
+        return change;
+      }
+      if (active) return;
       const [prior] = await chrome.tabs.query({ windowId, active: true });
       if (!prior?.id || prior.id === target || switches.has(windowId)) return;
       const change = { windowId, target, prior: prior.id };
