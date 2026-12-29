@@ -1399,6 +1399,31 @@ test('membership needs explicit support, does not block edits and rejects edit r
   assert.equal(h.commands.lastError, '');
 });
 
+test('playlist toggle accepts only receipts consistent with the displayed direction', async () => {
+  const state = { pageId: 'page', trackEpoch: 'song', title: 'Song', playerTrackId: 'aaaaaaaaaaa', lastMediaSyncAt: 1000 };
+  const allowed = {
+    unknown: ['present', 'absent', 'duplicate', 'unknown'],
+    present: ['absent', 'duplicate', 'unknown', 'removed', 'requested'],
+    absent: ['present', 'duplicate', 'unknown', 'saved', 'exists', 'requested'],
+  };
+  for (const [expected, accepted] of Object.entries(allowed)) {
+    for (const status of ['present', 'absent', 'duplicate', 'unknown', 'saved', 'exists', 'removed', 'requested', 'playing']) {
+      const h = harness({ selected: ['7', state] });
+      Object.assign(h.session, { browser: 'chrome', online: true });
+      let command, received;
+      h.commands.listenBrowser({ reply: data => { [command] = data.commands; }, onClose() {} },
+        { playlist: true, guardedPlaylistToggle: true, strictTargets: true, concurrent: true, clientIds: [7] });
+      const result = h.commands.request('playlist', 0, {
+        playlist: { mode: 'toggle', expected, browser: 'chrome', id: 'PL_check' },
+        onPlaylist: reply => { received = reply.status; },
+      });
+      h.commands.acknowledge(command.id, true, undefined, false, undefined, { status });
+      assert.equal(await result, accepted.includes(status), expected + ' -> ' + status);
+      assert.equal(received, accepted.includes(status) ? status : undefined);
+    }
+  }
+});
+
 test('playlist toggle needs explicit support and never downgrades to save or retries a delivery', async () => {
   const state = { pageId: 'page', trackEpoch: 'song', title: 'Song', playerTrackId: 'aaaaaaaaaaa', lastMediaSyncAt: 1000 };
   const h = harness({ selected: ['7', state] });

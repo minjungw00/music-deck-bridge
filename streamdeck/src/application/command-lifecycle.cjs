@@ -1,14 +1,7 @@
 'use strict';
 const { EXTENSION_ONLINE_MS } = require('./session-service.cjs');
 const { controlIssue } = require('../../../chrome-extension/track-identity.js');
-const { dispatchBudget } = require('../../../chrome-extension/command-policy.js');
-
-function validToggleResult(expected, status) {
-  if (['duplicate', 'unknown'].includes(status)) return true;
-  if (['present', 'absent'].includes(status)) return status !== expected;
-  if (expected === 'present') return status === 'removed' || status === 'requested';
-  return expected === 'absent' && ['saved', 'exists', 'requested'].includes(status);
-}
+const { dispatchBudget, playlistPolicy } = require('../../../chrome-extension/command-policy.js');
 
 // Waiting inputs may cross one contact gap. A delivered input can only
 // complete, time out or detach for a late ACK. It never returns to the queue.
@@ -133,15 +126,7 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
     const request = pending.get(id) ?? detached.get(id);
     if (!request || !['delivered', 'detached'].includes(request.state)) return;
     if (request.type === 'playlist' && ok === true && request.state === 'delivered') {
-      const mode = request.playlist.mode;
-      const valid = mode === 'list' ? playlist?.status === 'list' && Array.isArray(playlist.options) :
-        mode === 'choose' ? playlist?.status === 'choose' :
-        mode === 'membership' ? ['present', 'absent', 'duplicate', 'unknown'].includes(playlist?.status) :
-        mode === 'play' ? ['playing', 'requested'].includes(playlist?.status) :
-        mode === 'toggle' ? validToggleResult(request.playlist.expected, playlist?.status) :
-        mode === 'remove' ? ['removed', 'requested'].includes(playlist?.status) :
-        ['requested', 'saved', 'exists'].includes(playlist?.status);
-      if (!valid) return request.finish(false, 'delivery-uncertain');
+      if (!playlistPolicy.validResult(request.playlist, playlist)) return request.finish(false, 'delivery-uncertain');
       request.onPlaylist?.(playlist);
     }
     if (request.type === 'shuffle' && ok === true && queueReordered === true) request.result.queueReordered = true;

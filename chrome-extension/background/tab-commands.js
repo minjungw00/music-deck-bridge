@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget } = root.MusicDeckCommandPolicy;
+  const { targetFields, ticks, receiveBudget, resolveTab, isBrowserCommand, isQueueControl, isRatingCommand, isVolumeCommand, isVolumeAdjustment, dispatchBudget, playlistPolicy } = root.MusicDeckCommandPolicy;
   const { normalizePlaylistId, normalizeTrackId, restorableTrackId, restoreArtist } = root.MusicDeckTrackIdentity;
   const MUSIC_URL = 'https://music.youtube.com/';
   const musicPattern = MUSIC_URL + '*';
@@ -493,9 +493,8 @@
       const verify = async () => await playlistTab(id) === tabId && await inspect() === status &&
         await allowed(true) && await sameSong();
       const result = await editPlaylist(page, edit, options, allowed, verify, onAccepted);
-      const valid = remove ? ['removed', 'requested'] : ['saved', 'exists', 'requested'];
       if (result?.ok === false) return result;
-      if (!result?.ok || !valid.includes(result.status)) return { ok: false, reason: 'delivery-uncertain' };
+      if (!result?.ok || !playlistPolicy.validResult(edit, result)) return { ok: false, reason: 'delivery-uncertain' };
       await guardEdit(player, edit, result, budget, deadline, list);
       if (options.manageTab === true && tabId !== player.tabId) {
         void refreshManagedList(tabId, request, status).catch(() => {});
@@ -508,8 +507,8 @@
     async function playlist(tab, command, diagnostic, allowed, budget, onAccepted) {
       const { mode, id } = command.playlist || {};
       const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
-      if (command.source !== 'deck' || !['choose', 'list', 'save', 'remove', 'play', 'membership', 'toggle'].includes(mode)) return false;
-      if (['save', 'remove', 'play', 'membership', 'toggle'].includes(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
+      if (command.source !== 'deck' || !playlistPolicy.validMode(mode)) return false;
+      if (playlistPolicy.requiresDestination(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
       if (mode === 'play' && !tab && command.preferredTabId == null && !command.pageId) {
         if (!await allowed(true)) return false;
         await chrome.tabs.create({ url: MUSIC_URL + 'watch?list=' + id });
@@ -531,7 +530,7 @@
       const request = { type: 'playlist', mode, id, videoId, nonce: crypto.randomUUID() };
       const invoke = phase => player.invoke({ ...request, phase });
       if (mode === 'toggle') {
-        if (!['present', 'absent', 'unknown'].includes(command.playlist.expected)) return false;
+        if (!playlistPolicy.validExpectation(command.playlist.expected)) return false;
         request.expected = command.playlist.expected;
         const result = await togglePlaylist(player, request, budget, deadline, allowed, onAccepted, command.playlist);
         if (!result?.ok) {
@@ -573,7 +572,8 @@
         diagnostic.reason = ['player-changed', 'command-timeout'].includes(result?.reason) ? result.reason : 'player-rejected';
         return false;
       }
-      if (mode === 'list' && result.status === 'list' && Array.isArray(result.options)) {
+      if (!playlistPolicy.validResult(request, result)) return false;
+      if (mode === 'list') {
         const options = [];
         // Bound the UTF-8 payload below the local bridge's request limit.
         let bytes = 0;
@@ -585,15 +585,12 @@
           options.push(item);
         }
         diagnostic.playlist = { status: 'list', options, truncated: options.length < result.options.length };
-      } else if (mode === 'choose' && result.status === 'choose' ||
-          mode === 'play' && ['playing', 'requested'].includes(result.status) ||
-          mode === 'remove' && ['removed', 'requested'].includes(result.status) ||
-          mode === 'save' && ['requested', 'saved', 'exists'].includes(result.status)) {
+      } else {
         if (mode === 'save' || mode === 'remove') await guardEdit(player, request, result, budget, deadline);
         // Earlier development plugins only accept requested and exists.
         const legacy = command.playlist.reportResult !== true && result.status === 'saved';
         diagnostic.playlist = { status: legacy ? 'requested' : result.status };
-      } else return false;
+      }
       return true;
     }
 

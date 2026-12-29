@@ -4,7 +4,7 @@ const { createCommandPoll } = require('./command-poll.cjs');
 const { createBrowserLaunch } = require('./browser-launch.cjs');
 const { createCommandLifecycle } = require('./command-lifecycle.cjs');
 const crypto = require('node:crypto');
-const { dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeCommand, isQueueControl } =
+const { playlistPolicy, dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeCommand, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
 const { restorableTrackId, normalizePlaylistId } = require('../../../chrome-extension/track-identity.js');
 const { captureTarget, restoringPlayer, restoreBatch, deliveryPlan } = require('../domain/command-target.cjs');
@@ -121,14 +121,11 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     if (type === 'playlist') {
       const mode = playlist?.mode;
       if (popup || !session.paired || !session.online) return feedback.reject('player-not-ready');
-      if (!['choose', 'list', 'save', 'play', 'remove', 'membership', 'toggle'].includes(mode)) return feedback.reject('command-failed');
-      if (mode === 'toggle' && !['present', 'absent', 'unknown'].includes(playlist.expected)) return feedback.reject('command-failed');
-      if (!supports(type) || (mode === 'membership' && !supports('playlistMembership')) ||
-          (mode === 'toggle' && !supports('guardedPlaylistToggle')) ||
-          (['play', 'remove'].includes(mode) && !supports('playlistActions'))) {
-        return feedback.reject('target-update-required');
+      if (!playlistPolicy.validMode(mode) || (mode === 'toggle' && !playlistPolicy.validExpectation(playlist.expected))) {
+        return feedback.reject('command-failed');
       }
-      if (['save', 'play', 'remove', 'membership', 'toggle'].includes(mode) &&
+      if (!playlistPolicy.supported(mode, browserChannel)) return feedback.reject('target-update-required');
+      if (playlistPolicy.requiresDestination(mode) &&
           (playlist.browser !== session.browser || !/^PL./.test(normalizePlaylistId(playlist.id)))) {
         return feedback.reject('player-changed');
       }
@@ -179,7 +176,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const issuedAt = now();
     const restoredTab = pageId && !popup && canRestoreTab(type) && browserChannel?.restoring === state;
     const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
-    const timeout = type === 'playlist' ? (['save', 'remove', 'toggle'].includes(playlist.mode) ? 11000 : 6000) :
+    const timeout = type === 'playlist' ? (playlistPolicy.edits(playlist.mode) ? 11000 : 6000) :
       isQueue && !queueStartup ? 4000 : 45000;
     const request = {
       id: newId(), type, amount, dialTicks, playlist, onPlaylist, promise, resolve, result: feedback.queued(),
@@ -218,7 +215,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     clearProtocolError: results.clearProtocolError,
     get canRefreshPlayer() { return canRefresh(selectedEntry()?.[1]); },
     get playlistMembershipAvailable() {
-      return Boolean(supports('playlist') && supports('playlistMembership') && browserWaiter?.siteAccess !== false);
+      return playlistPolicy.supported('membership', browserChannel) && browserWaiter?.siteAccess !== false;
     },
     get playlistBusy() { return [...browserRequests.values()].some(item => item.type === 'playlist'); },
     get siteAccessRequired() { return browserWaiter?.siteAccess === false; },

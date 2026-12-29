@@ -66,10 +66,52 @@
   }
   const isStandaloneCommand = (type, amount) => standaloneCommands.has(type) && isPopupCommand(type, amount);
 
+  // Both ends of the bridge check the same capabilities and receipts.
+  // A read-only toggle can report membership but never a successful edit.
+  const playlistModes = new Map([
+    ['list', null], ['choose', null], ['save', null],
+    ['play', 'playlistActions'], ['remove', 'playlistActions'],
+    ['membership', 'playlistMembership'], ['toggle', 'guardedPlaylistToggle'],
+  ]);
+  const membershipResults = ['present', 'absent', 'duplicate', 'unknown'];
+  const saveResults = ['saved', 'exists', 'requested'];
+  const removeResults = ['removed', 'requested'];
+  function validPlaylistResult({ mode, expected }, result) {
+    const status = result?.status;
+    switch (mode) {
+      case 'list': return status === 'list' && Array.isArray(result.options);
+      case 'choose': return status === 'choose';
+      case 'play': return status === 'playing' || status === 'requested';
+      case 'membership': return membershipResults.includes(status);
+      case 'remove': return removeResults.includes(status);
+      case 'save': return saveResults.includes(status);
+      case 'toggle':
+        if (status === 'unknown' || status === 'duplicate') return true;
+        if (status === 'present' || status === 'absent') return status !== expected;
+        if (expected === 'present') return removeResults.includes(status);
+        return expected === 'absent' && saveResults.includes(status);
+      default: return false;
+    }
+  }
+  const playlistPolicy = Object.freeze({
+    validMode: mode => playlistModes.has(mode),
+    validExpectation: expected => ['present', 'absent', 'unknown'].includes(expected),
+    requiresDestination: mode => mode !== 'choose' && mode !== 'list',
+    edits: mode => mode === 'save' || mode === 'remove' || mode === 'toggle',
+    supported(mode, channel) {
+      const capability = playlistModes.get(mode);
+      return Boolean(channel?.playlist && (capability === null || (capability && channel[capability])));
+    },
+    validResult: validPlaylistResult,
+  });
+
   // Limits apply to dispatch on an existing player. Confirmation and cold
   // startup have independent deadlines.
   // Opening the playlist chooser also waits for Music to load the account's lists.
-  const dispatchBudget = (type, mode) => type === 'playlist' ? (['save', 'remove', 'toggle'].includes(mode) ? 9000 : 4500) : isVolumeCommand(type) ? 1000 : 2000;
+  function dispatchBudget(type, mode) {
+    if (type === 'playlist') return playlistPolicy.edits(mode) ? 9000 : 4500;
+    return isVolumeCommand(type) ? 1000 : 2000;
+  }
   const canRestoreTab = type => transport.includes(type) || isVolumeCommand(type);
   // Only Open may choose a window for the user. A control needs a unique
   // candidate or affirmative evidence linking it to the captured player.
@@ -119,7 +161,7 @@
     return { current, deadlines, issued, expiresAt };
   }
   const api = Object.freeze({ followsPlaylist, matchesLivePlayer, targetFields, savedTargetFields, matchesTarget, ticks, receiveBudget, dispatchBudget, canRestoreTab, resolveTab, isRatingCommand, isQueueControl, isVolumeAdjustment,
-    isVolumeCommand, isPlaybackCommand, isBrowserCommand,
+    playlistPolicy, isVolumeCommand, isPlaybackCommand, isBrowserCommand,
     isLegacyCommand, isPopupCommand, isStandaloneCommand });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckCommandPolicy = api;

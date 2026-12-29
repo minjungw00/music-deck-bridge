@@ -1,5 +1,5 @@
 'use strict';
-const { targetFields, savedTargetFields, isQueueControl, isRatingCommand, canRestoreTab } = require('../../../chrome-extension/command-policy.js');
+const { playlistPolicy, targetFields, savedTargetFields, isQueueControl, isRatingCommand, canRestoreTab } = require('../../../chrome-extension/command-policy.js');
 const { trackKey, knownTrackId, restorableTrackId } = require('../../../chrome-extension/track-identity.js');
 
 // Keep the input's identity independent of later polls, selection and launch state.
@@ -69,10 +69,7 @@ function deliveryPlan(request, poll, selectedEntry) {
     return { error: 'player-changed' };
   }
   const queueStartup = target.queueStartup && (!target.playerKey || !originalPresent);
-  if (type === 'playlist' && (!poll.playlist || !poll.strictTargets || route !== 'live' ||
-      (request.playlist.mode === 'toggle' && !poll.guardedPlaylistToggle) ||
-      (request.playlist.mode === 'membership' && !poll.playlistMembership) ||
-      (['play', 'remove'].includes(request.playlist.mode) && !poll.playlistActions))) {
+  if (type === 'playlist' && (!poll.strictTargets || route !== 'live' || !playlistPolicy.supported(request.playlist.mode, poll))) {
     return { error: 'target-update-required' };
   }
   if (isQueueControl(type) && (!poll[type] || (queueStartup && !poll.queueStartup))) {
