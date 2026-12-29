@@ -55,38 +55,46 @@
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
 
-    async function withPopupList(id, videoId, { allowed, budget, deadline }, run) {
-      // Never duplicate an existing destination, even if it is still loading.
-      if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove || (await playlistTabs(id))?.length !== 0) return run();
-      if (!await allowed(true)) return;
+    async function withPopupList(id, { allowed, budget, deadline }, run) {
+      const matches = await playlistTabs(id);
+      if (!matches) return;
+      if (matches.length > 1) return { ok: true, status: 'unknown' };
+      let [tab] = matches;
       const url = MUSIC_URL + 'playlist?list=' + id;
-      const tab = await chrome.tabs.create({ url, active: false });
-      if (tab?.id == null || tab.active) return;
-      const owner = { url, temporary: true };
-      managedLists.set(tab.id, owner);
-      const owned = () => managedLists.get(tab.id) === owner;
+      let owner;
+      if (!tab) {
+        if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove) return { ok: true, status: 'unknown' };
+        if (!await allowed(true)) return;
+        tab = await chrome.tabs.create({ url, active: false });
+        if (tab?.id == null || tab.active) return;
+        owner = { url };
+        managedLists.set(tab.id, owner);
+      }
+      const owned = () => owner && managedLists.get(tab.id) === owner;
+      const valid = () => !owner || owned();
       const untouched = current => owned() && current?.id === tab.id && current.windowId === tab.windowId &&
         !current.active && !current.highlighted && !current.pinned && !current.audible &&
         (!current.pendingUrl || current.pendingUrl === url) &&
         (current.url === url || (!owner.loaded && current.pendingUrl === url && (!current.url || current.url === 'about:blank')));
       try {
-        // A complete tab may still be rendering its shelf. Only poll reads,
-        // leaving time for a fresh inspection and, if requested, one edit.
+        // Share a single wait budget between document load and shelf rendering.
+        // Keep the original tab binding even if another copy appears.
         const end = Math.min(deadline - 2000, budget.current() + 6000);
-        while (owned() && budget.current() < end && await allowed()) {
+        const destination = owner ? url : tab.url;
+        while (valid() && budget.current() < end && await allowed()) {
           const current = await chrome.tabs.get(tab.id).catch(() => null);
-          if (!current || !owned()) return;
-          if (loaded(current) && !current.pendingUrl && current.url === url) {
-            if (!untouched(current) || await playlistTab(id) !== tab.id) return;
-            owner.loaded = true;
-            if (await readMembership(id, videoId) !== 'unknown') {
-              if (!await allowed(true) || !owned()) return;
-              return await run({ tabId: tab.id, owned });
-            }
+          if (!current || !valid() || (current.pendingUrl && current.pendingUrl !== destination)) return;
+          if (!owner && current.url !== destination) return;
+          if (current.discarded || current.frozen) break;
+          if (loaded(current) && !current.pendingUrl && current.url === destination) {
+            if (owner && !untouched(current)) return;
+            if (owner) owner.loaded = true;
+            if (!await allowed(true) || !valid()) return;
+            return await run({ tabId: tab.id, inactive: !current.active, valid, end });
           }
           await wait(250);
         }
-        if (owned() && await allowed(true)) return { ok: true, status: 'unknown' };
+        if (valid() && await allowed(true)) return { ok: true, status: 'unknown' };
       } finally {
         // Losing a tab during cleanup must not change an edit receipt.
         const current = owned() && await chrome.tabs.get(tab.id).catch(() => null);
@@ -199,8 +207,8 @@
             if (!await allowed(true)) return false;
             restore = false;
             await chrome.windows.update(tab.windowId, { state: 'normal' });
-          } else if (chromium && edit?.toggle && edit.mode === 'remove' && loaded(tab) &&
-              !tab.pendingUrl && await hidden(tabId) === true) {
+          } else if (edit?.toggle && edit.mode === 'remove' && (chromium || (edit.covered && !tab.active)) &&
+              loaded(tab) && !tab.pendingUrl && await hidden(tabId) === true) {
             edit.covered = true;
             return allowed(true);
           }
@@ -222,19 +230,19 @@
 
     // Track user tab changes from the start of preparation, including
     // the interval before we know whether the menu needs help.
-    async function watchSelection(target, covered) {
+    async function watchSelection(target, covered, inactivePopup) {
       if (!canTrack) return;
       const { active, windowId } = await chrome.tabs.get(target);
       if (!Number.isInteger(windowId) || switches.has(windowId)) return;
-      // Remember even an away-and-back switch. Temporary popup lists and
+      // Remember even an away-and-back switch. Inactive popup lists and
       // minimized Chromium lists may already be inactive when we start.
       if (active) {
-        if (!covered) return;
+        if (!covered || inactivePopup) return;
         const change = { windowId, target };
         switches.set(windowId, change);
         return change;
       }
-      if (covered && !chromium && !managedLists.get(target)?.temporary) return;
+      if (covered && !chromium && !inactivePopup) return;
       const [prior] = await chrome.tabs.query({ windowId, active: true });
       if (!prior?.id || prior.id === target || switches.has(windowId)) return;
       const change = { windowId, target, prior: prior.id };

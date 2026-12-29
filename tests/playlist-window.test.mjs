@@ -5,15 +5,15 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../chrome-extension/background/playlist-tabs.js', import.meta.url), 'utf8');
 
-function popupCheck({ existing = 0, duringWait } = {}) {
+function popupCheck({ existing = 0, loading = false, duringWait } = {}) {
   const MUSIC_URL = 'https://music.youtube.com/';
   const url = MUSIC_URL + 'playlist?list=PL_one';
-  const opened = Array.from({ length: existing }, (_, id) => ({ id, url, status: 'complete' }));
-  const context = { URL, crypto, MusicDeckTabCommands: { MUSIC_URL, musicTabs: async () => opened },
-    MusicDeckPageControls: {} };
+  const tab = { id: 8, url, windowId: 3, active: false, status: loading || !existing ? 'loading' : 'complete' };
+  const opened = Array.from({ length: existing }, (_, i) => i ? { ...tab, id: 8 + i } : tab);
+  const context = { URL, location: { protocol: 'moz-extension:' },
+    MusicDeckTabCommands: { MUSIC_URL, musicTabs: async () => opened.map(t => ({ ...t })) } };
   vm.runInNewContext(source, context);
   const listeners = {}, events = [];
-  const tab = { id: 8, url, windowId: 3, active: false, status: 'loading' };
   let time = 0, allowed = true;
   const chrome = {
     tabs: {
@@ -25,10 +25,10 @@ function popupCheck({ existing = 0, duringWait } = {}) {
         opened.push(tab);
         return { ...tab };
       },
-      get: async () => tab,
+      get: async id => opened.find(t => t.id === id),
+      query: async () => [{ id: 9, active: true, windowId: 3 }],
       remove: async id => events.push('close ' + id),
     },
-    scripting: { executeScript: async () => [{ result: 'present' }] },
   };
   const wait = async ms => {
     time += ms;
@@ -36,16 +36,43 @@ function popupCheck({ existing = 0, duringWait } = {}) {
   };
   const tabs = context.MusicDeckPlaylistTabs.create({ chrome, wait });
   const execution = { allowed: async () => allowed, budget: { current: () => time }, deadline: 9000 };
-  const check = (run = () => events.push('run')) => tabs.withPopupList('PL_one', 'aaaaaaaaaaa', execution, run);
-  return { check, events };
+  const check = (run = () => events.push('run')) => tabs.withPopupList('PL_one', execution, run);
+  return { check, events, tabs, listeners };
 }
 
 test('popup leaves existing playlists alone, including ambiguous destinations', async () => {
   for (const existing of [1, 2]) {
     const { check, events } = popupCheck({ existing });
-    await check();
-    assert.deepEqual(events, ['run']);
+    const result = await check();
+    assert.deepEqual(events, existing === 1 ? ['run'] : []);
+    if (existing > 1) assert.equal(result.status, 'unknown');
   }
+});
+
+test('popup waits for a loading user tab and stops on navigation or timeout without closing it', async () => {
+  for (const scenario of ['ready', 'navigate', 'timeout']) {
+    const { check, events } = popupCheck({ existing: 1, loading: true, duringWait: (_, tab) => {
+      if (scenario === 'ready') tab.status = 'complete';
+      if (scenario === 'navigate') tab.url += '&list=PL_other';
+    } });
+    const result = await check();
+    assert.deepEqual(events, scenario === 'ready' ? ['run'] : []);
+    if (scenario === 'timeout') assert.equal(result.status, 'unknown');
+  }
+});
+
+test('only a known inactive popup destination can start a covered Firefox edit in another tab', async () => {
+  const { check, tabs, listeners, events } = popupCheck({ existing: 1 });
+  await check(async ({ tabId, inactive }) => {
+    assert.equal(await tabs.watchSelection(tabId, true), undefined);
+    const change = await tabs.watchSelection(tabId, true, inactive);
+    assert.equal(change.prior, 9);
+    listeners.onActivated({ tabId, windowId: 3 });
+    listeners.onActivated({ tabId: 9, windowId: 3 });
+    assert.equal(change.interrupted, true);
+    await tabs.restoreSelection(change);
+  });
+  assert.deepEqual(events, []);
 });
 
 test('popup cleans up on timeout, cancellation or a failed operation', async () => {
@@ -155,6 +182,17 @@ test('a minimized Chromium toggle can remove without restoring, but other edits 
   const restore = { mode: 'remove', toggle: true };
   assert.deepEqual(await windowCheck(options)(null, true, restore), { ready: true, restored: 1, waited: true });
   assert.equal(restore.covered, undefined);
+});
+
+test('a minimized Firefox window only allows the preselected menu-free inactive removal', async () => {
+  for (const active of [false, true]) {
+    for (const covered of [false, true]) {
+      const check = windowCheck({ active, minimized: true });
+      const result = await check(null, false, { mode: 'remove', toggle: true, covered });
+      assert.equal(result.ready, covered && !active);
+      assert.equal(result.restored, 0);
+    }
+  }
 });
 
 async function coveredEdit({ switchAt, fallback = true }) {

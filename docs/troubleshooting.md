@@ -42,11 +42,15 @@ Use **Control browser** to switch between paired browsers without a PIN. **Setup
 
 **Extension popup** · Open a song in YouTube Music and close its menus. Click the list icon next to Dislike. The popup uses the classic player bar’s Korean or English save menu and works without pairing. **+** adds the song, **✓** asks before removing it and **▶** plays the selected playlist.
 
-**?** checks only the selected playlist. A circled check means multiple entries. A check above three dots means a match in a partially loaded list. All three buttons only check membership. If needed, the extension opens that playlist in a background tab for the check or a later edit and closes it unless you take over the tab. If the result is unclear, load the entire playlist in one tab and check again. A separate **Add** offered after an inconclusive check can save a duplicate.
+**?** checks only the selected playlist. A circled check means multiple entries. A check above three dots means a match in a partially loaded list. All three buttons only check membership.
+
+The popup waits up to six seconds for the playlist to load. It reuses an open tab without selecting or closing it. If the playlist is closed, the popup opens a background tab and closes it after the operation unless you take it over. If the result is unclear, load the entire playlist in one tab and check again. A separate **Add** offered after an inconclusive check can save a duplicate.
 
 **확장 프로그램 팝업** · YouTube Music에서 곡을 열고 메뉴를 닫은 뒤 싫어요 옆의 목록 아이콘을 누르세요. 기본 플레이어 바의 한국어·영어 저장 메뉴를 사용하며 플러그인 연결 없이도 작동합니다. **+**는 현재 곡 추가, **✓**는 확인 후 제거, **▶**는 선택한 목록 재생입니다.
 
-**?**를 누르면 선택한 목록만 확인합니다. 원 안의 체크는 중복 등록, 체크 아래 점 세 개는 일부만 불러온 목록에서 곡을 찾았다는 뜻입니다. 세 버튼 모두 등록 여부만 확인합니다. 조회하거나 편집할 목록이 닫혀 있으면 백그라운드 탭에서 열고 작업 후 닫습니다. 직접 선택하거나 이동한 탭은 유지합니다. 확인이 어려우면 목록을 한 탭에서만 열고 끝까지 불러온 뒤 다시 확인하세요. 확인하지 못한 상태에서 별도로 **추가**를 누르면 중복될 수 있습니다.
+**?**를 누르면 선택한 목록만 확인합니다. 원 안의 체크는 중복 등록, 체크 아래 점 세 개는 일부만 불러온 목록에서 곡을 찾았다는 뜻입니다. 세 버튼 모두 등록 여부만 확인합니다.
+
+목록을 불러오는 동안 최대 6초간 기다립니다. 이미 열려 있는 탭은 전환하거나 닫지 않습니다. 목록이 닫혀 있으면 백그라운드 탭에서 열고 작업 후 닫습니다. 직접 선택하거나 이동한 탭은 유지합니다. 확인이 어려우면 목록을 한 탭에서만 열고 끝까지 불러온 뒤 다시 확인하세요. 확인하지 못한 상태에서 별도로 **추가**를 누르면 중복될 수 있습니다.
 
 **Stream Deck**
 

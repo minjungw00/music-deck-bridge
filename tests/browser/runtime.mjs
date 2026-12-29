@@ -1300,8 +1300,7 @@ for (const mode of ['bridge', 'local']) {
   });
 }
 
-async function minimizedPlaylist(t) {
-  const { page, list, worker, show, send, receipt } = await ordinaryPlaylistKeys(t);
+async function installHiddenRemoval(list) {
   await list.evaluate(() => {
     showSong(true);
     openRow.onclick = () => operations.push('menu');
@@ -1315,6 +1314,51 @@ async function minimizedPlaylist(t) {
       }
     });
   });
+}
+
+for (const delayed of [true, false]) {
+  test(`popup reuses an inactive playlist for ${delayed ? 'a delayed membership check' : 'menu-free removal'}`, async t => {
+    const { browser, origin, page, list, worker } = await ordinaryPlaylistKeys(t);
+    await installHiddenRemoval(list);
+    await list.evaluate(delayed => {
+      Object.defineProperty(document, 'hidden', { value: true });
+      shelf.hidden = delayed;
+      history.replaceState(null, '', '/playlist?list=PL_first&feature=shared');
+    }, delayed);
+    await page.bringToFront();
+    const url = list.url();
+    await worker.evaluate(async url => {
+      const [tab] = await chrome.tabs.query({ url });
+      if (tab.active) throw Error('expected an inactive playlist');
+      globalThis.tabChanges = [];
+      chrome.tabs.onActivated.addListener(() => tabChanges.push('activate'));
+      chrome.tabs.onCreated.addListener(() => tabChanges.push('create'));
+      chrome.tabs.onRemoved.addListener(() => tabChanges.push('close'));
+    }, url);
+    const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+    try {
+      await until(() => ui('!document.getElementById("lists")?.disabled'), 'live song');
+      await ui('document.getElementById("lists").click()');
+      await until(() => ui('document.querySelectorAll(".playlist-row").length === 2'), 'playlists');
+      const state = () => ui('document.querySelector(".membership").dataset.state');
+      assert.equal(await state(), delayed ? 'unknown' : 'present');
+      await ui('document.querySelector(".membership").click()');
+      if (delayed) await list.evaluate(() => { setTimeout(() => { shelf.hidden = false; }, 450); });
+      else await ui('document.querySelector(".confirm").click()');
+      await until(() => ui('!document.getElementById("playlistRows").inert'), 'playlist operation');
+      assert.equal(await state(), delayed ? 'present' : 'absent', await ui('document.getElementById("playlistResult").innerText'));
+      assert.equal(await ui('document.querySelector(".confirm").hidden'), true);
+      assert.deepEqual(await list.evaluate(() => operations), delayed ? [] : ['set-1']);
+      assert.deepEqual(await page.evaluate(() => presses), []);
+      assert.equal(list.url(), url);
+      assert.deepEqual(await worker.evaluate(() => tabChanges), []);
+    } finally { await close(); }
+  });
+}
+
+async function minimizedPlaylist(t) {
+  const { page, list, worker, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await installHiddenRemoval(list);
   await page.bringToFront();
   await show('toggle');
   await receipt('present');

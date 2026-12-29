@@ -27,12 +27,12 @@
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
 
-    async function editPlaylist(page, request, options, execution, verify) {
+    async function editPlaylist(page, request, options, execution, verify, inactivePopup = false) {
       const { allowed, onAccepted, budget, deadline } = execution;
       const invoke = phase => page.invoke({ ...request, phase });
       const covered = request.covered === true;
       const change = covered || (request.mode === 'remove' && options.switchTab === true)
-        ? await tabs.watchSelection(page.tabId, covered) : undefined;
+        ? await tabs.watchSelection(page.tabId, covered, inactivePopup) : undefined;
       const changed = { ok: false, reason: 'player-changed' };
       if (covered && !change) return changed;
       async function prepare() {
@@ -90,7 +90,7 @@
 
     // Decide once from a fresh scan. A changed list or song cancels the
     // prepared edit instead of reversing it or retrying a click.
-    async function togglePlaylist(player, request, options, execution, temporary) {
+    async function togglePlaylist(player, request, options, execution, popup) {
       const { allowed, budget, deadline } = execution;
       const { id } = request;
       async function sameSong() {
@@ -100,7 +100,7 @@
       if (!await sameSong()) return;
       execution.stage = 'destination';
       const tabId = await tabs.playlistTab(id);
-      if (temporary && (temporary.tabId !== tabId || !temporary.owned())) return;
+      if (popup && (popup.tabId !== tabId || !popup.valid())) return;
       if (tabId == null) {
         if (options.manageTab === true) await tabs.openMissingList(id, allowed);
         return { ok: true, status: 'unknown' };
@@ -111,7 +111,15 @@
       const inspect = () => list.invoke({ ...request, phase: 'inspect' });
       // Only the initial key press may ask a separate list to catch up.
       // Preparation and commit must continue to verify the same rows.
-      const status = await list.invoke({ ...request, phase: 'inspect', recoverEdit: tabId !== player.tabId });
+      let status = await list.invoke({ ...request, phase: 'inspect', recoverEdit: tabId !== player.tabId });
+      // A loaded tab can still be waiting for Music to render its rows.
+      // Retry only the read in this document, never recovery or an edit.
+      while (popup && status === 'unknown' && budget.current() < popup.end) {
+        await wait(250);
+        if (!await allowed() || await tabs.playlistTab(id) !== tabId || !popup.valid()) return;
+        status = await inspect();
+      }
+      if (popup && (!await allowed(true) || !popup.valid())) return;
       if (!['present', 'absent'].includes(status)) {
         return { ok: true, status: ['duplicate', 'found'].includes(status) ? status : 'unknown' };
       }
@@ -122,20 +130,21 @@
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
         remote: remove && tabId !== player.tabId };
-      // An inactive temporary list may never draw the row menu. Prefer
-      // Music's matching row command without selecting the tab.
-      if (temporary && remove) edit.covered = true;
+      // Music may never draw a menu in an inactive tab, including a list
+      // the user opened. Use the exact row command without selecting it.
+      const inactivePopup = remove && popup?.inactive;
+      if (inactivePopup) edit.covered = true;
       const sameList = async () => {
         execution.stage = 'destination';
         return await tabs.playlistTab(id) === tabId && await inspect() === status &&
-          (!temporary || temporary.owned());
+          (!popup || popup.valid());
       };
       execution.stage = 'window';
       if (!await tabs.waitForWindow(page.tabId, allowed, options.restoreWindow, edit) ||
           !await sameSong() || !await sameList()) return;
       const verify = async () => await sameList() && await allowed(true) && await sameSong() &&
-        (!temporary || temporary.owned());
-      const result = await editPlaylist(page, edit, options, execution, verify);
+        (!popup || popup.valid());
+      const result = await editPlaylist(page, edit, options, execution, verify, inactivePopup);
       if (result?.ok === false) return result;
       if (!result?.ok || !playlistPolicy.validResult(edit, result)) return { ok: false, reason: 'delivery-uncertain' };
       await tabs.guardEdit(player, edit, result, budget, deadline, list);
@@ -193,8 +202,8 @@
       if (mode === 'toggle') {
         if (!playlistPolicy.validExpectation(command.playlist.expected)) return false;
         request.expected = command.playlist.expected;
-        const toggle = temporary => togglePlaylist(player, request, command.playlist, execution, temporary);
-        const result = command.source === 'popup' ? await tabs.withPopupList(id, videoId, execution, toggle) : await toggle();
+        const toggle = popup => togglePlaylist(player, request, command.playlist, execution, popup);
+        const result = command.source === 'popup' ? await tabs.withPopupList(id, execution, toggle) : await toggle();
         if (!result?.ok) {
           diagnostic.reason = ['player-rejected', 'delivery-uncertain', 'command-timeout'].includes(result?.reason)
             ? result.reason : budget.current() >= deadline ? 'command-timeout' : 'player-changed';
