@@ -974,7 +974,7 @@ test('paired playlist key sends one request for a live song through the bundled 
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second', 'PL_second']);
 });
 
-test('ordinary playlist edits protect other keys against stale rows until the destination catches up', async t => {
+async function ordinaryPlaylistKeys(t) {
   const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
   const page = await browser.newPage();
   await page.goto(watch);
@@ -1022,9 +1022,75 @@ test('ordinary playlist edits protect other keys against stale rows until the de
     assert.equal(result.playlist?.status, status, JSON.stringify(result));
     await new Promise(resolve => setTimeout(resolve, 220));
   };
-  for (const key of ['add', 'remove', 'toggle']) {
-    await send(key, 'willAppear', { settings: { playlistDestination, playlistToggle: key === 'toggle' } });
-  }
+  const show = key => send(key, 'willAppear', { settings: { playlistDestination, playlistToggle: key === 'toggle' } });
+  await show('add');
+  await show('remove');
+  const returnToPlayer = async () => {
+    const before = await worker.evaluate(() => completedSync.revision);
+    await page.evaluate(url => {
+      history.replaceState(null, '', url);
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    }, watch);
+    await until(() => worker.evaluate(n => completedSync.revision > n && completedSync.id === 'aaaaaaaaaaa', before),
+      'player sync after leaving the playlist');
+  };
+  return { browser, page, list, send, receipt, show, returnToPlayer };
+}
+
+test('ordinary Add checks for a known match across multiple copies without authorizing a toggle', async t => {
+  const { browser, page, list, send, receipt, show } = await ordinaryPlaylistKeys(t);
+  const extra = await browser.newPage();
+  await extra.goto(list.url());
+  await extra.waitForFunction(() => ready && cued);
+  await extra.evaluate(installPlaylistControls);
+  await extra.evaluate(() => { shelf.hidden = false; });
+  await send('add', 'keyDown');
+  await receipt('exists'); // Only the second copy has the song, in a partial list.
+  await extra.evaluate(() => { shelf.replaceChildren(); shelf.data.contents = []; });
+  await send('add', 'keyDown');
+  await receipt('saved');
+  await send('add', 'keyDown');
+  await receipt('exists'); // Both copies still show zero, but the save was confirmed.
+  await show('toggle');
+  await receipt('unknown');
+  await send('toggle', 'keyDown');
+  await receipt('unknown');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  assert.deepEqual(await extra.evaluate(() => operations), []);
+});
+
+test('ordinary Add can restore a confirmed removal while another tab still shows the exact old entry', async t => {
+  const { page, list, send, receipt } = await ordinaryPlaylistKeys(t);
+  await list.evaluate(() => showSong(true));
+  await send('remove', 'keyDown');
+  await receipt('removed');
+  // The player navigated to the list. Only its copy catches up.
+  await page.evaluate(() => {
+    shelf.replaceChildren();
+    shelf.data.contents = [];
+    document.querySelector('.second-subtitle').textContent = '0 songs';
+  });
+  await send('add', 'keyDown');
+  await receipt('saved');
+  await send('add', 'keyDown');
+  await receipt('exists');
+  assert.deepEqual(await page.evaluate(() => [presses, operations]), [['PL_first'], ['browse:VLPL_first', 'remove:set-1']]);
+});
+
+test('ordinary Add ignores only the confirmed removed entry after leaving the playlist', async t => {
+  const { page, list, returnToPlayer, send, receipt } = await ordinaryPlaylistKeys(t);
+  await list.evaluate(() => showSong(true));
+  await send('remove', 'keyDown');
+  await receipt('removed');
+  await returnToPlayer();
+  await send('add', 'keyDown');
+  await receipt('saved');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+});
+
+test('ordinary playlist edits protect other keys against stale rows until the destination catches up', async t => {
+  const { page, list, returnToPlayer, send, receipt, show } = await ordinaryPlaylistKeys(t);
+  await show('toggle');
   await receipt('absent');
   await send('add', 'keyDown');
   await receipt('saved');
@@ -1040,7 +1106,7 @@ test('ordinary playlist edits protect other keys against stale rows until the de
   await receipt('removed');
   // Remove navigated the player to a second copy. Return to the original
   // watch URL so only the old tab remains, still showing the removed song.
-  await page.evaluate(url => history.replaceState(null, '', url), watch);
+  await returnToPlayer();
   await send('toggle', 'keyDown');
   await receipt('unknown');
   await list.evaluate(() => showSong(false));

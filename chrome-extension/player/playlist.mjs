@@ -114,7 +114,7 @@ export async function playlistAction(request) {
     if (phase === 'contains') return containsTrack(id, videoId);
     if (phase === 'inspect') return inspectToggle(id, videoId, previous?.nonce === nonce ? previous.layout : undefined);
     if (phase !== 'edited' || !['present', 'absent'].includes(request.before)) return failure;
-    expectPlaylistChange(id, videoId, request.before, request.confirmedSave);
+    expectPlaylistChange(request);
     return { ok: true };
   }
   if (mode === 'membership') {
@@ -133,6 +133,7 @@ export async function playlistAction(request) {
       previous.release(commit);
       if (!commit) return changed;
       const status = await editAndObserve({ button, removed: removalEvidence(previous, request) }, request);
+      if (status === 'sent') return { ok: true, status, entry: previous.setId };
       return status === 'failed' ? failure : { ok: true, status };
     }
     previous.release(true);

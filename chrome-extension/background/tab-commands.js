@@ -215,11 +215,13 @@
       });
     }
 
+    const loaded = tab => !tab.discarded && !tab.frozen && tab.status === 'complete';
+
     // A read or toggle needs one existing, unambiguous playlist document.
     async function playlistTab(id) {
       const matches = await playlistTabs(id);
       const tab = matches?.length === 1 && matches[0];
-      return tab && !tab.discarded && !tab.frozen && tab.status === 'complete' ? tab.id : null;
+      return tab && loaded(tab) ? tab.id : null;
     }
 
     // Only a key press with the option enabled may open a missing list.
@@ -419,6 +421,9 @@
         const status = await Promise.race([invoke('result').catch(() => null), wait(limit)]);
         if (status === 'failed') return { ok: false, reason: 'player-rejected' };
         const confirmed = request.mode === 'remove' ? status === 'removed' : ['saved', 'exists'].includes(status);
+        // Keep the occurrence ID inside the extension. Only a confirmed
+        // removal can invalidate that particular row in another tab.
+        if (confirmed && status === 'removed') return { ok: true, status, removedEntry: click.entry };
         return { ok: true, status: confirmed ? status : 'requested' };
       } finally {
         if (prepared?.status === 'ready' && !committed) await invoke('cancel').catch(() => {});
@@ -426,14 +431,22 @@
       }
     }
 
-    // Re-read the destination on Add, independently of the display cache.
-    // A missing document or unreadable shelf keeps the usual chooser checks.
+    async function visitCopies(player, id, budget, deadline, visit) {
+      const tabs = (await playlistTabs(id) || []).filter(loaded);
+      return Promise.allSettled(tabs.map(async tab => {
+        const page = tab.id === player.tabId ? player : await playlistPage(tab.id, budget, deadline);
+        if (page) return visit(page);
+      }));
+    }
+
+    // Any positive match can veto Add. Never combine tabs to infer
+    // absence or to authorize a toggle or removal.
     async function alreadyListed(player, request, budget, deadline) {
-      const tabId = await playlistTab(request.id);
-      if (tabId == null) return false;
-      const list = tabId === player.tabId ? player : await playlistPage(tabId, budget, deadline);
-      return await list?.invoke({ ...request, mode: 'toggle', phase: 'contains' }) === true &&
-        await playlistTab(request.id) === tabId;
+      const ids = new Set();
+      await visitCopies(player, request.id, budget, deadline, async page => {
+        if (await page.invoke({ ...request, mode: 'toggle', phase: 'contains' }) === true) ids.add(page.tabId);
+      });
+      return ids.size > 0 && (await playlistTabs(request.id))?.some(tab => loaded(tab) && ids.has(tab.id));
     }
 
     // A separate Add can leave a list tab stale. Remove can navigate the
@@ -441,16 +454,12 @@
     // Mark every loaded copy without activating or refreshing user tabs.
     async function guardEdit(player, request, result, budget, deadline, list) {
       const before = request.mode === 'remove' ? 'present' : 'absent';
-      const mark = page => page?.invoke({ ...request, mode: 'toggle', phase: 'edited', before,
+      const mark = page => page.invoke({ ...request, mode: 'toggle', phase: 'edited', before,
+        removedEntry: result.removedEntry,
         confirmedSave: result.status === 'saved' || result.status === 'exists' });
-      async function guard() {
-        if (list) return mark(list);
-        const tabs = await playlistTabs(request.id);
-        await Promise.allSettled((tabs || []).filter(tab => !tab.discarded && !tab.frozen && tab.status === 'complete')
-          .map(async tab => mark(tab.id === player.tabId ? player : await playlistPage(tab.id, budget, deadline))));
-      }
+      const guard = list ? mark(list) : visitCopies(player, request.id, budget, deadline, mark);
       // Losing a tab after delivery must not change or delay its receipt.
-      await Promise.race([guard().catch(() => {}), wait(250)]);
+      await Promise.race([guard.catch(() => {}), wait(250)]);
     }
 
     // Decide once from a fresh scan. A changed list or song cancels the

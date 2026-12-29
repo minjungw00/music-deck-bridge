@@ -259,10 +259,10 @@ export function inspectShelf(pageId, videoId, onAligned, backdrop) {
 // pre-click list. Until it catches up or reloads, don't repeat the edit.
 const unsettled = Symbol.for('music-deck-bridge.playlist-edits');
 
-export function expectPlaylistChange(id, videoId, before, confirmedSave) {
+export function expectPlaylistChange({ id, videoId, before, confirmedSave, removedEntry }) {
   if (location.pathname !== '/playlist' || new URLSearchParams(location.search).get('list') !== id) return;
   if (window[unsettled]?.id !== id) window[unsettled] = { id, songs: new Map() };
-  window[unsettled].songs.set(videoId, { before, confirmedSave });
+  window[unsettled].songs.set(videoId, { before, confirmedSave, removedEntry });
 }
 
 function membershipStatus(id, videoId, count) {
@@ -287,9 +287,20 @@ export function inspectToggle(id, videoId, backdrop) {
 export function containsTrack(id, videoId, backdrop) {
   const lists = new URLSearchParams(location.search).getAll('list');
   if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return false;
-  const shelf = inspectShelf(id, videoId, undefined, backdrop);
   const edits = window[unsettled];
   const pending = edits?.id === id && edits.songs.get(videoId);
+  // Ignore only the occurrence Music confirmed removing. A replacement
+  // entry or a second copy of the same song must still prevent a save.
+  const removed = pending?.removedEntry;
+  let stale = false;
+  const checkEntry = ({ shelf, rendered, tracks, counts }) => {
+    if (counts.get(videoId) !== 1) return;
+    const i = tracks.indexOf(videoId);
+    const item = model(shelf).contents[i].musicResponsiveListItemRenderer.playlistItemData;
+    stale = item.playlistSetVideoId === removed && model(rendered[i])?.playlistItemData?.playlistSetVideoId === removed;
+  };
+  const shelf = inspectShelf(id, videoId, removed ? checkEntry : undefined, backdrop);
+  if (stale) return false;
   if (shelf?.currentTrackMatches > 0 || shelf?.modelTrackMatches > 0) {
     if (pending?.before === 'absent' && shelf.coverage === 'aligned') edits.songs.delete(videoId);
     return true;

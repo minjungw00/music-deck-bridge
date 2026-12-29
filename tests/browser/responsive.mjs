@@ -2399,6 +2399,34 @@ test('playlist saves use a unique destination, reject stale selections and never
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
 });
 
+test('playlist duplicate checks retain unconfirmed removals, other occurrences and partial matches', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="second-subtitle" id="total">1 song</span></ytmusic-responsive-header-renderer>`);
+  });
+  const query = (phase, removedEntry) => page.evaluate(([phase, removedEntry]) => run({
+    type: 'playlist', mode: 'toggle', phase, id: 'PL_first', videoId: 'aaaaaaaaaaa',
+    before: 'present', removedEntry, nonce: 'receipt', dispatchBy: Date.now() + 1200,
+  }), [phase, removedEntry]);
+  await query('edited');
+  assert.equal(await query('contains'), true);
+  await query('edited', 'set-1');
+  assert.equal(await query('contains'), false);
+  assert.equal(await query('inspect'), 'unknown');
+  await page.evaluate(() => { total.textContent = '2 songs'; });
+  assert.equal(await query('contains'), true);
+  await page.evaluate(() => {
+    total.textContent = '1 song';
+    trackRow.data.playlistItemData.playlistSetVideoId = 'set-2';
+    shelf.data.contents[0].musicResponsiveListItemRenderer.playlistItemData.playlistSetVideoId = 'set-2';
+  });
+  assert.equal(await query('contains'), true);
+});
+
 test('playlist results require a fresh Music toast and confirmation for the selected destination', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);
