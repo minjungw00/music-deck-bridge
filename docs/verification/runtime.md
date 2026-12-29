@@ -6,7 +6,7 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `55706c9` a paused Chrome player saved one song. With temporary tab switching enabled, removal returned to the source tab and the key returned to plus without a manual check. | Virtual Stream Deck, one private destination. Earlier builds also exercised the PWA, minimized windows and the narrow layout. |
+| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `7fd5053` the toggle added the first song from a minimized Chrome PWA and removed it from a minimized list window. Separate Add and Remove keys worked with the expanded player at 500 CSS pixels. | Windows Virtual Stream Deck, a paused song and one empty test list. Window restoration was enabled. |
 | [Playlist removal and playback fixtures](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. Physical dial operation remains unverified. |
 | [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The [key feedback tests](#december-29-playlist-feedback) distinguished a named save, a duplicate and an unconfirmed request. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
@@ -50,6 +50,12 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 29 signed-in playlist toggle
+
+**Expanded and minimized windows on `7fd5053` (1.4.2-dev).** In a 516 × 860 Windows Chrome PWA, expanding the player hid both compact bars and changed the route to `/watch`. Load playlists failed on `6e8b7f0`. A read-only probe found a visible main panel with the matching song title, player and Save endpoint. On `bb2e300`, Add saved once and Toggle removed the song. After a fresh load the empty list returned unknown. Music supplied an empty-state message and a zero count but omitted the contents array.
+
+With the final build installed, Windows UI Automation pressed Virtual Stream Deck keys against a separate Chrome list on another display. The toggle showed plus before and after minimizing the expanded PWA. Pressing it restored the player and showed a check. Reload confirmed one song. Restoration changed the outer width from 516 to 891 pixels. After narrowing the PWA again and minimizing the list window, Toggle restored that window and returned to plus. Reload confirmed zero songs. At 516 pixels the separate Add and Remove keys also produced one then zero songs on fresh reads. Remove navigated to the destination.
+
+The test list ended empty. The original one-song list, maximized PWA, paused song at four seconds and both original Deck profiles were restored. The temporary profile, diagnostic extension and test tabs were removed. All 208 installed files matched the build. All 772 Node and 179 Chromium tests passed, as did three targeted Firefox fixtures. This run did not test physical inputs, live Firefox or Edge, or edits with window restoration disabled.
 
 **Playlist settings on `6e8b7f0` (1.4.2-dev).** All 208 installed plugin and Chrome extension files matched the build. The open Stream Deck inspector retained the old text until another key was selected. In a temporary Stream Deck + profile, the Korean inspector loaded two playlists from signed-in Chrome. Direct selection showed no warning. Choosing a preset showed one line about duplicates, replaced by one line about immediate removal when toggle was enabled. Returning to direct selection cleared the warning.
 
