@@ -1040,7 +1040,7 @@ async function ordinaryPlaylistKeys(t) {
     await until(() => worker.evaluate(n => completedSync.revision > n && completedSync.id === 'aaaaaaaaaaa', before),
       'player sync after leaving the playlist');
   };
-  return { browser, page, list, worker, send, receipt, show, returnToPlayer };
+  return { browser, page, list, worker, token, send, receipt, show, returnToPlayer };
 }
 
 async function minimizedPlaylist(t) {
@@ -1304,6 +1304,48 @@ test('paired playlist removal, play key and push-only dial deliver distinct oper
   await send('playlistplay', 'keyDown');
   assert.equal((await ack(3)).playlist?.status, 'requested');
   await until(() => browser.pages().some(tab => tab.url() === musicURL + 'watch?list=PL_first'), 'preset playlist opened');
+});
+
+test('a credit change on the same video cancels a prepared toggle and identifies the changed epoch', async t => {
+  const { page, list, worker, token, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  const player = () => worker.evaluate(async token => (await post('/status', { token })).player, token);
+  const original = await player();
+  await worker.evaluate(() => {
+    const execute = chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.scripting.executeScript = async input => {
+      const result = await execute(input);
+      const request = input.args?.[0];
+      if (request?.mode === 'save' && request.phase === 'prepare') {
+        chrome.scripting.executeScript = execute;
+        await new Promise(resolve => { globalThis.resumeSave = resolve; });
+      }
+      return result;
+    };
+  });
+  await send('toggle', 'keyDown');
+  await until(() => worker.evaluate(() => !!globalThis.resumeSave), 'save prepared');
+  await page.evaluate(() => { document.querySelector('ytmusic-player-bar .byline').textContent = 'New credit'; });
+  const current = await until(async () => {
+    const snapshot = await player();
+    return snapshot?.artist === 'New credit' && snapshot.trackEpoch && snapshot;
+  }, 'new credit published');
+  assert.equal(current.id, original.id);
+  assert.equal(current.key, original.key);
+  assert.notEqual(current.trackEpoch, original.trackEpoch);
+  await worker.evaluate(() => resumeSave());
+  const ack = await until(() => worker.evaluate(() => acknowledgments[1]), 'rejected toggle');
+  assert.equal(ack.reason, 'player-changed');
+  assert.deepEqual(await page.evaluate(() => [presses, picker.hidden]), [[], true]);
+  assert.deepEqual(await list.evaluate(() => operations), []);
+  if (await worker.evaluate(() => chrome.runtime.getManifest().version_name?.endsWith('-dev'))) {
+    const failure = await worker.evaluate(() => browserChannel.lastFailure);
+    assert.equal(failure.playlistStage, 'track');
+    assert.deepEqual(failure.playlistTrack, { key: 'same', playerTrackId: 'absent', trackEpoch: 'changed', videoId: 'same' });
+    assert.doesNotMatch(JSON.stringify(failure), /aaaaaaaaaaa|New credit|Fixture artist|PL_first/);
+  }
 });
 
 test('a destination change during save records the rejected toggle stage without a second edit', async t => {

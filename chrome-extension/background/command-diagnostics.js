@@ -16,6 +16,7 @@
 
   const flag = value => typeof value === 'boolean' ? value : null;
   const allowed = (value, choices) => choices.includes(value) ? value : null;
+  const comparison = value => allowed(value, ['added', 'absent', 'lost', 'same', 'changed']);
   const count = (value, max) => Number.isInteger(value) && value >= 0 && value <= max ? value : null;
 
   // MAIN shares the site's environment. Rebuild the clipboard report from
@@ -93,12 +94,17 @@
     function saveFailure(type, result) {
       if (!failureReasons.has(result?.reason)) return;
       const data = result.diagnostic || {};
+      const track = type === 'playlist' && data.playlistStage === 'track' && data.playlistTrack;
       // Retain only bounded enums/numbers/booleans, never page text, IDs,
       // exception messages, URLs, playback metadata or credentials.
       lastFailure = Object.freeze({ command: type, reason: result.reason, observedAt: Date.now(),
         origin: result.origin, queueMs: result.queueMs, elapsedMs: result.elapsedMs,
         documentChanged: data.documentChanged === true,
         ...(type === 'playlist' && data.playlistStage && { playlistStage: allowed(data.playlistStage, playlistStages) }),
+        ...(track && { playlistTrack: Object.freeze({
+          key: comparison(track.key), playerTrackId: comparison(track.playerTrackId),
+          trackEpoch: comparison(track.trackEpoch), videoId: comparison(track.videoId),
+        }) }),
         phase: allowed(data.phase, phases),
         source: allowed(data.source, faultSources),
         errorPhase: allowed(data.errorPhase, phases),

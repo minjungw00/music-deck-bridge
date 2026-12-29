@@ -3,6 +3,25 @@
   const { musicTabs } = root.MusicDeckTabCommands;
   const { ticks } = root.MusicDeckCommandPolicy;
 
+  // A watch URL supplies the key directly. Off the watch page, the key
+  // contains labels and the video ID travels separately. Compare both
+  // representations without retaining either snapshot.
+  function comparePlaylistTrack(command, player) {
+    const { normalizeTrackId } = root.MusicDeckTrackIdentity;
+    function compare(before, after) {
+      if (!before) return after ? 'added' : 'absent';
+      if (!after) return 'lost';
+      return before === after ? 'same' : 'changed';
+    }
+    return {
+      key: compare(command.playerKey, player.key),
+      playerTrackId: compare(command.playerTrackId, player.playerTrackId),
+      trackEpoch: compare(command.trackEpoch, player.trackEpoch),
+      videoId: compare(normalizeTrackId(command.playerTrackId || command.playerKey),
+        normalizeTrackId(player.playerTrackId || player.key)),
+    };
+  }
+
   // A long poll includes idle time before the input. Charge both network
   // legs and any worker delay, excluding only the plugin's measured hold.
   function receivedCommand(command, poll) {
@@ -47,6 +66,7 @@
               !root.MusicDeckCommandPolicy.matchesLivePlayer(command.type, command, command.playerKey, status.player))) {
             if (command.type === 'playlist') {
               diagnostic.playlistStage = status.player?.id === String(command.preferredTabId) ? 'track' : 'tab';
+              if (diagnostic.playlistStage === 'track') diagnostic.playlistTrack = comparePlaylistTrack(command, status.player);
             }
             diagnostic.reason = 'player-changed';
             return false;

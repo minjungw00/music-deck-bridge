@@ -278,7 +278,8 @@
         const ok = await runPlaylist(tab, command, diagnostic, execution);
         if (development && !ok && !slot.canceled && diagnostic.reason === 'player-changed' &&
             command.playlist?.mode !== 'membership') {
-          return reportFailure(diagnostic.reason, { playlistStage: diagnostic.playlistStage || execution.stage });
+          return reportFailure(diagnostic.reason, { playlistStage: diagnostic.playlistStage || execution.stage,
+            playlistTrack: diagnostic.playlistTrack });
         }
         return ok;
       }

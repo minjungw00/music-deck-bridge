@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-function harness({ tabs = [], response = true, injectionFailures = 0, pageId } = {}) {
+function harness({ tabs = [], response = true, injectionFailures = 0, pageId, versionName } = {}) {
   const calls = [], warnings = [];
   let listener, replaced, removed, updated;
   const storage = { bridgeToken: '' };
@@ -39,6 +39,7 @@ function harness({ tabs = [], response = true, injectionFailures = 0, pageId } =
   const context = vm.createContext({ chrome, crypto: globalThis.crypto, AbortSignal, Date: { now: () => now },
     console: { warn: (...args) => warnings.push(args) },
     setTimeout(fn, ms) { now += ms; queueMicrotask(fn); } });
+  if (versionName) chrome.runtime.getManifest = () => ({ version_name: versionName });
   loadExtension(context);
   vm.runInContext('this.api = { performBrowserCommand, startBrowserListener, failure: () => browserChannel.lastFailure };', context);
   return { api: context.api, calls, storage, context, warnings,
@@ -473,6 +474,45 @@ test('popup commands recheck the selected track before dispatch after receipt', 
   assert.equal(acknowledgments[0].ok, false);
   assert.equal(acknowledgments[0].reason, 'player-changed');
   assert.ok(!h.calls.some(call => call[0] === 'message'));
+});
+
+test('a rejected playlist toggle reports only identity comparisons for the same tab', async () => {
+  const video = 'aaaaaaaaaaa', key = '["PRIVATE","Artist"]';
+  const cases = [
+    [{ key: video, trackEpoch: 'epoch-a' }, { key: 'changed', playerTrackId: 'lost', trackEpoch: 'same', videoId: 'same' }],
+    [{ key, playerTrackId: 'bbbbbbbbbbb', trackEpoch: 'epoch-b' },
+      { key: 'same', playerTrackId: 'changed', trackEpoch: 'changed', videoId: 'changed' }],
+    [{ key, playerTrackId: video, trackEpoch: 'epoch-b' },
+      { key: 'same', playerTrackId: 'same', trackEpoch: 'changed', videoId: 'same' }],
+    [{ key }, { key: 'same', playerTrackId: 'lost', trackEpoch: 'lost', videoId: 'lost' }],
+    [{ key }, null],
+  ];
+  for (const [player, expected] of cases) {
+    const h = harness({ tabs: [{ id: 1, status: 'complete' }], pageId: { pageId: 'doc', originTime: 1 },
+      versionName: expected ? '1.0.0-dev' : '1.0.0' });
+    await new Promise(resolve => setImmediate(resolve));
+    h.storage.bridgeToken = 'paired-token';
+    const commands = [{ id: 'press', type: 'playlist', source: 'deck', preferredTabId: 1, pageId: 'doc',
+      playerKey: key, playerTrackId: video, trackEpoch: 'epoch-a',
+      playlist: { mode: 'toggle', id: 'PL_first', expected: 'absent' } }];
+    const replies = [];
+    h.context.fetch = async (url, options) => {
+      if (url.endsWith('/status')) return { ok: true, json: async () => ({ player: { id: '1', ...player } }) };
+      if (url.endsWith('/browser-result')) replies.push(JSON.parse(options.body));
+      return { ok: true, json: async () => commands.length ? { commands: commands.splice(0) } : {} };
+    };
+    await h.api.startBrowserListener();
+    assert.deepEqual(replies.map(reply => reply.reason), ['player-changed']);
+    assert.ok(!h.calls.some(([op, input]) => op === 'script' && input.world === 'MAIN'));
+    const failure = h.api.failure();
+    if (!expected) {
+      assert.equal(failure, null);
+      continue;
+    }
+    assert.equal(failure?.playlistStage, 'track');
+    assert.deepEqual({ ...failure.playlistTrack }, expected);
+    assert.doesNotMatch(JSON.stringify(failure), /PRIVATE|Artist|aaaaaaaaaaa|bbbbbbbbbbb|epoch-|PL_first|paired-token/);
+  }
 });
 
 test('popup Open creates one fixed music tab without pairing and coalesces concurrent requests', async () => {
