@@ -65,16 +65,21 @@ On a preset Add key, turn on **Show membership automatically** to check when the
 
 | Optional setting / 선택 설정 | English | 한국어 |
 | --- | --- | --- |
-| Background tab / 목록이 없으면 백그라운드 탭에 열고 편집 후 새로고침 | Only a toggle press can open a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글 키를 눌렀을 때만 없는 목록 탭을 열며, 이때 곡을 편집하지 않습니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
-| Restore minimized window / 편집할 때 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. By default, the bridge waits up to 9 seconds for manual restoration. | 추가는 재생 창, 토글 제거는 목록 창을 한 번 복원하고 열린 상태로 둡니다. 기본값은 직접 복원할 때까지 최대 9초간 기다리는 방식입니다. |
+| Open and refresh playlist in background / 백그라운드에서 목록 열기 및 새로고침 | Only a toggle press can open a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글 키를 눌렀을 때만 없는 목록 탭을 열며, 이때 곡을 편집하지 않습니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
+| Temporarily switch tabs if needed for removal / 제거 시 필요하면 목록 탭으로 잠시 전환 | If the removal menu stalls, briefly select the playlist tab. Choosing another tab interrupts the switch back. | 제거 메뉴가 뜨지 않으면 목록 탭으로 잠시 전환합니다. 도중에 다른 탭을 선택하면 원래 탭으로 돌아가지 않습니다. |
+| Restore minimized window for edits / 편집할 때 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. By default, the bridge waits up to 9 seconds for manual restoration. | 추가는 재생 창, 토글 제거는 목록 창을 한 번 복원하고 열린 상태로 둡니다. 기본값은 직접 복원할 때까지 최대 9초간 기다리는 방식입니다. |
 
-Both settings default to off. Long lists can stop loading in the background. Scroll to the end, or reload a stale list before checking again. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
+All three options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
 
-두 옵션 모두 기본적으로 꺼져 있습니다. 긴 목록은 백그라운드에서 일부만 불러올 수 있습니다. 목록 끝까지 스크롤하거나 변경 사항이 반영되지 않은 탭을 새로고침한 뒤 다시 확인하세요. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
+세 옵션 모두 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
+
+When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. If the open list still shows the old contents, the next toggle check can show **?** and skip the edit. Reload the list, scroll to the end if needed and check again.
+
+지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 열어 둔 목록에 변경 사항이 반영되지 않으면 다음 조회에서 **?**가 뜨고 토글 동작이 중단될 수 있습니다. 목록 탭을 새로고침하고 긴 목록은 끝까지 스크롤한 뒤 다시 확인하세요.
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
-| + | No match on a checked key, or Music confirmed a toggle removal. | 조회 결과 미등록 또는 토글로 제거 완료 |
+| + | No match on a checked key, or Music confirmed removal. | 조회 결과 미등록 또는 제거 완료 |
 | … | Waiting for Music | 처리 중 |
 | ✓ | Music reported a save or removal, or playback was observed. | Music의 저장·제거 안내 또는 재생 상태를 확인했습니다. |
 | Circled check / 원 안의 체크 | Already present or Music reported a duplicate. | 이미 등록된 곡을 감지했거나 Music에서 중복을 안내했습니다. |

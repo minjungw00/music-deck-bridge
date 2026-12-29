@@ -6,7 +6,7 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `7fd5053` the toggle added the first song from a minimized Chrome PWA and removed it from a minimized list window. Separate Add and Remove keys worked with the expanded player at 500 CSS pixels. | Windows Virtual Stream Deck, a paused song and one empty test list. Window restoration was enabled. |
+| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `44e3fff` separate Add and Remove keys updated the toggle and automatic indicators together. A stale list blocked toggling. Repeating Add left one song. | Windows Virtual Stream Deck, signed-in Chrome PWA and a separate list tab. The minimized and narrow window checks used `7fd5053`. |
 | [Playlist removal and playback fixtures](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. Physical dial operation remains unverified. |
 | [Playlist saving](#december-28-playlist-saving) | Two manual trials gave different duplicate outcomes. The [key feedback tests](#december-29-playlist-feedback) distinguished a named save, a duplicate and an unconfirmed request. | Signed-in Chrome for the earlier site trials. The new key used simulated input and local players. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
@@ -50,6 +50,12 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 29 signed-in playlist toggle
+
+**Multiple playlist keys on `44e3fff` (1.4.2-dev).** In signed-in Windows Chrome, the PWA held a paused song from a one-song playlist. A separate Chrome window on another display showed an empty destination. Windows UI Automation pressed Virtual Stream Deck keys. A preset Add changed both the destination toggle and the automatic indicator to checks. Separate Remove changed both back to plus. While the destination tab still showed the old rows, pressing Toggle showed a question mark. Reloads confirmed one song after Add and zero after Remove.
+
+In a second cycle the destination still displayed zero after a confirmed save. Pressing Add again showed a circled check. Reload confirmed one song. Remove restored zero. The original playlist retained its song. Its indicator briefly showed unknown while returning from the destination. The PWA returned to the original playlist paused at four seconds. Both Deck profiles were restored and the temporary profile and test windows removed. All 208 installed files matched the build.
+
+Only the destination was edited. Automated tests covered three same-name playlists and a song change during delivery. All 773 Node tests and 16 focused Firefox page tests passed. After an interrupted Chromium run, all 180 tests passed in two groups (150 and 30). This run did not exercise physical controls or signed-in Firefox or Edge.
 
 **Expanded and minimized windows on `7fd5053` (1.4.2-dev).** In a 516 × 860 Windows Chrome PWA, expanding the player hid both compact bars and changed the route to `/watch`. Load playlists failed on `6e8b7f0`. A read-only probe found a visible main panel with the matching song title, player and Save endpoint. On `bb2e300`, Add saved once and Toggle removed the song. After a fresh load the empty list returned unknown. Music supplied an empty-state message and a zero count but omitted the contents array.
 
