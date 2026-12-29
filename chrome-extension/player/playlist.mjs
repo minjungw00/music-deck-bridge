@@ -110,8 +110,11 @@ export async function playlistAction(request) {
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
   if (phase === 'result' && (mode === 'remove' || mode === 'save')) {
-    const result = await takeEditResult(request);
-    if (request.covered && (result === 'saved' || result === 'removed')) refreshCoveredPlaylist(request);
+    const receipt = takeEditResult(request);
+    const result = await receipt?.result;
+    if (request.covered && (result === 'saved' || result === 'removed')) {
+      refreshCoveredPlaylist(request, result === 'removed' ? receipt.entry : undefined);
+    }
     return result;
   }
   if (mode === 'remove' && phase === 'waiting') {
@@ -143,7 +146,8 @@ export async function playlistAction(request) {
         sameRemoval(previous, request, menus()) && matches(request, bar);
       previous.release(commit);
       if (!commit) return changed;
-      const status = await editAndObserve({ button, covered: previous.covered, removed: removalEvidence(previous, request) }, request);
+      const status = await editAndObserve({ button, covered: previous.covered, entry: previous.setId,
+        removed: removalEvidence(previous, request) }, request);
       if (status === 'sent') return { ok: true, status, entry: previous.setId };
       return status === 'failed' ? failure : { ok: true, status };
     }

@@ -50,7 +50,7 @@ export function takeEditResult({ nonce, id, mode, videoId }) {
   const saved = window[receipt];
   if (!saved || saved.nonce !== nonce || saved.id !== id || saved.mode !== mode || saved.videoId !== videoId) return;
   delete window[receipt];
-  return saved.result;
+  return saved;
 }
 
 export function editAndObserve(choice, request) {
@@ -124,6 +124,6 @@ export function editAndObserve(choice, request) {
   // A throttled page may not run its observation timer in time for the
   // bridge. Acknowledge only after click() returned, then observe separately.
   const { nonce, id, mode, videoId } = request;
-  window[receipt] = { nonce, id, mode, videoId, result };
+  window[receipt] = { nonce, id, mode, videoId, result, entry: choice.entry };
   return 'sent';
 }

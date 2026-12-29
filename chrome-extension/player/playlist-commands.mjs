@@ -1,6 +1,6 @@
 import { coveredRemoval } from './playlist-covered.mjs';
 import { chooseControl, usable } from './dom.mjs';
-import { awaitingSavedRow, inspectShelf, inspectToggle, model, visible } from './playlist-inspection.mjs';
+import { awaitingSavedRow, inspectAfterRemoval, inspectShelf, inspectToggle, model, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 
@@ -81,7 +81,7 @@ export function cancelPlaylistRefresh() {
   window[refresh]?.abort();
 }
 
-export function refreshCoveredPlaylist({ id, videoId, dispatchBy, pageClock }) {
+export function refreshCoveredPlaylist({ id, videoId, dispatchBy, pageClock }, removedEntry) {
   if (!document.hidden || !atPlaylist(id)) return;
   cancelPlaylistRefresh();
   const controller = new AbortController();
@@ -96,11 +96,10 @@ export function refreshCoveredPlaylist({ id, videoId, dispatchBy, pageClock }) {
     stop();
     if (!document.hidden || !atPlaylist(id) || pageNow(pageClock) >= dispatchBy ||
         visible(document, playlistOverlays).length) return;
-    const list = inspectShelf(id, videoId);
-    if (list?.coverage === 'partial' && !list.hasContinuation && list.declaredTracks === list.trackRows + 1 &&
-        list.modelTracks === list.trackRows && list.currentTrackMatches === 0 && list.modelTrackMatches === 0) {
-      browsePlaylist(id);
-    }
+    const { shelf: list, stale } = inspectAfterRemoval(id, videoId, removedEntry);
+    const staleCount = list?.coverage === 'partial' && !list.hasContinuation && list.declaredTracks === list.trackRows + 1 &&
+      list.modelTracks === list.trackRows && list.currentTrackMatches === 0 && list.modelTrackMatches === 0;
+    if ((stale || staleCount) && pageNow(pageClock) < dispatchBy) browsePlaylist(id);
   }, 500);
   signal.addEventListener('abort', () => {
     clearTimeout(timer);

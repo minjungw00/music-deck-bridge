@@ -2424,16 +2424,27 @@ test('covered edits read a stale count once without refreshing a visible or pagi
         };
       }
     });
-    musicApp.addEventListener('yt-navigate', () => { count.textContent = '0 songs'; });
+    musicApp.addEventListener('yt-navigate', () => {
+      count.textContent = '0 songs';
+      shelf.data.contents = [];
+      shelf.replaceChildren();
+    });
   });
-  for (const variant of ['stale', 'caught up', 'visible', 'more', 'another list']) {
+  for (const variant of ['stale', 'caught up', 'visible', 'more', 'another list',
+    'retained row', 'replacement', 'explicit empty', 'interrupted']) {
     const result = await page.evaluate(async variant => {
       document.hidden = true;
       history.replaceState(null, '', '/playlist?list=PL_first');
       count.textContent = '1 song';
       operations.length = 0;
-      shelf.append(window.testRow ||= document.getElementById('trackRow'));
-      shelf.data.contents = [{ musicResponsiveListItemRenderer: testRow.data }];
+      window.testRow ||= document.getElementById('trackRow');
+      const restoreRow = entry => {
+        testRow.data.playlistItemData.playlistSetVideoId = entry;
+        shelf.replaceChildren(testRow);
+        shelf.data.contents = [{ musicResponsiveListItemRenderer: structuredClone(testRow.data) }];
+      };
+      restoreRow('set-1');
+      delete shelf.data.emptyState;
       delete shelf.data.continuations;
       const send = phase => run({ type: 'playlist', mode: 'remove', id: 'PL_first', videoId: song,
         phase, nonce: variant, covered: true, deferResult: true, dispatchBy: Date.now() + 2500 });
@@ -2449,12 +2460,23 @@ test('covered edits read a stale count once without refreshing a visible or pagi
       if (variant === 'caught up') count.textContent = '0 songs';
       if (variant === 'more') shelf.data.continuations = [{}];
       if (variant === 'another list') history.replaceState(null, '', '/playlist?list=PL_second');
+      if (variant === 'retained row' || variant === 'interrupted') restoreRow('set-1');
+      if (variant === 'interrupted') document.dispatchEvent(new Event('pointerdown'));
+      if (variant === 'replacement') restoreRow('set-2');
+      if (variant === 'explicit empty') {
+        delete shelf.data.contents;
+        shelf.data.emptyState = { messageRenderer: { subtext: { messageSubtextRenderer: {} } } };
+        shelf.innerHTML = `<div id="empty-state-message"><ytmusic-message-renderer>
+          <yt-formatted-string class="subtext">No tracks yet</yt-formatted-string>
+          </ytmusic-message-renderer></div>`;
+      }
       await new Promise(resolve => setTimeout(resolve, 900));
       return { result, operations, count: count.textContent };
     }, variant);
+    const refreshed = ['stale', 'retained row', 'explicit empty'].includes(variant);
     assert.deepEqual(result, { result: 'removed',
-      operations: variant === 'stale' ? ['remove', 'browse:VLPL_first'] : ['remove'],
-      count: ['stale', 'caught up'].includes(variant) ? '0 songs' : '1 song' }, variant);
+      operations: refreshed ? ['remove', 'browse:VLPL_first'] : ['remove'],
+      count: refreshed || variant === 'caught up' ? '0 songs' : '1 song' }, variant);
   }
 });
 

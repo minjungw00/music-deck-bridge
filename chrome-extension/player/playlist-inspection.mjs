@@ -201,7 +201,10 @@ function explicitEmpty(shelf, data, backdrop) {
 // duplicates. Alignment is local evidence only, never permission to save.
 function inspectCoverage(shelf, tracks, videoId, backdrop) {
   const data = model(shelf);
-  const contents = Array.isArray(data?.contents) ? data.contents : null;
+  // Music can omit contents for a verified empty shelf even while the
+  // header still has the pre-removal count. Alignment still requires zero.
+  const contents = Array.isArray(data?.contents) ? data.contents :
+    data?.playlistId && explicitEmpty(shelf, data, backdrop) ? [] : null;
   const declaredTracks = declaredTrackCount(backdrop);
   const hasContinuation = continuation(shelf, data, contents, backdrop);
   const ids = contents?.filter(item => item?.musicResponsiveListItemRenderer)
@@ -209,8 +212,6 @@ function inspectCoverage(shelf, tracks, videoId, backdrop) {
   let coverage = 'unknown';
   if (hasContinuation || (declaredTracks && (tracks.length < declaredTracks || ids?.length < declaredTracks))) {
     coverage = 'partial';
-  } else if (declaredTracks === 0 && data?.playlistId && explicitEmpty(shelf, data, backdrop)) {
-    coverage = 'aligned';
   } else if (declaredTracks !== null && data?.playlistId && contents?.length === declaredTracks &&
       ids.length === declaredTracks && tracks.length === declaredTracks &&
       tracks.every((id, index) => id && id === ids[index])) {
@@ -326,16 +327,9 @@ export function inspectToggle(id, videoId, backdrop, recoverSave) {
   return status;
 }
 
-// A single positive match is enough to skip an Add, even in a long
-// playlist. Never infer absence or authorize removal from partial rows.
-export function containsTrack(id, videoId, backdrop) {
-  const lists = new URLSearchParams(location.search).getAll('list');
-  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return false;
-  const edits = window[unsettled];
-  const pending = edits?.id === id && edits.songs.get(videoId);
-  // Ignore only the occurrence Music confirmed removing. A replacement
-  // entry or a second copy of the same song must still prevent a save.
-  const removed = pending?.removedEntry;
+// Only the exact occurrence Music confirmed removing can be stale.
+// A replacement or second copy of the same song must still prevent a save.
+export function inspectAfterRemoval(id, videoId, removed, backdrop) {
   let stale = false;
   const checkEntry = ({ shelf, rendered, tracks, counts }) => {
     if (counts.get(videoId) !== 1) return;
@@ -344,6 +338,17 @@ export function containsTrack(id, videoId, backdrop) {
     stale = item.playlistSetVideoId === removed && model(rendered[i])?.playlistItemData?.playlistSetVideoId === removed;
   };
   const shelf = inspectShelf(id, videoId, removed ? checkEntry : undefined, backdrop);
+  return { shelf, stale };
+}
+
+// A single positive match is enough to skip an Add, even in a long
+// playlist. Never infer absence or authorize removal from partial rows.
+export function containsTrack(id, videoId, backdrop) {
+  const lists = new URLSearchParams(location.search).getAll('list');
+  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return false;
+  const edits = window[unsettled];
+  const pending = edits?.id === id && edits.songs.get(videoId);
+  const { shelf, stale } = inspectAfterRemoval(id, videoId, pending?.removedEntry, backdrop);
   if (stale) return false;
   if (shelf?.currentTrackMatches > 0 || shelf?.modelTrackMatches > 0) {
     if (pending?.before === 'absent' && shelf.coverage === 'aligned') edits.songs.delete(videoId);
