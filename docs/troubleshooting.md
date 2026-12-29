@@ -67,7 +67,7 @@ On a preset Add key, turn on **Show membership automatically** to check when the
 | --- | --- | --- |
 | Open and refresh playlist in background / 백그라운드에서 목록 열기 및 새로고침 | Only a toggle press can open a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글 키를 눌렀을 때만 없는 목록 탭을 열며, 이때 곡을 편집하지 않습니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
 | Temporarily switch tabs if needed for removal / 제거 시 필요하면 목록 탭으로 잠시 전환 | If the removal menu stalls, briefly select the playlist tab. Choosing another tab interrupts the switch back. | 제거 메뉴가 뜨지 않으면 목록 탭으로 잠시 전환합니다. 도중에 다른 탭을 선택하면 원래 탭으로 돌아가지 않습니다. |
-| Restore minimized window for edits / 편집할 때 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. By default, the bridge waits up to 9 seconds for manual restoration. | 추가는 재생 창, 토글 제거는 목록 창을 한 번 복원하고 열린 상태로 둡니다. 기본값은 직접 복원할 때까지 최대 9초간 기다리는 방식입니다. |
+| Restore minimized window for edits / 편집할 때 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. With this off, a Chrome or Edge toggle can remove a verified entry in a minimized playlist. Otherwise restore manually within 9 seconds. | 편집할 창을 한 번 복원하고 열린 상태로 둡니다. 꺼 두어도 Chrome·Edge에서는 최소화된 목록에서 제거할 항목과 명령이 확인되면 토글로 제거할 수 있습니다. 그 외에는 9초 안에 직접 창을 복원하세요. |
 
 All three options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
 

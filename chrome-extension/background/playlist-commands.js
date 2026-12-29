@@ -34,11 +34,16 @@
         ? await tabs.watchSelection(page.tabId, covered) : undefined;
       const changed = { ok: false, reason: 'player-changed' };
       if (covered && !change) return changed;
+      async function prepare() {
+        const pending = invoke('prepare');
+        if (change?.prior && !request.covered && options.switchTab === true) {
+          await tabs.revealMenu(change, request.id, pending, invoke, allowed);
+        }
+        return pending;
+      }
       let prepared, committed = false;
       try {
-        const pending = invoke('prepare');
-        if (change && !covered) await tabs.revealMenu(change, request.id, pending, invoke, allowed);
-        prepared = await pending;
+        prepared = await prepare();
         if (change?.interrupted) return changed;
         // No edit was dispatched. Fall back to the visible menu only if the
         // window is uncovered in time and the original target still matches.
@@ -51,8 +56,8 @@
           const verdict = await verify();
           if (verdict === 'exists') return { ok: true, status: 'exists' };
           if (!verdict || change.interrupted) return changed;
-          request.visibleMenu = true;
-          prepared = await invoke('prepare');
+          request.visibleMenu = !change.prior;
+          prepared = await prepare();
         }
         if (!prepared?.ok || prepared.status !== 'ready') return prepared;
         const verdict = await verify();

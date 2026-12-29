@@ -135,26 +135,37 @@
       return { tabId, pageId: binding.pageId, timing, invoke, remaining: () => budget.expiresAt - budget.current() };
     }
 
-    // Firefox can defer menus until after a covered window is exposed.
-    // Mark the first preparation for a menu-free edit. A visible-menu
-    // fallback must wait in the worker. Inactive tabs keep their own path.
+    // Firefox can defer menus until a covered window is exposed. Chromium
+    // can also put an automatically opened playlist in a minimized window.
+    // Only a toggle removal already has an inspected destination there.
+    const chromium = root.location?.protocol === 'chrome-extension:';
+    async function hidden(tabId) {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] }, world: 'ISOLATED', func: () => document.hidden,
+      });
+      return frame?.result;
+    }
+
     async function waitForWindow(tabId, allowed, restore, edit) {
       let covered = false;
       while (await allowed()) {
         const tab = await chrome.tabs.get(tabId);
         if (covered && !tab.active) return false;
         if (Number.isInteger(tab.windowId) && (await chrome.windows.get(tab.windowId)).state === 'minimized') {
-          if (restore === true && await allowed(true)) {
+          if (restore === true) {
+            if (!await allowed(true)) return false;
             restore = false;
             await chrome.windows.update(tab.windowId, { state: 'normal' });
+          } else if (chromium && edit?.toggle && edit.mode === 'remove' && loaded(tab) &&
+              !tab.pendingUrl && await hidden(tabId) === true) {
+            edit.covered = true;
+            return allowed(true);
           }
         } else {
           if (!tab.active || root.location?.protocol !== 'moz-extension:') return allowed(true);
-          const [frame] = await chrome.scripting.executeScript({
-            target: { tabId, frameIds: [0] }, world: 'ISOLATED', func: () => document.hidden,
-          });
-          if (frame?.result === false) return allowed(true);
-          if (frame?.result !== true) return false;
+          const background = await hidden(tabId);
+          if (background === false) return allowed(true);
+          if (background !== true) return false;
           if (edit) {
             edit.covered = true;
             return allowed(true);
@@ -172,15 +183,15 @@
       if (!canTrack) return;
       const { active, windowId } = await chrome.tabs.get(target);
       if (!Number.isInteger(windowId) || switches.has(windowId)) return;
-      // A covered edit already owns the selected tab. Remember even an
-      // away-and-back switch, without selecting or restoring any tab.
-      if (covered) {
-        if (!active) return;
+      // Remember even an away-and-back switch. A minimized Chromium
+      // playlist may start inactive and needs its prior tab tracked too.
+      if (active) {
+        if (!covered) return;
         const change = { windowId, target };
         switches.set(windowId, change);
         return change;
       }
-      if (active) return;
+      if (covered && !chromium) return;
       const [prior] = await chrome.tabs.query({ windowId, active: true });
       if (!prior?.id || prior.id === target || switches.has(windowId)) return;
       const change = { windowId, target, prior: prior.id };

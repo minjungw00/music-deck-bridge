@@ -1040,8 +1040,70 @@ async function ordinaryPlaylistKeys(t) {
     await until(() => worker.evaluate(n => completedSync.revision > n && completedSync.id === 'aaaaaaaaaaa', before),
       'player sync after leaving the playlist');
   };
-  return { browser, page, list, send, receipt, show, returnToPlayer };
+  return { browser, page, list, worker, send, receipt, show, returnToPlayer };
 }
+
+async function minimizedPlaylist(t) {
+  const { page, list, worker, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await list.evaluate(() => {
+    showSong(true);
+    openRow.onclick = () => operations.push('menu');
+    openRow.closest('ytmusic-menu-renderer').data = { items: [{ menuServiceItemRenderer: removeItem.data }] };
+    customElements.define('ytmusic-menu-service-item-renderer', class extends HTMLElement {
+      connectedCallback() {
+        if (!this.id) this.onclick = () => {
+          operations.push(this.data.serviceEndpoint.playlistEditEndpoint.actions[0].setVideoId);
+          showSong(false);
+        };
+      }
+    });
+  });
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('present');
+  await worker.evaluate(async url => {
+    // Headless Chromium reports even the background document as visible.
+    // Simulate minimization consistently in the worker and both page worlds.
+    const [tab] = await chrome.tabs.query({ url });
+    if (tab.active) throw Error('expected an inactive playlist');
+    for (const world of ['ISOLATED', 'MAIN']) {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, world,
+        func: () => { Object.defineProperty(document, 'hidden', { value: true }); } });
+    }
+    globalThis.focusChanges = [];
+    chrome.windows.get = async () => ({ state: 'minimized' });
+    chrome.windows.update = async () => focusChanges.push('restore');
+    chrome.tabs.update = async () => focusChanges.push('select');
+  }, list.url());
+  return { page, list, worker, send, receipt };
+}
+
+test('a minimized background playlist toggle uses one matching removal without activating its tab', async t => {
+  const { page, list, worker, send, receipt } = await minimizedPlaylist(t);
+  await send('toggle', 'keyDown');
+  await receipt('removed');
+  assert.deepEqual(await worker.evaluate(() => focusChanges), []);
+  assert.deepEqual(await list.evaluate(() => operations), ['set-1']);
+  assert.deepEqual(await page.evaluate(() => presses), []);
+});
+
+test('a mismatched hidden removal waits for manual restoration before using the original menu', async t => {
+  const { list, worker, send, receipt } = await minimizedPlaylist(t);
+  await list.evaluate(() => {
+    const data = structuredClone(removeItem.data);
+    data.serviceEndpoint.playlistEditEndpoint.actions[0].setVideoId = 'different-entry';
+    openRow.closest('ytmusic-menu-renderer').data = { items: [{ menuServiceItemRenderer: data }] };
+    openRow.onclick = () => { operations.push('menu'); removeMenu.hidden = false; };
+  });
+  await worker.evaluate(() => {
+    globalThis.minimizedChecks = 0;
+    chrome.windows.get = async () => ({ state: ++minimizedChecks > 2 ? 'normal' : 'minimized' });
+  });
+  await send('toggle', 'keyDown');
+  await receipt('removed');
+  assert.deepEqual(await worker.evaluate(() => [minimizedChecks, focusChanges]), [3, []]);
+  assert.deepEqual(await list.evaluate(() => operations), ['menu', 'remove:set-1']);
+});
 
 test('a second playlist toggle reads the saved row once before removing it without a tab reload', async t => {
   const { page, list, show, send, receipt } = await ordinaryPlaylistKeys(t);

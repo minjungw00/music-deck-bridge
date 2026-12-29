@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../chrome-extension/background/playlist-tab
 function windowCheck({ protocol = 'moz-extension:', active = true, minimized = false } = {}) {
   const context = { location: { protocol }, MusicDeckTabCommands: {} };
   vm.runInNewContext(source, context);
-  const tab = { id: 8, active, windowId: 3 };
+  const tab = { id: 8, active, windowId: 3, status: 'complete' };
   const document = { hidden: true };
   let time = 0, restored = 0, authorized = true;
   const chrome = {
@@ -57,7 +57,7 @@ test('inactive playlist tabs and Chromium keep their existing background menu pa
   }
 });
 
-test('only a covered active Firefox tab can prepare a menu-free edit before becoming visible', async () => {
+test('a covered active Firefox tab can prepare a menu-free edit before becoming visible', async () => {
   const edit = { mode: 'save' };
   assert.deepEqual(await windowCheck()(null, false, edit), { ready: true, restored: 0, waited: false });
   assert.equal(edit.covered, true);
@@ -67,6 +67,22 @@ test('only a covered active Firefox tab can prepare a menu-free edit before beco
     assert.equal(command.covered, undefined);
     assert.equal(result.ready, !options.minimized);
   }
+});
+
+test('a minimized Chromium toggle can remove without restoring, but other edits still wait', async () => {
+  const options = { protocol: 'chrome-extension:', minimized: true };
+  for (const active of [true, false]) {
+    const edit = { mode: 'remove', toggle: true };
+    assert.deepEqual(await windowCheck({ ...options, active })(null, false, edit),
+      { ready: true, restored: 0, waited: false });
+    assert.equal(edit.covered, true);
+  }
+  for (const edit of [{ mode: 'save', toggle: true }, { mode: 'remove' }, undefined]) {
+    assert.deepEqual(await windowCheck(options)(null, false, edit), { ready: false, restored: 0, waited: true });
+  }
+  const restore = { mode: 'remove', toggle: true };
+  assert.deepEqual(await windowCheck(options)(null, true, restore), { ready: true, restored: 1, waited: true });
+  assert.equal(restore.covered, undefined);
 });
 
 async function coveredEdit({ switchAt, fallback = true }) {

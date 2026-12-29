@@ -102,7 +102,9 @@ The receipt is `saved`, `removed`, `exists` or `requested` for the normal edit p
 
 Only an explicit key press with `manageTab: true` on a toggle may open a missing destination in an inactive tab. Opening a tab ends that press without editing. The worker may refresh that tab after a delivered edit or confirmed duplicate until the user activates it, navigation changes its URL or the worker loses ownership. If a complete scan still reports the pre-edit membership, the worker may reload once more without repeating the edit.
 
-With `restoreWindow: true`, a preset save, remove or toggle may restore the minimized edit window once. With `switchTab: true`, a remove key or a toggle showing present may temporarily select the destination tab within its window if Music stalls opening the row menu. The command keeps the same pending menu and revalidates before committing. The worker restores the previous tab unless the user changes tabs or the destination moves or navigates. All three options default to false per key.
+With `restoreWindow: true`, a preset save, remove or toggle may restore the minimized edit window once. With restoration off, Chromium can prepare a toggle removal in a hidden playlist tab of a minimized window. It requires a complete list and Music's exact removal command for that occurrence. If the command is unavailable, the worker waits for manual restoration within the original deadline before trying the menu. It never retries a dispatched edit.
+
+With `switchTab: true`, a remove key or a toggle showing present may temporarily select the destination tab within its window if Music stalls opening the row menu. The command keeps the same pending menu and revalidates before committing. The worker restores the previous tab unless the user changes tabs or the destination moves or navigates. All three options default to false per key.
 
 The bridge reports `playlistConflict: true` on `/status` if a paused PWA outranks a playing tab with a different or unidentified song. The worker blocks current-song playlist edits and membership checks during that conflict. This flag does not change transport selection.
 
