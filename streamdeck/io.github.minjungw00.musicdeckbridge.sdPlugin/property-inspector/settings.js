@@ -13,119 +13,6 @@ let portIsDirty = false;
 let volumeKey = false;
 let currentTrackKey = false;
 let queueKey = '';
-let playlistChoices = [];
-let playlistBrowser = '';
-let playlistTimeout;
-let membershipTimeout;
-const playlistActions = new Set(['playlist', 'playlistremove', 'playlistplay', 'playlistdial']);
-
-function showPlaylistMode() {
-  const preset = controlKey === 'playlist' && !!editor.settings.playlistDestination?.id;
-  const toggle = preset && $('playlistToggle').value === true;
-  $('playlistToggleRow').classList.toggle('hidden', !preset);
-  const hint = $('playlistHint');
-  const warning = preset ? t(toggle ? 'playlistToggleHint' : 'playlistHint') : '';
-  if (hint.textContent !== warning) hint.textContent = warning;
-  hint.classList.toggle('hidden', !preset);
-  $('playlistManageTabRow').classList.toggle('hidden', !toggle);
-  const remove = controlKey === 'playlistremove' && !!editor.settings.playlistDestination?.id;
-  $('playlistSwitchTabRow').classList.toggle('hidden', !toggle && !remove);
-  $('playlistRestoreWindowRow').classList.toggle('hidden', !preset && !remove);
-  $('playlistAutoRow').classList.toggle('hidden', !preset || toggle);
-}
-$('playlistToggle').addEventListener('valuechange', showPlaylistMode);
-
-function showMembership(status) {
-  const visible = ['playlist', 'playlistremove'].includes(controlKey) && !!editor.settings.playlistDestination?.id;
-  showPlaylistMode();
-  $('playlistCheckRow').classList.toggle('hidden', !visible);
-  $('playlistCheck').disabled = status === 'checking';
-  const message = visible && status ? t('membership_' + status) : '';
-  if ($('playlistMembership').textContent === message) return;
-  $('playlistMembership').textContent = message;
-  clearTimeout(membershipTimeout);
-  if (message) membershipTimeout = setTimeout(() => showMembership(), 7000);
-}
-
-$('playlistCheck').addEventListener('click', () => {
-  const preset = editor.settings.playlistDestination;
-  if (!preset?.id || !connectedToHost || $('playlistCheck').disabled) return;
-  showMembership('checking');
-  void requestConnection('playlist-check', { id: preset.id, browser: preset.browser });
-});
-
-function renderPlaylists() {
-  showMembership();
-  const saved = editor.settings.playlistDestination;
-  const select = $('playlistDestination');
-  if (controlKey === 'playlistdial') {
-    const library = editor.settings.playlistLibrary;
-    playlistChoices = Array.isArray(library?.options) ? library.options : [];
-    playlistBrowser = library?.browser;
-  }
-  const choices = playlistChoices.slice();
-  if (saved?.id && (saved.browser !== playlistBrowser || !choices.some(row => row.id === saved.id))) {
-    choices.unshift(saved);
-  }
-  const rows = controlKey === 'playlistdial' && choices.length ? choices : [null, ...choices];
-  select.replaceChildren(...rows.map(row => {
-    const option = document.createElement('option');
-    option.value = row ? JSON.stringify([row.browser || playlistBrowser, row.id]) : '';
-    const repeated = row && choices.some(other => other !== row && other.name === row.name);
-    option.textContent = row ? row.name + (repeated ? ' · ' + row.id.slice(-6) : '') :
-      t(controlKey === 'playlist' ? 'playlistChoose' : 'playlistSelect');
-    return option;
-  }));
-  select.value = saved?.id ? JSON.stringify([saved.browser, saved.id]) : '';
-}
-
-async function receivePlaylists(payload) {
-  clearTimeout(playlistTimeout);
-  playlistBrowser = payload.browser;
-  playlistChoices = payload.ok && Array.isArray(payload.options) ? payload.options.filter(row =>
-    typeof row?.name === 'string' && /^PL[\w-]{1,178}$/.test(row.id)) : [];
-  let message = !payload.ok ? t('playlistFailed') : payload.truncated ?
-    t('playlistPartial') : playlistChoices.length ? '' : t('playlistEmpty');
-  if (controlKey === 'playlistdial' && payload.ok && Array.isArray(payload.options)) {
-    const saved = editor.settings.playlistDestination;
-    const start = playlistChoices.find(row => playlistBrowser === saved?.browser && row.id === saved.id) || playlistChoices[0];
-    const settings = { playlistLibrary: { browser: playlistBrowser, options: playlistChoices },
-      playlistDestination: start ? { ...start, browser: playlistBrowser } : null };
-    try {
-      await client.setSettings({ ...editor.settings, ...settings });
-      editor.receive(settings);
-    } catch { message = t('playlistFailed'); }
-  }
-  $('playlistRefresh').disabled = false;
-  renderPlaylists();
-  $('playlistStatus').textContent = message;
-}
-
-$('playlistRefresh').addEventListener('click', () => {
-  if (!connectedToHost || !playlistActions.has(controlKey) || $('playlistRefresh').disabled) return;
-  $('playlistRefresh').disabled = true;
-  $('playlistStatus').textContent = t('playlistLoading');
-  playlistTimeout = setTimeout(() => receivePlaylists({ ok: false }), 8000);
-  void requestConnection('playlist-options');
-});
-// Keep the native selector and SDPI checkboxes on the same settings snapshot
-// even before Stream Deck echoes the new destination.
-const [, saveDestination] = SDPIComponents.useSettings('playlistDestination', null, 0);
-$('playlistDestination').addEventListener('change', async () => {
-  const value = $('playlistDestination').value;
-  const row = playlistChoices.find(item => JSON.stringify([playlistBrowser, item.id]) === value);
-  if (value && !row) return;
-  const playlistDestination = row ? { id: row.id, name: row.name, browser: playlistBrowser } : null;
-  try {
-    if (controlKey === 'playlistdial') await client.setSettings({ ...editor.settings, playlistDestination });
-    else await saveDestination(playlistDestination);
-    editor.receive({ playlistDestination });
-    showMembership();
-  } catch {
-    renderPlaylists();
-    $('playlistStatus').textContent = t('playlistFailed');
-  }
-});
 let controlKey = '';
 const connectionSection = $('connectionSection');
 const connectionEnd = connectionSection.nextElementSibling;
@@ -148,6 +35,8 @@ const editor = createVolumeEditor({
 });
 
 const t = key => strings[language][key];
+const playlists = MusicDeckPlaylistEditor.create({ element: $, translate: t, request: requestConnection,
+  editor, sdpi: SDPIComponents });
 const linkedArtwork = MusicDeckLinkedArtworkEditor.create({ element: $, request: requestConnection, translate: t });
 function setLabel(id, value) {
   const element = $(id);
@@ -159,16 +48,7 @@ function setLabel(id, value) {
 function localize() {
   document.documentElement.lang = MusicDeckLanguage.html(language);
   document.title = `Music Deck Bridge – ${t('settingsTitle')}`;
-  const playlistLabel = t(controlKey === 'playlistdial' ? 'playlistStart' : 'playlistRow');
-  setLabel('playlistRow', playlistLabel);
-  $('playlistDestination').setAttribute('aria-label', playlistLabel);
-  $('playlistRefresh').textContent = t('playlistRefresh');
-  setLabel('playlistToggle', t('playlistToggle'));
-  setLabel('playlistManageTab', t('playlistManageTab'));
-  setLabel('playlistSwitchTab', t('playlistSwitchTab'));
-  setLabel('playlistRestoreWindow', t('playlistRestoreWindow'));
-  setLabel('playlistAutoCheck', t('playlistAutoCheck'));
-  $('playlistCheck').textContent = t('playlistCheck');
+  playlists.localize(controlKey, setLabel);
   setLabel('keyDisplayRow', t('keyDisplay'));
   $('optKeyIcon').textContent = t('keyDisplayIcon');
   $('optKeyArtwork').textContent = t('dialArtwork');
@@ -460,9 +340,7 @@ function commandLabel(payload, browser, queueError, error) {
   return `${t('commandFailed')} ${hint} (${error})`;
 }
 function showConnection(payload) {
-  const check = payload.playlistMembership;
-  const preset = editor.settings.playlistDestination;
-  showMembership(check && check.id === preset?.id && check.browser === preset?.browser ? check.status : undefined);
+  playlists.receiveMembership(payload.playlistMembership);
   const browser = pairedBrowser(payload);
   const switched = browser && browser !== pairedBrowser(currentStatus);
   currentStatus = payload;
@@ -501,7 +379,7 @@ async function requestConnection(type='get-connection', fields = {}) {
 }
 client.sendToPropertyInspector.subscribe(msg => {
   if (msg.payload?.type === 'store-result' && !msg.payload.ok) storeFailed(msg.payload.browser);
-  if (msg.payload?.type === 'playlist-options' && playlistActions.has(controlKey)) void receivePlaylists(msg.payload);
+  if (msg.payload?.type === 'playlist-options') void playlists.receiveOptions(msg.payload);
   if (msg.payload?.type === 'connection') {
     showConnection(msg.payload);
     linkedArtwork.receive(msg.payload);
@@ -518,12 +396,15 @@ client.sendToPropertyInspector.subscribe(msg => {
     $('portStatus').dataset.hasResult = 'true';
   }
 });
+function receiveSettings(settings) {
+  editor.receive(settings);
+  const current = editor.settings;
+  updateVolumeFeedbackOptions(current.volumeShowValue !== false);
+  updateArtworkOptions(current.dialDisplay || 'info', current.artworkShowTitle === true, current.artworkShowArtist === true);
+}
 client.didReceiveSettings.subscribe(msg => {
-  // Native range is manually synchronized; sdpi-select persists titleMode/dialDisplay.
-  editor.receive(msg.payload?.settings);
-  if (playlistActions.has(controlKey)) renderPlaylists();
-  updateVolumeFeedbackOptions(editor.settings.volumeShowValue !== false);
-  updateArtworkOptions(editor.settings.dialDisplay || 'info', editor.settings.artworkShowTitle === true, editor.settings.artworkShowArtist === true);
+  receiveSettings(msg.payload?.settings);
+  playlists.render();
   updateKeyArtworkOptions(msg.payload?.settings || {});
 });
 $('installExtension').addEventListener('click', async () => {
@@ -565,9 +446,7 @@ void (async () => {
   try {
     const { info, actionInfo } = await client.getConnectionInfo();
     connectedToHost = true;
-    editor.receive(actionInfo?.payload?.settings || {});
-    updateVolumeFeedbackOptions(editor.settings.volumeShowValue !== false);
-    updateArtworkOptions(editor.settings.dialDisplay || 'info', editor.settings.artworkShowTitle === true, editor.settings.artworkShowArtist === true);
+    receiveSettings(actionInfo?.payload?.settings || {});
     language = MusicDeckLanguage.resolve(info?.application?.language);
     const action = actionInfo?.action || '';
     volumeKey = action.endsWith('.volumeup') || action.endsWith('.volumedown');
@@ -579,11 +458,7 @@ void (async () => {
     }
     queueKey = action.endsWith('.repeat') ? 'repeat' : action.endsWith('.shuffle') ? 'shuffle' : '';
     localize();
-    if (playlistActions.has(controlKey)) {
-      document.body.insertBefore($('playlistSection'), $('keyArtworkSection'));
-      $('playlistSection').classList.remove('hidden');
-      renderPlaylists();
-    }
+    playlists.mount(controlKey);
     if (action && !['volume', 'trackdial', 'playlistdial'].includes(action.split('.').pop())) $('keyArtworkSection').classList.remove('hidden');
     if (action.endsWith('.trackdial')) $('dialSection').classList.remove('hidden');
     if (volumeKey || action.endsWith('.volume')) $('volumeSection').classList.remove('hidden');
