@@ -78,7 +78,21 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
     const browseEndpoint = { browseId: 'VL' + id, browseEndpointContextSupportedConfigs: {
       browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_PLAYLIST' },
     } };
-    if (!navigate({ browseEndpoint }) || !await waitFor(() => atPlaylist(id) || undefined)) return false;
+    if (!navigate({ browseEndpoint })) return false;
+    // Opening the destination folds the expanded player back into its
+    // transport bar. Wait for the same movie in the same layout before
+    // binding to the bar. No row is considered during this transition.
+    if (task.bar?.id === 'main-panel' && !request.toggle) {
+      const layout = task.bar.closest('ytmusic-app-layout');
+      const bar = await waitFor(() => {
+        const current = readPlayer('state');
+        if (!layout || current.api !== task.api || current.videoId !== request.videoId) return null;
+        if (!atPlaylist(id) || !current.bar) return;
+        return current.bar.closest('ytmusic-app-layout') === layout ? current.bar : null;
+      }, { navigating: true });
+      if (!bar) return false;
+      task.bar = bar;
+    } else if (!await waitFor(() => atPlaylist(id) || undefined)) return false;
   }
   let last;
   const target = await waitFor(() => {

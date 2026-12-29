@@ -2248,6 +2248,67 @@ test('compact playlist controls recognize the mirrored player and only its curre
   assert.deepEqual(await page.evaluate(() => presses), []);
 });
 
+test('expanded mobile player uses its own confirmed song and menu when both bars are folded', async t => {
+  const { page, width } = await openPlayer(t);
+  await width(500);
+  await page.evaluate(installPlaylist);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/watch?v=' + song);
+    document.querySelector('ytmusic-player-bar').remove();
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-app-layout id="layout">
+      <ytmusic-player-page><div id="main-panel">
+        <div id="movie_player"></div>
+        <div class="content-info-wrapper"><yt-formatted-string class="title" id="label">Song</yt-formatted-string></div>
+        <ytmusic-menu-renderer class="context-menu-button"><button id="options">Menu</button></ytmusic-menu-renderer>
+        <ytmusic-menu-renderer class="menu"><button id="unrelated">Queue menu</button></ytmusic-menu-renderer>
+      </div></ytmusic-player-page></ytmusic-app-layout>`);
+    movie_player.getVideoData = () => ({ video_id: song, title: 'Song' });
+    delete bar.playerApi;
+    movie_player.getPlayerState = () => 2;
+    bar.style.visibility = 'hidden';
+    bar.setAttribute('is-mweb-player-bar-modernization-enabled', '');
+    const top = bar.cloneNode(true);
+    top.id = 'top-player-bar';
+    layout.append(bar);
+    layout.querySelector('ytmusic-player-page').prepend(top);
+    window.endpoint = { videoId: song };
+    options.parentElement.data = { items: [{ menuNavigationItemRenderer: {
+      navigationEndpoint: { addToPlaylistEndpoint: endpoint },
+    } }] };
+    unrelated.onclick = () => presses.push('queue');
+    options.onclick = () => { saveMenu.hidden = false; layout.inert = true; };
+    picker.querySelector('button').onclick = () => { picker.hidden = true; layout.inert = false; };
+  });
+  const send = (phase = 'prepare', mode = 'save') => page.evaluate(([phase, mode]) => run({
+    type: 'playlist', mode, phase, nonce: 'narrow', id: 'PL_first', videoId: 'aaaaaaaaaaa',
+    dispatchBy: Date.now() + 1500, deferResult: true,
+  }), [phase, mode]);
+  assert.equal((await page.evaluate(() => read())).trackConfirmed, true);
+  assert.equal((await send('prepare', 'list')).status, 'list');
+  assert.equal((await send()).status, 'ready');
+  assert.equal((await page.evaluate(() => read())).trackConfirmed, true);
+  await page.evaluate(() => { label.textContent = 'Another song'; });
+  assert.equal((await send('commit')).ok, false);
+  await page.evaluate(() => { label.textContent = 'Song'; endpoint.videoId = 'bbbbbbbbbbb'; });
+  assert.equal((await send()).ok, false);
+  await page.evaluate(() => { endpoint.videoId = song; history.replaceState(null, '', '/watch?v=bbbbbbbbbbb'); });
+  assert.equal((await send()).ok, false);
+  await page.evaluate(() => { history.replaceState(null, '', '/watch?v=' + song); });
+  assert.equal((await send()).status, 'ready');
+  assert.equal((await send('commit')).status, 'sent');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    layout.inert = false;
+    musicApp.addEventListener('yt-navigate', () => setTimeout(() => {
+      bar.style.visibility = 'visible';
+    }, 50));
+  });
+  assert.equal((await send('prepare', 'remove')).status, 'ready');
+  assert.equal((await send('commit', 'remove')).status, 'sent');
+  assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
+});
+
 test('playlist preparation follows staged rendering despite throttled timers and an inert backdrop', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);

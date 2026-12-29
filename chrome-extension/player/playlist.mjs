@@ -1,5 +1,5 @@
-import { chooseControl, usable } from './dom.mjs';
-import { currentVideo, containsTrack, inspectToggle, expectPlaylistChange,
+import { chooseControl, resolveBar, usable } from './dom.mjs';
+import { currentVideo, containsTrack, expandedPanel, expandedTitle, inspectToggle, expectPlaylistChange,
   menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
@@ -71,17 +71,27 @@ export function playlistObservation(task = globalThis[pending]) {
   if (state.api === task.api) return state;
 }
 
+function playlistPlayer() {
+  const scope = resolveBar();
+  return readPlayer('state', undefined, { bar: scope.bar || expandedPanel(scope) });
+}
+
 // The worker revalidates the source player before committing a removal
 // in another tab. That tab's own player may be paused on a different song.
 function matches(request, bar, task = window[pending]) {
   if (request.remote && request.toggle && request.mode === 'remove') {
     return pageNow(request.pageClock) < request.dispatchBy;
   }
-  let state = readPlayer('state');
+  let state = playlistPlayer();
   // Never resolve a new target behind a popup. Re-read the exact player
   // captured while interactive, including its API identity and live song.
   if (!state.bar && bar && task?.nonce === request.nonce && task.bar === bar) state = playlistObservation(task) || state;
   const watch = new URLSearchParams(location.search).get('v');
+  if (task?.nonce === request.nonce && state.api !== task.api) return false;
+  if (bar?.id === 'main-panel') {
+    if (watch !== request.videoId || state.api !== bar.querySelector('#movie_player') ||
+        !state.videoTitle || expandedTitle(bar, task?.layout) !== state.videoTitle) return false;
+  }
   return state.bar === bar && state.apiReady && state.playable && currentVideo(state) === request.videoId &&
     (!watch || watch === request.videoId) && pageNow(request.pageClock) < request.dispatchBy;
 }
@@ -108,7 +118,7 @@ export async function playlistAction(request) {
     return { ok: true };
   }
   if (mode === 'membership') {
-    const bar = previous?.nonce === nonce ? previous.bar : readPlayer('state').bar;
+    const bar = previous?.nonce === nonce ? previous.bar : playlistPlayer().bar;
     return bar && matches(request, bar) ? { ok: true } : changed;
   }
   if (phase === 'commit' || phase === 'cancel') {
@@ -145,7 +155,7 @@ export async function playlistAction(request) {
     return status === 'failed' ? failure : { ok: true, status };
   }
   if (phase !== 'prepare' || previous || menus().length || choosers().length) return failure;
-  const { bar, api } = readPlayer('state');
+  const { bar, api } = playlistPlayer();
   if ((!bar && !request.remote) || !matches(request, bar)) return changed;
   const task = { nonce, bar, api, id, videoId, mode, toggle: request.toggle, remote: request.remote };
   const controller = new AbortController();
@@ -162,10 +172,11 @@ export async function playlistAction(request) {
     window.addEventListener(event, e => { if (e.isTrusted) task.interrupted = true; },
       { capture: true, signal: controller.signal });
   }
-  const valid = () => !task.interrupted && window[pending] === task && matches(request, bar);
+  const active = () => !task.interrupted && window[pending] === task && pageNow(request.pageClock) < request.dispatchBy;
+  const valid = () => active() && matches(request, task.bar);
   const stopped = () => pageNow(request.pageClock) >= request.dispatchBy ? timeout : changed;
-  async function waitFor(find) {
-    while (valid()) {
+  async function waitFor(find, { navigating = false } = {}) {
+    while (navigating ? active() : valid()) {
       const result = find();
       if (result !== undefined) return result;
       await waitForRender();

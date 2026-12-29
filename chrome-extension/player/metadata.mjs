@@ -3,7 +3,7 @@ import { resolveBar, activeBar, controlDiagnostic, mediaFor, volumeControlTarget
   isVolumeSlider, displayedVolume, songLabels } from './dom.mjs';
 import { readRatings, ratingSnapshot, observeRating, dislikedBeforeSkip } from './rating-controls.mjs';
 import { createArtworkReader } from './artwork.mjs';
-import { readable, visible } from './playlist-inspection.mjs';
+import { expandedPanel, expandedTitle, readable, visible } from './playlist-inspection.mjs';
 
 // A document owns one playlist selection. The first list may arrive
 // after startup. Once a known list is lost or replaced, even returning
@@ -47,9 +47,10 @@ export function create({ document, window, location, navigator }) {
   // Only status publication needs artwork, slider and media details.
   // A command reads its target and, for a rating, the current button state.
   function track(bar = activeBar()) {
-    const { title, artist } = songLabels(bar);
+    const labels = songLabels(bar);
+    const title = bar?.id === 'main-panel' ? expandedTitle(bar, bar.closest('ytmusic-app-layout[inert]')) : labels.title;
     const meta = mediaMetadata();
-    return { title: title || meta?.title || '', artist: artist || meta?.artist || '',
+    return { title: title || meta?.title || '', artist: labels.artist || meta?.artist || '',
       trackConfirmed: Boolean(title), trackId: new URL(location.href).searchParams.get('v') || '' };
   }
   function ratingInput(kind) {
@@ -65,7 +66,9 @@ export function create({ document, window, location, navigator }) {
     // reading labels from the original bar, never its inactive controls.
     const layout = !scope.eligible && lastBar?.closest?.('ytmusic-app-layout[inert]');
     if (!layout || !readable(lastBar, layout) ||
-        !visible(document, 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer').length) lastBar = bar;
+        !visible(document, 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer').length) {
+      lastBar = bar || expandedPanel(scope);
+    }
     const el = media(lastBar);
     return {
       pageId: window.__MUSIC_DECK_BRIDGE_PAGE__,

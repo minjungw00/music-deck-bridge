@@ -23,6 +23,25 @@ export function visible(root, selector, backdrop) {
 }
 
 export const model = element => element.polymerController?.data ?? element.data;
+
+// Expanding the mobile player changes /playlist to /watch and hides both
+// transport bars. Only the main panel owns the song, never the queue below.
+export function expandedPanel({ eligible, all }) {
+  if (eligible || !all?.length || location.pathname !== '/watch' ||
+      !all.every(bar => bar.matches?.('ytmusic-player-bar[is-mweb-player-bar-modernization-enabled]') &&
+        getComputedStyle(bar).visibility === 'hidden')) return;
+  const movies = document.querySelectorAll('#movie_player');
+  const panel = movies.length === 1 && movies[0].closest('ytmusic-player-page #main-panel');
+  const layout = panel && panel.closest('ytmusic-app-layout');
+  if (!layout || !all.every(bar => layout.contains(bar)) || !readable(panel)) return;
+  if (expandedTitle(panel)) return panel;
+}
+
+export function expandedTitle(panel, backdrop) {
+  const labels = visible(panel, '.content-info-wrapper > .title', backdrop);
+  if (labels.length === 1) return labels[0].textContent.replace(/\s+/g, ' ').trim();
+}
+
 const validId = value => typeof value === 'string' && /^[\w-]{1,180}$/.test(value);
 
 function label(item) {
@@ -37,14 +56,16 @@ export function currentVideo(state) {
 }
 
 export function playlistMenu(bar, videoId) {
-  const direct = chooseControl([...(bar?.querySelectorAll('ytmusic-menu-renderer.menu button, .menu[role="button"]') || [])]);
-  if (!videoId || !['hidden', 'missing'].includes(direct.status) || !compactClassic(bar)) return direct;
+  const expanded = bar?.id === 'main-panel';
+  const buttonsInBar = !expanded && bar?.querySelectorAll('ytmusic-menu-renderer.menu button, .menu[role="button"]');
+  const direct = chooseControl([...(buttonsInBar || [])]);
+  if (!videoId || !['hidden', 'missing'].includes(direct.status) || (!expanded && !compactClassic(bar))) return direct;
   const layout = bar.closest('ytmusic-app-layout');
   // The full mobile player exposes a separate menu next to the cover.
   // The queue below it also has menus, sometimes for this very same song.
   if (!layout) return direct;
   const panels = visible(layout, 'ytmusic-player-page #main-panel > ytmusic-menu-renderer.context-menu-button');
-  if (panels.length > 1) return direct;
+  if (panels.length > 1 || (expanded && panels[0]?.parentElement !== bar)) return direct;
   const folded = bar.querySelectorAll('.middle-controls-buttons > ytmusic-menu-renderer.menu');
   const menu = panels[0] || (folded.length === 1 && folded[0]);
   if (!menu) return direct;
@@ -311,8 +332,10 @@ export function inspectMembership({ id, videoId, revision }) {
   return status;
 }
 
-export function inspectPlaylist({ bar, ambiguous }, state) {
-  const videoId = currentVideo(state);
+export function inspectPlaylist(scope, state) {
+  const { ambiguous } = scope;
+  const bar = scope.bar || expandedPanel(scope);
+  const videoId = currentVideo({ ...state, bar });
   const menuButton = ambiguous ? 'ambiguous' : playlistMenu(bar, videoId).status;
   const menus = visible(document, 'ytmusic-menu-popup-renderer');
   const dialogs = visible(document, 'ytmusic-add-to-playlist-renderer');
