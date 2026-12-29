@@ -8,7 +8,7 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 | --- | --- | --- |
 | [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `44e3fff` separate Add and Remove keys updated the toggle and automatic indicators together. A stale list blocked toggling. Repeating Add left one song. | Windows Virtual Stream Deck, signed-in Chrome PWA and a separate list tab. The minimized and narrow window checks used `7fd5053`. |
 | [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
-| [Playlist keys in Edge and Firefox](#december-29-edge-and-firefox-playlist-keys) | On `75e7fa6` both browsers added and removed a song after a separate playlist window refreshed. Firefox still had menu timeouts with the source completely covered. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
+| [Playlist keys in Edge and Firefox](#separate-playlist-windows-and-firefox-menu-visibility) | Both browsers edited the list after a separate window refreshed on `75e7fa6`. On `c863d55` uncovering Firefox within the deadline allowed the edit. A timeout left no delayed menu in the tested cases. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
 | [Playlist dial](#december-29-edge-and-firefox-playlist-keys) | The maintainer confirmed rotation changed selection without playback and pressing played the selected list. | Physical Stream Deck + with Chrome. [Automated coverage](#december-29-playlist-feedback) also covers playback with the Music tab closed. |
 | [Playlist saving](#december-29-signed-in-playlist-toggle) | Music blocked a repeat through the same player menu. On `3fd308d`, Add restored a removed song across two windows and another press left one entry. | Signed-in Windows Chrome. An [earlier mixed-menu trial](#december-28-playlist-saving) produced two entries for the same video. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
@@ -74,7 +74,18 @@ Windows UI Automation pressed the Virtual Stream Deck keys on `75e7fa6`. A separ
 | Firefox, paused at six seconds, source partially visible | Add and Remove worked with the second window in front. Removal from Music home also restored zero after navigating to the destination. |
 | Firefox, source completely covered | Add timed out with zero songs. A separate Remove from home reached the correct row and edit action but timed out waiting for the menu. The list still held one song. Uncovering the window exposed the delayed menu. After dismissing it and returning home, the partially visible trial succeeded. Removal with the list already open also succeeded once while covered. |
 
-These observations explain a menu timeout but do not establish the cause of the earlier `player-rejected`. No automatic retry or window focus change was added. The test list ended empty. The diagnostic extension, temporary windows and virtual profile were removed. The original Deck profiles, Chrome target and minimized Firefox home player paused at six seconds were restored. After backups and reloads, all 338 packaged files across the plugin and three extensions matched `75e7fa6`. Firefox still uses the temporary installation. Chrome playlist edits were not repeated on this build.
+These observations explain a menu timeout but do not establish the cause of the earlier `player-rejected`. The diagnostic extension was removed. All 338 installed files matched `75e7fa6`. Chrome playlist edits were not repeated on this build.
+
+On `c863d55` the extension waits for the selected Firefox tab to become visible before starting an edit. The existing nine-second dispatch limit still applies. Windows UI Automation covered the paused Music home window with a separate private playlist window. Each trial used one Virtual Stream Deck press and a fresh reload of the separate window.
+
+| Key | Fully covered for 11.2 seconds | Uncovered after about 2.25 seconds |
+| --- | --- | --- |
+| Add | Timed out. Zero songs and no late menu. | Music confirmed the save. One song. |
+| Remove | Timed out. One song, no navigation to the playlist and no late removal menu. | Music opened the playlist and both windows showed zero songs. |
+
+The test moved the covering window. The bridge did not focus another window or retry an edit. This check covered an active Firefox tab already obscured at dispatch. It did not cover hiding a window after a menu starts opening. The 778 Node tests, nine focused Chromium runtime tests and 19 Firefox page fixtures passed. The signed-in check used Firefox only on this revision.
+
+Both runs ended with an empty test list, the original Deck profiles, Chrome target and minimized Firefox home player paused at six seconds. Temporary test windows and profiles were removed. The three changed extension files were backed up before the last update. All 338 installed files matched `c863d55` after reload. Firefox still uses the temporary installation.
 
 ### December 29 signed-in playlist toggle
 
