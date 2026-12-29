@@ -310,14 +310,14 @@
       const timing = budget.deadlines(deadline, binding.pageTicks);
       const target = frame.documentId ? { tabId, documentIds: [frame.documentId] } : { tabId, frameIds: [0] };
       async function invoke(request) {
-        // Only the post-click stale-list guard can outlive dispatch.
-        const dispatchBy = request.mode === 'toggle' && request.phase === 'edited' ? timing.expiresAt : timing.dispatchBy;
+        // Post-click reads and the stale-list guard cannot trigger a write.
+        const dispatchBy = ['edited', 'result'].includes(request.phase) ? timing.expiresAt : timing.dispatchBy;
         const [response] = await chrome.scripting.executeScript({ target, world: 'MAIN',
           func: root.MusicDeckPageControls.playerPlayback,
           args: [{ ...request, originTime: binding.originTime, ...timing, dispatchBy }] });
         return response?.result;
       }
-      return { tabId, pageId: binding.pageId, timing, invoke };
+      return { tabId, pageId: binding.pageId, timing, invoke, remaining: () => budget.expiresAt - budget.current() };
     }
 
     // A minimized Music window can defer opening a menu until restoration.
@@ -396,9 +396,17 @@
         if (!verdict || change?.interrupted) return { ok: false, reason: 'player-changed' };
         membershipRevision = undefined;
         committed = true;
-        const result = invoke('commit');
+        const pendingClick = page.invoke({ ...request, phase: 'commit', deferResult: true });
         onAccepted();
-        return await result;
+        const click = await pendingClick;
+        if (!click?.ok || click.status !== 'sent') return click;
+        // A page timer can stall after the site receives the click. Reserve
+        // time for cleanup and the ACK, and never dispatch a second edit.
+        const limit = Math.max(0, Math.min(1900, page.remaining() - 800));
+        const status = await Promise.race([invoke('result').catch(() => null), wait(limit)]);
+        if (status === 'failed') return { ok: false, reason: 'player-rejected' };
+        const confirmed = request.mode === 'remove' ? status === 'removed' : ['saved', 'exists'].includes(status);
+        return { ok: true, status: confirmed ? status : 'requested' };
       } finally {
         if (prepared?.status === 'ready' && !committed) await invoke('cancel').catch(() => {});
         if (change) await restoreSelection(change);
@@ -453,7 +461,7 @@
       // change its receipt or trigger a second click.
       const guard = list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
       await Promise.race([guard, wait(250)]);
-      if (options.manageTab === true && tabId !== player.tabId && result.status !== 'requested') {
+      if (options.manageTab === true && tabId !== player.tabId) {
         void refreshManagedList(tabId, request, status).catch(() => {});
       }
       return result;

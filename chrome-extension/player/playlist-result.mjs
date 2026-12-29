@@ -40,55 +40,70 @@ function classify(message, destination, mode) {
 
 // The site can reuse a toast or insert one synchronously during the click.
 // Keep the text in the page. Only a bounded result code crosses the bridge.
+const receipt = Symbol.for('music-deck-bridge.playlist-receipt');
+
+export function takeEditResult({ nonce, id, mode, videoId }) {
+  const saved = window[receipt];
+  if (!saved || saved.nonce !== nonce || saved.id !== id || saved.mode !== mode || saved.videoId !== videoId) return;
+  delete window[receipt];
+  return saved.result;
+}
+
 export function editAndObserve(choice, request) {
   const before = notifications();
   const now = () => pageNow(request.pageClock);
   const end = Math.min(now() + 1600, (request.expiresAt ?? Infinity) - 300);
   if (now() >= request.dispatchBy) return 'failed';
-  return new Promise(resolve => {
-    const observer = new MutationObserver(records => {
-      // Ignore unrelated player progress and animation changes.
-      if (records.some(record => record.type !== 'attributes' ||
-          record.target.closest('tp-yt-paper-toast, yt-notification-action-renderer, ytmusic-notification-text-renderer'))) check();
-    });
-    const timer = setTimeout(() => finish(observedResult()), Math.max(0, end - now()));
-    // Give Music a chance to reject an optimistic update. A complete
-    // change can then settle removal even if no notification is rendered.
-    const verify = choice.removed && setTimeout(() => {
-      if (observedResult() === 'removed') finish('removed');
-    }, 400);
-    function observedResult() {
-      return choice.removed?.() ? 'removed' : 'requested';
-    }
-    const events = new AbortController();
-    function cleanup() {
-      observer.disconnect();
-      events.abort();
-      clearTimeout(timer);
-      clearTimeout(verify);
-    }
-    function finish(status) {
-      cleanup();
-      resolve(status);
-    }
-    function check() {
-      if (now() >= end) return finish(observedResult());
-      const statuses = new Set();
-      for (const [toast, text] of notifications()) {
-        if (before.get(toast) === text) continue;
-        const status = classify(text, choice.name, request.mode);
-        if (status) statuses.add(status);
-      }
-      if (statuses.size) finish(statuses.size === 1 ? statuses.values().next().value : 'requested');
-    }
-    for (const event of ['pointerdown', 'keydown', 'click']) {
-      window.addEventListener(event, e => { if (e.isTrusted) finish('requested'); },
-        { capture: true, signal: events.signal });
-    }
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true,
-      attributes: true, attributeFilter: ['aria-hidden', 'hidden', 'class'] });
-    try { choice.button.click(); }
-    catch (error) { cleanup(); throw error; }
-    check();
+  let complete;
+  const result = new Promise(resolve => { complete = resolve; });
+  const observer = new MutationObserver(records => {
+    // Ignore unrelated player progress and animation changes.
+    if (records.some(record => record.type !== 'attributes' ||
+        record.target.closest('tp-yt-paper-toast, yt-notification-action-renderer, ytmusic-notification-text-renderer'))) check();
   });
+  const timer = setTimeout(() => finish(observedResult()), Math.max(0, end - now()));
+  // Give Music a chance to reject an optimistic update. A complete
+  // change can then settle removal even if no notification is rendered.
+  const verify = choice.removed && setTimeout(() => {
+    if (observedResult() === 'removed') finish('removed');
+  }, 400);
+  function observedResult() {
+    return choice.removed?.() ? 'removed' : 'requested';
+  }
+  const events = new AbortController();
+  function cleanup() {
+    observer.disconnect();
+    events.abort();
+    clearTimeout(timer);
+    clearTimeout(verify);
+  }
+  function finish(status) {
+    cleanup();
+    complete(status);
+  }
+  function check() {
+    if (now() >= end) return finish(observedResult());
+    const statuses = new Set();
+    for (const [toast, text] of notifications()) {
+      if (before.get(toast) === text) continue;
+      const status = classify(text, choice.name, request.mode);
+      if (status) statuses.add(status);
+    }
+    if (statuses.size) finish(statuses.size === 1 ? statuses.values().next().value : 'requested');
+  }
+  for (const event of ['pointerdown', 'keydown', 'click']) {
+    window.addEventListener(event, e => { if (e.isTrusted) finish('requested'); },
+      { capture: true, signal: events.signal });
+  }
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ['aria-hidden', 'hidden', 'class'] });
+  try { choice.button.click(); }
+  catch (error) { cleanup(); throw error; }
+  check();
+  if (!request.deferResult) return result;
+  // A throttled page may not run its observation timer in time for the
+  // bridge. Acknowledge only after click() returned, then observe separately.
+  const { nonce, id, mode, videoId } = request;
+  window[receipt] = { nonce, id, mode, videoId, result };
+  return 'sent';
 }

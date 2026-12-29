@@ -937,10 +937,25 @@ test('paired playlist key sends one request for a live song through the bundled 
     { id: 'PL_first', name: 'Same title' }, { id: 'PL_second', name: 'Same title' },
   ] });
   assert.deepEqual(await page.evaluate(() => presses), []);
+  // Delay the observation independently of delivery. Even a suspended
+  // notification must leave a receipt for the one already dispatched edit.
+  await worker.evaluate(() => {
+    const execute = chrome.scripting.executeScript.bind(chrome.scripting);
+    globalThis.readResults = 0;
+    chrome.scripting.executeScript = async input => {
+      if (input.args?.[0]?.phase === 'result') {
+        readResults++;
+        chrome.scripting.executeScript = execute;
+        return new Promise(() => {});
+      }
+      return execute(input);
+    };
+  });
   await postEvent('playlist');
   const ack = await until(() => worker.evaluate(() => acknowledgments[1]), 'playlist ACK');
   assert.equal(ack.ok, true, JSON.stringify(ack));
   assert.equal(ack.playlist.status, 'requested');
+  assert.equal(await worker.evaluate(() => readResults), 1);
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
   await page.evaluate(() => {
     rows[1].querySelector('button').addEventListener('click', () => {

@@ -3,7 +3,7 @@ import { currentVideo, containsTrack, inspectToggle, expectPlaylistChange,
   menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
-import { editAndObserve } from './playlist-result.mjs';
+import { editAndObserve, takeEditResult } from './playlist-result.mjs';
 import { playPlaylist, prepareRemoval, removalEvidence, sameRemoval } from './playlist-commands.mjs';
 
 const pending = Symbol.for('music-deck-bridge.playlist');
@@ -95,6 +95,7 @@ export async function playlistAction(request) {
   const previous = window[pending];
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
+  if (phase === 'result' && (mode === 'remove' || mode === 'save')) return takeEditResult(request);
   if (mode === 'remove' && phase === 'waiting') {
     return previous?.nonce === nonce && previous.mode === mode && previous.id === id &&
       previous.videoId === videoId && previous.waitingForMenu && !previous.interrupted && !menus().length;
