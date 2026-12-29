@@ -114,7 +114,7 @@ export async function playlistAction(request) {
     if (phase === 'contains') return containsTrack(id, videoId);
     if (phase === 'inspect') return inspectToggle(id, videoId, previous?.nonce === nonce ? previous.layout : undefined);
     if (phase !== 'edited' || !['present', 'absent'].includes(request.before)) return failure;
-    expectPlaylistChange(id, videoId, request.before);
+    expectPlaylistChange(id, videoId, request.before, request.confirmedSave);
     return { ok: true };
   }
   if (mode === 'membership') {

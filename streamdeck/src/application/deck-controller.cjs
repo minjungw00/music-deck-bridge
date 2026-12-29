@@ -30,9 +30,10 @@ function createDeckController({ displayed, commands, session, ports, players, br
     const selected = destination(item);
     const toggle = kind === 'playlist' && selected?.id && item.settings.playlistToggle === true;
     const mode = toggle ? 'toggle' : playlistModes.get(kind);
-    const target = automatic(item) ? membershipTarget(current(), selected) : undefined;
+    const editing = ['save', 'remove', 'toggle'].includes(mode);
+    const target = editing && selected ? membershipTarget(current(), selected) : undefined;
     const expected = toggle && displayedMembership(item, target);
-    if (['save', 'remove', 'toggle'].includes(mode)) {
+    if (editing) {
       monitor.invalidate(selected);
       for (const other of displayed.values()) {
         if (other.membership && (!selected || sameDestination(other.settings.playlistDestination, selected))) {
@@ -50,7 +51,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
     if (selected && (mode === 'remove' || (toggle && expected === 'present')) && item.settings.playlistSwitchTab === true) {
       playlist.switchTab = true;
     }
-    if (selected && ['save', 'remove', 'toggle'].includes(mode) && item.settings.playlistRestoreWindow === true) {
+    if (selected && editing && item.settings.playlistRestoreWindow === true) {
       playlist.restoreWindow = true;
     }
     item.playlistFeedbackTarget = target;
@@ -62,14 +63,22 @@ function createDeckController({ displayed, commands, session, ports, players, br
       { action: item, playlist, onPlaylist: result => { status = result.status; } }) : false;
     item.playlistBusy = false;
     if (displayed.get(context) !== item) return;
+    const sameTrack = !editing || target === membershipTarget(current(), selected);
     if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected) ||
-        (automatic(item) && item.playlistFeedbackTarget !== membershipTarget(current(), selected))) {
+        (automatic(item) && !sameTrack)) {
       delete item.playlistFeedback;
       onChange();
       return;
     }
-    if (ok && toggle && target) {
+    if (ok && target && sameTrack && (toggle || status === 'saved' || status === 'removed')) {
       monitor.confirm(target, selected, status);
+      // A later edit supersedes the two-second feedback on sibling keys.
+      for (const other of displayed.values()) {
+        if (other !== item && !other.playlistBusy && other.playlistFeedbackTarget === target) {
+          clearTimeout(other.playlistTimer);
+          delete other.playlistFeedback;
+        }
+      }
       if (status === 'present' || status === 'absent') {
         // A mismatch refreshed the key without editing the list.
         delete item.playlistFeedback;

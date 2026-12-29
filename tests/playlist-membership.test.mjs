@@ -123,6 +123,47 @@ test('a checked Add key still saves, gives temporary feedback and forgets it on 
   assert.equal(h.paint().a, 'key');
 });
 
+test('ordinary edits synchronize sibling keys only for the same list and live song', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  h.show('add', 'PL_one', false);
+  h.show('remove', 'PL_one', false, 'playlistremove');
+  h.show('auto', 'PL_one');
+  for (const [key, id] of [['toggle', 'PL_one'], ['other', 'PL_two'], ['third', 'PL_three']]) {
+    h.send(key, 'willAppear', { settings: { playlistToggle: true,
+      playlistDestination: { id, browser: 'chrome', name: 'Same name' } } });
+  }
+  for (const status of ['absent', 'absent', 'present']) {
+    h.paint();
+    await h.calls.at(-1).finish(status);
+  }
+  h.paint();
+  const edit = async (key, status) => {
+    h.send(key, 'keyDown', {}, key === 'remove' ? 'playlistremove' : 'playlist');
+    h.paint();
+    await h.calls.at(-1).finish(status);
+    return h.paint();
+  };
+  assert.equal((await edit('add', 'saved')).toggle, 'saved');
+  assert.equal(h.paint().auto, 'saved');
+  assert.equal(h.paint().other, 'key');
+  assert.equal(h.calls.length, 4);
+  assert.equal((await edit('remove', 'removed')).toggle, 'key');
+  assert.equal(h.paint().auto, 'key');
+  assert.equal(h.paint().third, 'saved');
+  await edit('toggle', 'saved');
+  assert.equal(h.calls.at(-1).expected, 'absent');
+  // A later Remove supersedes the still-visible two-second toggle feedback.
+  assert.equal((await edit('remove', 'removed')).toggle, 'key');
+  t.mock.timers.tick(2100);
+  assert.equal(h.paint().toggle, 'key');
+  assert.equal(h.calls.length, 7);
+  h.send('add', 'keyDown');
+  h.state.trackEpoch = 'new-song';
+  await h.calls.at(-1).finish('saved');
+  assert.equal(h.paint().toggle, 'working');
+});
+
 test('confirmed toggle icons survive transient feedback for one interval, without authorizing another edit', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();

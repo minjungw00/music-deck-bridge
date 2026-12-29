@@ -259,16 +259,17 @@ export function inspectShelf(pageId, videoId, onAligned, backdrop) {
 // pre-click list. Until it catches up or reloads, don't repeat the edit.
 const unsettled = Symbol.for('music-deck-bridge.playlist-edits');
 
-export function expectPlaylistChange(id, videoId, before) {
+export function expectPlaylistChange(id, videoId, before, confirmedSave) {
+  if (location.pathname !== '/playlist' || new URLSearchParams(location.search).get('list') !== id) return;
   if (window[unsettled]?.id !== id) window[unsettled] = { id, songs: new Map() };
-  window[unsettled].songs.set(videoId, before);
+  window[unsettled].songs.set(videoId, { before, confirmedSave });
 }
 
 function membershipStatus(id, videoId, count) {
   const status = count === 0 ? 'absent' : count === 1 ? 'present' : 'duplicate';
   const edits = window[unsettled];
   if (edits?.id === id) {
-    if (edits.songs.get(videoId) === status) return 'unknown';
+    if (edits.songs.get(videoId)?.before === status) return 'unknown';
     edits.songs.delete(videoId);
   }
   return status;
@@ -287,7 +288,15 @@ export function containsTrack(id, videoId, backdrop) {
   const lists = new URLSearchParams(location.search).getAll('list');
   if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return false;
   const shelf = inspectShelf(id, videoId, undefined, backdrop);
-  return shelf?.currentTrackMatches > 0 || shelf?.modelTrackMatches > 0;
+  const edits = window[unsettled];
+  const pending = edits?.id === id && edits.songs.get(videoId);
+  if (shelf?.currentTrackMatches > 0 || shelf?.modelTrackMatches > 0) {
+    if (pending?.before === 'absent' && shelf.coverage === 'aligned') edits.songs.delete(videoId);
+    return true;
+  }
+  // Only a confirmed save can suppress an ordinary Add on stale rows.
+  // A dispatched but unconfirmed click still leaves membership unknown.
+  return pending?.confirmedSave === true;
 }
 
 // Each playlist document keeps at most one verified index. It is only a

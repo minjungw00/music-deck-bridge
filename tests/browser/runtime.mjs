@@ -974,6 +974,82 @@ test('paired playlist key sends one request for a live song through the bundled 
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second', 'PL_second']);
 });
 
+test('ordinary playlist edits protect other keys against stale rows until the destination catches up', async t => {
+  const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(installPlaylist);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="second-subtitle">1 song</span></ytmusic-responsive-header-renderer>`);
+    rows[0].querySelector('button').addEventListener('click', () => {
+      document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
+        <tp-yt-paper-toast class="paper-toast-open"><span id="text">Saved to Same title</span></tp-yt-paper-toast>
+        </yt-notification-action-renderer>`);
+    });
+    api.playVideo();
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await until(() => worker.evaluate(async token => (await post('/status', { token })).player?.trackEpoch, token), 'song');
+  settings.homeTrack = { index: 1, watch: false };
+  const list = await browser.newPage();
+  await list.goto(musicURL + 'playlist?list=PL_first');
+  await list.waitForFunction(() => ready && cued);
+  await list.evaluate(installPlaylistControls);
+  await list.evaluate(() => {
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="second-subtitle" id="total">0 songs</span></ytmusic-responsive-header-renderer>`);
+    const row = trackRow;
+    const contents = shelf.data.contents;
+    window.showSong = present => {
+      total.textContent = present ? '1 song' : '0 songs';
+      shelf.replaceChildren(...(present ? [row] : []));
+      shelf.data.contents = present ? contents : [];
+    };
+    showSong(false);
+  });
+  const playlistDestination = { browser: 'chrome', id: 'PL_first', name: 'Same title' };
+  const send = (context, event, payload = {}) => bridge.post('/__test/event', { token, event: {
+    event, context, action: 'io.github.minjungw00.musicdeckbridge.' + (context === 'remove' ? 'playlistremove' : 'playlist'), payload,
+  } }, { origin });
+  let index = 0;
+  const receipt = async status => {
+    const result = await until(() => worker.evaluate(i => acknowledgments[i], index), 'receipt ' + index);
+    index++;
+    assert.equal(result.playlist?.status, status, JSON.stringify(result));
+    await new Promise(resolve => setTimeout(resolve, 220));
+  };
+  for (const key of ['add', 'remove', 'toggle']) {
+    await send(key, 'willAppear', { settings: { playlistDestination, playlistToggle: key === 'toggle' } });
+  }
+  await receipt('absent');
+  await send('add', 'keyDown');
+  await receipt('saved');
+  await send('toggle', 'keyDown');
+  await receipt('unknown');
+  await send('add', 'keyDown');
+  await receipt('exists');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  await list.evaluate(() => showSong(true));
+  await send('toggle', 'keyDown');
+  await receipt('present');
+  await send('remove', 'keyDown');
+  await receipt('removed');
+  // Remove navigated the player to a second copy. Return to the original
+  // watch URL so only the old tab remains, still showing the removed song.
+  await page.evaluate(url => history.replaceState(null, '', url), watch);
+  await send('toggle', 'keyDown');
+  await receipt('unknown');
+  await list.evaluate(() => showSong(false));
+  await send('toggle', 'keyDown');
+  await receipt('absent');
+  assert.deepEqual(await page.evaluate(() => [presses, operations]), [['PL_first'], ['browse:VLPL_first', 'remove:set-1']]);
+  assert.deepEqual(await list.evaluate(() => operations), []);
+});
+
 test('paired playlist removal, play key and push-only dial deliver distinct operations', async t => {
   const { browser, bridge, worker, token, watch, origin, selectedTrack } = await createRuntime(t);
   const page = await browser.newPage();

@@ -436,6 +436,23 @@
         await playlistTab(request.id) === tabId;
     }
 
+    // A separate Add can leave a list tab stale. Remove can navigate the
+    // player to the destination while an older copy remains in another tab.
+    // Mark every loaded copy without activating or refreshing user tabs.
+    async function guardEdit(player, request, result, budget, deadline, list) {
+      const before = request.mode === 'remove' ? 'present' : 'absent';
+      const mark = page => page?.invoke({ ...request, mode: 'toggle', phase: 'edited', before,
+        confirmedSave: result.status === 'saved' || result.status === 'exists' });
+      async function guard() {
+        if (list) return mark(list);
+        const tabs = await playlistTabs(request.id);
+        await Promise.allSettled((tabs || []).filter(tab => !tab.discarded && !tab.frozen && tab.status === 'complete')
+          .map(async tab => mark(tab.id === player.tabId ? player : await playlistPage(tab.id, budget, deadline))));
+      }
+      // Losing a tab after delivery must not change or delay its receipt.
+      await Promise.race([guard().catch(() => {}), wait(250)]);
+    }
+
     // Decide once from a fresh scan. A changed list or song cancels the
     // prepared edit instead of reversing it or retrying a click.
     async function togglePlaylist(player, request, budget, deadline, allowed, onAccepted, options) {
@@ -470,10 +487,7 @@
       const valid = remove ? ['removed', 'requested'] : ['saved', 'exists', 'requested'];
       if (result?.ok === false) return result;
       if (!result?.ok || !valid.includes(result.status)) return { ok: false, reason: 'delivery-uncertain' };
-      // The edit has already been sent. Losing the tab now must not
-      // change its receipt or trigger a second click.
-      const guard = list.invoke({ ...request, phase: 'edited', before: status }).catch(() => {});
-      await Promise.race([guard, wait(250)]);
+      await guardEdit(player, edit, result, budget, deadline, list);
       if (options.manageTab === true && tabId !== player.tabId) {
         void refreshManagedList(tabId, request, status).catch(() => {});
       }
@@ -566,6 +580,7 @@
           mode === 'play' && ['playing', 'requested'].includes(result.status) ||
           mode === 'remove' && ['removed', 'requested'].includes(result.status) ||
           mode === 'save' && ['requested', 'saved', 'exists'].includes(result.status)) {
+        if (mode === 'save' || mode === 'remove') await guardEdit(player, request, result, budget, deadline);
         // Earlier development plugins only accept requested and exists.
         const legacy = command.playlist.reportResult !== true && result.status === 'saved';
         diagnostic.playlist = { status: legacy ? 'requested' : result.status };
