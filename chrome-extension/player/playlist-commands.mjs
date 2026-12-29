@@ -1,5 +1,5 @@
 import { chooseControl, usable } from './dom.mjs';
-import { inspectShelf, model, visible } from './playlist-inspection.mjs';
+import { awaitingSavedRow, inspectShelf, model, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 
@@ -74,7 +74,14 @@ function removalControl(menu, request, setId) {
 
 export async function prepareRemoval(task, request, waitFor, menus, valid) {
   const { id } = request;
-  if (!atPlaylist(id)) {
+  // Music can update the count after a save but leave the open list empty.
+  // Reopen that destination once via in-app navigation, never reload the
+  // player or repeat the edit. Ambiguous rows still stop preparation.
+  const reopen = !request.toggle && atPlaylist(id) && awaitingSavedRow(request);
+  const existing = reopen && findRow(request);
+  if (existing === null) return false;
+  if (!atPlaylist(id) || (reopen && !existing?.row)) {
+    if (!valid()) return false;
     const browseEndpoint = { browseId: 'VL' + id, browseEndpointContextSupportedConfigs: {
       browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_PLAYLIST' },
     } };
@@ -102,7 +109,7 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
     const { shelf } = found;
     const more = model(shelf).continuations?.length || shelf.querySelector(
       'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation');
-    if (!more) return model(shelf).contents.length ? null : undefined;
+    if (!more) return !reopen && model(shelf).contents.length ? null : undefined;
     const row = [...shelf.querySelectorAll(itemSelector)].at(-1);
     if (row && row !== last) {
       last = row;

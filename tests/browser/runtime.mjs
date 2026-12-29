@@ -1072,15 +1072,29 @@ test('ordinary Add can restore a confirmed removal while another tab still shows
   await receipt('removed');
   // The player navigated to the list. Only its copy catches up.
   await page.evaluate(() => {
+    const row = trackRow;
     shelf.replaceChildren();
     shelf.data.contents = [];
     document.querySelector('.second-subtitle').textContent = '0 songs';
+    // After re-adding, only the header updates until Music reopens the list.
+    rows[0].querySelector('button').addEventListener('click', () => {
+      document.querySelector('.second-subtitle').textContent = '1 song';
+    });
+    musicApp.addEventListener('yt-navigate', () => {
+      row.data.playlistItemData.playlistSetVideoId = edit.actions[0].setVideoId = 'set-2';
+      shelf.data.contents = [{ musicResponsiveListItemRenderer: structuredClone(row.data) }];
+      shelf.append(row);
+    });
   });
   await send('add', 'keyDown');
   await receipt('saved');
   await send('add', 'keyDown');
   await receipt('exists');
   assert.deepEqual(await page.evaluate(() => [presses, operations]), [['PL_first'], ['browse:VLPL_first', 'remove:set-1']]);
+  await send('remove', 'keyDown');
+  await receipt('removed');
+  assert.deepEqual(await page.evaluate(() => operations),
+    ['browse:VLPL_first', 'remove:set-1', 'browse:VLPL_first', 'remove:set-2']);
 });
 
 test('ordinary Add ignores only the confirmed removed entry after leaving the playlist', async t => {

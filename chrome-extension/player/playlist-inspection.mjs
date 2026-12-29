@@ -265,6 +265,11 @@ export function expectPlaylistChange({ id, videoId, before, confirmedSave, remov
   window[unsettled].songs.set(videoId, { before, confirmedSave, removedEntry });
 }
 
+export function awaitingSavedRow({ id, videoId }) {
+  const edits = window[unsettled];
+  return edits?.id === id && edits.songs.get(videoId)?.confirmedSave === true;
+}
+
 function membershipStatus(id, videoId, count) {
   const status = count === 0 ? 'absent' : count === 1 ? 'present' : 'duplicate';
   const edits = window[unsettled];

@@ -2502,6 +2502,26 @@ test('playlist removal requires the same live song, list, row and single edit th
   assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
 });
 
+test('playlist removal reopens a stale list once only after a confirmed save and never guesses a row', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    shelf.replaceChildren();
+    shelf.data.contents = [];
+  });
+  const remove = confirmedSave => page.evaluate(async confirmedSave => {
+    const target = { type: 'playlist', id: 'PL_first', videoId: 'aaaaaaaaaaa', nonce: 'test' };
+    await run({ ...target, mode: 'toggle', phase: 'edited', before: 'absent', confirmedSave, dispatchBy: Date.now() + 800 });
+    return run({ ...target, mode: 'remove', phase: 'prepare', dispatchBy: Date.now() + 500 });
+  }, confirmedSave);
+  assert.equal((await remove(false)).ok, false);
+  assert.deepEqual(await page.evaluate(() => operations), []);
+  assert.equal((await remove(true)).ok, false);
+  assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first']);
+});
+
 test('removal without a toast needs the exact remaining rows on the same complete list', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylistControls);
