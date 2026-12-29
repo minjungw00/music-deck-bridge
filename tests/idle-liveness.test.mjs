@@ -1,4 +1,5 @@
 import test from 'node:test';
+import trackMemory from '../chrome-extension/background/track-memory.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
@@ -72,19 +73,28 @@ test('sync reports the same player used for snapshot observation, with stable pr
   assert.deepEqual(observed, ['first', 'first', 'app', 'app', 'second']);
 });
 
-test('a foreground playlist with no player does not displace a paused song on load or reload', () => {
+test('a foreground playlist with no player does not displace a paused song on load or reload', async () => {
   const players = createPlayerRegistry({ now: () => 100, onChange() {} });
   const paused = { title: 'Song', playerTrackId: 'aaaaaaaaaaa', trackEpoch: 'aa', playing: false };
-  const browsing = { playlistId: 'PL_test', displayOnly: true, queueOnly: true, title: '', playing: false };
+  const memory = trackMemory.create();
+  const observe = (page, track = {}, api = {}) => memory.observe(2, page,
+    { playlistId: 'PL_test', title: '', playing: false, ...track }, memory.begin(), api);
+  const browsing = await observe('first');
+  assert.equal(browsing.queueOnly, undefined);
   const focus = { tabId: 2, observedAt: 1 };
   players.sync('1', paused);
   players.sync('2', browsing, focus);
   assert.equal(players.selected()[0], '1');
   players.remove('2');
-  players.sync('2', browsing, focus);
+  players.sync('2', await observe('reload'), focus);
   assert.equal(players.selected()[0], '1');
   // A tracked change or an actual player in the foreground still wins.
-  players.sync('2', { ...browsing, queueOnly: false }, focus);
+  players.sync('2', await observe('reload', {}, { observedTrackId: 'bbbbbbbbbbb' }), focus);
+  assert.equal(players.selected()[0], '2');
+  players.sync('1', paused, { tabId: 1, observedAt: 2 });
+  assert.equal(players.selected()[0], '1');
+  focus.observedAt = 3;
+  players.sync('2', await observe('reload'), focus);
   assert.equal(players.selected()[0], '2');
   players.sync('2', { ...browsing, playing: true }, focus);
   assert.equal(players.selected()[0], '2');

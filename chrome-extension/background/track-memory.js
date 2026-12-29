@@ -114,7 +114,12 @@
     // At startup a queue can already respond before Music identifies its
     // first song. Its observed modes can be displayed without a restore ID.
     const startup = decision.phase === 'observing' && !decision.candidate.sawApi && !decision.candidate.url;
-    return { ...live, displayOnly: true, rating: null, ...(startup && { queueOnly: true }) };
+    // A playlist opened for browsing can be in front of a paused player.
+    // A lost identity or a pending song in this document must still win focus.
+    const browsing = live.playlistId && decision.phase === 'empty' && decision.startupId === '' &&
+      !decision.candidate.sawApi && !live.title && !live.playing;
+    return { ...live, displayOnly: true, rating: null, ...(startup && { queueOnly: true }),
+      ...(browsing && { browsingPlaylist: true }) };
   }
 
   // Only the extension's isolated world can access this copy. It survives

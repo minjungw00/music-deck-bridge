@@ -29,6 +29,7 @@ function normalizeState(data, timestamp = monotonicNow()) {
     trackId: s.trackId, displayOnly: s.displayOnly, playerTrackId: s.playerTrackId, retainedPlayerId: s.retainedPlayerId, playlistId: s.playlistId });
   return {
     ...identity,
+    ...(identity.displayOnly && identity.playlistId && !identity.title && s.browsingPlaylist === true && { browsingPlaylist: true }),
     ...(identity.displayOnly && s.queueOnly === true && { queueOnly: true }),
     ...(typeof s.playlistEpoch === 'string' && /^[a-f0-9-]{36}$/.test(s.playlistEpoch) && { playlistEpoch: s.playlistEpoch }),
     ...(typeof s.trackEpoch === 'string' && /^[a-f0-9-]{1,36}$/.test(s.trackEpoch) && { trackEpoch: s.trackEpoch }),
@@ -51,13 +52,11 @@ function normalizeState(data, timestamp = monotonicNow()) {
 }
 function selectPlayer(candidates, now = monotonicNow(), foregroundId, previousId) {
   const eligible = [...candidates].filter(([, state]) => now - state.lastSeen < LIVE_MS);
-  // Opening a playlist can publish a queue before the tab has ever had
-  // a song. Keep the current player through that foreground change. A
-  // player losing its identity mid-track does not carry the queueOnly flag.
+  // Keep the active player while another tab is just browsing a list.
   const foreground = candidates.get(foregroundId);
   const previous = candidates.get(previousId);
-  if (foreground?.queueOnly && foreground.playlistId && !foreground.title &&
-      !foreground.playing && !foreground.standalone && previous?.title && now - previous.lastSeen < LIVE_MS) {
+  if (foreground?.browsingPlaylist && !foreground.playing && !foreground.standalone &&
+      previous?.title && now - previous.lastSeen < LIVE_MS) {
     foregroundId = undefined;
   }
   return choosePlayer(eligible, foregroundId, previousId);
