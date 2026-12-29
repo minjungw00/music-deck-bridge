@@ -7,7 +7,14 @@
   <style>
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    :root { --accent: #ff007d; color-scheme: dark; background: #151923; }
+    :root {
+      --accent: #ff007d;
+      --brand-gradient: linear-gradient(180deg, #ff38d1, var(--accent) 44.44%, #d000a4);
+      --button-bg: #252c3c;
+      --button-text: #d5dbe7;
+      color-scheme: dark;
+      background: #151923;
+    }
     /* Size the body for Firefox and cap the root to avoid extra scrollbar space in Chromium. */
     html { --popup-width: 320px; max-width: var(--popup-width); overflow-x: hidden; }
     html::-webkit-scrollbar { width: 6px; background: #151923; }
@@ -20,10 +27,13 @@
     p { margin: 8px 0 12px; color: #bac0ce; }
     button, input { font: inherit; }
     input { width: 100%; padding: 9px; border: 1px solid #636a78; border-radius: 6px; background: #202433; color: white; letter-spacing: .3em; font-size: 16px; }
-    button { min-height: 36px; padding: 8px 10px; background: #d000a4; border: 0; border-radius: 6px; color: white; cursor: pointer; font-weight: 600; line-height: 20px; white-space: nowrap; }
-    button.secondary { background: #414759; }
+    button, .popup-action {
+      min-height: 36px; padding: 8px 10px; border: 0; border-radius: 10px;
+      background: var(--button-bg); color: var(--button-text); cursor: pointer;
+      font-weight: 600; line-height: 20px; white-space: nowrap;
+    }
+    :is(button, .popup-action):hover:not(:disabled) { --button-bg: #353c4a; }
     button:disabled { opacity: .4; cursor: default; }
-    button[aria-pressed="true"] { background: #653054; color: #ffb9ec; }
     input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .port-row { display: flex; gap: 8px; }
     .port-row input { flex: 1; min-width: 0; font-size: 13px; letter-spacing: 0; padding: 8px; }
@@ -37,12 +47,7 @@
     #coverFallback { display: grid; place-items: center; color: #7f899f; }
     #coverFallback svg { width: 30px; height: 30px; }
     .track-text { flex: 1; min-width: 0; }
-    .popup-action {
-      display: block; width: 100%; min-height: 36px; padding: 7px 30px; border: 1px solid transparent;
-      border-radius: 6px; background: #414759; color: white; cursor: pointer; font-weight: 600;
-      line-height: 20px; text-align: center; white-space: normal;
-    }
-    .popup-action:not(:disabled):hover { background: #4c5468; }
+    .popup-action { display: block; width: 100%; padding-inline: 30px; text-align: center; white-space: normal; }
     .companion-actions { display: grid; gap: 8px; }
     .companion-actions .popup-action { display: flex; align-items: center; justify-content: center; gap: 8px; padding-inline: 12px; text-decoration: none; }
     .companion-actions svg { width: 16px; height: 16px; }
@@ -54,7 +59,6 @@
       content: ''; position: absolute; inset-inline-end: 15px; top: 50%; width: 7px; height: 7px;
       border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg);
     }
-    #connectionSettings[open] > #settingsSummary { background: #51304b; border-color: #a45194; color: #ffdaef; }
     #connectionSettings[open] > #settingsSummary::after { transform: translateY(-30%) rotate(225deg); }
     #connectionSettings > .small-hint:first-of-type { margin-top: 10px; }
     #trackTitle { line-height: 1.4; text-wrap: pretty; word-break: keep-all; margin: 0; color: white; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -64,29 +68,42 @@
     .player-controls, .list-header { justify-content: space-between; }
     .song-actions { gap: 12px; margin-top: 4px; }
     .ratings { position: relative; }
-    .ratings::before { content: ''; position: absolute; inset: 4px 0; background: #252c3c; border-radius: 25px; }
     .ratings::after { content: ''; position: absolute; left: 50%; width: 1px; height: 16px; background: #41495b; pointer-events: none; }
     .media-button {
       position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px;
-      border-radius: 50%; padding: 0; background: transparent; color: #d5dbe7;
+      border-radius: 50%; padding: 0; background: transparent;
     }
     .media-button span:not(.sr-only) { display: flex; }
     .media-button svg { stroke-width: 1.85; }
     .media-button:disabled[data-unavailable="false"][aria-busy="false"] { opacity: 1; }
-    .media-button:hover:not(:disabled) { background-color: #ffffff12; }
+    .media-button:where(:hover:enabled) { background-color: #ffffff12; }
     .media-button:active:not(:disabled) svg { transform: scale(.93); }
     .media-button:focus-visible { outline-color: var(--accent); outline-offset: -2px; }
-    .media-button[aria-pressed="true"], #lists[aria-expanded="true"], .membership[data-state="present"] { color: var(--accent); background-color: transparent; }
+    .media-button[aria-pressed="true"], .membership[data-state="present"] { color: var(--accent); }
+    /* Keep the 44px hit targets while painting each half of the 36px pill. */
+    .ratings .media-button { isolation: isolate; background: transparent; }
+    .ratings .media-button::before {
+      content: ''; position: absolute; inset: 4px 0; z-index: -1;
+      border-radius: inherit; background: var(--button-bg);
+    }
+    #like { border-radius: 18px 0 0 18px; }
+    #dislike { border-radius: 0 18px 18px 0; }
     .ratings [aria-pressed="true"] svg { fill: currentColor; }
-    #lists[aria-expanded="true"] { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
+    #connectionSettings[open] > #settingsSummary, #lists[aria-expanded="true"], .playlist-row .confirm {
+      --tint: #151923d4;
+      background: linear-gradient(var(--tint), var(--tint)) padding-box, var(--brand-gradient) border-box;
+      background-color: var(--accent); border: 1px solid transparent; color: white;
+    }
+    #connectionSettings[open] > #settingsSummary:hover, #lists[aria-expanded="true"]:hover, .playlist-row .confirm:hover {
+      --tint: #151923b8;
+    }
+    #connectionSettings[open] > #settingsSummary { padding-block: 7px; }
     #lists svg { width: 23px; height: 23px; }
     #previous, #next { color: #f4f6fb; }
     :is(#previous, #playPause, #next) svg { width: 25px; height: 25px; }
-    #playPause {
-      width: 48px; height: 48px; color: white; outline-offset: 2px;
-      background: linear-gradient(180deg, #ff38d1, #ff007d 44.44%, #d000a4);
-    }
-    #playPause:hover:not(:disabled) { filter: brightness(1.1); }
+    #playPause { width: 48px; height: 48px; color: white; outline-offset: 2px; background: var(--brand-gradient); }
+    #connect { background: linear-gradient(#1519234d, #1519234d), var(--brand-gradient); color: white; }
+    :is(#playPause, #connect):hover:not(:disabled) { filter: brightness(1.1); }
     :is(#repeat, #shuffle)[aria-pressed="false"] { color: #bec7da; }
     :is(#repeat, #shuffle)[aria-pressed="true"]::after {
       content: ''; position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor;
@@ -120,8 +137,6 @@
     .membership:not([data-state="present"]) .present, .membership:not([data-state="absent"]) .absent,
     .membership:not([data-state="unknown"]) .unknown { display: none; }
     .playlist-row .confirm, .playlist-row .cancel { font-size: 12px; white-space: normal; overflow-wrap: anywhere; padding: 4px 6px; max-width: 32%; min-height: 44px; }
-    .playlist-row .confirm { color: #ff9bcf; background: #452538; }
-    .playlist-row .cancel { background: #30384b; color: #ebf0fa; }
     #playlistResult { font-size: 12px; color: #c5cddd; margin: 7px 0 0; line-height: 18px; overflow-wrap: anywhere; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .connection-status { border-top: 1px solid #303747; margin-top: 14px; }
@@ -204,17 +219,17 @@
     <input id="pin" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="000000" aria-describedby="guide" />
     <div class="controls">
       <button id="connect">Connect</button>
-      <button id="refresh" class="secondary">Status</button>
-      <button id="forget" class="secondary" hidden>Unpair</button>
+      <button id="refresh">Status</button>
+      <button id="forget" hidden>Unpair</button>
     </div>
     <label id="portLabel" for="port">Local server port</label>
     <p id="portHint" class="small-hint">Use the same port as Stream Deck. When connected, changing it here also updates the server.</p>
-    <div class="port-row"><input id="port" type="number" min="1024" max="65535" inputmode="numeric" value="17864" aria-describedby="portHint"/><button id="savePort" class="secondary">Apply</button></div>
+    <div class="port-row"><input id="port" type="number" min="1024" max="65535" inputmode="numeric" value="17864" aria-describedby="portHint"/><button id="savePort">Apply</button></div>
   </details>
   <section class="connection-status" aria-labelledby="connectionStatusLabel">
     <div class="status-heading">
       <h2 id="connectionStatusLabel">Stream Deck connection status</h2>
-      <button id="copyDiagnostics" class="secondary">Copy diagnostics</button>
+      <button id="copyDiagnostics">Copy diagnostics</button>
     </div>
     <div id="feedback" role="status" aria-live="polite"></div>
     <div id="status" role="status" aria-live="polite"></div>
