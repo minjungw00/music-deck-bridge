@@ -129,12 +129,12 @@
     <sdpi-item id="playlistToggleRow" class="hidden">
       <sdpi-checkbox id="playlistToggle" setting="playlistToggle" label="Toggle add and remove"></sdpi-checkbox>
     </sdpi-item>
-    <div id="playlistToggleHint" class="hint hidden"></div>
+    <div id="playlistHint" class="hint hidden"></div>
     <sdpi-item id="playlistManageTabRow" class="hidden">
-      <sdpi-checkbox id="playlistManageTab" setting="playlistManageTab" label="Open missing playlist in background and refresh after edits"></sdpi-checkbox>
+      <sdpi-checkbox id="playlistManageTab" setting="playlistManageTab" label="Open and refresh playlist in background"></sdpi-checkbox>
     </sdpi-item>
     <sdpi-item id="playlistSwitchTabRow" class="hidden">
-      <sdpi-checkbox id="playlistSwitchTab" setting="playlistSwitchTab" label="Temporarily switch to the playlist tab if the removal menu won't open"></sdpi-checkbox>
+      <sdpi-checkbox id="playlistSwitchTab" setting="playlistSwitchTab" label="Temporarily switch tabs if needed for removal"></sdpi-checkbox>
     </sdpi-item>
     <sdpi-item id="playlistRestoreWindowRow" class="hidden">
       <sdpi-checkbox id="playlistRestoreWindow" setting="playlistRestoreWindow" label="Restore minimized window for edits"></sdpi-checkbox>
@@ -142,12 +142,10 @@
     <sdpi-item id="playlistAutoRow" class="hidden">
       <sdpi-checkbox id="playlistAutoCheck" setting="playlistAutoCheck" label="Show membership automatically"></sdpi-checkbox>
     </sdpi-item>
-    <div id="playlistAutoHint" class="hint hidden"></div>
     <sdpi-item id="playlistCheckRow" class="hidden">
       <sdpi-button id="playlistCheck">Check current song</sdpi-button>
     </sdpi-item>
     <div class="status" role="status" id="playlistMembership"></div>
-    <div class="hint" id="playlistHint"></div>
     <div class="status" role="status" id="playlistStatus"></div>
   </section>
   <section id="trackSection" class="hidden">

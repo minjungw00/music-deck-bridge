@@ -236,6 +236,9 @@ test('real SDPI components localize their first rendered labels without changing
         const dial = action === 'playlistdial';
         assert.equal(await page.locator('#keyArtworkSection').isVisible(), !dial);
         const destination = page.locator('#playlistDestination');
+        const hints = page.locator('#playlistSection .hint:visible');
+        assert.equal(await hints.count(), 0);
+        assert.equal(await destination.getAttribute('aria-label'), dial ? '시작 목록' : '재생목록');
         const check = page.locator('#playlistCheck');
         const auto = page.locator('#playlistAutoCheck');
         const toggle = page.locator('#playlistToggle');
@@ -265,7 +268,10 @@ test('real SDPI components localize their first rendered labels without changing
         assert.equal(await restoreWindow.isVisible(), ['playlist', 'playlistremove'].includes(action));
         assert.equal(await manageTab.isVisible(), false);
         assert.equal(await auto.isVisible(), action === 'playlist');
+        assert.equal(await hints.count(), action === 'playlist' ? 1 : 0);
         if (action === 'playlist') {
+          const addWarning = await hints.innerText();
+          assert.match(addWarning, /중복/);
           await auto.locator('.checkable-symbol').click({ timeout: 2000 });
           const enabled = () => messages.slice(before).find(m => m.event === 'setSettings' && m.payload.playlistAutoCheck);
           for (let attempt = 0; attempt < 25 && !enabled(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
@@ -275,8 +281,7 @@ test('real SDPI components localize their first rendered labels without changing
           for (let attempt = 0; attempt < 25 && !toggled(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
           assert.deepEqual(toggled()?.payload, { ...enabled().payload, playlistToggle: true });
           assert.equal(await auto.isVisible(), false);
-          assert.equal(await page.locator('#playlistHint').isVisible(), false);
-          assert.equal(await page.locator('#playlistToggleHint').isVisible(), true);
+          assert.match(await hints.innerText(), /✓.*확인 없이/);
           assert.equal(await manageTab.isVisible(), true);
           assert.equal(await switchTab.isVisible(), true);
           assert.equal(await switchTab.evaluate(element => !!element.value), false);
@@ -293,6 +298,7 @@ test('real SDPI components localize their first rendered labels without changing
           assert.equal(await manageTab.isVisible(), false);
           assert.equal(await auto.isVisible(), true);
           assert.equal(await auto.evaluate(element => element.value), true);
+          assert.equal(await hints.innerText(), addWarning);
         }
         if (action === 'playlist' || action === 'playlistremove') {
           await check.click({ timeout: 2000 });

@@ -17,22 +17,21 @@ let playlistChoices = [];
 let playlistBrowser = '';
 let playlistTimeout;
 let membershipTimeout;
-const playlistHints = new Map([['playlist', 'playlistHint'], ['playlistremove', 'playlistRemoveHint'],
-  ['playlistplay', 'playlistPlayHint'], ['playlistdial', 'playlistDialHint']]);
+const playlistActions = new Set(['playlist', 'playlistremove', 'playlistplay', 'playlistdial']);
 
 function showPlaylistMode() {
   const preset = controlKey === 'playlist' && !!editor.settings.playlistDestination?.id;
   const toggle = preset && $('playlistToggle').value === true;
   $('playlistToggleRow').classList.toggle('hidden', !preset);
-  $('playlistToggleHint').classList.toggle('hidden', !preset);
+  const hint = $('playlistHint');
+  const warning = preset ? t(toggle ? 'playlistToggleHint' : 'playlistHint') : '';
+  if (hint.textContent !== warning) hint.textContent = warning;
+  hint.classList.toggle('hidden', !preset);
   $('playlistManageTabRow').classList.toggle('hidden', !toggle);
   const remove = controlKey === 'playlistremove' && !!editor.settings.playlistDestination?.id;
   $('playlistSwitchTabRow').classList.toggle('hidden', !toggle && !remove);
   $('playlistRestoreWindowRow').classList.toggle('hidden', !preset && !remove);
-  $('playlistHint').classList.toggle('hidden', toggle);
-  const auto = preset && !toggle;
-  $('playlistAutoRow').classList.toggle('hidden', !auto);
-  $('playlistAutoHint').classList.toggle('hidden', !auto);
+  $('playlistAutoRow').classList.toggle('hidden', !preset || toggle);
 }
 $('playlistToggle').addEventListener('valuechange', showPlaylistMode);
 
@@ -103,7 +102,7 @@ async function receivePlaylists(payload) {
 }
 
 $('playlistRefresh').addEventListener('click', () => {
-  if (!connectedToHost || !playlistHints.has(controlKey) || $('playlistRefresh').disabled) return;
+  if (!connectedToHost || !playlistActions.has(controlKey) || $('playlistRefresh').disabled) return;
   $('playlistRefresh').disabled = true;
   $('playlistStatus').textContent = t('playlistLoading');
   playlistTimeout = setTimeout(() => receivePlaylists({ ok: false }), 8000);
@@ -160,18 +159,16 @@ function setLabel(id, value) {
 function localize() {
   document.documentElement.lang = MusicDeckLanguage.html(language);
   document.title = `Music Deck Bridge – ${t('settingsTitle')}`;
-  setLabel('playlistRow', t('playlistRow'));
-  $('playlistDestination').setAttribute('aria-label', t('playlistRow'));
+  const playlistLabel = t(controlKey === 'playlistdial' ? 'playlistStart' : 'playlistRow');
+  setLabel('playlistRow', playlistLabel);
+  $('playlistDestination').setAttribute('aria-label', playlistLabel);
   $('playlistRefresh').textContent = t('playlistRefresh');
   setLabel('playlistToggle', t('playlistToggle'));
-  $('playlistToggleHint').textContent = t('playlistToggleHint');
   setLabel('playlistManageTab', t('playlistManageTab'));
   setLabel('playlistSwitchTab', t('playlistSwitchTab'));
   setLabel('playlistRestoreWindow', t('playlistRestoreWindow'));
   setLabel('playlistAutoCheck', t('playlistAutoCheck'));
-  $('playlistAutoHint').textContent = t('playlistAutoHint');
   $('playlistCheck').textContent = t('playlistCheck');
-  $('playlistHint').textContent = t(playlistHints.get(controlKey) || 'playlistHint');
   setLabel('keyDisplayRow', t('keyDisplay'));
   $('optKeyIcon').textContent = t('keyDisplayIcon');
   $('optKeyArtwork').textContent = t('dialArtwork');
@@ -504,7 +501,7 @@ async function requestConnection(type='get-connection', fields = {}) {
 }
 client.sendToPropertyInspector.subscribe(msg => {
   if (msg.payload?.type === 'store-result' && !msg.payload.ok) storeFailed(msg.payload.browser);
-  if (msg.payload?.type === 'playlist-options' && playlistHints.has(controlKey)) void receivePlaylists(msg.payload);
+  if (msg.payload?.type === 'playlist-options' && playlistActions.has(controlKey)) void receivePlaylists(msg.payload);
   if (msg.payload?.type === 'connection') {
     showConnection(msg.payload);
     linkedArtwork.receive(msg.payload);
@@ -524,7 +521,7 @@ client.sendToPropertyInspector.subscribe(msg => {
 client.didReceiveSettings.subscribe(msg => {
   // Native range is manually synchronized; sdpi-select persists titleMode/dialDisplay.
   editor.receive(msg.payload?.settings);
-  if (playlistHints.has(controlKey)) renderPlaylists();
+  if (playlistActions.has(controlKey)) renderPlaylists();
   updateVolumeFeedbackOptions(editor.settings.volumeShowValue !== false);
   updateArtworkOptions(editor.settings.dialDisplay || 'info', editor.settings.artworkShowTitle === true, editor.settings.artworkShowArtist === true);
   updateKeyArtworkOptions(msg.payload?.settings || {});
@@ -582,7 +579,7 @@ void (async () => {
     }
     queueKey = action.endsWith('.repeat') ? 'repeat' : action.endsWith('.shuffle') ? 'shuffle' : '';
     localize();
-    if (playlistHints.has(controlKey)) {
+    if (playlistActions.has(controlKey)) {
       document.body.insertBefore($('playlistSection'), $('keyArtworkSection'));
       $('playlistSection').classList.remove('hidden');
       renderPlaylists();
