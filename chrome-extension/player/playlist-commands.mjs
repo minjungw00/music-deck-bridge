@@ -1,6 +1,6 @@
 import { coveredRemoval } from './playlist-covered.mjs';
 import { chooseControl, usable } from './dom.mjs';
-import { awaitingSavedRow, inspectShelf, model, visible } from './playlist-inspection.mjs';
+import { awaitingSavedRow, inspectShelf, inspectToggle, model, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 
@@ -44,6 +44,35 @@ function browsePlaylist(id) {
   return navigate({ browseEndpoint });
 }
 
+const playlistOverlays = 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer, [role="dialog"]';
+
+// A second toggle can arrive before a separate tab learns about a save.
+// Ask Music for this same list once. A receipt alone never identifies a row.
+export async function readSavedPlaylist({ id, videoId, dispatchBy, pageClock }) {
+  const end = Math.min(dispatchBy, pageNow(pageClock) + 2500);
+  const controller = new AbortController();
+  const { signal } = controller;
+  const stop = () => controller.abort();
+  const ready = () => !signal.aborted && !document.hasFocus() && atPlaylist(id) &&
+    pageNow(pageClock) < end && !visible(document, playlistOverlays).length;
+  if (!ready()) return 'unknown';
+  for (const event of ['pointerdown', 'keydown', 'wheel', 'popstate', 'pagehide']) {
+    window.addEventListener(event, stop, { capture: true, signal });
+  }
+  try {
+    if (!browsePlaylist(id)) return 'unknown';
+    while (ready()) {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      if (!ready()) break;
+      const status = inspectToggle(id, videoId);
+      if (status !== 'unknown') return status;
+    }
+    return 'unknown';
+  } finally {
+    stop();
+  }
+}
+
 // A covered Music window can update the rows and the header independently.
 // Re-read the same playlist once, only in the document that did the edit.
 const refresh = Symbol.for('music-deck-bridge.playlist-refresh');
@@ -66,7 +95,7 @@ export function refreshCoveredPlaylist({ id, videoId, dispatchBy, pageClock }) {
   const timer = setTimeout(() => {
     stop();
     if (!document.hidden || !atPlaylist(id) || pageNow(pageClock) >= dispatchBy ||
-        visible(document, 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer, [role="dialog"]').length) return;
+        visible(document, playlistOverlays).length) return;
     const list = inspectShelf(id, videoId);
     if (list?.coverage === 'partial' && !list.hasContinuation && list.declaredTracks === list.trackRows + 1 &&
         list.modelTracks === list.trackRows && list.currentTrackMatches === 0 && list.modelTrackMatches === 0) {

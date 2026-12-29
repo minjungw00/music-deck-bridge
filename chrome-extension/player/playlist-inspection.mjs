@@ -288,11 +288,16 @@ function membershipStatus(id, videoId, count) {
   return status;
 }
 
-export function inspectToggle(id, videoId, backdrop) {
+export function inspectToggle(id, videoId, backdrop, recoverSave) {
   const lists = new URLSearchParams(location.search).getAll('list');
   if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return 'unknown';
   const shelf = inspectShelf(id, videoId, undefined, backdrop);
-  return shelf?.coverage === 'aligned' ? membershipStatus(id, videoId, shelf.currentTrackMatches) : 'unknown';
+  if (shelf?.coverage !== 'aligned') return 'unknown';
+  const status = membershipStatus(id, videoId, shelf.currentTrackMatches);
+  if (recoverSave && status === 'unknown' && !shelf.currentTrackMatches && awaitingSavedRow({ id, videoId })) {
+    return recoverSave();
+  }
+  return status;
 }
 
 // A single positive match is enough to skip an Add, even in a long

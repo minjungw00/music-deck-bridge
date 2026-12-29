@@ -1043,6 +1043,50 @@ async function ordinaryPlaylistKeys(t) {
   return { browser, page, list, send, receipt, show, returnToPlayer };
 }
 
+test('a second playlist toggle reads the saved row once before removing it without a tab reload', async t => {
+  const { page, list, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  assert.deepEqual(await list.evaluate(() => [total.textContent, operations]), ['0 songs', []]);
+  await list.evaluate(() => {
+    // Headless Chromium can report both documents as focused.
+    document.hasFocus = () => false;
+    musicApp.addEventListener('yt-navigate', () => setTimeout(() => {
+      showSong(true);
+      trackRow.data.playlistItemData.playlistSetVideoId = 'new-entry';
+      shelf.data.contents[0].musicResponsiveListItemRenderer.playlistItemData.playlistSetVideoId = 'new-entry';
+      edit.actions[0].setVideoId = 'new-entry';
+    }, 120), { once: true });
+  });
+  await send('toggle', 'keyDown');
+  await receipt('removed');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  assert.deepEqual(await list.evaluate(() => operations), ['browse:VLPL_first', 'remove:new-entry']);
+});
+
+test('an unknown playlist toggle can recover a save but the press only updates the indicator', async t => {
+  const { page, list, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await show('toggle');
+  await receipt('absent');
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  await list.evaluate(() => { document.hasFocus = () => true; });
+  await send('toggle', 'keyDown');
+  await receipt('unknown');
+  assert.deepEqual(await list.evaluate(() => operations), []);
+  await list.evaluate(() => {
+    document.hasFocus = () => false;
+    musicApp.addEventListener('yt-navigate', () => showSong(true), { once: true });
+  });
+  await send('toggle', 'keyDown');
+  await receipt('present');
+  assert.deepEqual(await list.evaluate(() => operations), ['browse:VLPL_first']);
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+});
+
 test('ordinary Add checks for a known match across multiple copies without authorizing a toggle', async t => {
   const { browser, page, list, send, receipt, show } = await ordinaryPlaylistKeys(t);
   const extra = await browser.newPage();

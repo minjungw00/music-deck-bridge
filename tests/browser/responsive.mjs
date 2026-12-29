@@ -2651,6 +2651,37 @@ test('playlist removal requires the same live song, list, row and single edit th
   assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
 });
 
+test('playlist toggle recovery leaves focused, busy, incomplete and unconfirmed lists alone', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    shelf.replaceChildren();
+    shelf.data.contents = [];
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="second-subtitle">0 songs</span></ytmusic-responsive-header-renderer>`);
+  });
+  for (const variant of ['focused', 'menu', 'partial', 'unconfirmed', 'verify', 'interrupted', 'stale']) {
+    const result = await page.evaluate(async variant => {
+      document.hasFocus = () => variant === 'focused';
+      removeMenu.hidden = variant !== 'menu';
+      shelf.data.continuations = variant === 'partial' ? [{}] : [];
+      operations.length = 0;
+      const target = { type: 'playlist', id: 'PL_first', videoId: song, nonce: variant,
+        mode: 'toggle', dispatchBy: Date.now() + 600 };
+      await run({ ...target, phase: 'edited', before: 'absent', confirmedSave: variant !== 'unconfirmed' });
+      if (variant === 'interrupted') musicApp.addEventListener('yt-navigate', () => {
+        window.dispatchEvent(new Event('pointerdown'));
+      }, { once: true });
+      const status = await run({ ...target, phase: 'inspect', recoverSave: variant !== 'verify' });
+      return { status, operations };
+    }, variant);
+    const reads = ['interrupted', 'stale'].includes(variant) ? ['browse:VLPL_first'] : [];
+    assert.deepEqual(result, { status: 'unknown', operations: reads }, variant);
+  }
+});
+
 test('playlist removal reopens a stale list only with evidence and never guesses a row', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylistControls);

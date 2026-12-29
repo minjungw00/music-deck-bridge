@@ -91,7 +91,9 @@
       const list = tabId === player.tabId ? player : await tabs.playlistPage(tabId, budget, deadline);
       if (!list) return;
       const inspect = () => list.invoke({ ...request, phase: 'inspect' });
-      const status = await inspect();
+      // Only the initial key press may ask a separate list to catch up.
+      // Preparation and commit must continue to verify the same rows.
+      const status = await list.invoke({ ...request, phase: 'inspect', recoverSave: tabId !== player.tabId });
       if (!['present', 'absent'].includes(status)) {
         return { ok: true, status: status === 'duplicate' ? 'duplicate' : 'unknown' };
       }
