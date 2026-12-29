@@ -17,7 +17,7 @@ function harness() {
       assert.equal(type, 'playlist');
       return new Promise(resolve => calls.push({ ...playlist, async finish(status) {
         this.done = true;
-        onPlaylist({ status });
+        onPlaylist(typeof status === 'string' ? { status } : status);
         resolve(true);
         await Promise.resolve();
       } }));
@@ -96,6 +96,29 @@ test('discard old song and connection results and join manual checks for the sam
   h.commands.playlistMembershipAvailable = false;
   assert.equal(h.paint().a, 'requested');
   assert.equal(h.calls.length, 3);
+});
+
+test('a partial match is displayed across keys but cannot request removal when the list finishes loading', async () => {
+  const h = harness();
+  const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };
+  h.show('auto', preset.id);
+  h.send('toggle', 'willAppear', { settings: { playlistToggle: true, playlistDestination: preset } });
+  h.paint();
+  h.send('auto', 'sendToPlugin', { type: 'playlist-check', id: preset.id, browser: preset.browser });
+  const partial = { status: 'unknown', partialMatch: true };
+  await h.calls[0].finish(partial);
+  assert.equal(h.reply().playlistMembership.status, 'found');
+  assert.deepEqual(h.paint(), { auto: 'found', toggle: 'found' });
+  for (const result of [partial, 'duplicate', 'present']) {
+    h.send('toggle', 'keyDown');
+    assert.equal(h.calls.at(-1).expected, 'unknown');
+    await h.calls.at(-1).finish(result);
+    const symbol = result === partial ? 'found' : result === 'duplicate' ? 'exists' : 'saved';
+    assert.deepEqual(h.paint(), { auto: symbol, toggle: symbol });
+  }
+  h.send('toggle', 'keyDown');
+  assert.equal(h.calls.at(-1).expected, 'present');
+  await h.calls.at(-1).finish('removed');
 });
 
 test('a checked Add key still saves, gives temporary feedback and forgets it on a song change', async t => {

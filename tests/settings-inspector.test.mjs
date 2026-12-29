@@ -637,10 +637,13 @@ test('playlist membership check is scoped to the configured edit key without per
     playlistCheck.listeners.click();
     assert.equal(pi.calls.at(-1).payload.type, 'playlist-check');
     assert.equal(pi.calls.at(-1).payload.id, preset.id);
-    const reply = id => pi.subscribers.connection({ payload: { type: 'connection', paired: true, browser: 'chrome',
-      extensionOnline: true, playerActive: true, playlistMembership: { id, browser: 'chrome', status: 'present' } } });
+    const reply = (id, status = 'present') => pi.subscribers.connection({ payload: { type: 'connection', paired: true, browser: 'chrome',
+      extensionOnline: true, playerActive: true, playlistMembership: { id, browser: 'chrome', status } } });
     reply(preset.id);
     assert.match(playlistMembership.textContent, /한 번/);
+    reply(preset.id, 'found');
+    assert.match(playlistMembership.textContent, /현재 곡.*토글/);
+    assert.doesNotMatch(playlistMembership.textContent, /한 번/);
     reply('PL_other');
     assert.equal(playlistMembership.textContent, '');
     assert.equal(pi.calls.some(call => call.event === 'setSettings'), false);

@@ -90,7 +90,9 @@ The plugin stamps `issuedAt` and `expiresAt` in epoch milliseconds at delivery, 
 
 ### Optional playlist membership check
 
-A browser advertising `playlistMembership: true`, `playlist: true` and `strictTargets: true` accepts the read-only `membership` mode of a Deck `playlist` command. It requires the preset browser and playlist ID and the original live song binding. The browser rechecks the selected song around the read. The playlist tab may differ from the player tab. The response carries only a `playlist.status` of `present`, `absent`, `duplicate` or `unknown`. No response authorizes an edit. Older workers receive no membership request.
+A browser advertising `playlistMembership: true`, `playlist: true` and `strictTargets: true` accepts the read-only `membership` mode of a Deck `playlist` command. It requires the preset browser and playlist ID and the original live song binding. The browser rechecks the selected song around the read. The playlist tab may differ from the player tab. The response carries a `playlist.status` of `present`, `absent`, `duplicate` or `unknown`. No response authorizes an edit. Older workers receive no membership request.
+
+For membership and toggle reads, `unknown` with `playlist.partialMatch: true` means one verified occurrence in the loaded portion. Two or more distinct verified occurrences yield `duplicate`. Neither result permits a toggle edit. The key sends `expected: "unknown"` for both, so the next press only reads even if loading has finished. Older plugins ignore the optional hint. Occurrence IDs stay in the extension.
 
 ### Optional playlist toggle
 

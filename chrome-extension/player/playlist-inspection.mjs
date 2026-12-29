@@ -235,17 +235,20 @@ export function inspectShelf(pageId, videoId, onAligned, backdrop) {
       (contents.length > maxTracks + 1 || !contents.some(item => item?.continuationItemRenderer)))) {
     return stopped('size');
   }
-  const tracks = [], rendered = onAligned && [];
+  const tracks = [], rendered = [];
   for (const row of rows) {
     if (ticks() - start >= scanBudgetMs) return stopped('timeout');
     if (!readable(row, backdrop)) continue;
-    rendered?.push(row);
+    rendered.push(row);
     const { id } = identity([model(row)?.playlistItemData?.videoId, row.data?.playlistItemData?.videoId,
       ...linkIds(row, '/watch', 'v', backdrop)]);
     tracks.push(id?.length === 11 ? id : undefined);
   }
   const counts = frequencies(tracks);
   const coverage = inspectCoverage(shelf, tracks, videoId, backdrop);
+  if (coverage.coverage === 'partial' && counts.has(videoId)) {
+    coverage.partialStatus = partialMembership(pageId, videoId, shelf, tracks, rendered);
+  }
   const elapsed = ticks() - start;
   if (elapsed >= scanBudgetMs) return stopped('timeout');
   if (coverage.coverage === 'aligned') onAligned?.({ shelf, tracks, counts, rendered });
@@ -258,6 +261,29 @@ export function inspectShelf(pageId, videoId, onAligned, backdrop) {
 // A save from a different player tab can leave this document showing the
 // pre-click list. Until it catches up or reloads, don't repeat the edit.
 const unsettled = Symbol.for('music-deck-bridge.playlist-edits');
+
+// A partial list proves only a lower bound. Require the same ordered rows
+// and distinct occurrence IDs so a redraw cannot look like a duplicate.
+function partialMembership(id, videoId, shelf, tracks, rendered) {
+  const edits = window[unsettled];
+  if (edits?.id === id && edits.songs.get(videoId)?.before === 'present') return 'unknown';
+  const data = model(shelf);
+  if (data?.playlistId !== id || !Array.isArray(data.contents)) return 'unknown';
+  const items = data.contents.filter(row => row?.musicResponsiveListItemRenderer);
+  if (items.length !== tracks.length) return 'unknown';
+  const entries = new Set();
+  for (const [i, track] of tracks.entries()) {
+    const item = items[i].musicResponsiveListItemRenderer.playlistItemData;
+    if (!track || item?.videoId !== track) return 'unknown';
+    if (track !== videoId) continue;
+    const entry = item.playlistSetVideoId;
+    const row = model(rendered[i])?.playlistItemData;
+    if (typeof entry !== 'string' || !entry || entry === 'to_be_updated_by_client' ||
+        row?.videoId !== track || row.playlistSetVideoId !== entry || entries.has(entry)) return 'unknown';
+    entries.add(entry);
+  }
+  return entries.size > 1 ? 'duplicate' : 'found';
+}
 
 export function expectPlaylistChange({ id, videoId, before, confirmedSave, removedEntry }) {
   if (location.pathname !== '/playlist' || new URLSearchParams(location.search).get('list') !== id) return;
@@ -292,7 +318,7 @@ export function inspectToggle(id, videoId, backdrop, recoverSave) {
   const lists = new URLSearchParams(location.search).getAll('list');
   if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return 'unknown';
   const shelf = inspectShelf(id, videoId, undefined, backdrop);
-  if (shelf?.coverage !== 'aligned') return 'unknown';
+  if (shelf?.coverage !== 'aligned') return shelf?.partialStatus ?? 'unknown';
   const status = membershipStatus(id, videoId, shelf.currentTrackMatches);
   if (recoverSave && status === 'unknown' && !shelf.currentTrackMatches && awaitingSavedRow({ id, videoId })) {
     return recoverSave();
@@ -343,7 +369,7 @@ export function inspectMembership({ id, videoId, revision }) {
   }
   cached?.clear();
   let status = 'unknown';
-  inspectShelf(id, videoId, ({ shelf, tracks, counts, rendered }) => {
+  const result = inspectShelf(id, videoId, ({ shelf, tracks, counts, rendered }) => {
     const started = ticks();
     const lookup = video => membershipStatus(id, video, counts.get(video) || 0);
     status = lookup(videoId);
@@ -379,7 +405,7 @@ export function inspectMembership({ id, videoId, revision }) {
     document.addEventListener('yt-navigate-start', clear);
     window[membership] = { id, revision, valid, lookup, clear };
   });
-  return status;
+  return result?.partialStatus ?? status;
 }
 
 export function inspectPlaylist(scope, state) {

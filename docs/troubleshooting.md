@@ -53,7 +53,7 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 
 To check a preset Add or Remove key, open its playlist in exactly one tab of the paired browser, load all entries and click **Check current song** in the key settings. You can keep the player in a separate tab. The result describes the loaded page. After edits elsewhere, reload that page before checking again. Incomplete lists, empty lists without a verifiable count and duplicate tabs can give an unknown result. This check never triggers a save or removal.
 
-추가·제거 키에 지정한 목록을 연결된 브라우저의 탭 하나에만 열고 끝까지 불러온 뒤 키 설정에서 **등록 상태 확인**을 누르세요. 재생 화면은 별도 탭에 두어도 됩니다. 불러온 화면을 기준으로 확인하므로 다른 곳에서 편집했다면 목록 탭을 새로고침하세요. 일부만 불러온 목록이나 곡 수를 확인할 수 없는 빈 목록, 같은 목록을 여러 탭에 연 경우에는 등록 여부를 확인할 수 없습니다. 조회만으로 곡이 추가되거나 제거되지는 않습니다.
+추가·제거 키에 지정한 목록을 연결된 브라우저의 탭 하나에만 열고 끝까지 불러온 뒤 키 설정에서 **등록 상태 확인**을 누르세요. 재생 화면은 별도 탭에 두어도 됩니다. 불러온 화면을 기준으로 확인하므로 다른 곳에서 편집했다면 목록 탭을 새로고침하세요. 곡 수를 확인할 수 없는 빈 목록이나 여러 탭에 열린 같은 목록은 등록 여부를 확인할 수 없습니다. 조회만으로 곡이 추가되거나 제거되지는 않습니다.
 
 On a preset Add key, turn on **Show membership automatically** to check when the song changes and about every 30 seconds. Enable the small icon on artwork keys. A plus means no match, a check means one match, a circled check means multiple matches and a question mark means unknown. With toggle off, the key still requests a save with the usual duplicate checks. Its two-second feedback takes priority over the automatic icon.
 
@@ -81,15 +81,16 @@ When Music confirms a preset Add or Remove, toggle and automatic indicators for 
 
 지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 별도 탭에서 목록 전체를 불러왔는데도 저장이 확인된 곡이 보이지 않으면 다음 토글 입력 때 탭을 새로고침하지 않고 같은 목록을 한 번 다시 읽습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. **?**가 표시된 상태에서는 조회만 합니다.
 
-**Long playlists.** Scroll to the end and select **Check current song**. If **?** persists, reopen the list and try again. Music can show a higher total than the number of rows it loads, even at the end. While the counts disagree, the toggle skips edits. A regular Add key can still detect a duplicate among loaded rows.
+**Long playlists.** A check above three dots means the current song was found in the loaded portion. A circled check can identify multiple entries even before loading finishes. A missing song remains **?** until the whole list is verified. These indicators allow a toggle press to check again only. Scroll to the end and select **Check current song**. If the total still exceeds the loaded rows, try reopening the list. A regular Add key can still detect a match among loaded rows.
 
-**긴 재생목록**은 끝까지 스크롤한 뒤 **등록 상태 확인**을 누르세요. **?**가 계속 표시되면 목록을 다시 열고 확인하세요. 끝까지 내려도 Music이 표시하는 총곡 수보다 실제 불러온 곡이 적을 수 있습니다. 두 수가 다르면 토글은 편집을 보류합니다. 일반 추가 키는 불러온 곡 중에서 중복을 감지할 수 있습니다.
+**긴 재생목록**에서 체크 아래에 점 세 개가 보이면 불러온 부분에서 현재 곡을 찾았다는 뜻입니다. 중복이 확인되면 원 안의 체크가 뜹니다. 곡을 찾지 못하면 전체 목록이 확인될 때까지 **?**로 표시합니다. 이 세 가지 표시에서는 토글을 눌러도 조회만 합니다. 끝까지 스크롤한 뒤 **등록 상태 확인**을 누르세요. 총곡 수가 실제 불러온 곡보다 많으면 목록을 다시 열어 보세요. 일반 추가 키는 불러온 곡 중에서 중복을 감지할 수 있습니다.
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
 | + | No match on a checked key, or Music confirmed removal. | 조회 결과 미등록 또는 제거 완료 |
 | … | Waiting for Music | 처리 중 |
 | ✓ | Music reported a save or removal, or playback was observed. | Music의 저장·제거 안내 또는 재생 상태를 확인했습니다. |
+| Check above dots / 점 세 개 위의 체크 | Song found in a partial list. Toggle checks only. | 불러온 부분에 현재 곡이 있습니다. 토글은 조회만 합니다. |
 | Circled check / 원 안의 체크 | Already present or Music reported a duplicate. | 이미 등록된 곡을 감지했거나 Music에서 중복을 안내했습니다. |
 | ? | Result unknown. Check Music before pressing again. | 요청 결과를 확인하지 못했습니다. 다시 누르기 전에 Music에서 확인하세요. |
 | ! | Command failed. Check the connection and playlist. | 명령에 실패했습니다. 연결과 재생목록을 확인하세요. |

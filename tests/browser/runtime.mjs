@@ -1500,7 +1500,12 @@ test('a paired toggle scans the open playlist afresh and edits only the selected
   await list.evaluate(() => populate(['aaaaaaaaaaa', 'aaaaaaaaaaa']));
   await press('duplicate');
   await list.evaluate(() => populate(['aaaaaaaaaaa'], 2));
-  await press('unknown');
+  await send('keyDown');
+  assert.deepEqual((await ack()).playlist, { status: 'unknown', partialMatch: true });
+  await send('sendToPlugin', { type: 'playlist-check', browser: 'chrome', id: 'PL_first' });
+  assert.deepEqual((await ack()).playlist, { status: 'unknown', partialMatch: true });
+  await list.evaluate(() => populate(['aaaaaaaaaaa', 'aaaaaaaaaaa'], 3));
+  await press('duplicate');
   assert.deepEqual(await list.evaluate(() => operations), []);
   assert.deepEqual(await source.evaluate(() => presses), []);
   await list.evaluate(() => populate([]));

@@ -2822,6 +2822,66 @@ test('playlist membership needs an explicit zero, matching empty shelf and no co
   assert.equal(await inspect(), 'unknown');
 });
 
+test('playlist partial matches prove a lower bound without authorizing an edit or caching absence', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span id="total" class="second-subtitle">트랙 3개</span></ytmusic-responsive-header-renderer>`);
+    shelf.data.continuations = [{}];
+  });
+  const check = async (expected, videoId = 'aaaaaaaaaaa') => {
+    const results = await page.evaluate(async videoId => {
+      const target = { id: 'PL_first', videoId };
+      return [
+        await run({ ...target, type: 'playlist-membership', revision: 'same' }),
+        await run({ ...target, type: 'playlist', mode: 'toggle', phase: 'inspect',
+          nonce: 'check', dispatchBy: Date.now() + 1000 }),
+      ];
+    }, videoId);
+    assert.deepEqual(results, [expected, expected]);
+  };
+  await check('found');
+  await check('unknown', 'bbbbbbbbbbb');
+  await page.evaluate(() => { delete shelf.data.continuations; });
+  await check('found');
+  await page.evaluate(() => { trackRow.querySelector('a').href = '/watch?v=bbbbbbbbbbb'; });
+  await check('unknown');
+  await page.evaluate(() => {
+    trackRow.querySelector('a').href = '/watch?v=aaaaaaaaaaa';
+    shelf.data.contents[0].musicResponsiveListItemRenderer.playlistItemData.playlistSetVideoId = 'different';
+  });
+  await check('unknown');
+  await page.evaluate(() => {
+    const extra = trackRow.cloneNode(true);
+    extra.removeAttribute('id');
+    extra.data = structuredClone(trackRow.data);
+    shelf.append(extra);
+    shelf.data.contents = [trackRow, extra].map(row => ({ musicResponsiveListItemRenderer: structuredClone(row.data) }));
+  });
+  await check('unknown'); // One occurrence drawn twice.
+  await page.evaluate(() => {
+    shelf.lastElementChild.data.playlistItemData.playlistSetVideoId = 'second';
+    shelf.data.contents[1].musicResponsiveListItemRenderer.playlistItemData.playlistSetVideoId = 'second';
+  });
+  await check('duplicate');
+  await page.evaluate(() => {
+    shelf.lastElementChild.remove();
+    shelf.data.contents.pop();
+    return run({ type: 'playlist', mode: 'toggle', phase: 'edited', before: 'present',
+      removedEntry: 'set-1', id: 'PL_first', videoId: song, nonce: 'old', dispatchBy: Date.now() + 1000 });
+  });
+  await check('unknown');
+  await page.evaluate(() => {
+    shelf.replaceChildren();
+    shelf.data.contents = [];
+    total.textContent = '0 songs';
+  });
+  await check('absent');
+});
+
 test('playlist membership reuses a complete index across songs and discards stale or partial evidence', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(() => {

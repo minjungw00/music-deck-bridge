@@ -151,6 +151,11 @@ def render(kind, size, background, square_background=False, transparent_surface=
         elif kind == "playlist_saved":
             line([(266, 294), (296, 324), (355, 260)], 20)
             draw.ellipse(box((286, 314, 306, 334)), fill=255)
+        elif kind == "playlist_found":
+            line([(270, 267), (299, 296), (350, 241)], 20)
+            draw.ellipse(box((289, 286, 309, 306)), fill=255)
+            for x in (272, 310, 348):
+                draw.ellipse(box((x - 11, 325, x + 11, 347)), fill=255)
         elif kind == "playlist_exists":
             draw.ellipse(box((262, 236, 378, 352)), outline=255, width=14 * scale)
             line([(296, 294), (313, 311), (344, 276)], 13)
@@ -235,7 +240,7 @@ def main():
             for suffix, scale in [("", 1), ("@2x", 2)]:
                 outputs[f"{plugin}/actions/{kind}/{name}{suffix}.png"] = (kind, size * scale, background, background)
     queue_states = {"repeat": ("none", "all", "one", "unavailable"), "shuffle": ("off", "on", "unavailable")}
-    playlist_states = ("working", "saved", "exists", "failed", "requested")
+    playlist_states = ("working", "saved", "found", "exists", "failed", "requested")
     for suffix, scale in [("", 1), ("@2x", 2)]:
         outputs[f"{plugin}/actions/toggle/pause{suffix}.png"] = ("pause", 72 * scale, True, True)
         for state in playlist_states:

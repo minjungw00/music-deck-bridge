@@ -33,6 +33,10 @@ function displayedMembership(item, target) {
     ? item.playlistStatus : 'unknown';
 }
 
+function displayStatus(result) {
+  return result.status === 'unknown' && result.partialMatch === true ? 'found' : result.status;
+}
+
 function createPlaylistMonitor({ displayed, current, onChange, now }) {
   const records = new Map();
 
@@ -49,7 +53,8 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   // receipt for one display interval only. Presses always scan the site.
   function confirm(target, { id, browser }, result) {
     const status = ['removed', 'absent'].includes(result) ? 'absent' :
-      ['saved', 'exists', 'present'].includes(result) ? 'present' : null;
+      ['saved', 'exists', 'present'].includes(result) ? 'present' :
+      ['found', 'duplicate'].includes(result) ? result : null;
     if (!status) return;
     records.set(target, { id, browser, commands: current().commands, status, until: now() + REFRESH_MS });
   }
@@ -61,7 +66,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     if (record?.pending) return record.pending;
     let status;
     const pending = commands.request('playlist', 0, {
-      playlist: { mode: 'membership', id, browser }, onPlaylist: result => { status = result.status; },
+      playlist: { mode: 'membership', id, browser }, onPlaylist: result => { status = displayStatus(result); },
     }).then(ok => {
       const result = ok && status ? status : 'unknown';
       if (record && records.get(target) === record) {
@@ -121,4 +126,4 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   return { refresh, invalidate, confirm, read };
 }
 
-module.exports = { createPlaylistMonitor, membershipTarget, displayedMembership, automatic, clearFeedback };
+module.exports = { createPlaylistMonitor, membershipTarget, displayedMembership, displayStatus, automatic, clearFeedback };

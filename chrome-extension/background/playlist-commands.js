@@ -18,6 +18,11 @@
     return { status: 'list', options, truncated: truncated === true || options.length < rows.length };
   }
 
+  // Older plugins still see a read-only unknown, never permission to remove.
+  function membershipResult(status) {
+    return status === 'found' ? { status: 'unknown', partialMatch: true } : { status };
+  }
+
   function create(chrome) {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
@@ -95,7 +100,7 @@
       // Preparation and commit must continue to verify the same rows.
       const status = await list.invoke({ ...request, phase: 'inspect', recoverSave: tabId !== player.tabId });
       if (!['present', 'absent'].includes(status)) {
-        return { ok: true, status: status === 'duplicate' ? 'duplicate' : 'unknown' };
+        return { ok: true, status: ['duplicate', 'found'].includes(status) ? status : 'unknown' };
       }
       // Never invert the action shown on the Deck. An unknown or stale
       // indication makes this press a read, even if the list is now complete.
@@ -154,7 +159,7 @@
             ? result.reason : budget.current() >= deadline ? 'command-timeout' : 'player-changed';
           return false;
         }
-        diagnostic.playlist = { status: result.status };
+        diagnostic.playlist = membershipResult(result.status);
         return true;
       }
       if (mode === 'membership') {
@@ -162,7 +167,7 @@
         if (!(await invoke('prepare'))?.ok) return false;
         const status = await tabs.displayMembership(id, videoId, budget, deadline);
         if (!await allowed(true) || !(await invoke('verify'))?.ok) return false;
-        diagnostic.playlist = { status };
+        diagnostic.playlist = membershipResult(status);
         return true;
       }
       if (mode === 'play' || mode === 'remove') onAccepted();

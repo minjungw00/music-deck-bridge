@@ -2,7 +2,7 @@
 const { playlistPolicy } = require('../../../chrome-extension/command-policy.js');
 const { actionName } = require('../domain/actions.cjs');
 const { playlistModes, dialSelection, destination, sameDestination, playlistRequest } = require('../domain/playlists.cjs');
-const { membershipTarget, displayedMembership, automatic, clearFeedback } = require('./playlist-membership.cjs');
+const { membershipTarget, displayedMembership, displayStatus, automatic, clearFeedback } = require('./playlist-membership.cjs');
 
 function resetPlaylistState(item, settings) {
   if (sameDestination(item.settings.playlistDestination, settings.playlistDestination) &&
@@ -43,7 +43,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     onChange();
     let status;
     const ok = playlist ? await commands.request('playlist', 0,
-      { action: item, playlist, onPlaylist: result => { status = result.status; } }) : false;
+      { action: item, playlist, onPlaylist: result => { status = displayStatus(result); } }) : false;
     item.playlistBusy = false;
     if (displayed.get(context) !== item) return;
     const sameTrack = !editing || target === membershipTarget(current(), selected);

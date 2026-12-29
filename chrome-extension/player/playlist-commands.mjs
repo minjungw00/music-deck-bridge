@@ -65,7 +65,7 @@ export async function readSavedPlaylist({ id, videoId, dispatchBy, pageClock }) 
       await new Promise(resolve => setTimeout(resolve, 150));
       if (!ready()) break;
       const status = inspectToggle(id, videoId);
-      if (status !== 'unknown') return status;
+      if (status !== 'unknown' && status !== 'found') return status;
     }
     return 'unknown';
   } finally {

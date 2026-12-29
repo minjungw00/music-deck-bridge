@@ -109,7 +109,7 @@
         args: [{ type: 'playlist-membership', id, videoId, revision }],
       });
       if (await playlistTab(id) !== tabId || revision !== membershipRevision) return 'unknown';
-      return ['present', 'absent', 'duplicate'].includes(read?.result) ? read.result : 'unknown';
+      return ['present', 'absent', 'duplicate', 'found'].includes(read?.result) ? read.result : 'unknown';
     }
 
     // Each document needs its own time origin and ticks, with the same

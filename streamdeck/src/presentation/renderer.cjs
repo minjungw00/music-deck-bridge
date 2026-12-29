@@ -9,7 +9,7 @@ const { currentTrackKeySettings } = require('../../io.github.minjungw00.musicdec
 const { KEY_ACTION_NAMES } = require('../domain/actions.cjs');
 const { playlistModes, dialSelection } = require('../domain/playlists.cjs');
 const { trackKey } = require('../domain/player-state.cjs');
-const membershipIcons = { checking: 'working', present: 'saved', duplicate: 'exists', unknown: 'requested' };
+const membershipIcons = { checking: 'working', present: 'saved', found: 'found', duplicate: 'exists', unknown: 'requested' };
 const keyActions = new Set(KEY_ACTION_NAMES);
 const EMPTY_KEY_IMAGE = 'data:image/svg+xml;base64,' +
   btoa('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="black"/></svg>');
