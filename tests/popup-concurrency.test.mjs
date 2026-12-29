@@ -11,7 +11,8 @@ function harness({ navigator, location, connect, local = { ok: true, active: fal
   const timers = new Map(), windowHandlers = {};
   let nextTimer = 0;
   function element(id) {
-    if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', style: {}, handlers: {}, attrs: {}, hidden: false, disabled: false,
+    if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', style: { setProperty(key, value) { this[key] = value; } },
+      handlers: {}, attrs: {}, hidden: false, disabled: false,
       getAttribute(key) { return this.attrs[key] ?? null; },
       setAttribute(key, value) { this.attrs[key] = value; }, removeAttribute(key) { delete this.attrs[key]; },
       addEventListener(type, run) { this.handlers[type] = run; },
@@ -467,6 +468,7 @@ test('volume slider coalesces rapid changes, preserves dragging through polls an
   const h = harness(); await h.ready(); await showState(h);
   assert.equal(h.element('volumeSlider').value, '50');
   h.element('volumeSlider').value = '0'; h.element('volumeSlider').input(); h.element('volumeSlider').change();
+  assert.equal(h.element('volumeSlider').style['--level'], '0');
   const first = h.take('control');
   assert.equal(first.command, 'volume_set'); assert.equal(first.amount, 0);
   assert.equal(h.element('volumeSlider').disabled, false);
@@ -475,6 +477,7 @@ test('volume slider coalesces rapid changes, preserves dragging through polls an
   await showState(h, playerState({ volume: 30 }));
   assert.equal(h.element('volumeSlider').value, '85', 'polls must not move the thumb during input');
   assert.equal(h.element('volumeValue').textContent, '85%');
+  assert.equal(h.element('volumeSlider').style['--level'], '0.85', 'fill stays with the thumb during a stale poll');
   assert.equal(h.requests.length, 0, 'only one volume request is sent at a time');
   first.resolve({ ok: true }); await flush();
   const last = h.take('control');
@@ -494,6 +497,7 @@ test('unconfirmed slider input restores observed volume and identity changes dis
   await showState(h, playerState({ id: '13', key: 'new-track', volume: 25 }));
   reply.resolve({ ok: false }); await flush();
   assert.equal(h.element('volumeSlider').value, '25');
+  assert.equal(h.element('volumeSlider').style['--level'], '0.25', 'fill switches to the new player');
   assert.ok(!h.requests.some(request => request.type === 'control'), 'no queued input reaches the new player');
   h.take('check').resolve({ ok: false }); await flush();
   assert.equal(h.element('volumeSlider').disabled, true);

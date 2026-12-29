@@ -12,12 +12,16 @@
       player = next;
       if (editing && !queued && !sending && Number(slider.value) === player?.volume) editing = false;
     }
+    function display(value) {
+      slider.style.setProperty('--level', String(slider.value / 100));
+      label.textContent = Number.isFinite(value) ? `${value}%` : '—';
+    }
     function render(disabled) {
       slider.disabled = disabled;
       if (disabled || now() > deadline) { editing = false; queued = null; }
       if (!editing) {
         slider.value = String(player?.volume ?? 0);
-        label.textContent = Number.isFinite(player?.volume) ? `${player.volume}%` : '—';
+        display(player?.volume);
       }
     }
     async function flush() {
@@ -37,7 +41,7 @@
     slider.addEventListener('input', () => {
       if (slider.disabled || closed) return;
       editing = true; revision++; deadline = Infinity;
-      label.textContent = `${slider.value}%`;
+      display(Number(slider.value));
     });
     slider.addEventListener('change', () => {
       const amount = Number(slider.value);

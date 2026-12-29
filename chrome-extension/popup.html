@@ -120,6 +120,27 @@
     .volume-controls { gap: 12px; margin-top: 6px; }
     #volumeSlider { flex: 1; min-width: 0; width: 100%; height: 44px; margin: 0; padding: 0; border: 0; accent-color: var(--accent); cursor: pointer; }
     #volumeSlider:disabled { opacity: .4; cursor: default; }
+    @media (forced-colors: none) {
+      #volumeSlider {
+        appearance: none; background: transparent;
+        --fill: var(--accent);
+        /* The thumb center travels between the two inset endpoints. */
+        --thumb: 16px;
+        --stop: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--level, 0));
+        --track: linear-gradient(to right, var(--fill) var(--stop), #efefef var(--stop));
+      }
+      #volumeSlider:enabled:hover { --fill: color-mix(in srgb, var(--accent) 80%, white); }
+      #volumeSlider:enabled:active { --fill: color-mix(in srgb, var(--accent) 72%, white); }
+      #volumeSlider::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--track); }
+      #volumeSlider::-webkit-slider-thumb {
+        appearance: none; width: var(--thumb); height: var(--thumb); margin-top: -4px;
+        border-radius: 50%; background: var(--fill);
+      }
+      #volumeSlider::-moz-range-track { height: 8px; border-radius: 4px; background: var(--track); }
+      #volumeSlider::-moz-range-thumb {
+        width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--fill);
+      }
+    }
     #volumeValue {
       min-width: 36px; font-size: 12px; color: #d0d7e5; text-align: right; font-variant-numeric: tabular-nums;
       /* Center the digits on the rail without reserving space for descenders. */

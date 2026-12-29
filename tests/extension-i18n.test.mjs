@@ -13,7 +13,7 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
     const nodes = new Map();
     function element(id) {
       if (!nodes.has(id)) nodes.set(id, {
-        value: '', textContent: '', style: {}, handlers: {}, attrs: {},
+        value: '', textContent: '', style: { setProperty() {} }, handlers: {}, attrs: {},
         get src() { return this.attrs.src; }, set src(value) { this.attrs.src = value; },
         getAttribute(key) { return this.attrs[key] ?? null; },
         setAttribute(key, value) { this.attrs[key] = value; }, removeAttribute(key) { delete this.attrs[key]; },
