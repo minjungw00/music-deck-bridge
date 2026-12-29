@@ -6,6 +6,7 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Long playlists](#long-playlists) | On `aceb7c9` a 200-song list changed from unknown to a definite result after the second page. Two other lists remained incomplete at the end. | Signed-in Firefox and read-only checks on public lists. The Stream Deck inspector also checked the 200-song list. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `aceb7c9`, Chrome, Edge and Firefox showed a save confirmation and ended empty after a second press without a manual reload between inputs. | Signed-in Windows players and Virtual Stream Deck. A minimized Chrome list timed out with restoration disabled. |
 | [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
 | [Playlist keys in Edge and Firefox](#separate-playlist-windows-and-firefox-menu-visibility) | Both browsers edited the list after a separate window refreshed on `75e7fa6`. On `75d9d2a` Firefox completed Add, repeat Add and Remove while fully covered. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
@@ -106,6 +107,21 @@ On `75d9d2a`, 779 Node, 16 Python, 33 focused Chromium and 20 focused Firefox te
 On a timed toggle repeat the covered playlist showed one song at 1, 3 and 5 seconds after Remove, then zero at 8 seconds without another press or manual reload. Reloading afterward confirmed zero. This observation does not identify which read updated the count or bound the delay. Browser fixtures separately verified one in-app read for a stale count and none for a current, visible, paginated or different list. Worker tests covered a tab switch during preparation, including a switch away and back.
 
 Static checks and 781 Node, 16 Python, 34 focused Chromium and 21 focused Firefox tests passed. After backup and reload, all 338 installed plugin and extension files matched the build. This run used a temporary Firefox extension for signed-in edits. The original profiles, Chrome target and minimized Firefox home player paused at six seconds were restored. The test list was empty. The temporary windows and profile were removed.
+
+### Long playlists
+
+**December 30, 2026, `aceb7c9` (1.4.2-dev).** The account's two ordinary test playlists held one and zero songs. A temporary Firefox diagnostic ran the installed page bundle's inspection, membership, toggle inspection and Add duplicate checks against public playlists. No save, removal or playback was requested.
+
+| Header count | Loaded rows at the end | Membership and toggle inspection |
+| ---: | ---: | --- |
+| 44 | 44 | Present for the first and last songs, absent for a verified missing ID |
+| 200 | 200 | Unknown at 100 rows, then present for the first and last songs and absent for the missing ID |
+| 196 | 183 | Unknown even without a continuation |
+| 1,131 | 1,079 | Unknown at 100, 200, 900 and 1,079 rows, including a repeated ID at the end |
+
+The largest list still showed 1,079 rows after further scrolling. The rendered rows and page model agreed. The reason for the discrepancy with the header is unknown. The Add check detected sampled loaded matches even on incomplete lists. These reads do not establish how Music handles a write.
+
+With the diagnostic removed, a temporary Virtual Stream Deck preset pointed to the public 200-song list by ID. **Check current song** reported the paused song absent at 200 rows, unknown after a reload at 100 rows, then absent again after scrolling to 200. This bypassed the editable playlist chooser. The original Deck profiles, Chrome target and minimized Firefox player were restored. Temporary windows, profiles and diagnostic files were removed. All 338 installed files matched the build.
 
 ### Consecutive playlist toggles
 

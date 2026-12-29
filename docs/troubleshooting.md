@@ -77,9 +77,13 @@ In Firefox, preset edits can run while another window covers the selected Music 
 
 Firefox에서 선택된 YouTube Music 탭이 다른 창에 완전히 가려져 있어도 지정 목록에 곡을 추가하거나 제거할 수 있습니다. Music에서 대상에 맞는 명령을 확인할 수 없으면 기존 명령 기한인 최대 9초 안에 창을 보이게 하세요. 이때 키를 다시 누르지 마세요. 시간이 초과되면 재생목록을 확인한 뒤 다시 시도하세요. 설정에서 목록을 불러오거나 Music에서 직접 선택할 때는 창을 보이게 두세요.
 
-When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. If a separate, fully loaded playlist still omits a confirmed save, the next toggle press can ask Music to read that list once without reloading the tab. Keep the player in front and close any playlist menus. If the key shows **?**, the press only checks membership. If the count and rows disagree, reopen the list. Scroll to the end of long lists and check again.
+When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. If a separate, fully loaded playlist still omits a confirmed save, the next toggle press can ask Music to read that list once without reloading the tab. Keep the player in front and close any playlist menus. If the key shows **?**, the press only checks membership.
 
-지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 별도 탭에서 목록 전체를 불러왔는데도 저장이 확인된 곡이 보이지 않으면 다음 토글 입력 때 탭을 새로고침하지 않고 같은 목록을 한 번 다시 읽습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. **?**가 표시된 상태에서는 조회만 합니다. 곡 수와 실제 목록이 다르면 목록을 다시 여세요. 긴 목록은 끝까지 스크롤한 뒤 다시 확인하세요.
+지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 별도 탭에서 목록 전체를 불러왔는데도 저장이 확인된 곡이 보이지 않으면 다음 토글 입력 때 탭을 새로고침하지 않고 같은 목록을 한 번 다시 읽습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. **?**가 표시된 상태에서는 조회만 합니다.
+
+**Long playlists.** Scroll to the end and select **Check current song**. If **?** persists, reopen the list and try again. Music can show a higher total than the number of rows it loads, even at the end. While the counts disagree, the toggle skips edits. A regular Add key can still detect a duplicate among loaded rows.
+
+**긴 재생목록**은 끝까지 스크롤한 뒤 **등록 상태 확인**을 누르세요. **?**가 계속 표시되면 목록을 다시 열고 확인하세요. 끝까지 내려도 Music이 표시하는 총곡 수보다 실제 불러온 곡이 적을 수 있습니다. 두 수가 다르면 토글은 편집을 보류합니다. 일반 추가 키는 불러온 곡 중에서 중복을 감지할 수 있습니다.
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
