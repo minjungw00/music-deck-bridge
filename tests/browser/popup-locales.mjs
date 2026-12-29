@@ -26,7 +26,7 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
         await worker.evaluate(port => setLocalPort(port), bridge.port);
       }
       const catalog = await worker.evaluate(() => Object.fromEntries(['uiLanguageCode','connect','refresh','forget','portLabel',
-        'settingsSummary','previous','next','play','mute','openPlayer','installPlugin','openStreamDeck','repeatLabel','shuffleLabel'].map(key => [key, chrome.i18n.getMessage(key)])));
+        'settingsSummary','previous','next','play','mute','openPlayer','installPlugin','openStreamDeck','repeatLabel','shuffleLabel','playlists'].map(key => [key, chrome.i18n.getMessage(key)])));
       assert.equal(catalog.uiLanguageCode, language);
       const rootSession = await browser.browser().newBrowserCDPSession();
       await worker.evaluate(() => chrome.action.openPopup());
@@ -68,8 +68,8 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
         labels:{ ...Object.fromEntries(['connect','refresh','forget','portLabel','settingsSummary','openPlayer'].map(id=>[id,document.getElementById(id).textContent])),
           installPlugin:document.getElementById('installPluginLabel').textContent,
           openStreamDeck:document.getElementById('openStreamDeckLabel').textContent },
-        controls:Object.fromEntries(['previous','next','playPause','mute','repeat','shuffle'].map(id=>[id,document.getElementById(id).getAttribute('aria-label')])),
-        rows:['.player-controls','.queue-controls','.volume-controls'].map(selector=>{
+        controls:Object.fromEntries(['previous','next','playPause','mute','repeat','shuffle','lists'].map(id=>[id,document.getElementById(id).getAttribute('aria-label')])),
+        rows:['.player-controls','.ratings','.volume-controls'].map(selector=>{
           const controls=[...document.querySelector(selector).children].filter(control=>!control.classList.contains('sr-only'));
           const bounds=controls.map(control=>control.getBoundingClientRect());
           return {ids:controls.map(control=>control.id),left:bounds[0].left,right:bounds.at(-1).right,
@@ -86,29 +86,22 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
       assert.equal(ui.hasSelection, false);
       assert.ok(ui.copyWidth > 0 && ui.copyWidth < ui.viewport / 2, language);
       for (const [key, value] of Object.entries(ui.labels)) assert.equal(value, catalog[key], `${language}/${key}`);
-      const controlLabels = { playPause: 'play', repeat: 'repeatLabel', shuffle: 'shuffleLabel' };
+      const controlLabels = { lists: 'playlists', playPause: 'play', repeat: 'repeatLabel', shuffle: 'shuffleLabel' };
       for (const [key, value] of Object.entries(ui.controls)) assert.equal(value, catalog[controlLabels[key] || key]);
       assert.deepEqual(ui.rows.map(row => row.ids), [
-        ['previous', 'playPause', 'next'], ['like', 'dislike', 'repeat', 'shuffle'], ['mute', 'volumeSlider', 'volumeValue'],
+        ['shuffle', 'previous', 'playPause', 'next', 'repeat'], ['like', 'dislike'], ['mute', 'volumeSlider', 'volumeValue'],
       ]);
-      for (const row of ui.rows) {
-        assert.ok(Math.abs(row.left - ui.rows[0].left) < 0.5, `${language}: left edges line up`);
-        assert.ok(Math.abs(row.right - ui.rows[0].right) < 0.5, `${language}: right edges line up`);
-      }
-      const [ratingsGap, middleGap, queueGap] = ui.rows[1].gaps;
-      assert.ok(Math.abs(ratingsGap - queueGap) < 0.5, `${language}: equal spacing within pairs`);
-      assert.ok(middleGap > Math.max(ratingsGap, queueGap), `${language}: wider spacing between pairs`);
-      const transport = ui.rows[0];
+      const [transport, ratings, volume] = ui.rows;
+      assert.ok(Math.abs(transport.left - volume.left) < 0.5 && Math.abs(transport.right - volume.right) < 0.5);
+      assert.ok([...transport.sizes, ...ratings.sizes].every(([w, h]) => w === h && w >= 44));
+      assert.ok(transport.gaps.every(gap => Math.abs(gap - transport.gaps[0]) < 0.5));
+      assert.equal(transport.sizes[2][0], 48);
+      assert.equal(transport.radii[2], 50);
+      assert.match(transport.backgrounds[2], /linear-gradient\(.*rgb\(255, 56, 209\).*rgb\(255, 0, 125\).*rgb\(208, 0, 164\)/);
+      assert.ok(transport.backgrounds.every((bg, i) => i === 2 || bg === 'none'));
       const rightInset = ui.viewport - transport.right;
       assert.ok(Math.min(Math.abs(rightInset - transport.left), Math.abs(rightInset - ui.scrollbar - transport.left)) <= 1,
         `${language}: popup insets (${transport.left}px left, ${rightInset}px right) should match apart from the scrollbar`);
-      for (const [index, [width, height]] of transport.sizes.entries()) {
-        assert.ok(width > height && Math.abs(width - transport.sizes[0][0]) < 0.5, `${language}: equal rectangular buttons`);
-        assert.ok(transport.radii[index] > 0 && transport.radii[index] < height / 2, `${language}: rounded corners`);
-        assert.match(transport.backgrounds[index], /linear-gradient\(.*rgb\(255, 56, 209\).*rgb\(255, 0, 125\).*rgb\(208, 0, 164\)/,
-          `${language}: transport background uses the circular icons' gradient colors`);
-      }
-      assert.ok(transport.gaps.every(gap => Math.abs(gap - ratingsGap) < 0.5), `${language}: compact transport spacing`);
       assert.deepEqual(ui.clipped, [], `${language}: clipped button labels`);
       assert.equal(ui.overflow, false, `${language}: horizontal overflow`);
       const actions = await evaluate(`(() => {
@@ -133,8 +126,8 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
         const openBounds = open.getBoundingClientRect(), settingsBounds = settings.getBoundingClientRect();
         return { open: appearance(open), closed, expanded, companion, width: openBounds.width, settingsWidth: settingsBounds.width,
           unclipped: settings.scrollWidth <= settings.clientWidth,
-          belowVolume: openBounds.height > 0 && open.previousElementSibling.matches('.volume-controls') &&
-            openBounds.top >= open.previousElementSibling.getBoundingClientRect().bottom };
+          belowVolume: openBounds.height > 0 && document.getElementById('library').hidden &&
+            openBounds.top >= document.querySelector('.volume-controls').getBoundingClientRect().bottom };
       })()`);
       assert.equal(actions.belowVolume, true, `${language}: Open Music follows the volume row`);
       assert.equal(actions.width, actions.settingsWidth, `${language}: both actions share a width`);

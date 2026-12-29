@@ -518,3 +518,27 @@ test('only live queue inputs with a continuous playlist may outlast the displaye
     assert.equal((await h.service.control({ ...input, command: 'like' })).reason, 'player-changed');
   }
 });
+
+test('popup playlist actions require a live uninterrupted song and reject conflicting players', async () => {
+  const h = harness();
+  h.states.get(2).pageId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const { player } = await h.service.check();
+  const input = { playerId: player.id, trackKey: player.key, trackEpoch: player.trackEpoch,
+    mode: 'toggle', id: 'PL_test', expected: 'present' };
+  assert.equal((await h.service.playlist(input)).reason, 'player-changed');
+  h.states.get(1).playing = false;
+  for (const change of [{ mode: 'remove' }, { id: 'LM' }, { expected: 'wrong' }, { trackEpoch: null }]) {
+    assert.equal((await h.service.playlist({ ...input, ...change })).ok, false);
+  }
+  assert.equal(h.inputs.length, 0);
+  const first = h.service.playlist({ ...input, manageTab: true, switchTab: true });
+  assert.equal((await h.service.playlist(input)).ok, false);
+  assert.equal((await first).ok, true);
+  assert.deepEqual({ ...h.inputs[0].playlist }, { mode: 'toggle', id: 'PL_test', expected: 'present' });
+  assert.equal(h.inputs[0].source, 'popup');
+  h.beforeDispatch(() => { h.states.get(2).trackId = 'ccccccccccc'; });
+  assert.equal((await h.service.playlist(input)).reason, 'player-changed');
+  assert.equal(h.service.controlling(2), false);
+  assert.equal((await h.service.playlist(input)).ok, false);
+  assert.equal(h.inputs.length, 2);
+});

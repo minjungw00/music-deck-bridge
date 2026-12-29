@@ -12,7 +12,6 @@ function harness({ navigator, location, connect, local = { ok: true, active: fal
   let nextTimer = 0;
   function element(id) {
     if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', style: {}, handlers: {}, attrs: {}, hidden: false, disabled: false,
-      sourceWrites: 0, get src() { return this.attrs.src; }, set src(value) { this.attrs.src = value; this.sourceWrites++; },
       getAttribute(key) { return this.attrs[key] ?? null; },
       setAttribute(key, value) { this.attrs[key] = value; }, removeAttribute(key) { delete this.attrs[key]; },
       addEventListener(type, run) { this.handlers[type] = run; },
@@ -317,14 +316,14 @@ test('popup queue controls select the bridge or the matching standalone player',
   assert.equal(h.element('shuffle').disabled, true, 'fallback cannot change a different selected tab');
 });
 
-test('unchanged status polls preserve icon sources while actual rating/mute changes replace them once', async () => {
+test('rating and mute update the inline icons through pressed state', async () => {
   const h = harness(); await h.ready(); await showState(h);
-  const icons = ['likeIcon', 'dislikeIcon', 'muteIcon'];
-  const writes = icons.map(id => h.element(id).sourceWrites);
-  await showState(h); await showState(h);
-  assert.deepEqual(icons.map(id => h.element(id).sourceWrites), writes);
+  const states = () => ['like', 'dislike', 'mute'].map(id => h.element(id).getAttribute('aria-pressed'));
+  assert.deepEqual(states(), ['false', 'false', 'false']);
   await showState(h, playerState({ rating: 'LIKE', muted: true }));
-  assert.deepEqual(icons.map(id => h.element(id).sourceWrites), [writes[0] + 1, writes[1], writes[2] + 1]);
+  assert.deepEqual(states(), ['true', 'false', 'true']);
+  await showState(h, playerState({ rating: 'DISLIKE', muted: false }));
+  assert.deepEqual(states(), ['false', 'true', 'false']);
 });
 
 test('player controls follow observed playback, rating, capability and connection state', async () => {
@@ -376,10 +375,8 @@ for (const [id, command] of [['previous', 'prev'], ['playPause', 'toggle'], ['ne
     h.take('check').resolve(playerState({ playing: false, rating: 'LIKE', muted: true, volume: 55 })); await flush();
     assert.equal(h.element('playPause').attrs['aria-label'], 'play');
     assert.equal(h.element('like').attrs['aria-pressed'], 'true');
-    assert.equal(h.element('likeIcon').src, 'icons/controls/like-selected.png');
     assert.equal(h.element('volumeValue').textContent, '55%');
     assert.equal(h.element('mute').attrs['aria-pressed'], 'true');
-    assert.equal(h.element('muteIcon').src, 'icons/controls/mute.png');
   });
 }
 

@@ -39,7 +39,7 @@
       return { ...record, ...binding, ...normalizeControlIssues(state.controlIssues), playing: state.playing === true,
         standalone: state.standalone === true, activeTab: tab.active === true };
     }
-    async function check(target) {
+    async function check(target, forPlaylist = false) {
       if (!chrome.tabs?.query || !chrome.scripting?.executeScript) return { ok: true, active: false, mode: 'local' };
       const revision = identities.begin();
       const tabs = await root.MusicDeckTabCommands.musicTabs(chrome);
@@ -57,6 +57,8 @@
       players.sort((a, b) => Number(b.standalone) - Number(a.standalone) || Number(b.playing) - Number(a.playing) ||
         Number(b.activeTab) - Number(a.activeTab));
       const player = players[0] || null;
+      if (forPlaylist && player && players.some(other => other.playing && other !== player &&
+          restorableTrackId(other) !== restorableTrackId(player))) return { reason: 'player-changed' };
       if (target) {
         const selected = player || snapshots.find(item => Number(item.id) === target.tabId);
         if (selected) {
@@ -93,20 +95,43 @@
       if (command === 'shuffle' && player.shuffleEnabled === null) return 'shuffle-unavailable';
       return '';
     }
-    async function control(input, binding) {
+    // Playlist requests have a separate, live-only entry point. Never pass
+    // caller-specified tab management or edit options to the dispatcher.
+    let playlistBusy = false;
+    async function playlist(input) {
+      const { mode, id, expected } = input;
+      const { playlistPolicy } = root.MusicDeckCommandPolicy;
+      if (!['list', 'play', 'toggle', 'save'].includes(mode) ||
+          (mode !== 'list' && !/^PL./.test(root.MusicDeckTrackIdentity.normalizePlaylistId(id))) ||
+          (mode === 'toggle' && !playlistPolicy.validExpectation(expected))) {
+        return { ok: false, reason: 'invalid-command' };
+      }
+      if (playlistBusy || !input.trackEpoch || !(normalizeTrackId(input.playerTrackId) || normalizeTrackId(input.trackKey))) {
+        return { ok: false, reason: 'player-not-ready' };
+      }
+      playlistBusy = true;
+      try {
+        const request = { mode, ...(mode !== 'list' && { id }), ...(mode === 'toggle' && { expected }),
+          ...(mode === 'save' && { reportResult: true }) };
+        return await control({ ...input, command: 'playlist' }, undefined, request);
+      } finally { playlistBusy = false; }
+    }
+    async function control(input, binding, request) {
       const savedId = binding?.videoId;
       const { command, amount, playerId, trackKey } = input;
-      if (!isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
+      if (!request && !isStandaloneCommand(command, amount)) return { ok: false, reason: 'invalid-command' };
       if (isRatingCommand(command) && !normalizeTrackId(trackKey) && !normalizeTrackId(input.playerTrackId)) {
         return { ok: false, reason: 'player-not-ready' };
       }
       const started = now();
       const matches = (result, target) => result.player?.id === String(playerId) &&
+        (!request || (result.player.pageId && restorableTrackId(result.player) &&
+          (!target.pageId || result.player.pageId === target.pageId))) &&
         matchesLivePlayer(command, target, trackKey, result.player) &&
         (!savedId || (result.player.key === trackKey && restorableTrackId(result.player) === savedId && target.trackEpoch &&
           target.trackEpoch === result.player.trackEpoch));
-      const selected = await check(binding);
-      if (selected.reason) return selected;
+      const selected = await check(binding, !!request);
+      if (selected.reason) return { ok: false, reason: selected.reason };
       if (!matches(selected, input)) return { ok: false, reason: 'player-changed' };
       const reason = unavailable(command, selected.player);
       if (reason) return { ok: false, reason };
@@ -117,7 +142,9 @@
         // No listener, token, HTTP request or extra server is used for local controls.
         // Reuse the exact same bounded dispatch/confirmation engine as bridge inputs.
         const ok = await tabCommands.perform({ id: `popup-local-${Date.now()}-${++sequence}`, type: command,
-          amount, issuedAt: Date.now() - (now() - started), source: 'standalone', preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: !!savedId && command === 'toggle',
+          amount, issuedAt: Date.now() - (now() - started), source: request ? 'popup' : 'standalone',
+          ...(request && { playlist: request }),
+          preferredTabId: tabId, pageId: selected.player.pageId, playerKey: trackKey, nativeLaunched: !!savedId && command === 'toggle',
           ...(savedId && { savedTrackId: savedId, trackEpoch: selected.player.trackEpoch }),
           ...targetFields(command, selected.player), ...(isRatingCommand(command) ? { trackKey } : {}), expiresAt: Date.now() + 30000 },
         async confirm => {
@@ -125,11 +152,12 @@
           // before activation and each delivery. Only those boundaries need
           // a fresh tab scan. The ordinary dispatch deadline still applies.
           if (!confirm) return true;
-          const current = await check(binding);
+          const current = await check(binding, !!request);
           if (matches(current, selected.player)) return true;
           diagnostic.reason = current.reason || 'player-changed'; return false;
         }, diagnostic);
-        return { ok, ...(ok && diagnostic.queueReordered && { queueReordered: true }),
+        return { ok, ...(ok && request && { playlist: diagnostic.playlist }),
+          ...(ok && diagnostic.queueReordered && { queueReordered: true }),
           ...(!ok ? { reason: diagnostic.reason || 'command-failed' } : {}) };
       } finally {
         const remaining = leases.get(tabId) - 1;
@@ -205,7 +233,7 @@
       }
       return { ok: false, reason };
     }
-    return { check, open, control, savedControl, controlling: tabId => leases.has(tabId) };
+    return { check, open, control, playlist, savedControl, controlling: tabId => leases.has(tabId) };
   }
   root.MusicDeckLocalPlayer = Object.freeze({ create: createLocalPlayer });
 })(globalThis);

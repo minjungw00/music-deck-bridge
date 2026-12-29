@@ -65,11 +65,10 @@ class PackagingTests(unittest.TestCase):
             for locale in packaging_tool.LOCALES:
                 name = f"_locales/{locale}/messages.json"
                 self.assertEqual(bundle.read(name), (self.root / "chrome-extension" / name).read_bytes())
-            controls = list((self.root / "chrome-extension/icons/controls").glob("*.png"))
-            self.assertEqual(len(controls), 17)
-            for image in controls:
-                name = image.relative_to(self.root / "chrome-extension").as_posix()
-                self.assertEqual(bundle.read(name), image.read_bytes())
+            self.assertFalse(any(name.startswith("icons/controls/") for name in names))
+            self.assertIn(b'src="popup/playlists.js"', bundle.read("popup.html"))
+            self.assertEqual(bundle.read("popup/playlists.js"),
+                             (self.root / "chrome-extension/popup/playlists.js").read_bytes())
             self.assertFalse(any(name.endswith("last-track.json") for name in names))
 
     def test_firefox_package_uses_an_event_page_and_private_storage(self):

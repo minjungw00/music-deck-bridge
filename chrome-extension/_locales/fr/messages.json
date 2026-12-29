@@ -262,5 +262,68 @@
   },
   "controlAmbiguous": {
     "message": "Plusieurs barres de lecture sont visibles. Attendez que l’affichage se stabilise."
+  },
+  "playlists": {
+    "message": "Playlists"
+  },
+  "playlistCurrent": {
+    "message": "Titre actuel"
+  },
+  "playlistAdd": {
+    "message": "Ajouter"
+  },
+  "playlistRemove": {
+    "message": "Retirer"
+  },
+  "playlistCancel": {
+    "message": "Annuler"
+  },
+  "playlistCheck": {
+    "message": "Vérifier la présence du titre"
+  },
+  "playlistHint": {
+    "message": "Ajoutez ou retirez le titre actuel."
+  },
+  "playlistUncertain": {
+    "message": "Vérification impossible. Un ajout risque de créer un doublon."
+  },
+  "playlistConfirm": {
+    "message": "Retirer ce titre ?"
+  },
+  "playlistPartial": {
+    "message": "Seules certaines playlists sont affichées."
+  },
+  "playlistEmpty": {
+    "message": "Aucune playlist modifiable."
+  },
+  "playlistPlaying": {
+    "message": "Lecture lancée."
+  },
+  "playlistRequested": {
+    "message": "Demande envoyée. Vérifiez dans YouTube Music."
+  },
+  "playlistSaved": {
+    "message": "Titre ajouté."
+  },
+  "playlistRemoved": {
+    "message": "Titre retiré."
+  },
+  "playlistPresent": {
+    "message": "Déjà dans cette playlist."
+  },
+  "playlistAbsent": {
+    "message": "Absent de cette playlist."
+  },
+  "playlistDuplicate": {
+    "message": "Plusieurs exemplaires trouvés. Vérifiez dans YouTube Music."
+  },
+  "playlistIncomplete": {
+    "message": "Chargez toute la playlist dans un seul onglet et réessayez."
+  },
+  "playlistWorking": {
+    "message": "Vérification…"
+  },
+  "playlistFailed": {
+    "message": "Fermez les menus de YouTube Music, vérifiez le titre et réessayez."
   }
 }

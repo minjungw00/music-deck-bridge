@@ -40,7 +40,7 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
         return status;
       } },
     };
-    const document = { documentElement: {}, getElementById: element };
+    const document = { documentElement: {}, getElementById: element, addEventListener() {} };
     loadPopup({ chrome, document, navigator, setInterval: () => 1, clearInterval() {},
       window: { addEventListener() {} } });
     // Drain startup status/port promises before exercising user input.
@@ -51,6 +51,10 @@ for (const locale of ['en', 'ko', 'zh-CN', 'zh-TW', 'ja', 'es', 'fr', 'de', 'pt-
     assert.equal(document.documentElement.lang, catalog.uiLanguageCode.message);
     assert.equal(element('connect').textContent, catalog.connect.message);
     assert.equal(element('openPlayer').textContent, catalog.openPlayer.message);
+    assert.equal(element('lists').getAttribute('aria-label'), catalog.playlists.message);
+    assert.equal(element('libraryTitle').textContent, catalog.playlists.message);
+    assert.equal(element('libraryHint').textContent, catalog.playlistCurrent.message);
+    assert.equal(element('lists').disabled, true);
     assert.equal(element('status').textContent, catalog.paired.message);
     status = { ok: false, error: catalog.updateExtension.message, compatibility: {
       compatible: false, pluginVersion: '2.0.0', extensionVersion: '1.0.2-dev', updateRequired: 'extension' } };

@@ -262,5 +262,68 @@
   },
   "controlAmbiguous": {
     "message": "畫面上有多個播放列。請等版面穩定後再試。"
+  },
+  "playlists": {
+    "message": "播放清單"
+  },
+  "playlistCurrent": {
+    "message": "目前歌曲"
+  },
+  "playlistAdd": {
+    "message": "新增"
+  },
+  "playlistRemove": {
+    "message": "移除"
+  },
+  "playlistCancel": {
+    "message": "取消"
+  },
+  "playlistCheck": {
+    "message": "檢查是否已新增"
+  },
+  "playlistHint": {
+    "message": "新增或移除目前歌曲。"
+  },
+  "playlistUncertain": {
+    "message": "無法確認是否已新增。繼續操作可能會重複新增。"
+  },
+  "playlistConfirm": {
+    "message": "移除目前歌曲？"
+  },
+  "playlistPartial": {
+    "message": "僅顯示部分播放清單。"
+  },
+  "playlistEmpty": {
+    "message": "沒有可編輯的播放清單。"
+  },
+  "playlistPlaying": {
+    "message": "已開始播放。"
+  },
+  "playlistRequested": {
+    "message": "已傳送要求，請在 YouTube Music 中確認。"
+  },
+  "playlistSaved": {
+    "message": "已新增。"
+  },
+  "playlistRemoved": {
+    "message": "已移除。"
+  },
+  "playlistPresent": {
+    "message": "歌曲已在此清單中。"
+  },
+  "playlistAbsent": {
+    "message": "歌曲不在此清單中。"
+  },
+  "playlistDuplicate": {
+    "message": "發現重複歌曲，請在 YouTube Music 中確認。"
+  },
+  "playlistIncomplete": {
+    "message": "請在單一分頁中完整載入播放清單後再試一次。"
+  },
+  "playlistWorking": {
+    "message": "檢查中…"
+  },
+  "playlistFailed": {
+    "message": "請關閉 YouTube Music 選單，確認歌曲後再試一次。"
   }
 }

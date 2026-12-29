@@ -2,7 +2,7 @@
 (function (root) {
   const { playlistPolicy } = root.MusicDeckCommandPolicy;
   const { normalizeTrackId, normalizePlaylistId } = root.MusicDeckTrackIdentity;
-  const { MUSIC_URL } = root.MusicDeckTabCommands;
+  const { MUSIC_URL, musicTabs } = root.MusicDeckTabCommands;
 
   function listResult({ options: rows, truncated }) {
     const options = [];
@@ -139,13 +139,31 @@
       return result;
     }
 
+    // The chooser lists destinations, not reliable membership. Read only
+    // already open lists, with bounded work even for a large account.
+    async function popupList(result, videoId, execution) {
+      const list = listResult(result);
+      list.options = [...new Map(list.options.map(row => [row.id, row])).values()];
+      const open = new Set((await musicTabs(chrome) || []).map(tab => {
+        if (!tab.url) return;
+        const url = new URL(tab.url);
+        if (url.pathname === '/playlist') return url.searchParams.get('list');
+      }));
+      const visible = list.options.filter(row => open.has(row.id)).slice(0, 8);
+      await Promise.all(visible.map(async row => {
+        row.membership = await tabs.displayMembership(row.id, videoId, execution.budget, execution.deadline)
+          .catch(() => 'unknown');
+      }));
+      return list;
+    }
+
     // Only playlist playback can start without a live song. Edits must
     // recheck the original document, pairing and song before the only write.
-    async function execute(tab, command, diagnostic, execution) {
+    async function dispatch(tab, command, diagnostic, execution) {
       const { allowed, budget, deadline, onAccepted } = execution;
       const { mode, id } = command.playlist || {};
       const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
-      if (command.source !== 'deck' || !playlistPolicy.validMode(mode)) return false;
+      if (!playlistPolicy.validMode(mode)) return false;
       if (playlistPolicy.requiresDestination(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
       if (mode === 'play' && !tab && command.preferredTabId == null && !command.pageId) {
         if (!await allowed(true)) return false;
@@ -212,7 +230,8 @@
       }
       if (!playlistPolicy.validResult(request, result)) return false;
       if (mode === 'list') {
-        diagnostic.playlist = listResult(result);
+        diagnostic.playlist = command.source === 'popup' ? await popupList(result, videoId, execution) : listResult(result);
+        if (command.source === 'popup' && !await allowed(true)) return false;
       } else {
         if (editing) await tabs.guardEdit(player, request, result, budget, deadline);
         // Earlier development plugins only accept requested and exists.
@@ -222,7 +241,20 @@
       return true;
     }
 
-    return { execute, temporarySelection: tabs.temporarySelection };
+    // Both routes operate the same Music menus. Do not queue a second
+    // edit behind an in-flight request or replay it after popup closure.
+    let active = false;
+    function handler(source) {
+      return async (tab, command, diagnostic, execution) => {
+        if (command.source !== source) return false;
+        const exclusive = command.playlist?.mode !== 'membership';
+        if (exclusive && active) { diagnostic.reason = 'player-not-ready'; return false; }
+        if (exclusive) active = true;
+        try { return await dispatch(tab, command, diagnostic, execution); }
+        finally { if (exclusive) active = false; }
+      };
+    }
+    return { execute: handler('deck'), executePopup: handler('popup'), temporarySelection: tabs.temporarySelection };
   }
   root.MusicDeckPlaylistCommands = Object.freeze({ create });
 })(globalThis);

@@ -2,7 +2,6 @@
 const extensionApi = globalThis.browser ?? globalThis.chrome;
 const { selectStatus, describePlayer, commandPlayer, buttonState, issueKey } = MusicDeckPopupPlayer;
 const $ = id => document.getElementById(id);
-const asset = path => extensionApi.runtime.getURL?.(path) || path;
 const messages = new Map();
 function t(key) {
   if (!key) return '';
@@ -40,10 +39,8 @@ function playerFor(command) {
 }
 const volume = MusicDeckPopupVolume.create({ slider: $('volumeSlider'), label: $('volumeValue'),
   execute: executeControl, onChange: updateControls });
-function updateIcon(id, path) {
-  const source = asset(path);
-  if ($(id).getAttribute('src') !== source) $(id).src = source;
-}
+const playlists = MusicDeckPopupPlaylists.create({ runtime: extensionApi.runtime, element: $, translate: t,
+  onPlay() { selectionRevision++; connection.refreshLatest(); void refreshLocalPlayer(); } });
 function updateControls() {
   const { player: currentPlayer, controlsAvailable, volumeSupported } = playback;
   $('openPlayer').disabled = openingPlayer || closed || localStatus?.reason === 'site-access-required';
@@ -62,6 +59,8 @@ function updateControls() {
   $('volumeSlider').setAttribute('title', hint || t('volumeLabel'));
   volume.render(!enabled || !volumeSupported || Boolean(hint) || !Number.isFinite(currentPlayer?.volume));
   $('volumeLabel').textContent = hint ? t('volumeLabel') + ' · ' + hint : t('volumeLabel');
+  playlists.observe(currentPlayer, enabled && displayedRevision === selectionRevision &&
+    !pending.has('prev') && !pending.has('next') && !pending.has('dislike'));
   renderButtonLabelsAndIcons(currentPlayer);
 }
 function renderButtonLabelsAndIcons(currentPlayer) {
@@ -91,14 +90,13 @@ function renderButtonLabelsAndIcons(currentPlayer) {
   for (const id of ['like', 'dislike']) {
     const selected = currentPlayer?.rating === id.toUpperCase();
     $(id).setAttribute('aria-pressed', String(selected));
-    updateIcon(id + 'Icon', `icons/controls/${id}${selected ? '-selected' : ''}.png`);
   }
   $('mute').setAttribute('aria-pressed', String(currentPlayer?.muted === true));
   $('repeat').setAttribute('aria-pressed', String(repeat === 'ALL' || repeat === 'ONE'));
   $('shuffle').setAttribute('aria-pressed', String(shuffle === true));
-  updateIcon('repeatIcon', `icons/controls/repeat-${repeat?.toLowerCase() || 'unavailable'}.png`);
-  updateIcon('shuffleIcon', `icons/controls/shuffle-${shuffle == null ? 'unavailable' : shuffle ? 'on' : 'off'}.png`);
-  updateIcon('muteIcon', `icons/controls/${currentPlayer?.muted ? 'mute' : 'volume'}.png`);
+  $('repeat').setAttribute('data-mode', repeat || 'unavailable');
+  $('repeat').setAttribute('data-known', String(repeat != null));
+  $('shuffle').setAttribute('data-known', String(shuffle != null));
 }
 
 function clearArtwork() {
@@ -139,7 +137,8 @@ function showPlayer(result) {
   const title = playback.title || t('playerWaiting');
   display('accessNotice', denied ? t('siteAccessRequired') : '');
   if ($('trackTitle').textContent !== title) $('trackTitle').textContent = title;
-  $('trackArtist').textContent = player?.artist || '';
+  $('trackTitle').title = title;
+  $('trackArtist').title = $('trackArtist').textContent = player?.artist || '';
   if (key !== artworkKey) {
     artworkKey = key;
     const revision = ++artworkRevision;
@@ -292,6 +291,7 @@ document.addEventListener?.('visibilitychange', () => {
 window.addEventListener('pagehide', () => {
   closed = true;
   updates?.disconnect();
+  playlists.close();
   volume.close();
   clearInterval(statusTimer);
 }, { once: true });

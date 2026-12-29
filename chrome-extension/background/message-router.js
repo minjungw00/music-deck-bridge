@@ -100,6 +100,7 @@
       ['open-player', () => localPlayer.open()],
       ['saved-control', msg => localPlayer.savedControl(msg)],
       ['local-control', msg => localPlayer.control(msg)],
+      ['popup-playlist', msg => localPlayer.playlist(msg)],
     ]);
     function handlePopup(msg, respond) {
       if (msg?.type === 'diagnostics') {

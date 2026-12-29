@@ -38,7 +38,13 @@ Use **Control browser** to switch between paired browsers without a PIN. **Setup
 
 <a id="playlist-key"></a>
 
-### Playlist keys and dial / 재생목록 버튼과 다이얼 (1.4.2-dev)
+### Playlist controls / 재생목록 제어 (1.4.2-dev)
+
+**Extension popup** · Open a song in YouTube Music and close its menus. Click the list icon next to Dislike. The popup uses the classic player bar’s Korean or English save menu and works without pairing. **+** adds the song, **✓** asks before removing it and **▶** plays the selected playlist. **?** checks without editing. If the result is still unknown, a separate **Add** can request one save with a risk of duplicates. To verify membership or remove a song, load the full playlist in just one tab.
+
+**확장 프로그램 팝업** · YouTube Music에서 곡을 열고 메뉴를 닫은 뒤 싫어요 옆의 목록 아이콘을 누르세요. 기본 플레이어 바의 한국어·영어 저장 메뉴를 사용하며 플러그인 연결 없이도 작동합니다. **+**는 현재 곡 추가, **✓**는 확인 후 제거, **▶**는 선택한 목록 재생입니다. **?**는 등록 여부만 확인합니다. 확인할 수 없을 때 별도로 **추가**를 누르면 한 번 저장을 요청하며 중복될 수 있습니다. 등록 여부를 확인하거나 곡을 제거하려면 해당 목록을 한 탭에서만 열고 끝까지 불러오세요.
+
+**Stream Deck**
 
 Update both the plugin and extension. Open a song in the paired browser, close any menus and click **Load playlists** in each action's settings. Loading uses the classic player bar's Korean or English save menu. Only ordinary editable playlists identified in the chooser are eligible. Bring Music to the foreground if a list is missing. Reload after changing playlists, accounts or browsers.
 

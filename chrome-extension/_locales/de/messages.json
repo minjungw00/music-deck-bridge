@@ -262,5 +262,68 @@
   },
   "controlAmbiguous": {
     "message": "Mehrere Wiedergabeleisten sind sichtbar. Warte, bis sich das Layout stabilisiert hat."
+  },
+  "playlists": {
+    "message": "Playlists"
+  },
+  "playlistCurrent": {
+    "message": "Aktueller Titel"
+  },
+  "playlistAdd": {
+    "message": "Hinzufügen"
+  },
+  "playlistRemove": {
+    "message": "Entfernen"
+  },
+  "playlistCancel": {
+    "message": "Abbrechen"
+  },
+  "playlistCheck": {
+    "message": "Eintrag prüfen"
+  },
+  "playlistHint": {
+    "message": "Aktuellen Titel hinzufügen oder entfernen."
+  },
+  "playlistUncertain": {
+    "message": "Prüfung nicht möglich. Der Titel könnte doppelt hinzugefügt werden."
+  },
+  "playlistConfirm": {
+    "message": "Diesen Titel entfernen?"
+  },
+  "playlistPartial": {
+    "message": "Nur ein Teil der Playlists wird angezeigt."
+  },
+  "playlistEmpty": {
+    "message": "Keine bearbeitbaren Playlists."
+  },
+  "playlistPlaying": {
+    "message": "Wiedergabe gestartet."
+  },
+  "playlistRequested": {
+    "message": "Anfrage gesendet. Bitte in YouTube Music prüfen."
+  },
+  "playlistSaved": {
+    "message": "Titel hinzugefügt."
+  },
+  "playlistRemoved": {
+    "message": "Titel entfernt."
+  },
+  "playlistPresent": {
+    "message": "Bereits in dieser Playlist."
+  },
+  "playlistAbsent": {
+    "message": "Nicht in dieser Playlist."
+  },
+  "playlistDuplicate": {
+    "message": "Mehrere Einträge gefunden. Bitte in YouTube Music prüfen."
+  },
+  "playlistIncomplete": {
+    "message": "Playlist vollständig in einem einzigen Tab laden und erneut prüfen."
+  },
+  "playlistWorking": {
+    "message": "Wird geprüft…"
+  },
+  "playlistFailed": {
+    "message": "Menüs in YouTube Music schließen, Titel prüfen und erneut versuchen."
   }
 }

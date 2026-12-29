@@ -262,5 +262,68 @@
   },
   "controlAmbiguous": {
     "message": "Multiple players are visible. Wait for the layout to settle."
+  },
+  "playlists": {
+    "message": "Playlists"
+  },
+  "playlistCurrent": {
+    "message": "Current song"
+  },
+  "playlistAdd": {
+    "message": "Add"
+  },
+  "playlistRemove": {
+    "message": "Remove"
+  },
+  "playlistCancel": {
+    "message": "Cancel"
+  },
+  "playlistCheck": {
+    "message": "Check membership"
+  },
+  "playlistHint": {
+    "message": "Add or remove the current song."
+  },
+  "playlistUncertain": {
+    "message": "Unable to check. Adding may create a duplicate."
+  },
+  "playlistConfirm": {
+    "message": "Remove this song?"
+  },
+  "playlistPartial": {
+    "message": "Only some playlists are shown."
+  },
+  "playlistEmpty": {
+    "message": "No editable playlists."
+  },
+  "playlistPlaying": {
+    "message": "Playback started."
+  },
+  "playlistRequested": {
+    "message": "Request sent. Check YouTube Music."
+  },
+  "playlistSaved": {
+    "message": "Song added."
+  },
+  "playlistRemoved": {
+    "message": "Song removed."
+  },
+  "playlistPresent": {
+    "message": "Already in this playlist."
+  },
+  "playlistAbsent": {
+    "message": "Not in this playlist."
+  },
+  "playlistDuplicate": {
+    "message": "Multiple copies found. Check YouTube Music."
+  },
+  "playlistIncomplete": {
+    "message": "Load the full playlist in one tab and check again."
+  },
+  "playlistWorking": {
+    "message": "Checking…"
+  },
+  "playlistFailed": {
+    "message": "Close any YouTube Music menus, check the song and try again."
   }
 }

@@ -19,7 +19,8 @@ const playlistCommands = MusicDeckPlaylistCommands.create(extensionApi);
 const tabCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts, lastPlayer,
   runPlaylist: playlistCommands.execute, blocked: bridgeClient.blocked });
 const browserChannel = MusicDeckBrowserChannel.create({ chrome: extensionApi, client: bridgeClient, tabCommands });
-const localCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts });
+const localCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts,
+  runPlaylist: playlistCommands.executePopup });
 const localPlayer = MusicDeckLocalPlayer.create({ chrome: extensionApi, pageControls: MusicDeckPageControls, lastPlayer,
   tabCommands: localCommands });
 const management = MusicDeckManagementService.create({ client: bridgeClient, browserChannel, lastPlayer,

@@ -272,7 +272,7 @@
       if (command.type === 'playlist') {
         deadline = Math.min(expiresAt, issued + dispatchBudget(command.type, command.playlist?.mode));
         slot.delivering = true;
-        // Only the paired Deck channel supplies a playlist handler.
+        // Each channel supplies its own source-checked playlist handler.
         if (!runPlaylist) return false;
         const execution = { allowed, budget, deadline, onAccepted, stage: 'source' };
         const ok = await runPlaylist(tab, command, diagnostic, execution);

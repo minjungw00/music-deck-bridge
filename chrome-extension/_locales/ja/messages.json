@@ -262,5 +262,68 @@
   },
   "controlAmbiguous": {
     "message": "再生バーが複数表示されています。表示が安定してから再試行してください。"
+  },
+  "playlists": {
+    "message": "プレイリスト"
+  },
+  "playlistCurrent": {
+    "message": "現在の曲"
+  },
+  "playlistAdd": {
+    "message": "追加"
+  },
+  "playlistRemove": {
+    "message": "削除"
+  },
+  "playlistCancel": {
+    "message": "キャンセル"
+  },
+  "playlistCheck": {
+    "message": "登録状況を確認"
+  },
+  "playlistHint": {
+    "message": "現在の曲を追加または削除できます。"
+  },
+  "playlistUncertain": {
+    "message": "登録状況を確認できません。追加すると重複する場合があります。"
+  },
+  "playlistConfirm": {
+    "message": "現在の曲を削除しますか？"
+  },
+  "playlistPartial": {
+    "message": "一部のプレイリストのみ表示しています。"
+  },
+  "playlistEmpty": {
+    "message": "編集できるプレイリストがありません。"
+  },
+  "playlistPlaying": {
+    "message": "再生を開始しました。"
+  },
+  "playlistRequested": {
+    "message": "リクエストを送信しました。YouTube Music で確認してください。"
+  },
+  "playlistSaved": {
+    "message": "追加しました。"
+  },
+  "playlistRemoved": {
+    "message": "削除しました。"
+  },
+  "playlistPresent": {
+    "message": "追加済みです。"
+  },
+  "playlistAbsent": {
+    "message": "未追加です。"
+  },
+  "playlistDuplicate": {
+    "message": "同じ曲が複数あります。YouTube Music で確認してください。"
+  },
+  "playlistIncomplete": {
+    "message": "プレイリストを 1 つのタブで最後まで読み込み、再度確認してください。"
+  },
+  "playlistWorking": {
+    "message": "確認中…"
+  },
+  "playlistFailed": {
+    "message": "YouTube Music のメニューを閉じて曲を確認し、再度お試しください。"
   }
 }

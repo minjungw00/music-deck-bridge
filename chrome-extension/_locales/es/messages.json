@@ -262,5 +262,68 @@
   },
   "controlAmbiguous": {
     "message": "Se ven varias barras de reproducción. Espera a que se estabilice la interfaz."
+  },
+  "playlists": {
+    "message": "Listas"
+  },
+  "playlistCurrent": {
+    "message": "Canción actual"
+  },
+  "playlistAdd": {
+    "message": "Añadir"
+  },
+  "playlistRemove": {
+    "message": "Quitar"
+  },
+  "playlistCancel": {
+    "message": "Cancelar"
+  },
+  "playlistCheck": {
+    "message": "Comprobar si está en la lista"
+  },
+  "playlistHint": {
+    "message": "Añade o quita la canción actual."
+  },
+  "playlistUncertain": {
+    "message": "No se pudo comprobar. Si la añades, podría duplicarse."
+  },
+  "playlistConfirm": {
+    "message": "¿Quitar esta canción?"
+  },
+  "playlistPartial": {
+    "message": "Solo se muestran algunas listas."
+  },
+  "playlistEmpty": {
+    "message": "No hay listas editables."
+  },
+  "playlistPlaying": {
+    "message": "Reproducción iniciada."
+  },
+  "playlistRequested": {
+    "message": "Solicitud enviada. Comprueba YouTube Music."
+  },
+  "playlistSaved": {
+    "message": "Canción añadida."
+  },
+  "playlistRemoved": {
+    "message": "Canción eliminada de la lista."
+  },
+  "playlistPresent": {
+    "message": "Ya está en esta lista."
+  },
+  "playlistAbsent": {
+    "message": "No está en esta lista."
+  },
+  "playlistDuplicate": {
+    "message": "Hay varias copias. Comprueba YouTube Music."
+  },
+  "playlistIncomplete": {
+    "message": "Carga toda la lista en una sola pestaña y vuelve a comprobarlo."
+  },
+  "playlistWorking": {
+    "message": "Comprobando…"
+  },
+  "playlistFailed": {
+    "message": "Cierra los menús de YouTube Music, comprueba la canción y vuelve a intentarlo."
   }
 }
