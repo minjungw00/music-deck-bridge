@@ -6,7 +6,7 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Extension popup playlists](#december-30-extension-popup-playlists) | On `d77cf1e`, the installed Chrome popup loaded both test destinations and canceled an unverified Add before saving. | Signed-in Windows Chrome for reads. Edits and playback used local Chromium fixtures. |
+| [Extension popup](#december-30-extension-popup-playlists) | On `0cc889d`, all three browsers controlled volume. Chrome added and removed a song. Edge and Firefox rejected edits with a song-change warning. | Signed-in Windows toolbar popups. Edge also removed a Chrome-added song. Firefox removal remained unconfirmed. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
@@ -56,6 +56,22 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 30 extension popup playlists
+
+**04:36–05:06 KST, 1.4.2-dev `0cc889d`.** All 293 installed files across the three extensions and Stream Deck plugin matched the build. Windows UI Automation used the installed toolbar popups with signed-in Music. Chrome targeted a PWA, Edge and Firefox targeted browser tabs. The Firefox extension was temporary.
+
+| Popup operation | Observed result |
+| --- | --- |
+| Volume, mute, playback, Repeat and connection status | All three responded. Drag and release changed Chrome from 20% to 16%, Edge from 27% to 23%, and Firefox from 26% to 22%. Arrow keys restored the starting volumes. Mute and Repeat returned to their initial states. |
+| Previous, Next, Shuffle and playlist playback | Edge and Firefox restarted the current track, advanced to another track, cycled Shuffle and started the one-song test playlist. Chrome's existing queue and rating were left intact. |
+| Like and Dislike | Both Edge and Firefox reported a changed song on the same paused 3:33 test track. Both ratings remained off. Opening the song directly in Edge also failed to apply Like. |
+| Add | Chrome saved the paused 4:13 song and a fresh destination read showed one entry. Edge and Firefox left the empty destination at zero with the 3:33 song. The panel sometimes collapsed. A separate explicit Add after an inconclusive check also left zero. Edge failed with the same 4:13 song as Chrome, including from the destination window. |
+| Membership and removal | Reopening Chrome showed the saved entry. Cancel preserved it and confirmed removal restored zero. Edge recognized and removed a new Chrome-added entry, then rejected Add again. Firefox showed the removal prompt during playback, then lost its player display. Two fresh Chrome reads still showed one entry. Chrome cleared it. |
+
+The Firefox test window required confirmation to leave the page. Its test track advanced beyond the intended pause while the popup had lost the player. After that window closed, a fresh destination check showed zero songs. The original Chrome PWA and Firefox tab ended paused at 0:03 and 0:06 respectively, with their original ratings and volume. Edge returned to the test song at 27% and its temporary windows were closed.
+
+The source of the song-change warnings is unresolved. The tests did not force duplicate saves, reset pairing, change ports or exercise physical hardware. Installed-window pixel reads were inconclusive. Local Chromium and Firefox sample renders showed matching rail and thumb colors at rest, on hover and during drag. Static checks, 783 Node cases, 200 browser cases and 16 Python cases passed despite the signed-in failures.
+
+**Earlier read-only check.**
 
 The 1.4.2-dev extension build `d77cf1ee1ec1` replaced the backed-up unpacked Chrome and Edge files and the temporary Firefox files on Windows. All three reloaded. The 96 backup files matched the previous build and 293 installed files matched the new packages, including the unchanged Stream Deck plugin. Firefox still requires a temporary load after restart.
 
