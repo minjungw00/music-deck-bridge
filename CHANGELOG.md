@@ -4,8 +4,8 @@
 
 - Add a Stream Deck **Add to Playlist** key. Choose one playlist per key or open the YouTube Music chooser. The key skips known matches and requests one save when membership is unknown, so duplicates remain possible. Both components need the development update.
 - Enable **Toggle add and remove** on a preset Add key to add missing songs and remove a single match without confirmation. Each press checks the fully loaded playlist in one existing Music tab. Duplicates and unknown results leave the playlist unchanged. Toggle requires both updated components and is off by default.
-- Add **Remove from Playlist** and **Play Playlist** keys. Removal opens the selected list and checks the current song and its exact entry again before using the site's removal menu.
-- Add a **Playlist Dial**. Load playlists in settings, turn to select a name and press to play. Turning alone leaves playback unchanged.
+- Add **Remove from Playlist** and **Play Playlist** keys. Removal checks the current song and its exact entry before using the site's removal menu. If the open list has yet to show a confirmed save, Remove can reopen it once to find the entry.
+- Add a **Playlist Dial**. Load playlists in settings, turn to select a name and press to play. Turning alone leaves playback unchanged. An incomplete refresh preserves the saved list and starting selection.
 - Add **Check current song** to the settings of preset Add and Remove keys. It reads a fully loaded playlist in an existing Music tab and reports one match, multiple matches, no match or an unknown result. Checking leaves playback and playlists unchanged.
 - Enable **Show membership automatically** on a preset Add key to check the current song when it changes. Keys sharing a playlist share one read. The icon reflects the loaded Music page. Automatic display alone leaves the save behavior unchanged.
 - Keep the playlist name visible on icon keys and change the symbol for two seconds. A check marks a save reported by Music, a circled check marks a duplicate, and a question mark marks an unconfirmed request.

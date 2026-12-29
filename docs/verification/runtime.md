@@ -7,6 +7,7 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
 | [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `44e3fff` separate Add and Remove keys updated the toggle and automatic indicators together. A stale list blocked toggling. Repeating Add left one song. | Windows Virtual Stream Deck, signed-in Chrome PWA and a separate list tab. The minimized and narrow window checks used `7fd5053`. |
+| [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
 | [Playlist removal and playback fixtures](#december-29-playlist-feedback) | A paired browser fixture removed one matching entry. The dial selected locally and played on press. A preset key also opened the requested list after the Music tab closed. | Simulated Deck events and local players. Physical dial operation remains unverified. |
 | [Playlist saving](#december-29-signed-in-playlist-toggle) | Music blocked a repeat through the same player menu. On `3fd308d`, Add restored a removed song across two windows and another press left one entry. | Signed-in Windows Chrome. An [earlier mixed-menu trial](#december-28-playlist-saving) produced two entries for the same video. |
 | [Volume dial follow-up](#december-28-volume-dial-follow-up) | All 24 reported single ticks produced one delivery and one successful result each. Four runs returned to 19% without correction. | Windows Chrome app and physical Stream Deck +. The earlier seven-command sequence had no tick data. |
@@ -50,6 +51,12 @@ Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 29 signed-in playlist toggle
+
+**Remove after re-adding on `8ec137d` (1.4.2-dev).** After backup, Stream Deck restart and Chrome extension reload, all 212 installed files matched the build. Windows UI Automation pressed separate Add and Remove keys on a temporary Virtual Stream Deck profile. A fresh read in another Chrome window showed one song after Add. Remove left the PWA showing zero while the second window still showed one. Add restored the song. About 2.3 seconds later the PWA showed one song and a single Remove press returned it to zero. Reloading the second window confirmed zero. The original one-song list was restored with playback paused at four seconds. Both original profiles were reselected and the temporary profile and window removed.
+
+The live run did not establish whether the row was missing on the last press. A paired Chromium fixture with only the updated count timed out before the fix. Afterward it observed one in-app navigation and one removal using the new occurrence ID. A missing row that never appeared caused no removal. Separate fixtures reproduced partial chooser results and a lost dial selection before the fix, then verified that an incomplete refresh preserved the library and start selection. Physical inputs and signed-in Firefox and Edge were outside this run.
+
+All 774 Node, 16 Python and 19 focused Firefox page tests passed. Of 185 Chromium tests, one cold-start rating test failed during parallel execution because the saved song ID was missing after closing a tab. All 33 runtime tests passed on a separate unchanged rerun. The cause remains unresolved.
 
 **Repeat saves on `3fd308d` (1.4.2-dev).** Windows UI Automation used the signed-in Chrome PWA player menu twice for the same paused song and initially empty destination, independently of the Deck. The second selection showed `이미 재생목록에 추가된 트랙입니다.` and offered `무시하고 추가`. The override was left untouched. A separate Chrome window showed one song after each reload. Removing the probe restored zero. These were sequential UI selections. HTTP request counts and simultaneous submissions were not measured.
 
