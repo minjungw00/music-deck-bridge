@@ -1,0 +1,187 @@
+'use strict';
+(function (root) {
+  const { playlistPolicy } = root.MusicDeckCommandPolicy;
+  const { normalizeTrackId, normalizePlaylistId } = root.MusicDeckTrackIdentity;
+  const { MUSIC_URL } = root.MusicDeckTabCommands;
+
+  function listResult(rows) {
+    const options = [];
+    // Bound the UTF-8 payload below the local bridge's request limit.
+    let bytes = 0;
+    for (const row of rows) {
+      if (!/^PL./.test(normalizePlaylistId(row?.id)) || typeof row.name !== 'string') continue;
+      const item = { id: row.id, name: row.name.slice(0, 120) };
+      bytes += new TextEncoder().encode(JSON.stringify(item)).length + 1;
+      if (bytes > 13000) break;
+      options.push(item);
+    }
+    return { status: 'list', options, truncated: options.length < rows.length };
+  }
+
+  function create(chrome) {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
+
+    async function editPlaylist(page, request, options, { allowed, onAccepted }, verify) {
+      const invoke = phase => page.invoke({ ...request, phase });
+      const change = request.mode === 'remove' && options.switchTab === true
+        ? await tabs.watchSelection(page.tabId) : undefined;
+      let prepared, committed = false;
+      try {
+        const pending = invoke('prepare');
+        if (change) await tabs.revealMenu(change, request.id, pending, invoke, allowed);
+        prepared = await pending;
+        if (!prepared?.ok || prepared.status !== 'ready') return prepared;
+        const verdict = await verify();
+        if (verdict === 'exists') return { ok: true, status: 'exists' };
+        if (!verdict || change?.interrupted) return { ok: false, reason: 'player-changed' };
+        tabs.invalidateMembership();
+        committed = true;
+        const pendingClick = page.invoke({ ...request, phase: 'commit', deferResult: true });
+        onAccepted();
+        const click = await pendingClick;
+        if (!click?.ok || click.status !== 'sent') return click;
+        // A page timer can stall after the site receives the click. Reserve
+        // time for cleanup and the ACK, and never dispatch a second edit.
+        const limit = Math.max(0, Math.min(1900, page.remaining() - 800));
+        const status = await Promise.race([invoke('result').catch(() => null), wait(limit)]);
+        if (status === 'failed') return { ok: false, reason: 'player-rejected' };
+        const confirmed = request.mode === 'remove' ? status === 'removed' : ['saved', 'exists'].includes(status);
+        // Keep the occurrence ID inside the extension. Only a confirmed
+        // removal can invalidate that particular row in another tab.
+        if (confirmed && status === 'removed') return { ok: true, status, removedEntry: click.entry };
+        return { ok: true, status: confirmed ? status : 'requested' };
+      } finally {
+        if (prepared?.status === 'ready' && !committed) await invoke('cancel').catch(() => {});
+        if (change) await tabs.restoreSelection(change);
+      }
+    }
+
+    // Decide once from a fresh scan. A changed list or song cancels the
+    // prepared edit instead of reversing it or retrying a click.
+    async function togglePlaylist(player, request, options, execution) {
+      const { allowed, budget, deadline } = execution;
+      const { id } = request;
+      const sameSong = async () => (await player.invoke({ ...request, mode: 'membership', phase: 'verify' }))?.ok;
+      if (!await sameSong()) return;
+      const tabId = await tabs.playlistTab(id);
+      if (tabId == null) {
+        if (options.manageTab === true) await tabs.openMissingList(id, allowed);
+        return { ok: true, status: 'unknown' };
+      }
+      if (tabs.isRefreshing(tabId)) return { ok: true, status: 'unknown' };
+      const list = tabId === player.tabId ? player : await tabs.playlistPage(tabId, budget, deadline);
+      if (!list) return;
+      const inspect = () => list.invoke({ ...request, phase: 'inspect' });
+      const status = await inspect();
+      if (!['present', 'absent'].includes(status)) {
+        return { ok: true, status: status === 'duplicate' ? 'duplicate' : 'unknown' };
+      }
+      // Never invert the action shown on the Deck. An unknown or stale
+      // indication makes this press a read, even if the list is now complete.
+      if (status !== request.expected) return { ok: true, status };
+      const remove = status === 'present';
+      const page = remove ? list : player;
+      const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
+        remote: remove && tabId !== player.tabId };
+      if (!await tabs.waitForWindow(page.tabId, allowed, options.restoreWindow) || !await sameSong() ||
+          await tabs.playlistTab(id) !== tabId || await inspect() !== status) return;
+      const verify = async () => await tabs.playlistTab(id) === tabId && await inspect() === status &&
+        await allowed(true) && await sameSong();
+      const result = await editPlaylist(page, edit, options, execution, verify);
+      if (result?.ok === false) return result;
+      if (!result?.ok || !playlistPolicy.validResult(edit, result)) return { ok: false, reason: 'delivery-uncertain' };
+      await tabs.guardEdit(player, edit, result, budget, deadline, list);
+      if (options.manageTab === true && tabId !== player.tabId) {
+        void tabs.refreshManagedList(tabId, request, status).catch(() => {});
+      }
+      return result;
+    }
+
+    // Only playlist playback can start without a live song. Edits must
+    // recheck the original document, pairing and song before the only write.
+    async function execute(tab, command, diagnostic, execution) {
+      const { allowed, budget, deadline, onAccepted } = execution;
+      const { mode, id } = command.playlist || {};
+      const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
+      if (command.source !== 'deck' || !playlistPolicy.validMode(mode)) return false;
+      if (playlistPolicy.requiresDestination(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
+      if (mode === 'play' && !tab && command.preferredTabId == null && !command.pageId) {
+        if (!await allowed(true)) return false;
+        await chrome.tabs.create({ url: MUSIC_URL + 'watch?list=' + id });
+        diagnostic.playlist = { status: 'requested' };
+        return true;
+      }
+      if (!tab || tab.discarded || tab.frozen || tab.status === 'loading') return false;
+      if (mode !== 'play' && (!command.pageId || !command.trackEpoch || !videoId ||
+          tab.id !== command.preferredTabId)) return false;
+      const player = await tabs.playlistPage(tab.id, budget, deadline);
+      if (!player || (command.pageId && player.pageId !== command.pageId)) return false;
+      if (command.refreshPlayer) {
+        const refreshed = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-refresh', pageId: player.pageId,
+          ...player.timing }, { frameId: 0 }).catch(() => null);
+        if (!refreshed?.ok) return false;
+      }
+      if (!await allowed(true)) return false;
+      const request = { type: 'playlist', mode, id, videoId, nonce: crypto.randomUUID() };
+      const invoke = phase => player.invoke({ ...request, phase });
+      if (mode === 'toggle') {
+        if (!playlistPolicy.validExpectation(command.playlist.expected)) return false;
+        request.expected = command.playlist.expected;
+        const result = await togglePlaylist(player, request, command.playlist, execution);
+        if (!result?.ok) {
+          diagnostic.reason = ['player-rejected', 'delivery-uncertain', 'command-timeout'].includes(result?.reason)
+            ? result.reason : budget.current() >= deadline ? 'command-timeout' : 'player-changed';
+          return false;
+        }
+        diagnostic.playlist = { status: result.status };
+        return true;
+      }
+      if (mode === 'membership') {
+        onAccepted();
+        if (!(await invoke('prepare'))?.ok) return false;
+        const status = await tabs.displayMembership(id, videoId, budget, deadline);
+        if (!await allowed(true) || !(await invoke('verify'))?.ok) return false;
+        diagnostic.playlist = { status };
+        return true;
+      }
+      if (mode === 'play' || mode === 'remove') onAccepted();
+      if (mode === 'choose') tabs.invalidateMembership();
+      if (mode === 'save' && await tabs.alreadyListed(player, request, budget, deadline)) {
+        if (!await allowed(true) || !(await player.invoke({ ...request, mode: 'membership', phase: 'verify' }))?.ok) return false;
+        diagnostic.playlist = { status: 'exists' };
+        return true;
+      }
+      const editing = mode === 'save' || mode === 'remove';
+      if (editing && !await tabs.waitForWindow(tab.id, allowed, command.playlist.restoreWindow)) {
+        diagnostic.reason ||= budget.current() >= deadline ? 'command-timeout' : 'player-changed';
+        return false;
+      }
+      const verify = async () => {
+        const exists = mode === 'save' && await tabs.alreadyListed(player, request, budget, deadline);
+        if (!await allowed(true)) return false;
+        return exists ? 'exists' : true;
+      };
+      const result = editing
+        ? await editPlaylist(player, request, command.playlist, execution, verify)
+        : await invoke('prepare');
+      if (!result?.ok) {
+        diagnostic.reason = ['player-changed', 'command-timeout'].includes(result?.reason) ? result.reason : 'player-rejected';
+        return false;
+      }
+      if (!playlistPolicy.validResult(request, result)) return false;
+      if (mode === 'list') {
+        diagnostic.playlist = listResult(result.options);
+      } else {
+        if (editing) await tabs.guardEdit(player, request, result, budget, deadline);
+        // Earlier development plugins only accept requested and exists.
+        const legacy = command.playlist.reportResult !== true && result.status === 'saved';
+        diagnostic.playlist = { status: legacy ? 'requested' : result.status };
+      }
+      return true;
+    }
+
+    return { execute, temporarySelection: tabs.temporarySelection };
+  }
+  root.MusicDeckPlaylistCommands = Object.freeze({ create });
+})(globalThis);

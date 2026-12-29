@@ -1,0 +1,245 @@
+'use strict';
+(function (root) {
+  const { musicTabs, MUSIC_URL } = root.MusicDeckTabCommands;
+
+  // Own the tab listeners, menu visibility and document bindings for the
+  // paired channel. Standalone popup controls do not manage playlist tabs.
+  function create({ chrome, wait }) {
+    async function playlistTabs(id) {
+      const tabs = await musicTabs(chrome);
+      return tabs?.filter(tab => {
+        if (!tab.url) return false;
+        const url = new URL(tab.url);
+        const lists = url.searchParams.getAll('list');
+        return url.pathname === '/playlist' && lists.length === 1 && lists[0] === id;
+      });
+    }
+
+    const loaded = tab => !tab.discarded && !tab.frozen && tab.status === 'complete';
+
+    // A read or toggle needs one existing, unambiguous playlist document.
+    async function playlistTab(id) {
+      const matches = await playlistTabs(id);
+      const tab = matches?.length === 1 && matches[0];
+      return tab && loaded(tab) ? tab.id : null;
+    }
+
+    // Only a key press with the option enabled may open a missing list.
+    // Forget ownership when the user takes over, navigates or closes it.
+    const managedLists = new Map();
+    const switches = new Map();
+    const canTrack = chrome.tabs?.onActivated && chrome.tabs.onRemoved && chrome.tabs.onUpdated;
+    if (canTrack) {
+      chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+        const change = switches.get(windowId);
+        if (change?.selecting && change.target === tabId && !change.activated) {
+          change.activated = true;
+          return;
+        }
+        if (change) change.interrupted = true;
+        managedLists.delete(tabId);
+      });
+      chrome.tabs.onRemoved.addListener(tabId => managedLists.delete(tabId));
+      chrome.tabs.onUpdated.addListener((tabId, change) => {
+        if (change.audible || (change.url && change.url !== managedLists.get(tabId)?.url)) managedLists.delete(tabId);
+      });
+    }
+
+    async function openMissingList(id, allowed) {
+      if ((await playlistTabs(id))?.length !== 0 || !await allowed(true)) return;
+      const url = MUSIC_URL + 'playlist?list=' + id;
+      const tab = await chrome.tabs.create({ url, active: false });
+      if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
+    }
+
+    // The first load can still reflect the pre-edit server state. Retry
+    // only the read, once, on positive evidence of that exact stale state.
+    async function refreshManagedList(tabId, { id, videoId }, before) {
+      const owner = managedLists.get(tabId);
+      if (!owner || owner.url !== MUSIC_URL + 'playlist?list=' + id || owner.refreshing) return;
+      const owned = () => managedLists.get(tabId) === owner;
+      async function reload(bypassCache) {
+        if (!owned() || await playlistTab(id) !== tabId) return false;
+        const tab = await chrome.tabs.get(tabId);
+        if (!owned() || tab.url !== owner.url || tab.active || tab.audible ||
+            tab.discarded || tab.frozen || tab.pendingUrl || tab.status !== 'complete') return false;
+        await chrome.tabs.reload(tabId, { bypassCache });
+        return true;
+      }
+      owner.refreshing = videoId;
+      try {
+        await wait(500);
+        if (!await reload(false)) return;
+        let retried = false;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          await wait(650);
+          if (!owned()) return;
+          const status = await Promise.race([readMembership(id, videoId, owner), wait(1100)]);
+          if (!status) return;
+          if (status === 'unknown') continue;
+          if (status !== before || retried || !await reload(true)) return;
+          retried = true;
+        }
+      } finally {
+        delete owner.refreshing;
+      }
+    }
+
+    let membershipRevision;
+    // Avoid caching an unknown key for 30 seconds just because its first
+    // automatic check coincided with our own reload. Only reads wait here.
+    async function displayMembership(id, videoId, budget, deadline) {
+      const url = MUSIC_URL + 'playlist?list=' + id;
+      const end = Math.min(deadline - 1000, budget.current() + 2400);
+      while ([...managedLists.values()].some(owner => owner.url === url && owner.refreshing === videoId)) {
+        if (budget.current() >= end) return 'unknown';
+        await wait(120);
+      }
+      return readMembership(id, videoId);
+    }
+
+    async function readMembership(id, videoId, refreshing) {
+      const tabId = await playlistTab(id);
+      if (tabId == null) return 'unknown';
+      const owner = managedLists.get(tabId);
+      if (refreshing ? owner !== refreshing : owner?.refreshing === videoId) return 'unknown';
+      const revision = membershipRevision ??= crypto.randomUUID();
+      const [read] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
+        args: [{ type: 'playlist-membership', id, videoId, revision }],
+      });
+      if (await playlistTab(id) !== tabId || revision !== membershipRevision) return 'unknown';
+      return ['present', 'absent', 'duplicate'].includes(read?.result) ? read.result : 'unknown';
+    }
+
+    // Each document needs its own time origin and ticks, with the same
+    // command deadline. Never navigate the player to edit a second tab.
+    async function playlistPage(tabId, budget, deadline) {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] }, world: 'ISOLATED',
+        func: () => ({ ...window.__MUSIC_DECK_BRIDGE_BIND__?.(), originTime: performance.timeOrigin,
+          pageTicks: performance.now() }),
+      });
+      const binding = frame?.result;
+      if (!binding?.originTime) return;
+      const timing = budget.deadlines(deadline, binding.pageTicks);
+      const target = frame.documentId ? { tabId, documentIds: [frame.documentId] } : { tabId, frameIds: [0] };
+      async function invoke(request) {
+        // Post-click reads and the stale-list guard cannot trigger a write.
+        const dispatchBy = ['edited', 'result'].includes(request.phase) ? timing.expiresAt : timing.dispatchBy;
+        const [response] = await chrome.scripting.executeScript({ target, world: 'MAIN',
+          func: root.MusicDeckPageControls.playerPlayback,
+          args: [{ ...request, originTime: binding.originTime, ...timing, dispatchBy }] });
+        return response?.result;
+      }
+      return { tabId, pageId: binding.pageId, timing, invoke, remaining: () => budget.expiresAt - budget.current() };
+    }
+
+    // A minimized Music window can defer opening a menu until restoration.
+    // Do not focus a tab. Restore only on explicit opt-in, at most once.
+    async function waitForWindow(tabId, allowed, restore) {
+      while (await allowed()) {
+        const tab = await chrome.tabs.get(tabId);
+        if (!Number.isInteger(tab.windowId) || (await chrome.windows.get(tab.windowId)).state !== 'minimized') {
+          return allowed(true);
+        }
+        if (restore === true && await allowed(true)) {
+          restore = false;
+          await chrome.windows.update(tab.windowId, { state: 'normal' });
+        }
+        await wait(200);
+      }
+      return false;
+    }
+
+    // Track user tab changes from the start of preparation, including
+    // the interval before we know whether the menu needs help.
+    async function watchSelection(target) {
+      if (!canTrack) return;
+      const { active, windowId } = await chrome.tabs.get(target);
+      if (active || !Number.isInteger(windowId)) return;
+      const [prior] = await chrome.tabs.query({ windowId, active: true });
+      if (!prior?.id || prior.id === target || switches.has(windowId)) return;
+      const change = { windowId, target, prior: prior.id };
+      switches.set(windowId, change);
+      return change;
+    }
+
+    // Keep the original preparation alive. Never open a second menu or
+    // focus a different window. A user's later selection wins.
+    async function revealMenu(change, id, pending, invoke, allowed) {
+      const { target, windowId } = change;
+      while (await Promise.race([pending.then(() => false), wait(500).then(() => true)])) {
+        if (change.interrupted || !await allowed()) return;
+        if (await invoke('waiting') !== true) continue;
+        const tab = await chrome.tabs.get(target);
+        if (tab.active || tab.windowId !== windowId || tab.pendingUrl ||
+            (await chrome.windows.get(windowId)).state === 'minimized' ||
+            await playlistTab(id) !== target || !await allowed(true) || change.interrupted) return;
+        change.url = tab.url;
+        change.selecting = true;
+        await chrome.tabs.update(target, { active: true });
+        return;
+      }
+    }
+
+    async function restoreSelection(change) {
+      const { windowId, prior, target, url } = change;
+      try {
+        if (!change.selecting || change.interrupted) return;
+        const previous = await chrome.tabs.get(prior);
+        const current = await chrome.tabs.get(target);
+        if (!change.interrupted && previous.windowId === windowId && current.windowId === windowId &&
+            current.active && current.url === url && !current.pendingUrl) {
+          await chrome.tabs.update(prior, { active: true });
+        }
+      } catch { /* Closing either tab must not overwrite an edit receipt. */ }
+      finally { switches.delete(windowId); }
+    }
+
+    async function visitCopies(player, id, budget, deadline, visit) {
+      const tabs = (await playlistTabs(id) || []).filter(loaded);
+      return Promise.allSettled(tabs.map(async tab => {
+        const page = tab.id === player.tabId ? player : await playlistPage(tab.id, budget, deadline);
+        if (page) return visit(page);
+      }));
+    }
+
+    // Any positive match can veto Add. Never combine tabs to infer
+    // absence or to authorize a toggle or removal.
+    async function alreadyListed(player, request, budget, deadline) {
+      const ids = new Set();
+      await visitCopies(player, request.id, budget, deadline, async page => {
+        if (await page.invoke({ ...request, mode: 'toggle', phase: 'contains' }) === true) ids.add(page.tabId);
+      });
+      return ids.size > 0 && (await playlistTabs(request.id))?.some(tab => loaded(tab) && ids.has(tab.id));
+    }
+
+    // A separate Add can leave a list tab stale. Remove can navigate the
+    // player to the destination while an older copy remains in another tab.
+    // Mark every loaded copy without activating or refreshing user tabs.
+    async function guardEdit(player, request, result, budget, deadline, list) {
+      const before = request.mode === 'remove' ? 'present' : 'absent';
+      const mark = page => page.invoke({ ...request, mode: 'toggle', phase: 'edited', before,
+        removedEntry: result.removedEntry,
+        confirmedSave: result.status === 'saved' || result.status === 'exists' });
+      const guard = list ? mark(list) : visitCopies(player, request.id, budget, deadline, mark);
+      // Losing a tab after delivery must not change or delay its receipt.
+      await Promise.race([guard.catch(() => {}), wait(250)]);
+    }
+
+    function temporarySelection(tab) {
+      const change = switches.get(tab.windowId);
+      return change?.selecting && !change.interrupted && change.target === tab.id && change.url === tab.url;
+    }
+
+    return {
+      playlistTab, playlistPage, openMissingList, refreshManagedList, displayMembership,
+      isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),
+      invalidateMembership() { membershipRevision = undefined; },
+      waitForWindow, watchSelection, revealMenu, restoreSelection, temporarySelection,
+      alreadyListed, guardEdit,
+    };
+  }
+  root.MusicDeckPlaylistTabs = Object.freeze({ create });
+})(globalThis);
