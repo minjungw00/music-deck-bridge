@@ -46,6 +46,8 @@ The [legacy command channel](../streamdeck/src/application/legacy-command-channe
 
 The [Deck controller](../streamdeck/src/application/deck-controller.cjs) manages displayed actions and routes keys, dial rotations and taps. The [inspector controller](../streamdeck/src/application/inspector-controller.cjs) handles host settings, previews, linked artwork edits and connection requests. Both resolve the selected browser at the time of the request.
 
+The [playlist controller](../streamdeck/src/application/playlist-controller.cjs) captures the destination on press and discards late feedback if the destination changes. The [membership monitor](../streamdeck/src/application/playlist-membership.cjs) shares reads across keys targeting the same browser session, player, song and playlist. The [playlist editor](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/playlist-editor.js) handles destination selection and per-key options.
+
 The [browser session registry](../streamdeck/src/application/browser-sessions.cjs) routes authenticated requests by origin and token. Browsers may share the same Chromium extension ID and tab numbers. Each pairing owns a command service, player registry, artwork cache, protocol state and last-track record. The registry owns a single [pairing service](../streamdeck/src/application/pairing.cjs) for PIN issuance, verification and rate limiting. All browsers share the port and persisted Deck selection. Selecting another browser cancels pending Deck commands and launch timers on the old channel. Commands already delivered may finish there. The extension popup continues to address its own browser.
 
 The [file store](../streamdeck/src/adapters/file-store.cjs) reads single-browser and multi-browser credentials into the same pairing map. Startup leaves the file untouched. The next pairing or selection change writes the map and records which browser owns the original `last-track.json`. Each session sees only its own credentials and track through the browser session adapter.
@@ -54,11 +56,15 @@ A session coordinator cancels polls/inputs and resets player/artwork state throu
 
 Credential writes/deletion must succeed before the active pairing is replaced/revoked. A compatible pairing candidate's protocol information is calculated without changing the active session and committed only after its credentials are saved; failed storage preserves the existing compatibility/blocking state, diagnostics and pending inputs. Player selection and command deadlines accept an injected clock for deterministic tests.
 
-Each volume key owns a `volume-key-feedback.cjs` model. It joins the latest command result with a fresh selected-player snapshot, cancels disabled/stale feedback and returns the visible number and next expiry. The controller delivers inputs; the renderer schedules repainting and draws the returned frame. Localized device captions live in `presentation/messages.cjs` independently of drawing.
+The inspector and plugin share [volume defaults and validation](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/volume-settings.js). The editor rejects out-of-range steps. The plugin clamps integer steps from existing profiles for compatibility.
+
+Each volume key owns a `volume-key-feedback.cjs` model. It joins the latest command result with a fresh selected-player snapshot, cancels disabled/stale feedback and returns the visible number and next expiry. The controller delivers inputs, and the renderer schedules repainting and draws the returned frame. Localized device captions live in `presentation/messages.cjs` independently of drawing.
 
 ### Extension and inspector
 
 [background.js](../chrome-extension/background.js) is the classic MV3 worker entry point. The bridge client owns credentials and protocol state, and the browser channel owns authenticated polling and acknowledgments. [tab-commands.js](../chrome-extension/background/tab-commands.js) selects a tab, delivers the input and retrieves its result for both bridge and standalone popup commands. Management and player-sync services own pairing/port workflows and tab state/closure.
+
+Only the paired executor receives the [playlist command handler](../chrome-extension/background/playlist-commands.js). [Playlist tab management](../chrome-extension/background/playlist-tabs.js) tracks documents, background tabs and temporary tab selection. A known match in any loaded copy can stop Add. Toggle needs one unambiguous, complete list and rechecks membership before editing.
 
 Each tab command executor has its own [diagnostics](../chrome-extension/background/command-diagnostics.js) instance. It keeps a bounded trace and filters page observations before logging a failure. The popup computes busy and unavailable states in [player-selection.js](../chrome-extension/popup/player-selection.js) before updating button labels and icons.
 
@@ -70,7 +76,7 @@ The worker passes a single serializable request to the self-contained `MAIN` fun
 
 Artwork URL admission is shared by the content reader, standalone player, popup and plugin cache in `chrome-extension/artwork-policy.js`. It accepts only HTTPS Google/YouTube image hosts without credentials or a custom port. The plugin additionally bounds raster format, size and redirects. Popup fixtures and preview generation follow the HTML script order, and packaging checks cover every referenced script.
 
-The Chrome worker and Stream Deck bridge share command recognition and popup volume validation in `chrome-extension/command-policy.js`. The policy keeps standalone popup, paired popup, browser channel and legacy tab capabilities distinct. Sender authorization and command delivery stay in their existing layers.
+The extension worker and Stream Deck bridge share [command policy](../chrome-extension/command-policy.js) for command recognition, popup volume validation, playlist capabilities and allowed results for each playlist operation. The policy keeps standalone popup, paired popup, browser channel and legacy tab capabilities distinct. Sender authorization and command delivery stay in their existing layers.
 
 The Chrome worker, isolated content scripts and Stream Deck bridge share track identity in `chrome-extension/track-identity.js`. They use a valid YouTube video ID when available and a key derived from the normalized title and artist otherwise.
 
