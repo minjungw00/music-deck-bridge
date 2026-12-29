@@ -1,12 +1,12 @@
 # Runtime verification
 
-Evidence through December 29, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Signed-in playlist toggle](#december-29-signed-in-playlist-toggle) | On `6b212e1` both Chrome and Edge completed a toggle cycle and a separate Add, repeat Add and Remove cycle. Repeating Add left one song. | Windows Virtual Stream Deck, signed-in Chrome PWA and Edge, separate playlist window reloaded after each press. The minimized and narrow window checks used `7fd5053`. |
+| [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `aceb7c9`, Chrome, Edge and Firefox showed a save confirmation and ended empty after a second press without a manual reload between inputs. | Signed-in Windows players and Virtual Stream Deck. A minimized Chrome list timed out with restoration disabled. |
 | [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
 | [Playlist keys in Edge and Firefox](#separate-playlist-windows-and-firefox-menu-visibility) | Both browsers edited the list after a separate window refreshed on `75e7fa6`. On `75d9d2a` Firefox completed Add, repeat Add and Remove while fully covered. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
 | [Covered Firefox toggle](#separate-playlist-windows-and-firefox-menu-visibility) | On `6b212e1` the same key added and removed the song. The covered destination still showed one song at five seconds and zero at eight seconds. | Signed-in Firefox, Virtual Stream Deck. The Music tab was selected in each covered window. |
@@ -106,6 +106,16 @@ On `75d9d2a`, 779 Node, 16 Python, 33 focused Chromium and 20 focused Firefox te
 On a timed toggle repeat the covered playlist showed one song at 1, 3 and 5 seconds after Remove, then zero at 8 seconds without another press or manual reload. Reloading afterward confirmed zero. This observation does not identify which read updated the count or bound the delay. Browser fixtures separately verified one in-app read for a stale count and none for a current, visible, paginated or different list. Worker tests covered a tab switch during preparation, including a switch away and back.
 
 Static checks and 781 Node, 16 Python, 34 focused Chromium and 21 focused Firefox tests passed. After backup and reload, all 338 installed plugin and extension files matched the build. This run used a temporary Firefox extension for signed-in edits. The original profiles, Chrome target and minimized Firefox home player paused at six seconds were restored. The test list was empty. The temporary windows and profile were removed.
+
+### Consecutive playlist toggles
+
+**December 29–30, 2026, 1.4.2-dev.** On `6b212e1` the Chrome PWA confirmed a save while the separate private playlist still showed zero. A second toggle without a manual reload left one song on a fresh read. A paired Chromium fixture returned `unknown` before the change. On `aceb7c9` it observed one in-app read and one removal using the newly loaded occurrence ID. A separate fixture reproduced the unknown indicator failing to recover, then verified that one press updated it without editing.
+
+Windows UI Automation pressed the same Virtual Stream Deck key twice on `aceb7c9`. With the Chrome PWA, Edge and Firefox, the first press produced a save notification while the separate playlist still showed zero. The player stayed in front. No manual reload occurred between presses. A fresh read after the second press showed zero in each browser. In Firefox the player fully covered the selected list tab. On a timed repeat the list still showed one song at 3 and 8 seconds, then zero at 12, 18 and 25 seconds before reload.
+
+With automatic tab management enabled, Chrome opened the list in an existing minimized window. With window restoration disabled, the second press timed out and a fresh read showed one song. Restoring the window allowed removal. Another two presses with the window restored ended empty without an intervening manual reload.
+
+Static checks and 781 Node, 16 Python, 190 Chromium and 22 focused Firefox tests passed. The 5,000-row checks used local fixtures. All 338 installed files matched the build. Firefox retained its temporary extension. The private test list ended empty. Temporary tabs, windows and profiles were removed. Both Deck profiles, Chrome target, minimized windows and paused positions (Chrome five seconds, Firefox six) were restored.
 
 ### December 29 signed-in playlist toggle
 

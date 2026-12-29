@@ -77,9 +77,9 @@ In Firefox, preset edits can run while another window covers the selected Music 
 
 Firefox에서 선택된 YouTube Music 탭이 다른 창에 완전히 가려져 있어도 지정 목록에 곡을 추가하거나 제거할 수 있습니다. Music에서 대상에 맞는 명령을 확인할 수 없으면 기존 명령 기한인 최대 9초 안에 창을 보이게 하세요. 이때 키를 다시 누르지 마세요. 시간이 초과되면 재생목록을 확인한 뒤 다시 시도하세요. 설정에서 목록을 불러오거나 Music에서 직접 선택할 때는 창을 보이게 두세요.
 
-When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. An outdated list can make the toggle show **?** and skip the edit. If the count changes but the song is missing, reopen the playlist before removing it. Scroll to the end of long lists and check again.
+When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. If a separate, fully loaded playlist still omits a confirmed save, the next toggle press can ask Music to read that list once without reloading the tab. Keep the player in front and close any playlist menus. If the key shows **?**, the press only checks membership. If the count and rows disagree, reopen the list. Scroll to the end of long lists and check again.
 
-지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 목록에 변경 사항이 반영되지 않으면 토글 키에 **?**가 뜨고 편집이 중단될 수 있습니다. 곡 수만 바뀌고 곡이 보이지 않으면 목록을 다시 연 뒤 제거하세요. 긴 목록은 끝까지 스크롤한 뒤 다시 확인하세요.
+지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 별도 탭에서 목록 전체를 불러왔는데도 저장이 확인된 곡이 보이지 않으면 다음 토글 입력 때 탭을 새로고침하지 않고 같은 목록을 한 번 다시 읽습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. **?**가 표시된 상태에서는 조회만 합니다. 곡 수와 실제 목록이 다르면 목록을 다시 여세요. 긴 목록은 끝까지 스크롤한 뒤 다시 확인하세요.
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
