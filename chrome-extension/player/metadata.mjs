@@ -28,8 +28,14 @@ function observePlaylist(window, document, location) {
   return { current, firstEpoch, onChange(callback) { notify = callback; } };
 }
 
-export function create({ document, window, location, navigator }) {
-  const playlist = window.__MUSIC_DECK_BRIDGE_PLAYLIST__ ||= observePlaylist(window, document, location);
+export function create(context) {
+  // Local popup scans and periodic sync share the document's last bar.
+  // A fresh reader cannot identify the original bar behind a modal chooser.
+  return context.window.__MUSIC_DECK_BRIDGE_READER__ ??= createReader(context);
+}
+
+function createReader({ document, window, location, navigator }) {
+  const playlist = observePlaylist(window, document, location);
   const getCoverWithFallback = createArtworkReader(location, mediaMetadata);
   const media = (bar = activeBar()) => mediaFor(bar) ?? null;
   function mediaMetadata() {

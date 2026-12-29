@@ -1095,6 +1095,15 @@ for (const mode of ['bridge', 'local']) {
   test(`toolbar playlists check, edit and play by ID in ${mode} mode`, async t => {
     const { browser, origin, page, list, worker } = await ordinaryPlaylistKeys(t);
     if (mode === 'local') await worker.evaluate(() => chrome.storage.local.remove('bridgeToken'));
+    // Music disables the layout while its chooser is open. The popup's
+    // pre-commit scan must still read the original bar in either mode.
+    await page.evaluate(() => {
+      const layout = document.createElement('ytmusic-app-layout');
+      document.body.append(layout);
+      layout.append(actionsMenu.closest('ytmusic-player-bar'));
+      actionsMenu.addEventListener('click', () => { layout.inert = true; });
+      picker.addEventListener('click', () => { layout.inert = false; });
+    });
     await page.bringToFront();
     const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
     try {

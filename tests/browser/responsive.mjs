@@ -2480,6 +2480,26 @@ test('covered edits read a stale count once without refreshing a visible or pagi
   }
 });
 
+test('popup scans read fresh labels behind the chooser and lose a detached player', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist);
+  const labels = await page.evaluate(() => {
+    const layout = document.createElement('ytmusic-app-layout');
+    document.body.append(layout);
+    layout.append(bar);
+    const scan = () => MusicDeckContentMetadata.create({ window, document, navigator, location }).current();
+    const original = read().title;
+    layout.inert = true;
+    picker.hidden = false;
+    const covered = scan().title;
+    bar.querySelector('.title').textContent = 'Successor';
+    const changed = scan().title;
+    bar.remove();
+    return [original, covered, changed, scan().trackConfirmed];
+  });
+  assert.deepEqual(labels, ['Song', 'Song', 'Successor', false]);
+});
+
 test('playlist preparation follows staged rendering despite throttled timers and an inert backdrop', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);
