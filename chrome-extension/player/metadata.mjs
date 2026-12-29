@@ -28,6 +28,15 @@ function observePlaylist(window, document, location) {
   return { current, firstEpoch, onChange(callback) { notify = callback; } };
 }
 
+function hasPlaylistOverlay(document) {
+  if (visible(document, 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer').length) return true;
+  // Music marks the chooser aria-hidden before its exit animation releases
+  // the layout. Its box is evidence for reading labels only, never for input.
+  return [...document.querySelectorAll('ytmusic-add-to-playlist-renderer')].some(dialog =>
+    dialog.closest('[aria-hidden="true"]') && !dialog.closest('[hidden], [inert]') &&
+    dialog.checkVisibility?.({ visibilityProperty: true }) !== false && dialog.getClientRects().length > 0);
+}
+
 export function create(context) {
   // Local popup scans and periodic sync share the document's last bar.
   // A fresh reader cannot identify the original bar behind a modal chooser.
@@ -71,8 +80,7 @@ function createReader({ document, window, location, navigator }) {
     // A slow chooser can span several status publications. Continue
     // reading labels from the original bar, never its inactive controls.
     const layout = !scope.eligible && lastBar?.closest?.('ytmusic-app-layout[inert]');
-    if (!layout || !readable(lastBar, layout) ||
-        !visible(document, 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer').length) {
+    if (!layout || !readable(lastBar, layout) || !hasPlaylistOverlay(document)) {
       lastBar = bar || expandedPanel(scope);
     }
     const el = media(lastBar);

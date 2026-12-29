@@ -2530,6 +2530,7 @@ test('popup scans read fresh labels behind the chooser and lose a detached playe
     layout.inert = true;
     picker.hidden = false;
     const covered = scan().title;
+    picker.setAttribute('aria-hidden', 'true');
     bar.querySelector('.title').textContent = 'Successor';
     const changed = scan().title;
     bar.remove();

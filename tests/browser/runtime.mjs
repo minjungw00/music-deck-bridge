@@ -1054,6 +1054,48 @@ async function toolbarPopup(browser, worker, origin) {
   return { popupEvaluate, lastStatus: () => popupStatus, close };
 }
 
+test('toolbar playlists survive the chooser closing before Music unlocks the player', async t => {
+  const { browser, origin, worker, watch } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(installPlaylist);
+  await page.evaluate(() => {
+    const layout = document.createElement('ytmusic-app-layout');
+    document.body.append(layout);
+    layout.append(actionsMenu.closest('ytmusic-player-bar'), api);
+    actionsMenu.addEventListener('click', () => { layout.inert = true; });
+    // Hold the closing animation through the popup's final player check.
+    picker.querySelector('.close-icon button').onclick = () => picker.setAttribute('aria-hidden', 'true');
+    api.playVideo();
+    api.pauseVideo();
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('document.getElementById("lists")?.disabled === false'), 'live song');
+    await ui('document.getElementById("lists").click()');
+    await page.waitForSelector('#picker[aria-hidden="true"]', { state: 'attached' });
+    await until(() => ui('document.getElementById("library").getAttribute("aria-busy") === "false"'), 'list result');
+    assert.equal(await ui('document.querySelectorAll(".playlist-row").length'), 2);
+    await until(() => ui('localStatus?.player?.controlIssues?.like === "missing"'), 'inactive controls');
+    await page.evaluate(() => {
+      picker.hidden = true;
+      document.querySelector('ytmusic-app-layout').inert = false;
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    await until(() => ui('localStatus?.player?.trackEpoch && !localStatus.player.controlIssues?.like'), 'unlocked bar');
+    assert.equal(await ui('document.getElementById("library").hidden'), false);
+    await page.evaluate(() => {
+      control('next');
+      history.replaceState(null, '', '/watch?v=' + tracks[index]);
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    await until(() => ui('document.getElementById("library").hidden'), 'changed song');
+    assert.deepEqual(await page.evaluate(() => presses), []);
+  } finally { await close(); }
+});
+
 test('toolbar playlists scroll independently after three rows and keep the last playlist playable', async t => {
   const { browser, origin, worker, watch } = await createRuntime(t);
   const page = await browser.newPage();
