@@ -7,7 +7,8 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
-| [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. The earlier `player-changed` error did not recur. | Signed-in Windows Chrome PWA and Virtual Stream Deck. Earlier foreground trials also covered Edge and Firefox. |
+| [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. |
+| [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
 | [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
 | [Playlist keys in Edge and Firefox](#separate-playlist-windows-and-firefox-menu-visibility) | Both browsers edited the list after a separate window refreshed on `75e7fa6`. On `75d9d2a` Firefox completed Add, repeat Add and Remove while fully covered. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
 | [Covered Firefox toggle](#separate-playlist-windows-and-firefox-menu-visibility) | On `6b212e1` the same key added and removed the song. The covered destination still showed one song at five seconds and zero at eight seconds. | Signed-in Firefox, Virtual Stream Deck. The Music tab was selected in each covered window. |
@@ -126,6 +127,20 @@ With the diagnostic removed, a temporary Virtual Stream Deck preset pointed to t
 **December 30, 2026, `d638161` (1.4.2-dev).** A read-only diagnostic ran the updated page bundle in signed-in Firefox on the same 1,131-track public playlist. At 100 rows, membership and toggle inspection returned `found` for the first and last loaded tracks. At 1,079 rows with no continuation, both returned `found` for the first and last tracks, `duplicate` for the repeated ID and `unknown` for an unmatched ID. Results held with the window fully covered and the document hidden. The Add check detected each sampled match. No playback or edit was requested.
 
 Automated tests covered the icon, inspector feedback and a toggle press that only refreshed the status. Static checks and the development build passed, along with 782 Node, 16 Python, 191 Chromium and 23 focused Firefox tests. The Windows plugin and Chrome, Edge and temporary Firefox extensions were reloaded. All 341 installed files matched the build and 11 backups matched the previous build. The diagnostic and temporary windows were removed. The original player positions and Deck profile were unchanged.
+
+### Cross-browser playlist keys
+
+**December 30, 2026, 03:04–03:17 KST, `fb9720c` (1.4.2-dev).** Windows UI Automation pressed Virtual Stream Deck keys against signed-in YouTube Music. Each browser played the one-track source playlist and paused. In each, a toggle produced a save notification and a second press without an intervening manual reload left the separate private destination empty on reload. In a separate Add → repeat Add → Remove sequence, fresh reads settled at 1 → 1 → 0. No duplicate override was pressed. Counts alone cannot identify which layer prevented a duplicate.
+
+| Target | Additional observations |
+| --- | --- |
+| Chrome PWA | The paused player showed save feedback on the first toggle after idle. The destination showed a removal notification on the second. |
+| Edge | An additional toggle at 03:05:03 returned `player-changed` and a fresh read showed zero. A later press saved one song. After a removal with the destination minimized for about 11 seconds, the restored window still showed one until reload showed zero. |
+| Firefox | After restoring the player, both toggles ran with the selected destination tab fully covered. For the separate Add sequence the destination covered the temporary player instead. The first reload after save showed zero and the next showed one before repeat Add. |
+
+The Edge worker reported `playlistStage=track`, `elapsedMs=275` and `documentChanged=false`. The [dispatch check](../../chrome-extension/background/browser-channel.js) selected the same tab but rejected the [song binding](../../chrome-extension/command-policy.js). The displayed playback position stayed the same. The diagnostic does not identify the mismatched field or establish that playback changed songs. This was the only logged playlist failure during the run.
+
+Eight focused Chromium fixtures passed, including player conflicts, destination changes and dial delivery. Live input used virtual keys. Physical dial operation remains covered by the earlier maintainer check. The destination ended empty. Temporary windows and profiles were removed, the Chrome target and original Deck profiles were restored, and Chrome and Firefox remained paused at their original positions. All 341 installed files and 15 backups matched their respective builds.
 
 ### Consecutive playlist toggles
 
