@@ -122,6 +122,9 @@
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
         remote: remove && tabId !== player.tabId };
+      // An inactive temporary list may never draw the row menu. Prefer
+      // Music's matching row command without selecting the tab.
+      if (temporary && remove) edit.covered = true;
       const sameList = async () => {
         execution.stage = 'destination';
         return await tabs.playlistTab(id) === tabId && await inspect() === status &&

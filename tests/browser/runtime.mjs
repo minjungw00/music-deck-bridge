@@ -1168,7 +1168,22 @@ test('popup checks only the chosen closed playlist, then rechecks before editing
       }
       document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
         '<span class="second-subtitle">' + count + ' songs</span></ytmusic-responsive-header-renderer>');
-      removeItem.addEventListener('click', () => localStorage.setItem('removed', operations.join()));
+      // Headless Chromium otherwise exposes inactive documents as visible.
+      Object.defineProperty(document, 'hidden', { value: true });
+      const menuButton = document.getElementById('openRow');
+      menuButton.onclick = () => localStorage.setItem('menu', 'opened');
+      menuButton.closest('ytmusic-menu-renderer').data = { items: [{ menuServiceItemRenderer: removeItem.data }] };
+      customElements.define('ytmusic-menu-service-item-renderer', class extends HTMLElement {
+        connectedCallback() {
+          if (!this.id) this.onclick = () => {
+            const entry = this.data.serviceEndpoint.playlistEditEndpoint.actions[0].setVideoId;
+            localStorage.setItem('removed', 'remove:' + entry);
+            trackRow.remove();
+            shelf.data.contents = [];
+            document.querySelector('.second-subtitle').textContent = '0 songs';
+          };
+        }
+      });
       setTimeout(() => { shelf.hidden = false; }, 450);
     });
   }`);
@@ -1203,7 +1218,8 @@ test('popup checks only the chosen closed playlist, then rechecks before editing
     await click(0);
     await click(0, 'confirm');
     await check(0, 'absent', 3);
-    assert.equal(await page.evaluate(() => localStorage.getItem('removed')), 'remove:set-1');
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem('removed'), localStorage.getItem('menu')]),
+      ['remove:set-1', null]);
     await click(3);
     await check(3, 'found', 4);
     await click(2);

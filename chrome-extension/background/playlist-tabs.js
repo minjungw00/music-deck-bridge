@@ -62,7 +62,7 @@
       const url = MUSIC_URL + 'playlist?list=' + id;
       const tab = await chrome.tabs.create({ url, active: false });
       if (tab?.id == null || tab.active) return;
-      const owner = { url };
+      const owner = { url, temporary: true };
       managedLists.set(tab.id, owner);
       const owned = () => managedLists.get(tab.id) === owner;
       const untouched = current => owned() && current?.id === tab.id && current.windowId === tab.windowId &&
@@ -226,15 +226,15 @@
       if (!canTrack) return;
       const { active, windowId } = await chrome.tabs.get(target);
       if (!Number.isInteger(windowId) || switches.has(windowId)) return;
-      // Remember even an away-and-back switch. A minimized Chromium
-      // playlist may start inactive and needs its prior tab tracked too.
+      // Remember even an away-and-back switch. Temporary popup lists and
+      // minimized Chromium lists may already be inactive when we start.
       if (active) {
         if (!covered) return;
         const change = { windowId, target };
         switches.set(windowId, change);
         return change;
       }
-      if (covered && !chromium) return;
+      if (covered && !chromium && !managedLists.get(target)?.temporary) return;
       const [prior] = await chrome.tabs.query({ windowId, active: true });
       if (!prior?.id || prior.id === target || switches.has(windowId)) return;
       const change = { windowId, target, prior: prior.id };
