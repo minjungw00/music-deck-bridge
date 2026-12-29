@@ -37,6 +37,48 @@ function atPlaylist(id) {
   return location.pathname === '/playlist' && lists.length === 1 && lists[0] === id;
 }
 
+function browsePlaylist(id) {
+  const browseEndpoint = { browseId: 'VL' + id, browseEndpointContextSupportedConfigs: {
+    browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_PLAYLIST' },
+  } };
+  return navigate({ browseEndpoint });
+}
+
+// A covered Music window can update the rows and the header independently.
+// Re-read the same playlist once, only in the document that did the edit.
+const refresh = Symbol.for('music-deck-bridge.playlist-refresh');
+
+export function cancelPlaylistRefresh() {
+  window[refresh]?.abort();
+}
+
+export function refreshCoveredPlaylist({ id, videoId, dispatchBy, pageClock }) {
+  if (!document.hidden || !atPlaylist(id)) return;
+  cancelPlaylistRefresh();
+  const controller = new AbortController();
+  const { signal } = controller;
+  window[refresh] = controller;
+  const stop = () => controller.abort();
+  for (const event of ['pointerdown', 'keydown', 'visibilitychange', 'yt-navigate-start']) {
+    document.addEventListener(event, stop, { capture: true, signal });
+  }
+  window.addEventListener('popstate', stop, { signal });
+  const timer = setTimeout(() => {
+    stop();
+    if (!document.hidden || !atPlaylist(id) || pageNow(pageClock) >= dispatchBy ||
+        visible(document, 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer, [role="dialog"]').length) return;
+    const list = inspectShelf(id, videoId);
+    if (list?.coverage === 'partial' && !list.hasContinuation && list.declaredTracks === list.trackRows + 1 &&
+        list.modelTracks === list.trackRows && list.currentTrackMatches === 0 && list.modelTrackMatches === 0) {
+      browsePlaylist(id);
+    }
+  }, 500);
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    delete window[refresh];
+  }, { once: true });
+}
+
 const itemSelector = 'ytmusic-responsive-list-item-renderer';
 function findRow({ id, videoId }, backdrop) {
   const shelves = visible(document, 'ytmusic-playlist-shelf-renderer', backdrop);
@@ -86,10 +128,7 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
   if (existing === null) return false;
   if (!atPlaylist(id) || (reopen && !existing?.row)) {
     if (!valid()) return false;
-    const browseEndpoint = { browseId: 'VL' + id, browseEndpointContextSupportedConfigs: {
-      browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_PLAYLIST' },
-    } };
-    if (!navigate({ browseEndpoint })) return false;
+    if (!browsePlaylist(id)) return false;
     // Opening the destination folds the expanded player back into its
     // transport bar. Wait for the same movie in the same layout before
     // binding to the bar. No row is considered during this transition.

@@ -2399,6 +2399,65 @@ test('playlist edits in a covered window use only the current Music command and 
     [['PL_first'], ['browse:VLPL_first', 'set-1'], 0, true, true, true]);
 });
 
+test('covered edits read a stale count once without refreshing a visible or paginated list', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, writable: true });
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="title">First</span><span class="second-subtitle" id="count">1 song</span>
+      </ytmusic-responsive-header-renderer>`);
+    openRow.closest('ytmusic-menu-renderer').data = { items: [{ menuServiceItemRenderer: removeItem.data }] };
+    customElements.define('ytmusic-menu-service-item-renderer', class extends HTMLElement {
+      connectedCallback() {
+        if (this.id) return;
+        this.onclick = () => {
+          operations.push('remove');
+          shelf.data.contents = [];
+          shelf.replaceChildren();
+          const responseText = { runs: [{ text: 'First에서 삭제되었습니다.' }] };
+          const popup = { notificationActionRenderer: { responseText } };
+          musicApp.dispatchEvent(new CustomEvent('yt-action', { bubbles: true,
+            detail: { actionName: 'yt-open-popup-action', args: [{ openPopupAction: { popup } }] } }));
+        };
+      }
+    });
+    musicApp.addEventListener('yt-navigate', () => { count.textContent = '0 songs'; });
+  });
+  for (const variant of ['stale', 'caught up', 'visible', 'more', 'another list']) {
+    const result = await page.evaluate(async variant => {
+      document.hidden = true;
+      history.replaceState(null, '', '/playlist?list=PL_first');
+      count.textContent = '1 song';
+      operations.length = 0;
+      shelf.append(window.testRow ||= document.getElementById('trackRow'));
+      shelf.data.contents = [{ musicResponsiveListItemRenderer: testRow.data }];
+      delete shelf.data.continuations;
+      const send = phase => run({ type: 'playlist', mode: 'remove', id: 'PL_first', videoId: song,
+        phase, nonce: variant, covered: true, deferResult: true, dispatchBy: Date.now() + 2500 });
+      const prepared = await send('prepare');
+      if (!prepared.ok) return prepared;
+      const click = await send('commit');
+      if (!click.ok) return click;
+      const result = await send('result');
+      if (variant === 'visible') {
+        document.hidden = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+      if (variant === 'caught up') count.textContent = '0 songs';
+      if (variant === 'more') shelf.data.continuations = [{}];
+      if (variant === 'another list') history.replaceState(null, '', '/playlist?list=PL_second');
+      await new Promise(resolve => setTimeout(resolve, 900));
+      return { result, operations, count: count.textContent };
+    }, variant);
+    assert.deepEqual(result, { result: 'removed',
+      operations: variant === 'stale' ? ['remove', 'browse:VLPL_first'] : ['remove'],
+      count: ['stale', 'caught up'].includes(variant) ? '0 songs' : '1 song' }, variant);
+  }
+});
+
 test('playlist preparation follows staged rendering despite throttled timers and an inert backdrop', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);

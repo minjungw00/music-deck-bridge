@@ -5,7 +5,8 @@ import { currentVideo, containsTrack, expandedPanel, expandedTitle, inspectToggl
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve, takeEditResult } from './playlist-result.mjs';
-import { playPlaylist, prepareRemoval, removalEvidence, sameRemoval } from './playlist-commands.mjs';
+import { cancelPlaylistRefresh, playPlaylist, prepareRemoval, refreshCoveredPlaylist,
+  removalEvidence, sameRemoval } from './playlist-commands.mjs';
 
 const pending = Symbol.for('music-deck-bridge.playlist');
 const menus = () => visible(document, 'ytmusic-menu-popup-renderer');
@@ -105,9 +106,14 @@ export async function playlistAction(request) {
   if (!nonce || !['list', 'choose', 'save', 'remove', 'play', 'membership', 'toggle'].includes(mode)) return failure;
   if (['play', 'remove', 'save', 'toggle'].includes(mode) && (typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id))) return failure;
   const previous = window[pending];
+  if (phase === 'prepare' && mode !== 'membership') cancelPlaylistRefresh();
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
-  if (phase === 'result' && (mode === 'remove' || mode === 'save')) return takeEditResult(request);
+  if (phase === 'result' && (mode === 'remove' || mode === 'save')) {
+    const result = await takeEditResult(request);
+    if (request.covered && (result === 'saved' || result === 'removed')) refreshCoveredPlaylist(request);
+    return result;
+  }
   if (mode === 'remove' && phase === 'waiting') {
     return previous?.nonce === nonce && previous.mode === mode && previous.id === id &&
       previous.videoId === videoId && previous.waitingForMenu && !previous.interrupted && !menus().length;
