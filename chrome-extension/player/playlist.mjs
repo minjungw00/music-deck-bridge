@@ -234,7 +234,13 @@ export async function playlistAction(request) {
       return stopped();
     }
     if (mode === 'list') {
-      return { ok: true, status: 'list', options: options.map(({ id, name }) => ({ id, name })) };
+      // The chooser can expose the full model before all buttons are usable.
+      const available = new Set(options.map(row => row.id));
+      const truncated = model(dialog).playlists.some(entry => {
+        const row = entry?.playlistAddToOptionRenderer;
+        return row?.isEditable !== false && /^PL[\w-]{1,178}$/.test(row?.playlistId) && !available.has(row.playlistId);
+      });
+      return { ok: true, status: 'list', truncated, options: options.map(({ id, name }) => ({ id, name })) };
     }
     const choice = options.find(row => row.id === id);
     if (!choice) return failure;

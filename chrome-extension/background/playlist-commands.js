@@ -4,7 +4,7 @@
   const { normalizeTrackId, normalizePlaylistId } = root.MusicDeckTrackIdentity;
   const { MUSIC_URL } = root.MusicDeckTabCommands;
 
-  function listResult(rows) {
+  function listResult({ options: rows, truncated }) {
     const options = [];
     // Bound the UTF-8 payload below the local bridge's request limit.
     let bytes = 0;
@@ -15,7 +15,7 @@
       if (bytes > 13000) break;
       options.push(item);
     }
-    return { status: 'list', options, truncated: options.length < rows.length };
+    return { status: 'list', options, truncated: truncated === true || options.length < rows.length };
   }
 
   function create(chrome) {
@@ -171,7 +171,7 @@
       }
       if (!playlistPolicy.validResult(request, result)) return false;
       if (mode === 'list') {
-        diagnostic.playlist = listResult(result.options);
+        diagnostic.playlist = listResult(result);
       } else {
         if (editing) await tabs.guardEdit(player, request, result, budget, deadline);
         // Earlier development plugins only accept requested and exists.

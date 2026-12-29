@@ -110,9 +110,14 @@
       playlistBrowser = payload.browser;
       playlistChoices = payload.ok && Array.isArray(payload.options) ? payload.options.filter(row =>
         typeof row?.name === 'string' && /^PL[\w-]{1,178}$/.test(row.id)) : [];
-      let message = !payload.ok ? t('playlistFailed') : payload.truncated ?
+      const partial = payload.truncated || playlistChoices.length < payload.options?.length;
+      let message = !payload.ok ? t('playlistFailed') : partial ?
         t('playlistPartial') : playlistChoices.length ? '' : t('playlistEmpty');
-      if (controlKey === 'playlistdial' && payload.ok && Array.isArray(payload.options)) {
+      const dial = controlKey === 'playlistdial' && payload.ok && Array.isArray(payload.options);
+      if (dial && partial && editor.settings.playlistLibrary?.options?.length) {
+        // render() restores both the library and its browser from the saved settings.
+        message = t('playlistKept');
+      } else if (dial) {
         const saved = editor.settings.playlistDestination;
         const start = playlistChoices.find(row => playlistBrowser === saved?.browser && row.id === saved.id) || playlistChoices[0];
         const settings = { playlistLibrary: { browser: playlistBrowser, options: playlistChoices },

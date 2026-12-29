@@ -587,9 +587,9 @@ test('playlist dial restores the saved list and starting ID, keeps them on failu
   const pi = makeInspector(action);
   await pi.ready();
   const options = [{ id: 'PL_one', name: '가요' }, { id: 'PL_two', name: '팝' }];
-  const load = async (ok, options) => {
+  const load = async (ok, options, truncated = false) => {
     pi.elems.playlistRefresh.listeners.click();
-    pi.subscribers.connection({ payload: { type: 'playlist-options', browser: 'chrome', ok, options } });
+    pi.subscribers.connection({ payload: { type: 'playlist-options', browser: 'chrome', ok, options, truncated } });
     await pi.ready();
   };
   await load(true, options);
@@ -603,6 +603,15 @@ test('playlist dial restores the saved list and starting ID, keeps them on failu
   reopened.subscribers.settings({ payload: { settings } });
   assert.equal(reopened.elems.playlistDestination.value, JSON.stringify(['chrome', 'PL_two']));
   assert.equal(reopened.elems.playlistDestination.options.length, 2);
+  const writes = () => pi.calls.filter(call => call.event === 'setSettings').length;
+  const before = writes();
+  await load(true, options.slice(0, 1), true);
+  assert.equal(writes(), before);
+  assert.equal(select.value, JSON.stringify(['chrome', 'PL_two']));
+  assert.equal(select.options.length, 2);
+  assert.match(pi.elems.playlistStatus.textContent, /기존/);
+  await load(true, options);
+  assert.equal(select.value, JSON.stringify(['chrome', 'PL_two']));
   await load(true, [...options].reverse());
   assert.equal(select.value, JSON.stringify(['chrome', 'PL_two']));
   await load(false, []);

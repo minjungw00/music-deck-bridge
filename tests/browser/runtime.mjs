@@ -968,6 +968,12 @@ test('paired playlist key sends one request for a live song through the bundled 
   await postEvent('playlist');
   const saved = await until(() => worker.evaluate(() => acknowledgments[2]), 'save result');
   assert.deepEqual(saved.playlist, { status: 'saved' });
+  // The site's model can contain a destination that hasn't rendered yet.
+  await page.evaluate(() => { rows[1].hidden = true; });
+  await event('sendToPlugin', { type: 'playlist-options' });
+  const partial = await until(() => worker.evaluate(() => acknowledgments[3]), 'partial options');
+  assert.deepEqual(partial.playlist, { status: 'list', truncated: true,
+    options: [{ id: 'PL_first', name: 'Same title' }] });
   await event('didReceiveSettings', { settings: {} });
   await postEvent('playlist');
   await until(() => page.evaluate(() => !picker.hidden), 'manual chooser');
