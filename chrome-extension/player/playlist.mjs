@@ -5,7 +5,7 @@ import { currentVideo, containsTrack, expandedPanel, expandedTitle, inspectToggl
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve, takeEditResult } from './playlist-result.mjs';
-import { cancelPlaylistRefresh, playPlaylist, prepareRemoval, readSavedPlaylist, refreshCoveredPlaylist,
+import { cancelPlaylistRefresh, playPlaylist, prepareRemoval, readEditedPlaylist, refreshCoveredPlaylist,
   removalEvidence, sameRemoval } from './playlist-commands.mjs';
 
 const pending = Symbol.for('music-deck-bridge.playlist');
@@ -124,7 +124,7 @@ export async function playlistAction(request) {
   if (mode === 'toggle') {
     if (phase === 'contains') return containsTrack(id, videoId);
     if (phase === 'inspect') {
-      const recover = !previous && request.recoverSave ? () => readSavedPlaylist(request) : undefined;
+      const recover = !previous && request.recoverEdit ? () => readEditedPlaylist(request) : undefined;
       return inspectToggle(id, videoId, previous?.nonce === nonce ? previous.layout : undefined, recover);
     }
     if (phase !== 'edited' || !['present', 'absent'].includes(request.before)) return failure;

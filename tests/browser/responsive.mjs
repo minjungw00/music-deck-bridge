@@ -2696,11 +2696,48 @@ test('playlist toggle recovery leaves focused, busy, incomplete and unconfirmed 
       if (variant === 'interrupted') musicApp.addEventListener('yt-navigate', () => {
         window.dispatchEvent(new Event('pointerdown'));
       }, { once: true });
-      const status = await run({ ...target, phase: 'inspect', recoverSave: variant !== 'verify' });
+      const status = await run({ ...target, phase: 'inspect', recoverEdit: variant !== 'verify' });
       return { status, operations };
     }, variant);
     const reads = ['interrupted', 'stale'].includes(variant) ? ['browse:VLPL_first'] : [];
     assert.deepEqual(result, { status: 'unknown', operations: reads }, variant);
+  }
+});
+
+test('playlist toggle retries a stale post-removal read only for the confirmed occurrence or count', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="second-subtitle" id="total">1 song</span></ytmusic-responsive-header-renderer>`);
+    window.original = trackRow;
+    musicApp.addEventListener('yt-navigate', () => {
+      shelf.replaceChildren();
+      shelf.data.contents = [];
+      total.textContent = '0 songs';
+    });
+  });
+  for (const variant of ['unconfirmed', 'pagination', 'gap', 'verify', 'replacement', 'retained', 'count']) {
+    const result = await page.evaluate(async variant => {
+      operations.length = 0;
+      const retained = ['retained', 'replacement'].includes(variant);
+      shelf.replaceChildren(...(retained ? [original] : []));
+      shelf.data.contents = retained ? [{ musicResponsiveListItemRenderer: original.data }] : [];
+      shelf.data.continuations = variant === 'pagination' ? [{}] : [];
+      total.textContent = variant === 'gap' ? '2 songs' : '1 song';
+      const target = { type: 'playlist', id: 'PL_first', videoId: song, nonce: variant,
+        mode: 'toggle', dispatchBy: Date.now() + 1200 };
+      await run({ ...target, phase: 'edited', before: 'present',
+        removedEntry: variant === 'unconfirmed' ? undefined : variant === 'replacement' ? 'old' : 'set-1' });
+      const status = await run({ ...target, phase: 'inspect', recoverEdit: variant !== 'verify' });
+      return { status, operations };
+    }, variant);
+    const recover = ['retained', 'count'].includes(variant);
+    assert.deepEqual(result, { status: recover ? 'absent' : 'unknown',
+      operations: recover ? ['browse:VLPL_first'] : [] }, variant);
   }
 });
 

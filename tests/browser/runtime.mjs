@@ -1149,6 +1149,37 @@ test('an unknown playlist toggle can recover a save but the press only updates t
   assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
 });
 
+test('a toggle recovers a stale count after confirmed removal without reversing an unknown key', async t => {
+  const { page, list, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await list.evaluate(() => {
+    showSong(true);
+    document.hasFocus = () => false;
+    removeItem.addEventListener('click', () => {
+      showSong(false);
+      total.textContent = '1 song';
+    });
+  });
+  await show('toggle');
+  await receipt('present');
+  await send('toggle', 'keyDown');
+  await receipt('removed');
+  await list.evaluate(() => { document.hasFocus = () => true; });
+  await send('toggle', 'keyDown');
+  await receipt('unknown');
+  await list.evaluate(() => {
+    document.hasFocus = () => false;
+    musicApp.addEventListener('yt-navigate', () => showSong(false), { once: true });
+  });
+  await send('toggle', 'keyDown');
+  await receipt('absent');
+  assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1', 'browse:VLPL_first']);
+  assert.deepEqual(await page.evaluate(() => presses), []);
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+});
+
 test('ordinary Add checks for a known match across multiple copies without authorizing a toggle', async t => {
   const { browser, page, list, send, receipt, show } = await ordinaryPlaylistKeys(t);
   const extra = await browser.newPage();

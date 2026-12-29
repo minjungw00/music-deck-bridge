@@ -315,14 +315,19 @@ function membershipStatus(id, videoId, count) {
   return status;
 }
 
-export function inspectToggle(id, videoId, backdrop, recoverSave) {
+export function inspectToggle(id, videoId, backdrop, recoverEdit) {
   const lists = new URLSearchParams(location.search).getAll('list');
   if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return 'unknown';
-  const shelf = inspectShelf(id, videoId, undefined, backdrop);
+  const edits = window[unsettled];
+  const pending = edits?.id === id ? edits.songs.get(videoId) : undefined;
+  const { shelf, stale, staleCount } = inspectAfterRemoval(id, videoId, pending?.removedEntry, backdrop);
+  // A hidden list can retain a removed row or just its header count.
+  // Only the initial inspection of a separate tab may request a fresh read.
+  if (recoverEdit && pending?.removedEntry && (stale || staleCount)) return recoverEdit();
   if (shelf?.coverage !== 'aligned') return shelf?.partialStatus ?? 'unknown';
   const status = membershipStatus(id, videoId, shelf.currentTrackMatches);
-  if (recoverSave && status === 'unknown' && !shelf.currentTrackMatches && awaitingSavedRow({ id, videoId })) {
-    return recoverSave();
+  if (recoverEdit && status === 'unknown' && !shelf.currentTrackMatches && pending?.confirmedSave) {
+    return recoverEdit();
   }
   return status;
 }
@@ -338,7 +343,10 @@ export function inspectAfterRemoval(id, videoId, removed, backdrop) {
     stale = item.playlistSetVideoId === removed && model(rendered[i])?.playlistItemData?.playlistSetVideoId === removed;
   };
   const shelf = inspectShelf(id, videoId, removed ? checkEntry : undefined, backdrop);
-  return { shelf, stale };
+  const staleCount = shelf?.coverage === 'partial' && !shelf.hasContinuation &&
+    shelf.declaredTracks === shelf.trackRows + 1 && shelf.modelTracks === shelf.trackRows &&
+    shelf.currentTrackMatches === 0 && shelf.modelTrackMatches === 0;
+  return { shelf, stale, staleCount };
 }
 
 // A single positive match is enough to skip an Add, even in a long

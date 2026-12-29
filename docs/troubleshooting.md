@@ -77,9 +77,9 @@ In Firefox, preset edits can run while another window covers the selected Music 
 
 Firefox에서 선택된 YouTube Music 탭이 다른 창에 완전히 가려져 있어도 지정 목록에 곡을 추가하거나 제거할 수 있습니다. Music에서 대상에 맞는 명령을 확인할 수 없으면 기존 명령 기한인 최대 9초 안에 창을 보이게 하세요. 이때 키를 다시 누르지 마세요. 시간이 초과되면 재생목록을 확인한 뒤 다시 시도하세요. 설정에서 목록을 불러오거나 Music에서 직접 선택할 때는 창을 보이게 두세요.
 
-When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. If a separate, fully loaded playlist still omits a confirmed save, the next toggle press can ask Music to read that list once without reloading the tab. Keep the player in front and close any playlist menus. After a confirmed background removal, the extension can ask Music to read the list once if the old entry or count remains. If the count still looks wrong, reload the playlist tab before pressing again. A **?** on a toggle means the press only checks membership.
+When Music confirms an edit, indicators for the same song and playlist update together. A hidden list can still show the previous count. If a separate tab still shows evidence of the previous state, a toggle press can ask Music to read that list once. Keep the player in front and close playlist menus. If the key shows **?**, the press only checks membership. Wait for **+** or **✓** before pressing to edit. Reload the playlist tab if the count remains wrong.
 
-지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 별도 탭에 목록 전체를 불러왔는데도 저장한 곡이 보이지 않으면 다음 토글 입력 때 목록을 한 번 다시 읽습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. 백그라운드에서 제거가 확인된 뒤에도 이전 항목이나 곡 수가 남아 있으면 확장이 목록을 한 번 다시 읽을 수 있습니다. 그래도 곡 수가 맞지 않으면 다시 누르기 전에 목록 탭을 새로고침하세요. 토글에 **?**가 표시되면 조회만 합니다.
+편집이 확인되면 같은 곡과 목록을 가리키는 버튼의 표시가 함께 바뀝니다. 별도 탭에 이전 항목이나 곡 수가 남아 있으면 토글을 눌렀을 때 목록을 한 번 다시 읽을 수 있습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. **?**가 표시된 상태에서는 조회만 합니다. **+** 또는 **✓**가 표시된 뒤 눌러야 편집됩니다. 곡 수가 계속 맞지 않으면 목록 탭을 새로고침하세요.
 
 **Long playlists.** A check above three dots means the current song was found in the loaded portion. A circled check can identify multiple entries even before loading finishes. A missing song remains **?** until the whole list is verified. These indicators allow a toggle press to check again only. Scroll to the end and select **Check current song**. If the total still exceeds the loaded rows, try reopening the list. A regular Add key can still detect a match among loaded rows.
 

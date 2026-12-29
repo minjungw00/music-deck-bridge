@@ -46,9 +46,9 @@ function browsePlaylist(id) {
 
 const playlistOverlays = 'ytmusic-menu-popup-renderer, ytmusic-add-to-playlist-renderer, [role="dialog"]';
 
-// A second toggle can arrive before a separate tab learns about a save.
-// Ask Music for this same list once. A receipt alone never identifies a row.
-export async function readSavedPlaylist({ id, videoId, dispatchBy, pageClock }) {
+// A separate tab can lag behind a confirmed edit. Ask Music for this
+// same list once. A receipt alone never identifies a row.
+export async function readEditedPlaylist({ id, videoId, dispatchBy, pageClock }) {
   const end = Math.min(dispatchBy, pageNow(pageClock) + 2500);
   const controller = new AbortController();
   const { signal } = controller;
@@ -60,6 +60,7 @@ export async function readSavedPlaylist({ id, videoId, dispatchBy, pageClock }) 
     window.addEventListener(event, stop, { capture: true, signal });
   }
   try {
+    cancelPlaylistRefresh();
     if (!browsePlaylist(id)) return 'unknown';
     while (ready()) {
       await new Promise(resolve => setTimeout(resolve, 150));
@@ -96,9 +97,7 @@ export function refreshCoveredPlaylist({ id, videoId, dispatchBy, pageClock }, r
     stop();
     if (!document.hidden || !atPlaylist(id) || pageNow(pageClock) >= dispatchBy ||
         visible(document, playlistOverlays).length) return;
-    const { shelf: list, stale } = inspectAfterRemoval(id, videoId, removedEntry);
-    const staleCount = list?.coverage === 'partial' && !list.hasContinuation && list.declaredTracks === list.trackRows + 1 &&
-      list.modelTracks === list.trackRows && list.currentTrackMatches === 0 && list.modelTrackMatches === 0;
+    const { stale, staleCount } = inspectAfterRemoval(id, videoId, removedEntry);
     if ((stale || staleCount) && pageNow(pageClock) < dispatchBy) browsePlaylist(id);
   }, 500);
   signal.addEventListener('abort', () => {
