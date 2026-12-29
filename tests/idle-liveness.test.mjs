@@ -72,6 +72,29 @@ test('sync reports the same player used for snapshot observation, with stable pr
   assert.deepEqual(observed, ['first', 'first', 'app', 'app', 'second']);
 });
 
+test('a foreground playlist with no player does not displace a paused song on load or reload', () => {
+  const players = createPlayerRegistry({ now: () => 100, onChange() {} });
+  const paused = { title: 'Song', playerTrackId: 'aaaaaaaaaaa', trackEpoch: 'aa', playing: false };
+  const browsing = { playlistId: 'PL_test', displayOnly: true, queueOnly: true, title: '', playing: false };
+  const focus = { tabId: 2, observedAt: 1 };
+  players.sync('1', paused);
+  players.sync('2', browsing, focus);
+  assert.equal(players.selected()[0], '1');
+  players.remove('2');
+  players.sync('2', browsing, focus);
+  assert.equal(players.selected()[0], '1');
+  // A tracked change or an actual player in the foreground still wins.
+  players.sync('2', { ...browsing, queueOnly: false }, focus);
+  assert.equal(players.selected()[0], '2');
+  players.sync('2', { ...browsing, playing: true }, focus);
+  assert.equal(players.selected()[0], '2');
+  players.sync('2', { ...paused, title: 'Another', playerTrackId: 'bbbbbbbbbbb' }, focus);
+  assert.equal(players.selected()[0], '2');
+  players.remove('1');
+  players.sync('2', browsing, focus);
+  assert.equal(players.selected()[0], '2', 'keep a lone queue available for controls');
+});
+
 test('a paused PWA keeps transport priority but cannot edit a different playing song', () => {
   let time = 100;
   const players = createPlayerRegistry({ now: () => time, onChange() {} });

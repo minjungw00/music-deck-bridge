@@ -51,6 +51,15 @@ function normalizeState(data, timestamp = monotonicNow()) {
 }
 function selectPlayer(candidates, now = monotonicNow(), foregroundId, previousId) {
   const eligible = [...candidates].filter(([, state]) => now - state.lastSeen < LIVE_MS);
+  // Opening a playlist can publish a queue before the tab has ever had
+  // a song. Keep the current player through that foreground change. A
+  // player losing its identity mid-track does not carry the queueOnly flag.
+  const foreground = candidates.get(foregroundId);
+  const previous = candidates.get(previousId);
+  if (foreground?.queueOnly && foreground.playlistId && !foreground.title &&
+      !foreground.playing && !foreground.standalone && previous?.title && now - previous.lastSeen < LIVE_MS) {
+    foregroundId = undefined;
+  }
   return choosePlayer(eligible, foregroundId, previousId);
 }
 module.exports = { isPlayerStale, playerFreshness, normalizeState, normalizePlayerControls, normalizePlaybackTime, selectPlayer, trackKey, LIVE_MS, PLAYER_STALE_MS };
