@@ -2492,10 +2492,19 @@ test('removal without a toast needs the exact remaining rows on the same complet
     };
     window.attempt = async variant => {
       other.data = { playlistItemData: { videoId: 'bbbbbbbbbbb', playlistSetVideoId: 'set-2' } };
-      populate([original, other], 2);
+      if (variant === 'last') populate([original], 1);
+      else populate([original, other], 2);
       removeItem.onclick = () => {
         operations.push('click');
         removeMenu.hidden = true;
+        if (variant === 'last') {
+          delete shelf.data.contents;
+          shelf.data.emptyState = { messageRenderer: { subtext: { messageSubtextRenderer: {} } } };
+          total.textContent = '0 songs';
+          shelf.innerHTML = `<div id="empty-state-message"><ytmusic-message-renderer>
+            <span class="subtext">Empty playlist</span></ytmusic-message-renderer></div>`;
+          return;
+        }
         if (variant === 'different') other.data.playlistItemData.videoId = 'ccccccccccc';
         setTimeout(() => populate([other], variant === 'partial' ? 2 : 1), 30);
       };
@@ -2510,7 +2519,8 @@ test('removal without a toast needs the exact remaining rows on the same complet
     const result = await page.evaluate(variant => attempt(variant), variant);
     assert.equal(result.status, variant === 'exact' ? 'removed' : 'requested');
   }
-  assert.deepEqual(await page.evaluate(() => operations), ['click', 'click', 'click']);
+  assert.equal((await page.evaluate(() => attempt('last'))).status, 'removed');
+  assert.deepEqual(await page.evaluate(() => operations), ['click', 'click', 'click', 'click']);
 });
 
 test('playlist play uses a list even with no current song and rejects arbitrary destinations', async t => {
@@ -2544,6 +2554,32 @@ test('playlist membership needs an explicit zero, matching empty shelf and no co
   assert.equal(await read(), 'unknown');
   await page.evaluate(() => { total.textContent = '0 songs'; shelf.data.playlistId = 'PL_other'; });
   assert.equal(await read(), 'unknown');
+  // On a fresh load Music can omit contents entirely for an empty list.
+  await page.evaluate(() => {
+    shelf.data = { playlistId: 'PL_first' };
+    shelf.innerHTML = `<div id="empty-state-message"><ytmusic-message-renderer>
+      <yt-formatted-string class="subtext">이 재생목록에는 아직 트랙이 없습니다.</yt-formatted-string>
+      </ytmusic-message-renderer></div>`;
+  });
+  assert.equal(await read(), 'unknown');
+  await page.evaluate(() => {
+    shelf.data.emptyState = { messageRenderer: { subtext: { messageSubtextRenderer: {} } } };
+  });
+  const inspect = () => page.evaluate(() => run({ type: 'playlist', phase: 'inspect', mode: 'toggle',
+    id: 'PL_first', videoId: song, nonce: 'first' }));
+  assert.equal(await read(), 'absent');
+  assert.equal(await inspect(), 'absent');
+  await page.evaluate(() => { shelf.firstElementChild.hidden = true; });
+  assert.equal(await read(), 'unknown');
+  await page.evaluate(() => { shelf.firstElementChild.hidden = false; total.textContent = '1 song'; });
+  assert.equal(await inspect(), 'unknown');
+  await page.evaluate(() => { total.textContent = '0 songs'; shelf.data.continuations = [{}]; });
+  assert.equal(await inspect(), 'unknown');
+  await page.evaluate(() => {
+    delete shelf.data.continuations;
+    shelf.append(document.createElement('ytmusic-responsive-list-item-renderer'));
+  });
+  assert.equal(await inspect(), 'unknown');
 });
 
 test('playlist membership reuses a complete index across songs and discards stale or partial evidence', async t => {

@@ -156,7 +156,7 @@ export function removalEvidence(task, { id, videoId }) {
   }, task.layout);
   if (!remaining) return;
   return () => {
-    if (!atPlaylist(id) || model(task.shelf)?.contents?.length !== remaining.length) return false;
+    if (!atPlaylist(id) || (remaining.length && model(task.shelf)?.contents?.length !== remaining.length)) return false;
     let confirmed = false;
     inspectShelf(id, videoId, ({ shelf, tracks }) => {
       confirmed = shelf === task.shelf && tracks.length === remaining.length &&

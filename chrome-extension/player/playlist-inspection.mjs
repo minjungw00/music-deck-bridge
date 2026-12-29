@@ -185,7 +185,16 @@ function declaredTrackCount(backdrop) {
 function continuation(shelf, data, contents, backdrop) {
   const marker = visible(shelf, 'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation', backdrop);
   return marker.length > 0 || Boolean(data?.continuations?.length) ||
-    (contents && contents.some(item => item?.continuationItemRenderer != null));
+    Boolean(contents?.some(item => item?.continuationItemRenderer != null));
+}
+
+// A freshly loaded empty playlist can omit contents. Require both the
+// site's empty-state model and its rendered message, never loading gaps.
+function explicitEmpty(shelf, data, backdrop) {
+  if (data.contents !== undefined || !data.emptyState?.messageRenderer?.subtext?.messageSubtextRenderer ||
+      shelf.querySelector('ytmusic-responsive-list-item-renderer')) return false;
+  const messages = visible(shelf, '#empty-state-message > ytmusic-message-renderer > .subtext', backdrop);
+  return messages.length === 1 && !!messages[0].textContent.trim();
 }
 
 // Loading can advance ahead of rendering. Compare the sequences including
@@ -200,6 +209,8 @@ function inspectCoverage(shelf, tracks, videoId, backdrop) {
   let coverage = 'unknown';
   if (hasContinuation || (declaredTracks && (tracks.length < declaredTracks || ids?.length < declaredTracks))) {
     coverage = 'partial';
+  } else if (declaredTracks === 0 && data?.playlistId && explicitEmpty(shelf, data, backdrop)) {
+    coverage = 'aligned';
   } else if (declaredTracks !== null && data?.playlistId && contents?.length === declaredTracks &&
       ids.length === declaredTracks && tracks.length === declaredTracks &&
       tracks.every((id, index) => id && id === ids[index])) {
@@ -297,6 +308,8 @@ export function inspectMembership({ id, videoId, revision }) {
   inspectShelf(id, videoId, ({ shelf, tracks, counts, rendered }) => {
     const started = ticks();
     const lookup = video => membershipStatus(id, video, counts.get(video) || 0);
+    status = lookup(videoId);
+    if (!tracks.length) return; // Recheck the empty state on every read.
     const valid = () => {
       const data = model(shelf);
       const items = data?.contents;
@@ -327,7 +340,6 @@ export function inspectMembership({ id, videoId, revision }) {
     window.addEventListener('pagehide', clear);
     document.addEventListener('yt-navigate-start', clear);
     window[membership] = { id, revision, valid, lookup, clear };
-    status = lookup(videoId);
   });
   return status;
 }
