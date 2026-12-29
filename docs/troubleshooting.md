@@ -46,7 +46,7 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 
 | Action / 액션 | English | 한국어 |
 | --- | --- | --- |
-| Add to Playlist / 재생목록에 추가 | Select a preset or **Choose in YouTube Music**. A match in the open destination or chooser stops the save. Unknown membership permits one attempt and may produce a duplicate. | 목록을 지정하거나 **YouTube Music에서 직접 선택**을 사용하세요. 열린 목록이나 저장 창에서 이미 등록된 곡을 확인하면 건너뜁니다. 등록 여부를 모르면 한 번 저장을 요청하므로 중복될 수 있습니다. |
+| Add to Playlist / 재생목록에 추가 | Select a preset or **Choose in YouTube Music**. A known match in any loaded destination tab or the chooser stops a preset save. Unknown membership permits one attempt per press. Music can warn about duplicates, but duplicates are still possible. | 목록을 지정하거나 **YouTube Music에서 직접 선택**을 사용하세요. 지정한 목록을 열어 둔 탭 중 하나나 저장 창에서 등록을 확인하면 추가를 건너뜁니다. 등록 여부를 모르면 누를 때마다 한 번 저장을 요청합니다. Music이 중복을 경고하기도 하지만 중복될 수 있습니다. |
 | Remove from Playlist / 재생목록에서 제거 | Press once to open the preset in the same tab and remove the current song without a confirmation step. The key stops if it cannot identify a single matching entry in the loaded rows. Long or background lists can load only partly. | 누르면 같은 탭에서 지정한 목록을 열고 별도 확인 없이 현재 곡을 제거합니다. 불러온 항목 중 대상이 하나로 확인되지 않으면 중단합니다. 긴 목록이나 백그라운드 탭은 일부만 불러올 수 있습니다. |
 | Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
 | Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
@@ -73,9 +73,9 @@ All three options default to off. If the selected PWA is paused while a differen
 
 세 옵션 모두 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
 
-When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. If the open list still shows the old contents, the next toggle check can show **?** and skip the edit. Reload the list, scroll to the end if needed and check again.
+When Music confirms a preset Add or Remove, toggle and automatic indicators for the same song and playlist update together. An outdated list can make the toggle show **?** and skip the edit. If the count changes but the song is missing, reopen the playlist before removing it. Scroll to the end of long lists and check again.
 
-지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 열어 둔 목록에 변경 사항이 반영되지 않으면 다음 조회에서 **?**가 뜨고 토글 동작이 중단될 수 있습니다. 목록 탭을 새로고침하고 긴 목록은 끝까지 스크롤한 뒤 다시 확인하세요.
+지정한 목록에 추가·제거가 확인되면 같은 곡과 목록을 가리키는 토글 키와 자동 표시 키가 함께 바뀝니다. 목록에 변경 사항이 반영되지 않으면 토글 키에 **?**가 뜨고 편집이 중단될 수 있습니다. 곡 수만 바뀌고 곡이 보이지 않으면 목록을 다시 연 뒤 제거하세요. 긴 목록은 끝까지 스크롤한 뒤 다시 확인하세요.
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
