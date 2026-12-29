@@ -27,7 +27,8 @@
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
 
-    async function editPlaylist(page, request, options, { allowed, onAccepted, budget, deadline }, verify) {
+    async function editPlaylist(page, request, options, execution, verify) {
+      const { allowed, onAccepted, budget, deadline } = execution;
       const invoke = phase => page.invoke({ ...request, phase });
       const covered = request.covered === true;
       const change = covered || (request.mode === 'remove' && options.switchTab === true)
@@ -35,6 +36,7 @@
       const changed = { ok: false, reason: 'player-changed' };
       if (covered && !change) return changed;
       async function prepare() {
+        execution.stage = 'prepare';
         const pending = invoke('prepare');
         if (change?.prior && !request.covered && options.switchTab === true) {
           await tabs.revealMenu(change, request.id, pending, invoke, allowed);
@@ -65,6 +67,7 @@
         if (!verdict || change?.interrupted) return changed;
         tabs.invalidateMembership();
         committed = true;
+        execution.stage = 'commit';
         const pendingClick = page.invoke({ ...request, phase: 'commit', deferResult: true });
         onAccepted();
         const click = await pendingClick;
@@ -90,8 +93,12 @@
     async function togglePlaylist(player, request, options, execution) {
       const { allowed, budget, deadline } = execution;
       const { id } = request;
-      const sameSong = async () => (await player.invoke({ ...request, mode: 'membership', phase: 'verify' }))?.ok;
+      async function sameSong() {
+        execution.stage = 'source';
+        return (await player.invoke({ ...request, mode: 'membership', phase: 'verify' }))?.ok;
+      }
       if (!await sameSong()) return;
+      execution.stage = 'destination';
       const tabId = await tabs.playlistTab(id);
       if (tabId == null) {
         if (options.manageTab === true) await tabs.openMissingList(id, allowed);
@@ -114,10 +121,14 @@
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
         remote: remove && tabId !== player.tabId };
-      if (!await tabs.waitForWindow(page.tabId, allowed, options.restoreWindow, edit) || !await sameSong() ||
-          await tabs.playlistTab(id) !== tabId || await inspect() !== status) return;
-      const verify = async () => await tabs.playlistTab(id) === tabId && await inspect() === status &&
-        await allowed(true) && await sameSong();
+      const sameList = async () => {
+        execution.stage = 'destination';
+        return await tabs.playlistTab(id) === tabId && await inspect() === status;
+      };
+      execution.stage = 'window';
+      if (!await tabs.waitForWindow(page.tabId, allowed, options.restoreWindow, edit) ||
+          !await sameSong() || !await sameList()) return;
+      const verify = async () => await sameList() && await allowed(true) && await sameSong();
       const result = await editPlaylist(page, edit, options, execution, verify);
       if (result?.ok === false) return result;
       if (!result?.ok || !playlistPolicy.validResult(edit, result)) return { ok: false, reason: 'delivery-uncertain' };

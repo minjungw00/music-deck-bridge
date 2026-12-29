@@ -4,6 +4,7 @@
   const mediaStates = [0, 1, 2, 3, 4];
   const actions = ['play-button', 'pause-button', 'play-api', 'pause-api', 'navigate-button', 'navigate-shortcut'];
   const phases = ['prepare', 'subscribe', ...actions, 'confirm', 'dispatch', 'result'];
+  const playlistStages = ['conflict', 'tab', 'track', 'source', 'destination', 'window', 'prepare', 'commit'];
   const faultSources = ['observation', 'site-event', 'media', 'play-rejection', 'pause-rejection', 'exception',
     'missing-result', 'script-execution', 'result-transport'];
   const exceptions = ['Error', 'TypeError', 'ReferenceError', 'NotAllowedError', 'InvalidStateError',
@@ -97,6 +98,7 @@
       lastFailure = Object.freeze({ command: type, reason: result.reason, observedAt: Date.now(),
         origin: result.origin, queueMs: result.queueMs, elapsedMs: result.elapsedMs,
         documentChanged: data.documentChanged === true,
+        ...(type === 'playlist' && data.playlistStage && { playlistStage: allowed(data.playlistStage, playlistStages) }),
         phase: allowed(data.phase, phases),
         source: allowed(data.source, faultSources),
         errorPhase: allowed(data.errorPhase, phases),

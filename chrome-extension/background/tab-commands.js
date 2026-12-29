@@ -273,7 +273,14 @@
         deadline = Math.min(expiresAt, issued + dispatchBudget(command.type, command.playlist?.mode));
         slot.delivering = true;
         // Only the paired Deck channel supplies a playlist handler.
-        return runPlaylist ? runPlaylist(tab, command, diagnostic, { allowed, budget, deadline, onAccepted }) : false;
+        if (!runPlaylist) return false;
+        const execution = { allowed, budget, deadline, onAccepted, stage: 'source' };
+        const ok = await runPlaylist(tab, command, diagnostic, execution);
+        if (development && !ok && !slot.canceled && diagnostic.reason === 'player-changed' &&
+            command.playlist?.mode !== 'membership') {
+          return reportFailure(diagnostic.reason, { playlistStage: diagnostic.playlistStage || execution.stage });
+        }
+        return ok;
       }
       if (savedDeck && slot.target.tabId != null && slot.target.tabId !== tab?.id) return changedDocument();
       if (tab) slot.target.tabId = tab.id;

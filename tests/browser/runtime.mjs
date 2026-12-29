@@ -1306,8 +1306,37 @@ test('paired playlist removal, play key and push-only dial deliver distinct oper
   await until(() => browser.pages().some(tab => tab.url() === musicURL + 'watch?list=PL_first'), 'preset playlist opened');
 });
 
+test('a destination change during save records the rejected toggle stage without a second edit', async t => {
+  const { page, list, worker, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await worker.evaluate(async url => {
+    const [tab] = await chrome.tabs.query({ url });
+    const execute = chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.scripting.executeScript = async input => {
+      const result = await execute(input);
+      const request = input.args?.[0];
+      if (request?.mode === 'save' && request.phase === 'prepare') {
+        chrome.scripting.executeScript = execute;
+        await execute({ target: { tabId: tab.id }, world: 'MAIN', func: () => showSong(true) });
+      }
+      return result;
+    };
+  }, list.url());
+  await send('toggle', 'keyDown');
+  const ack = await until(() => worker.evaluate(() => acknowledgments[1]), 'changed playlist');
+  assert.equal(ack.reason, 'player-changed');
+  assert.deepEqual(await page.evaluate(() => [presses, picker.hidden]), [[], true]);
+  const failure = await worker.evaluate(() => browserChannel.lastFailure);
+  if (await worker.evaluate(() => chrome.runtime.getManifest().version_name?.endsWith('-dev'))) {
+    assert.equal(failure?.playlistStage, 'destination');
+    assert.doesNotMatch(JSON.stringify(failure), /PL_first|aaaaaaaaaaa|Same title/);
+  }
+});
+
 test('a playing tab blocks a playlist edit on a differently cued paused PWA', async t => {
-  const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
+  const { browser, bridge, worker, token, watch, origin, settings, playbackTracing } = await createRuntime(t);
   const app = await browser.newPage();
   await app.goto(watch);
   await app.waitForFunction(() => ready && cued);
@@ -1336,6 +1365,7 @@ test('a playing tab blocks a playlist edit on a differently cued paused PWA', as
   const result = await until(() => worker.evaluate(() => acknowledgments[0]), 'edit blocked');
   assert.equal(result.reason, 'player-changed');
   assert.deepEqual(await app.evaluate(() => [saveMenu.hidden, picker.hidden, presses]), [true, true, []]);
+  if (playbackTracing) assert.equal(await worker.evaluate(() => browserChannel.lastFailure?.playlistStage), 'conflict');
 });
 
 test('opted-in playlist key opens only on press, restores once, and refreshes only its untouched list tab', async t => {

@@ -39,11 +39,15 @@
           const status = await post('/status', { token });
           if (command.type === 'playlist' && status.playlistConflict &&
               ['save', 'remove', 'toggle', 'choose', 'membership'].includes(command.playlist?.mode)) {
+            diagnostic.playlistStage = 'conflict';
             diagnostic.reason = 'player-changed';
             return false;
           }
           if (command.playerKey && (status.player?.id !== String(command.preferredTabId) ||
               !root.MusicDeckCommandPolicy.matchesLivePlayer(command.type, command, command.playerKey, status.player))) {
+            if (command.type === 'playlist') {
+              diagnostic.playlistStage = status.player?.id === String(command.preferredTabId) ? 'track' : 'tab';
+            }
             diagnostic.reason = 'player-changed';
             return false;
           }
