@@ -6,6 +6,7 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Extension popup playlists](#december-30-extension-popup-playlists) | On `d77cf1e`, the installed Chrome popup loaded both test destinations and canceled an unverified Add before saving. | Signed-in Windows Chrome for reads. Edits and playback used local Chromium fixtures. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
@@ -53,6 +54,14 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### December 30 extension popup playlists
+
+The 1.4.2-dev extension build `d77cf1ee1ec1` replaced the backed-up unpacked Chrome and Edge files and the temporary Firefox files on Windows. All three reloaded. The 96 backup files matched the previous build and 293 installed files matched the new packages, including the unchanged Stream Deck plugin. Firefox still requires a temporary load after restart.
+
+The installed Chrome toolbar popup recognized the paused Music PWA. It offered membership checks and playback for both private test lists. Checking the second list showed the duplicate warning and a separate Add button. Cancel restored the check button. This read-only check did not exercise signed-in edits or playback from the popup. Edge and Firefox checks covered reload only.
+
+Local checks passed 783 Node, 199 Chromium and 16 Python cases. Chromium opened the toolbar popup in eight languages. With a local Music fixture, paired and standalone popups distinguished same-name destinations by ID, sent one Add on a double click, canceled and confirmed removal, and played the selected list. The standalone test also exercised explicit Add after an inconclusive check.
 
 ### December 29 Edge and Firefox playlist keys
 
