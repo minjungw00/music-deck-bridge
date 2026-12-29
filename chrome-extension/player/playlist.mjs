@@ -1,3 +1,4 @@
+import { coveredSave } from './playlist-covered.mjs';
 import { chooseControl, resolveBar, usable } from './dom.mjs';
 import { currentVideo, containsTrack, expandedPanel, expandedTitle, inspectToggle, expectPlaylistChange,
   menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
@@ -10,6 +11,7 @@ const pending = Symbol.for('music-deck-bridge.playlist');
 const menus = () => visible(document, 'ytmusic-menu-popup-renderer');
 const choosers = () => visible(document, 'ytmusic-add-to-playlist-renderer');
 const failure = { ok: false, reason: 'player-rejected' };
+const needsWindow = { ok: false, status: 'needs-window' };
 const changed = { ok: false, reason: 'player-changed' };
 const timeout = { ok: false, reason: 'command-timeout' };
 
@@ -132,12 +134,20 @@ export async function playlistAction(request) {
         sameRemoval(previous, request, menus()) && matches(request, bar);
       previous.release(commit);
       if (!commit) return changed;
-      const status = await editAndObserve({ button, removed: removalEvidence(previous, request) }, request);
+      const status = await editAndObserve({ button, covered: previous.covered, removed: removalEvidence(previous, request) }, request);
       if (status === 'sent') return { ok: true, status, entry: previous.setId };
       return status === 'failed' ? failure : { ok: true, status };
     }
     previous.release(true);
     if (!unchanged) return changed;
+    if (previous.covered) {
+      const covered = previous.covered;
+      if (phase !== 'commit' || mode !== 'save' || menus().length || choosers().length ||
+          !matches(request, bar, previous) || !covered.valid()) return changed;
+      if (covered.data.containsSelectedVideos === 'ALL' || containsTrack(id, videoId)) return { ok: true, status: 'exists' };
+      const status = await editAndObserve({ covered, name: covered.name }, request);
+      return status === 'failed' ? failure : { ok: true, status };
+    }
     if (choosers().length !== 1 || choosers()[0] !== dialog) return changed;
     if (phase !== 'commit' || mode !== 'save' || !matches(request, bar, previous)) {
       closeChooser(dialog);
@@ -189,11 +199,19 @@ export async function playlistAction(request) {
       if (request.toggle && inspectToggle(id, videoId) !== 'present') return changed;
       ready = await prepareRemoval(task, request, waitFor, menus, valid) && valid();
       if (ready) return { ok: true, status: 'ready' };
+      if (request.covered && task.row && valid()) return needsWindow;
       return valid() ? failure : stopped();
     }
     const trigger = playlistMenu(bar, videoId).button;
     if (!trigger) return failure;
     task.layout = trigger.closest('ytmusic-app-layout');
+    if (mode === 'save' && request.covered && document.hidden) {
+      task.covered = await coveredSave(trigger, request, waitFor);
+      if (!valid()) return stopped();
+      if (!task.covered) return needsWindow;
+      ready = true;
+      return { ok: true, status: 'ready' };
+    }
     trigger.click();
     let menu;
     task.dismiss = () => {

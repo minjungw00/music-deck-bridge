@@ -1,3 +1,4 @@
+import { dispatchCovered } from './playlist-covered.mjs';
 import { visible } from './playlist-inspection.mjs';
 import { pageNow } from './timing.mjs';
 
@@ -19,6 +20,9 @@ function notifications() {
 function classify(message, destination, mode) {
   const text = message.replace(/[.!]$/, '');
   if (mode === 'remove') {
+    if (destination && [normalize(destination) + '에서 삭제되었습니다', 'Removed from ' + normalize(destination)].includes(text)) {
+      return 'removed';
+    }
     if (/^(?:재생목록에서 (?:트랙이 |곡이 )?(?:삭제|제거)되었습니다|Removed from playlist)$/i.test(text)) return 'removed';
     if (/^(?:재생목록에서 (?:삭제|제거)하지 못했습니다|Couldn't remove from playlist)$/i.test(text)) return 'failed';
     return;
@@ -95,10 +99,26 @@ export function editAndObserve(choice, request) {
     window.addEventListener(event, e => { if (e.isTrusted) finish('requested'); },
       { capture: true, signal: events.signal });
   }
+  // A covered tab may publish Music's notification but never paint the
+  // toast. Only consider new app notifications during this edit.
+  if (choice.covered) {
+    document.addEventListener('yt-action', event => {
+      if (event.target.localName !== 'ytmusic-app' || event.detail?.actionName !== 'yt-open-popup-action' ||
+          now() >= end) return;
+      const popup = event.detail.args?.[0]?.openPopupAction?.popup;
+      const runs = popup?.notificationActionRenderer?.responseText?.runs;
+      if (!Array.isArray(runs) || !runs.every(run => typeof run?.text === 'string')) return;
+      const status = classify(normalize(runs.map(run => run.text).join('')), choice.covered.name, request.mode);
+      if (status) finish(status);
+    }, { capture: true, signal: events.signal });
+  }
   observer.observe(document.body, { childList: true, subtree: true, characterData: true,
     attributes: true, attributeFilter: ['aria-hidden', 'hidden', 'class'] });
-  try { choice.button.click(); }
-  catch (error) { cleanup(); throw error; }
+  try {
+    if (choice.covered) {
+      if (!dispatchCovered(choice.covered)) { cleanup(); return 'failed'; }
+    } else choice.button.click();
+  } catch (error) { cleanup(); throw error; }
   check();
   if (!request.deferResult) return result;
   // A throttled page may not run its observation timer in time for the

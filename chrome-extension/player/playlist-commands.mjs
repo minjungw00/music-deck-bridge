@@ -1,3 +1,4 @@
+import { coveredRemoval } from './playlist-covered.mjs';
 import { chooseControl, usable } from './dom.mjs';
 import { awaitingSavedRow, inspectShelf, model, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
@@ -61,14 +62,17 @@ function findRow({ id, videoId }, backdrop) {
   return { row, setId, shelf };
 }
 
+function matchesRemoval(endpoint, request, setId) {
+  const edit = endpoint?.playlistEditEndpoint;
+  if (edit?.playlistId !== request.id || !Array.isArray(edit.actions) || edit.actions.length !== 1) return false;
+  const [action] = edit.actions;
+  return action?.action === 'ACTION_REMOVE_VIDEO' && action.setVideoId === setId &&
+    (action.removedVideoId == null || action.removedVideoId === request.videoId);
+}
+
 function removalControl(menu, request, setId) {
-  const items = visible(menu, 'ytmusic-menu-service-item-renderer').filter(item => {
-    const edit = model(item)?.serviceEndpoint?.playlistEditEndpoint;
-    if (edit?.playlistId !== request.id || !Array.isArray(edit.actions) || edit.actions.length !== 1) return false;
-    const [action] = edit.actions;
-    return action?.action === 'ACTION_REMOVE_VIDEO' && action.setVideoId === setId &&
-      (action.removedVideoId == null || action.removedVideoId === request.videoId);
-  });
+  const items = visible(menu, 'ytmusic-menu-service-item-renderer').filter(item =>
+    matchesRemoval(model(item)?.serviceEndpoint, request, setId));
   return items.length === 1 && usable(items[0]) ? items[0] : null;
 }
 
@@ -123,6 +127,11 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
     .filter(button => !button.closest('#top-level-buttons'))).button;
   if (!trigger) return false;
   task.layout = trigger.closest('ytmusic-app-layout');
+  if (request.covered && document.hidden) {
+    task.covered = coveredRemoval(trigger, endpoint => matchesRemoval(endpoint, request, target.setId));
+    Object.assign(task, target);
+    return !!task.covered;
+  }
   trigger.click();
   task.waitingForMenu = true;
   const menu = await waitFor(() => menus()[0]);
@@ -146,10 +155,11 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
 }
 
 export function sameRemoval(task, request, menus) {
-  if (!atPlaylist(request.id) || menus.length !== 1 || menus[0] !== task.menu) return false;
+  if (!atPlaylist(request.id)) return false;
   const found = findRow(request, task.layout);
   return found?.row === task.row && found.shelf === task.shelf && found.setId === task.setId &&
-    removalControl(task.menu, request, task.setId) === task.button;
+    (task.covered ? !menus.length && task.covered.valid() :
+      menus.length === 1 && menus[0] === task.menu && removalControl(task.menu, request, task.setId) === task.button);
 }
 
 // A hidden toast alone says nothing about the outcome. Accept only the

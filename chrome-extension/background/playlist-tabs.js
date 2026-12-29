@@ -135,10 +135,10 @@
       return { tabId, pageId: binding.pageId, timing, invoke, remaining: () => budget.expiresAt - budget.current() };
     }
 
-    // Firefox can defer a menu until a fully covered window is exposed,
-    // even after the command expires. Wait in the worker before opening it.
-    // Inactive tabs have their own optional menu reveal path.
-    async function waitForWindow(tabId, allowed, restore) {
+    // Firefox can defer menus until after a covered window is exposed.
+    // Mark the first preparation for a menu-free edit. A visible-menu
+    // fallback must wait in the worker. Inactive tabs keep their own path.
+    async function waitForWindow(tabId, allowed, restore, edit) {
       let covered = false;
       while (await allowed()) {
         const tab = await chrome.tabs.get(tabId);
@@ -155,6 +155,10 @@
           });
           if (frame?.result === false) return allowed(true);
           if (frame?.result !== true) return false;
+          if (edit) {
+            edit.covered = true;
+            return allowed(true);
+          }
           covered = true;
         }
         await wait(200);

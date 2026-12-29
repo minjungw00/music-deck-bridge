@@ -28,13 +28,13 @@ function windowCheck({ protocol = 'moz-extension:', active = true, minimized = f
       return [{ result: vm.runInNewContext('(' + func + ')()', { document }) }];
     } },
   };
-  return async (duringWait, restore = false) => {
+  return async (duringWait, restore = false, edit) => {
     const wait = async ms => {
       time += ms;
       duringWait?.({ tab, document, revoke() { authorized = false; } });
     };
     const tabs = context.MusicDeckPlaylistTabs.create({ chrome, wait });
-    const ready = await tabs.waitForWindow(tab.id, async () => authorized && time < 800, restore);
+    const ready = await tabs.waitForWindow(tab.id, async () => authorized && time < 800, restore, edit);
     return { ready, restored, waited: time > 0 };
   };
 }
@@ -54,5 +54,17 @@ test('switching away or losing authorization while covered cancels menu preparat
 test('inactive playlist tabs and Chromium keep their existing background menu path', async () => {
   for (const options of [{ active: false }, { protocol: 'chrome-extension:' }]) {
     assert.deepEqual(await windowCheck(options)(), { ready: true, restored: 0, waited: false });
+  }
+});
+
+test('only a covered active Firefox tab can prepare a menu-free edit before becoming visible', async () => {
+  const edit = { mode: 'save' };
+  assert.deepEqual(await windowCheck()(null, false, edit), { ready: true, restored: 0, waited: false });
+  assert.equal(edit.covered, true);
+  for (const options of [{ active: false }, { protocol: 'chrome-extension:' }, { minimized: true }]) {
+    const command = { mode: 'remove' };
+    const result = await windowCheck(options)(null, false, command);
+    assert.equal(command.covered, undefined);
+    assert.equal(result.ready, !options.minimized);
   }
 });

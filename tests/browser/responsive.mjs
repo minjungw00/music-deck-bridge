@@ -2309,6 +2309,96 @@ test('expanded mobile player uses its own confirmed song and menu when both bars
   assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
 });
 
+test('playlist edits in a covered window use only the current Music command and never open a menu', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true });
+    const action = { action: 'ACTION_ADD_VIDEO', addedVideoId: song, dedupeOption: 'DEDUPE_OPTION_CHECK' };
+    window.option = { playlistId: 'PL_first', title: { simpleText: 'First' },
+      addToPlaylistServiceEndpoint: { playlistEditEndpoint: { playlistId: 'PL_first', actions: [action] } } };
+    actionsMenu.parentNode.data = { items: [{ menuNavigationItemRenderer: saveItem.data }] };
+    openRow.closest('ytmusic-menu-renderer').data = { items: [{ menuServiceItemRenderer: removeItem.data }] };
+    document.body.insertAdjacentHTML('beforeend',
+      '<ytmusic-responsive-header-renderer><div class="title">First</div></ytmusic-responsive-header-renderer>');
+    window.popups = 0;
+    document.addEventListener('yt-action', event => {
+      if (event.target !== musicApp) popups++;
+    });
+    customElements.define('ytmusic-menu-navigation-item-renderer', class extends HTMLElement {
+      connectedCallback() {
+        if (this.id) return;
+        this.innerHTML = '<a id="navigation-endpoint">Save</a>';
+        this.onclick = () => {
+          if (this.data !== saveItem.data) return;
+          const popup = { addToPlaylistRenderer: { playlists: [{ playlistAddToOptionRenderer: option }] } };
+          this.dispatchEvent(new CustomEvent('yt-action', { bubbles: true,
+            detail: { actionName: 'yt-open-popup-action', args: [{ openPopupAction: { popup } }] } }));
+        };
+      }
+    });
+    customElements.define('ytmusic-playlist-add-to-option-renderer', class extends HTMLElement {
+      connectedCallback() {
+        if (this.closest('#picker')) return;
+        this.innerHTML = '<button>Save</button>';
+        this.onclick = () => {
+          presses.push(this.data.playlistId);
+          const announce = name => {
+            const responseText = { runs: [{ text: name }, { text: '에 저장되었습니다.' }] };
+            const popup = { notificationActionRenderer: { responseText } };
+            musicApp.dispatchEvent(new CustomEvent('yt-action', { bubbles: true,
+              detail: { actionName: 'yt-open-popup-action', args: [{ openPopupAction: { popup } }] } }));
+          };
+          announce('Other');
+          setTimeout(() => announce('First'), 20);
+        };
+      }
+    });
+    customElements.define('ytmusic-menu-service-item-renderer', class extends HTMLElement {
+      connectedCallback() {
+        if (!this.id) this.onclick = () => {
+          operations.push(this.data.serviceEndpoint.playlistEditEndpoint.actions[0].setVideoId);
+          const responseText = { runs: [{ text: 'First' }, { text: '에서 삭제되었습니다.' }] };
+          const popup = { notificationActionRenderer: { responseText } };
+          musicApp.dispatchEvent(new CustomEvent('yt-action', { bubbles: true,
+            detail: { actionName: 'yt-open-popup-action', args: [{ openPopupAction: { popup } }] } }));
+        };
+      }
+    });
+  });
+  const send = (mode, phase = 'prepare') => page.evaluate(([mode, phase]) => run({
+    type: 'playlist', phase, mode, nonce: 'hidden', id: 'PL_first', videoId: 'aaaaaaaaaaa',
+    covered: true, deferResult: true, dispatchBy: Date.now() + 1400,
+  }), [mode, phase]);
+  assert.equal((await send('save')).status, 'ready');
+  await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+  assert.equal((await send('save', 'commit')).ok, false);
+  await page.evaluate(() => { song = 'aaaaaaaaaaa'; });
+  assert.equal((await send('save')).status, 'ready');
+  await page.evaluate(() => { option.addToPlaylistServiceEndpoint.playlistEditEndpoint.actions[0].dedupeOption = 'SKIP'; });
+  assert.equal((await send('save', 'commit')).ok, false);
+  assert.deepEqual(await send('save'), { ok: false, status: 'needs-window' });
+  await page.evaluate(() => { option.addToPlaylistServiceEndpoint.playlistEditEndpoint.actions[0].dedupeOption = 'DEDUPE_OPTION_CHECK'; });
+  assert.equal((await send('save')).status, 'ready');
+  assert.equal((await send('save', 'commit')).status, 'sent');
+  assert.equal(await send('save', 'result'), 'saved');
+  assert.equal((await send('save', 'commit')).ok, false);
+  await page.evaluate(() => { option.containsSelectedVideos = 'ALL'; });
+  assert.equal((await send('save')).status, 'ready');
+  assert.equal((await send('save', 'commit')).status, 'exists');
+  assert.equal((await send('remove')).status, 'ready');
+  await page.evaluate(() => { edit.actions[0].setVideoId = 'other'; });
+  assert.equal((await send('remove', 'commit')).ok, false);
+  await page.evaluate(() => { edit.actions[0].setVideoId = 'set-1'; });
+  assert.equal((await send('remove')).status, 'ready');
+  assert.equal((await send('remove', 'commit')).status, 'sent');
+  assert.equal(await send('remove', 'result'), 'removed');
+  assert.equal((await send('remove', 'commit')).ok, false);
+  assert.deepEqual(await page.evaluate(() => [presses, operations, popups, saveMenu.hidden, picker.hidden, removeMenu.hidden]),
+    [['PL_first'], ['browse:VLPL_first', 'set-1'], 0, true, true, true]);
+});
+
 test('playlist preparation follows staged rendering despite throttled timers and an inert backdrop', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);
