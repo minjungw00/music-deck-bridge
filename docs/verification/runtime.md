@@ -7,7 +7,7 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
-| [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. |
+| [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
 | [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
 | [Playlist keys in Edge and Firefox](#separate-playlist-windows-and-firefox-menu-visibility) | Both browsers edited the list after a separate window refreshed on `75e7fa6`. On `75d9d2a` Firefox completed Add, repeat Add and Remove while fully covered. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
@@ -141,6 +141,16 @@ Automated tests covered the icon, inspector feedback and a toggle press that onl
 The Edge worker reported `playlistStage=track`, `elapsedMs=275` and `documentChanged=false`. The [dispatch check](../../chrome-extension/background/browser-channel.js) selected the same tab but rejected the [song binding](../../chrome-extension/command-policy.js). The displayed playback position stayed the same. The diagnostic does not identify the mismatched field or establish that playback changed songs. This was the only logged playlist failure during the run.
 
 Eight focused Chromium fixtures passed, including player conflicts, destination changes and dial delivery. Live input used virtual keys. Physical dial operation remains covered by the earlier maintainer check. The destination ended empty. Temporary windows and profiles were removed, the Chrome target and original Deck profiles were restored, and Chrome and Firefox remained paused at their original positions. All 341 installed files and 15 backups matched their respective builds.
+
+#### Edge track check
+
+**December 30, 03:24–03:27 KST.** A temporary trace on `fb9720c` recorded three more Edge toggles 17–22 seconds after the previous removal input, each after reloading the separate destination. All three returned `saved`. The subsequent toggles each returned `removed`, and fresh reads showed zero. No new `player-changed` appeared. The cause of the 03:05 failure remains unresolved.
+
+Earlier in this follow-up, Music displayed a save notification but the first command returned only `requested`. The next toggle returned `unknown`. A reload showed one track. Another press reported `present` without editing and the following press removed it. This read-only behavior is distinct from the track rejection. The trace, test windows and virtual profile were removed.
+
+**Development diagnostics on `50e576f` (1.4.2-dev).** A local Chromium fixture changed only the displayed artist between preparation and commit. The tab, video and key stayed the same but the track epoch changed. The toggle closed the chooser without editing. This demonstrates one possible rejection, not its occurrence in Edge. The development report now compares key, player ID field, epoch and effective video ID without retaining their values. A release-mode fixture rejected the input without recording those details.
+
+Static checks, 784 Node tests, 16 Python tests and 17 focused Chromium tests passed. After a test-only adjustment all 67 browser launch tests passed again. The development packages built, all three Windows extensions were reloaded and 341 installed files and nine backups matched their builds. The original Deck profile and paused positions were verified. No signed-in rejection was captured with the new diagnostics.
 
 ### Consecutive playlist toggles
 
