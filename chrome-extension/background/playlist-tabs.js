@@ -2,8 +2,8 @@
 (function (root) {
   const { musicTabs, MUSIC_URL } = root.MusicDeckTabCommands;
 
-  // Own the tab listeners, menu visibility and document bindings for the
-  // paired channel. Standalone popup controls do not manage playlist tabs.
+  // The Deck can keep a managed list open. A popup owns a missing
+  // destination only for the duration of one explicitly requested check.
   function create({ chrome, wait }) {
     async function playlistTabs(id) {
       const tabs = await musicTabs(chrome);
@@ -24,7 +24,6 @@
       return tab && loaded(tab) ? tab.id : null;
     }
 
-    // Only a key press with the option enabled may open a missing list.
     // Forget ownership when the user takes over, navigates or closes it.
     const managedLists = new Map();
     const switches = new Map();
@@ -41,8 +40,12 @@
       });
       chrome.tabs.onRemoved.addListener(tabId => managedLists.delete(tabId));
       chrome.tabs.onUpdated.addListener((tabId, change) => {
-        if (change.audible || (change.url && change.url !== managedLists.get(tabId)?.url)) managedLists.delete(tabId);
+        const owner = managedLists.get(tabId);
+        if (change.audible || change.pinned || (change.url && change.url !== owner?.url) ||
+            (owner?.loaded && change.status === 'loading')) managedLists.delete(tabId);
       });
+      chrome.tabs.onMoved?.addListener(tabId => managedLists.delete(tabId));
+      chrome.tabs.onDetached?.addListener(tabId => managedLists.delete(tabId));
     }
 
     async function openMissingList(id, allowed) {
@@ -50,6 +53,46 @@
       const url = MUSIC_URL + 'playlist?list=' + id;
       const tab = await chrome.tabs.create({ url, active: false });
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
+    }
+
+    async function withPopupList(id, videoId, { allowed, budget, deadline }, run) {
+      // Never duplicate an existing destination, even if it is still loading.
+      if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove || (await playlistTabs(id))?.length !== 0) return run();
+      if (!await allowed(true)) return;
+      const url = MUSIC_URL + 'playlist?list=' + id;
+      const tab = await chrome.tabs.create({ url, active: false });
+      if (tab?.id == null || tab.active) return;
+      const owner = { url };
+      managedLists.set(tab.id, owner);
+      const owned = () => managedLists.get(tab.id) === owner;
+      const untouched = current => owned() && current?.id === tab.id && current.windowId === tab.windowId &&
+        !current.active && !current.highlighted && !current.pinned && !current.audible &&
+        (!current.pendingUrl || current.pendingUrl === url) &&
+        (current.url === url || (!owner.loaded && current.pendingUrl === url && (!current.url || current.url === 'about:blank')));
+      try {
+        // A complete tab may still be rendering its shelf. Only poll reads,
+        // leaving time for a fresh inspection and, if requested, one edit.
+        const end = Math.min(deadline - 2000, budget.current() + 6000);
+        while (owned() && budget.current() < end && await allowed()) {
+          const current = await chrome.tabs.get(tab.id).catch(() => null);
+          if (!current || !owned()) return;
+          if (loaded(current) && !current.pendingUrl && current.url === url) {
+            if (!untouched(current) || await playlistTab(id) !== tab.id) return;
+            owner.loaded = true;
+            if (await readMembership(id, videoId) !== 'unknown') {
+              if (!await allowed(true) || !owned()) return;
+              return await run({ tabId: tab.id, owned });
+            }
+          }
+          await wait(250);
+        }
+        if (owned() && await allowed(true)) return { ok: true, status: 'unknown' };
+      } finally {
+        // Losing a tab during cleanup must not change an edit receipt.
+        const current = owned() && await chrome.tabs.get(tab.id).catch(() => null);
+        if (untouched(current)) await chrome.tabs.remove(tab.id).catch(() => {});
+        if (owned()) managedLists.delete(tab.id);
+      }
     }
 
     // The first load can still reflect the pre-edit server state. Retry
@@ -268,7 +311,7 @@
     }
 
     return {
-      playlistTab, playlistPage, openMissingList, refreshManagedList, displayMembership,
+      playlistTab, playlistPage, openMissingList, refreshManagedList, displayMembership, withPopupList,
       isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),
       invalidateMembership() { membershipRevision = undefined; },
       waitForWindow, watchSelection, revealMenu, restoreSelection, temporarySelection,

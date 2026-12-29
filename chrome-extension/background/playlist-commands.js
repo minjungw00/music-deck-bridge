@@ -90,7 +90,7 @@
 
     // Decide once from a fresh scan. A changed list or song cancels the
     // prepared edit instead of reversing it or retrying a click.
-    async function togglePlaylist(player, request, options, execution) {
+    async function togglePlaylist(player, request, options, execution, temporary) {
       const { allowed, budget, deadline } = execution;
       const { id } = request;
       async function sameSong() {
@@ -100,6 +100,7 @@
       if (!await sameSong()) return;
       execution.stage = 'destination';
       const tabId = await tabs.playlistTab(id);
+      if (temporary && (temporary.tabId !== tabId || !temporary.owned())) return;
       if (tabId == null) {
         if (options.manageTab === true) await tabs.openMissingList(id, allowed);
         return { ok: true, status: 'unknown' };
@@ -123,12 +124,14 @@
         remote: remove && tabId !== player.tabId };
       const sameList = async () => {
         execution.stage = 'destination';
-        return await tabs.playlistTab(id) === tabId && await inspect() === status;
+        return await tabs.playlistTab(id) === tabId && await inspect() === status &&
+          (!temporary || temporary.owned());
       };
       execution.stage = 'window';
       if (!await tabs.waitForWindow(page.tabId, allowed, options.restoreWindow, edit) ||
           !await sameSong() || !await sameList()) return;
-      const verify = async () => await sameList() && await allowed(true) && await sameSong();
+      const verify = async () => await sameList() && await allowed(true) && await sameSong() &&
+        (!temporary || temporary.owned());
       const result = await editPlaylist(page, edit, options, execution, verify);
       if (result?.ok === false) return result;
       if (!result?.ok || !playlistPolicy.validResult(edit, result)) return { ok: false, reason: 'delivery-uncertain' };
@@ -187,7 +190,8 @@
       if (mode === 'toggle') {
         if (!playlistPolicy.validExpectation(command.playlist.expected)) return false;
         request.expected = command.playlist.expected;
-        const result = await togglePlaylist(player, request, command.playlist, execution);
+        const toggle = temporary => togglePlaylist(player, request, command.playlist, execution, temporary);
+        const result = command.source === 'popup' ? await tabs.withPopupList(id, videoId, execution, toggle) : await toggle();
         if (!result?.ok) {
           diagnostic.reason = ['player-rejected', 'delivery-uncertain', 'command-timeout'].includes(result?.reason)
             ? result.reason : budget.current() >= deadline ? 'command-timeout' : 'player-changed';

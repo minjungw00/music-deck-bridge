@@ -5,6 +5,78 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../chrome-extension/background/playlist-tabs.js', import.meta.url), 'utf8');
 
+function popupCheck({ existing = 0, duringWait } = {}) {
+  const MUSIC_URL = 'https://music.youtube.com/';
+  const url = MUSIC_URL + 'playlist?list=PL_one';
+  const opened = Array.from({ length: existing }, (_, id) => ({ id, url, status: 'complete' }));
+  const context = { URL, crypto, MusicDeckTabCommands: { MUSIC_URL, musicTabs: async () => opened },
+    MusicDeckPageControls: {} };
+  vm.runInNewContext(source, context);
+  const listeners = {}, events = [];
+  const tab = { id: 8, url, windowId: 3, active: false, status: 'loading' };
+  let time = 0, allowed = true;
+  const chrome = {
+    tabs: {
+      ...Object.fromEntries(['onActivated', 'onRemoved', 'onUpdated', 'onMoved', 'onDetached'].map(name =>
+        [name, { addListener(fn) { listeners[name] = fn; } }])),
+      create: async options => {
+        assert.deepEqual({ ...options }, { url, active: false });
+        events.push('create');
+        opened.push(tab);
+        return { ...tab };
+      },
+      get: async () => tab,
+      remove: async id => events.push('close ' + id),
+    },
+    scripting: { executeScript: async () => [{ result: 'present' }] },
+  };
+  const wait = async ms => {
+    time += ms;
+    duringWait?.(listeners, tab, () => { allowed = false; });
+  };
+  const tabs = context.MusicDeckPlaylistTabs.create({ chrome, wait });
+  const execution = { allowed: async () => allowed, budget: { current: () => time }, deadline: 9000 };
+  const check = (run = () => events.push('run')) => tabs.withPopupList('PL_one', 'aaaaaaaaaaa', execution, run);
+  return { check, events };
+}
+
+test('popup leaves existing playlists alone, including ambiguous destinations', async () => {
+  for (const existing of [1, 2]) {
+    const { check, events } = popupCheck({ existing });
+    await check();
+    assert.deepEqual(events, ['run']);
+  }
+});
+
+test('popup cleans up on timeout, cancellation or a failed operation', async () => {
+  for (const duringWait of [undefined, (_, tab, revoke) => revoke()]) {
+    const { check, events } = popupCheck({ duringWait });
+    const result = await check();
+    assert.equal(result?.status, duringWait ? undefined : 'unknown');
+    assert.deepEqual(events, ['create', 'close 8']);
+  }
+  const { check, events } = popupCheck({ duringWait: (_, tab) => { tab.status = 'complete'; } });
+  await assert.rejects(check(async () => { throw new Error('interrupted'); }), /interrupted/);
+  assert.deepEqual(events, ['create', 'close 8']);
+});
+
+test('popup abandons a temporary tab after user interaction even when its final state looks unchanged', async () => {
+  for (const duringWait of [
+    l => l.onActivated({ tabId: 8, windowId: 3 }),
+    l => l.onUpdated(8, { url: 'https://example.org/' }),
+    l => l.onUpdated(8, { pinned: true }),
+    l => l.onUpdated(8, { audible: true }),
+    l => l.onMoved(8),
+    l => l.onDetached(8),
+    l => l.onRemoved(8),
+    (_, tab) => { tab.pendingUrl = 'https://example.org/'; },
+  ]) {
+    const { check, events } = popupCheck({ duringWait });
+    await check();
+    assert.deepEqual(events, ['create']);
+  }
+});
+
 function windowCheck({ protocol = 'moz-extension:', active = true, minimized = false } = {}) {
   const context = { location: { protocol }, MusicDeckTabCommands: {} };
   vm.runInNewContext(source, context);

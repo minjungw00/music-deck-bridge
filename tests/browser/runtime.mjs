@@ -1133,6 +1133,95 @@ test('toolbar playlists scroll independently after three rows and keep the last 
   } finally { await close(); }
 });
 
+test('popup checks only the chosen closed playlist, then rechecks before editing and cleans up', async t => {
+  const { browser, origin, worker, watch } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(installPlaylist, ['PL_first', 'PL_second', 'PL_other', 'PL_partial']);
+  await page.evaluate(() => {
+    rows[2].querySelector('button').addEventListener('click', () => {
+      document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
+        <tp-yt-paper-toast class="paper-toast-open"><span id="text">Saved to Same title</span></tp-yt-paper-toast>
+        </yt-notification-action-renderer>`);
+    });
+    api.playVideo();
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await browser.addInitScript(`if (location.pathname === '/playlist') {
+    document.addEventListener('DOMContentLoaded', () => {
+      (${installPlaylistControls})();
+      const id = new URLSearchParams(location.search).get('list');
+      shelf.data.playlistId = id;
+      const count = id === 'PL_second' || id === 'PL_partial' ? 2 : 1;
+      if (id === 'PL_other' && !localStorage.getItem('addedElsewhere')) {
+        trackRow.querySelector('a').href = '/watch?v=bbbbbbbbbbb';
+        trackRow.data.playlistItemData.videoId = 'bbbbbbbbbbb';
+        shelf.data.contents[0].musicResponsiveListItemRenderer = trackRow.data;
+      }
+      if (id === 'PL_second') {
+        const copy = trackRow.cloneNode(true);
+        copy.data = structuredClone(trackRow.data);
+        copy.data.playlistItemData.playlistSetVideoId = 'set-2';
+        shelf.data.contents.push({ musicResponsiveListItemRenderer: copy.data });
+        shelf.append(copy);
+      }
+      document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+        '<span class="second-subtitle">' + count + ' songs</span></ytmusic-responsive-header-renderer>');
+      removeItem.addEventListener('click', () => localStorage.setItem('removed', operations.join()));
+      setTimeout(() => { shelf.hidden = false; }, 450);
+    });
+  }`);
+  const opened = [];
+  browser.on('page', tab => opened.push(tab));
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('document.getElementById("lists")?.disabled === false'), 'live song');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelectorAll(".playlist-row").length === 4'), 'four playlists');
+    assert.equal(await ui('document.getElementById("playlistResult").textContent'), '');
+    assert.equal(await ui('!!document.getElementById("libraryHint")'), false);
+    assert.equal(opened.length, 0);
+    const click = (i, selector = 'membership') => ui(`document.querySelectorAll(".playlist-row")[${i}].querySelector(".${selector}").click()`);
+    const check = async (i, state, count) => {
+      await until(() => ui(`document.querySelectorAll(".membership")[${i}].dataset.state === "${state}" &&
+        !document.getElementById("playlistRows").inert`), state);
+      await until(() => opened.length === count && opened.every(tab => tab.isClosed()), 'temporary tabs closed');
+      assert.equal(await page.evaluate(() => document.hidden), false);
+    };
+    await click(0);
+    await check(0, 'present', 1);
+    assert.equal(await ui('document.querySelectorAll(".membership")[1].dataset.state'), 'unknown');
+    await click(1);
+    await check(1, 'duplicate', 2);
+    assert.equal(await ui('getComputedStyle(document.querySelector("[data-state=duplicate] .duplicate")).display !== "none"'), true);
+    await click(0);
+    await click(0, 'cancel');
+    assert.equal(await ui('document.getElementById("playlistResult").textContent'), '');
+    assert.equal(opened.length, 2);
+    assert.deepEqual(await page.evaluate(() => [presses, localStorage.getItem('removed')]), [[], null]);
+    await click(0);
+    await click(0, 'confirm');
+    await check(0, 'absent', 3);
+    assert.equal(await page.evaluate(() => localStorage.getItem('removed')), 'remove:set-1');
+    await click(3);
+    await check(3, 'found', 4);
+    await click(2);
+    await check(2, 'absent', 5);
+    await page.evaluate(() => localStorage.setItem('addedElsewhere', '1'));
+    await click(2);
+    await check(2, 'present', 6);
+    assert.deepEqual(await page.evaluate(() => presses), []);
+    await page.evaluate(() => localStorage.removeItem('addedElsewhere'));
+    await click(2);
+    await click(2, 'confirm');
+    await check(2, 'absent', 7);
+    await click(2);
+    await check(2, 'present', 8);
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_other']);
+  } finally { await close(); }
+});
+
 for (const mode of ['bridge', 'local']) {
   test(`toolbar playlists check, edit and play by ID in ${mode} mode`, async t => {
     const { browser, origin, page, list, worker } = await ordinaryPlaylistKeys(t);
