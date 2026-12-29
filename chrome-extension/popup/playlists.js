@@ -30,6 +30,17 @@
       button.setAttribute('aria-expanded', 'false');
     }
     const song = player => JSON.stringify([player.id, restorableTrackId(player), player.title, player.artist]);
+    function reportInterruption() {
+      const remaining = opening.retryUntil - Date.now();
+      if (remaining <= 0) return notify('controlChanged');
+      // A failed read can precede the status poll that restores the song.
+      // Only show an error if this exact read is still unresolved.
+      const interrupted = revision;
+      notify('playlistWorking');
+      setTimeout(() => {
+        if (interrupted === revision) notify('controlChanged');
+      }, remaining);
+    }
     function settle() {
       button.disabled = !opening && (busy || !target);
       if (!opening?.pending || busy || !target || document.hidden) return;
@@ -50,7 +61,7 @@
         // Drop every row and confirmation before accepting a new epoch.
         invalidate();
         opening.pending = true;
-        notify(next ? 'playlistWorking' : 'controlChanged');
+        if (!next) reportInterruption();
       }
       selection = next;
       target = next && player;
@@ -157,7 +168,8 @@
         if (issued !== revision) return;
         rows.inert = false;
         if (result?.ok && result.playlist) outcome(row, mode, result.playlist);
-        else notify(result?.reason === 'player-changed' ? 'controlChanged' : 'playlistFailed');
+        else if (result?.reason === 'player-changed') reportInterruption();
+        else notify('playlistFailed');
       } catch {
         if (issued === revision) notify('playlistFailed');
       } finally {

@@ -8,7 +8,7 @@ const compatibility = { pluginVersion: '1.1.2-dev', extensionVersion: '1.1.2-dev
 function harness({ navigator, location, connect, local = { ok: true, active: false, mode: 'local' } } = {}) {
   let localState = local;
   const nodes = new Map(), requests = [];
-  const timers = new Map(), windowHandlers = {};
+  const timers = new Map(), timeouts = [], windowHandlers = {};
   let nextTimer = 0;
   function element(id) {
     if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', style: { setProperty(key, value) { this[key] = value; } },
@@ -28,6 +28,7 @@ function harness({ navigator, location, connect, local = { ok: true, active: fal
   };
   const document = { hidden: false, addEventListener(type, run) { windowHandlers[type] = run; }, documentElement: {}, getElementById: element };
   loadPopup({ chrome, document, navigator, location,
+    setTimeout(run) { timeouts.push(run); },
     setInterval(run, delay) { assert.equal(delay, 1000); timers.set(++nextTimer, run); return nextTimer; },
     clearInterval(id) { timers.delete(id); },
     window: { addEventListener(type, run) { windowHandlers[type] = run; } },
@@ -37,7 +38,7 @@ function harness({ navigator, location, connect, local = { ok: true, active: fal
     assert.notEqual(index, -1, `missing ${type} request`);
     return requests.splice(index, 1)[0];
   }
-  return { element, take, document, requests, timers,
+  return { element, take, document, requests, timers, timeouts,
     async visible(value) { document.hidden = !value; windowHandlers.visibilitychange?.(); await flush(); },
     setLocal(value) { localState = value; }, close() { windowHandlers.pagehide(); },
     async tick() { for (const run of timers.values()) run(); await flush(); }, async ready() {
@@ -259,6 +260,7 @@ test('a playlist lookup survives a brief loss of identity and reads the same son
   const first = h.take('popup-playlist');
   await showState(h, playerState({ displayOnly: true }));
   assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(h.element('playlistResult').textContent, 'playlistWorking');
   assert.equal(button.disabled, false);
   await showState(h, playerState({ trackEpoch: 'second' }));
   assert.ok(!h.requests.some(r => r.type === 'popup-playlist'));
@@ -269,12 +271,24 @@ test('a playlist lookup survives a brief loss of identity and reads the same son
   assert.equal(second.trackEpoch, 'second');
   second.resolve({ ok: true, playlist: { options: [] } });
   await flush();
+  h.timeouts.shift()();
   assert.equal(h.element('playlistResult').textContent, 'playlistEmpty');
   await showState(h, playerState({ trackEpoch: 'third' }));
   assert.ok(!h.requests.some(r => r.type === 'popup-playlist'));
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   await showState(h, playerState({ key: 'bbbbbbbbbbb', trackEpoch: 'next' }));
   assert.equal(button.getAttribute('aria-expanded'), 'false');
+});
+
+test('a playlist warning waits for recovery and appears if no fresh binding arrives', async () => {
+  const h = harness(); await h.ready();
+  await showState(h, playerState({ trackEpoch: 'first' }));
+  h.element('lists').click();
+  h.take('popup-playlist').resolve({ ok: false, reason: 'player-changed' });
+  await flush();
+  assert.equal(h.element('playlistResult').textContent, 'playlistWorking');
+  h.timeouts.shift()();
+  assert.equal(h.element('playlistResult').textContent, 'controlChanged');
 });
 
 test('closing a playlist during an interrupted lookup prevents a late refresh', async () => {
