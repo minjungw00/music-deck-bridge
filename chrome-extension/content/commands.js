@@ -152,9 +152,9 @@
       }
       const expected = rating === target ? 'INDIFFERENT' : target;
       const until = ticks() + Math.min((message.expiresAt || Infinity) - pageNow(message.pageClock), 1200);
-      function ratingRequest(type, verifyDislike) {
+      function ratingRequest(type, verifyDislike, ratingId) {
         return sendForSelection({ type, command: message.type, trackId, title, apiOnly: !urlId,
-          ...(verifyDislike && { verifyDislike: true }),
+          ...(verifyDislike && { verifyDislike: true, ratingId }),
           rating, originTime: globalThis.performance?.timeOrigin,
           pageClock: message.pageClock, dispatchBy: message.dispatchBy ?? message.expiresAt }, type === 'player-rating' && guard);
       }
@@ -183,7 +183,7 @@
         // a known ID, even for an apparent Dislike followed by a skip.
         const verifyDislike = expected === 'DISLIKE' && response.verifyDislike === true && isActive();
         if (outcome?.ok || verifyDislike) {
-          const result = await ratingRequest('player-rating-result', verifyDislike);
+          const result = await ratingRequest('player-rating-result', verifyDislike, response.ratingId);
           if (!result?.ok) return { ok: false, reason: result?.reason || 'playback-unconfirmed', diagnostic };
           return { ok: true };
         }

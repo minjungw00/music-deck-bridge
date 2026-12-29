@@ -1804,6 +1804,44 @@ test('classic shortcuts work without buttons only after both worlds agree, and n
   assert.deepEqual(rows.log, ['LIKE', 'LIKE', 'DISLIKE', 'DISLIKE', 'ignored']);
 });
 
+test('a distinct rating ID requires the current watch page, overlay and all three actions', async t => {
+  const page = await classicRatingPlayer(t);
+  const result = await page.evaluate(async () => {
+    const ratingId = 'bbbbbbbbbbb';
+    const owner = renderer.polymerController;
+    for (const shape of renderer.querySelectorAll('yt-button-shape')) shape.innerHTML = '<button>Vote</button>';
+    model.target.videoId = ratingId;
+    for (const { likeEndpoint } of model.serviceEndpoints) likeEndpoint.target.videoId = ratingId;
+    const details = { videoId: song, title: 'Song' };
+    bar.playerApi.getPlayerResponse = () => ({ videoDetails: details });
+    store.player.playerResponse.videoDetails = details;
+    const watch = { videoId: song };
+    const overlay = store.playerPage.playerOverlay.playerOverlayRenderer.actions[0];
+    const rejected = [(await rate('like')).reason];
+    store.playerPage.playerPageWatchNextResponse = { currentVideoEndpoint: { watchEndpoint: watch } };
+    for (const [object, key, stale] of [[watch, 'videoId', ratingId], [overlay, 'likeButtonRenderer', { ...model }],
+      [model.serviceEndpoints[2].likeEndpoint.target, 'videoId', song], [details, 'videoId', ratingId]]) {
+      const original = object[key];
+      object[key] = stale;
+      rejected.push((await rate('like')).reason);
+      object[key] = original;
+    }
+    owner.updateLikeStatus = action => {
+      log.push(action);
+      const next = owner.likeStatus === action ? 'INDIFFERENT' : action;
+      store.likeStatus.videos[ratingId] = owner.likeStatus = next;
+      renderer.setAttribute('like-status', next);
+      if (next === 'DISLIKE') song = 'ccccccccccc';
+    };
+    const votes = [];
+    for (const kind of ['like', 'like', 'dislike']) votes.push((await rate(kind)).ok);
+    return { rejected, votes, log };
+  });
+  assert.deepEqual(result.rejected, Array(5).fill('player-changed'));
+  assert.deepEqual(result.votes, [true, true, true]);
+  assert.deepEqual(result.log, ['LIKE', 'LIKE', 'DISLIKE']);
+});
+
 test('classic handler rejects a partial pair, locks, stale owners, login prompts and inconsistent commands', async t => {
   const page = await classicRatingPlayer(t);
   const result = await page.evaluate(async () => {

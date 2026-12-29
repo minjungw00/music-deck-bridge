@@ -35,7 +35,13 @@
       }
       const identity = { trackId, rating: msg.rating, apiOnly: msg.apiOnly === true };
       if (checking && msg.verifyDislike === true && msg.command === 'dislike' &&
-          ['LIKE', 'INDIFFERENT'].includes(msg.rating)) identity.verifyDislike = true;
+          ['LIKE', 'INDIFFERENT'].includes(msg.rating)) {
+        identity.verifyDislike = true;
+        if (msg.ratingId !== undefined) {
+          identity.ratingId = root.MusicDeckTrackIdentity.normalizeTrackId(msg.ratingId);
+          if (!identity.ratingId) return forbidden(respond);
+        }
+      }
       if (typeof msg.title === 'string') identity.title = msg.title.slice(0, 180);
       if (!checking && msg.checkId !== undefined) {
         if (!validCheckId(msg.checkId)) {
