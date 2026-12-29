@@ -7,7 +7,7 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
-| [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `aceb7c9`, Chrome, Edge and Firefox showed a save confirmation and ended empty after a second press without a manual reload between inputs. | Signed-in Windows players and Virtual Stream Deck. A minimized Chrome list timed out with restoration disabled. |
+| [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `61c0122`, Chrome removed the track with the destination inactive in a minimized window. A fresh read showed zero in both trials. One original tab still displayed one until reloaded. | Signed-in Windows Chrome PWA and Virtual Stream Deck. Earlier foreground trials also covered Edge and Firefox. |
 | [Remove after re-adding](#december-29-signed-in-playlist-toggle) | On `8ec137d` a single Remove press about 2.3 seconds after re-adding restored the empty list in both windows. | Windows Virtual Stream Deck and signed-in Chrome. Only the local fixture counted in-app navigations. |
 | [Playlist keys in Edge and Firefox](#separate-playlist-windows-and-firefox-menu-visibility) | Both browsers edited the list after a separate window refreshed on `75e7fa6`. On `75d9d2a` Firefox completed Add, repeat Add and Remove while fully covered. | Windows Virtual Stream Deck and signed-in Music windows. Firefox showed the duplicate warning on `8ec137d`. |
 | [Covered Firefox toggle](#separate-playlist-windows-and-firefox-menu-visibility) | On `6b212e1` the same key added and removed the song. The covered destination still showed one song at five seconds and zero at eight seconds. | Signed-in Firefox, Virtual Stream Deck. The Music tab was selected in each covered window. |
@@ -136,6 +136,15 @@ Windows UI Automation pressed the same Virtual Stream Deck key twice on `aceb7c9
 With automatic tab management enabled, Chrome opened the list in an existing minimized window. With window restoration disabled, the second press timed out and a fresh read showed one song. Restoring the window allowed removal. Another two presses with the window restored ended empty without an intervening manual reload.
 
 Static checks and 781 Node, 16 Python, 190 Chromium and 22 focused Firefox tests passed. The 5,000-row checks used local fixtures. All 338 installed files matched the build. Firefox retained its temporary extension. The private test list ended empty. Temporary tabs, windows and profiles were removed. Both Deck profiles, Chrome target, minimized windows and paused positions (Chrome five seconds, Firefox six) were restored.
+
+**December 30, 2026, `61c0122` (1.4.2-dev).** A paired Chromium test reproduced `command-timeout` before the change. With a simulated minimized window and hidden document, the toggle dispatched one matching removal without opening a menu, selecting a tab or restoring the window. A mismatched occurrence waited for simulated manual restoration and then used the ordinary menu once.
+
+On Windows, the signed-in Chrome PWA stayed paused at five seconds. A Virtual Stream Deck toggle targeted an existing private playlist in a separate Chrome window. Automatic tab management, tab switching and window restoration were off. Both trials started empty and Music confirmed the save.
+
+- In the first trial a reload confirmed one track before the playlist tab was put behind a new tab and the window minimized. After the second press, a separate window showed zero tracks while the original window was still minimized. On restoration the original tab still displayed one track until reloaded.
+- In the second trial the playlist was inactive and minimized before both presses, with no manual reload between them. A separate window showed zero tracks, as did the original tab on restoration.
+
+In both trials the window stayed minimized during 12 seconds of observation after the second press. At 1, 5 and 12 seconds the new tab was selected and the PWA remained in front. These trials used a manually opened destination. The automatically opened tab and restoration option were tested separately in fixtures. Static checks, the development build, 783 Node, 16 Python, 193 Chromium and 23 focused Firefox tests passed. The three Windows extensions were reloaded and all 341 installed files matched the build. The temporary profile and test windows were removed and Stream Deck + returned to its original profile.
 
 ### December 29 signed-in playlist toggle
 
