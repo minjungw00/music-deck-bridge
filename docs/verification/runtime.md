@@ -51,6 +51,12 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 29 signed-in playlist toggle
 
+**Playlist settings on `6e8b7f0` (1.4.2-dev).** All 208 installed plugin and Chrome extension files matched the build. The open Stream Deck inspector retained the old text until another key was selected. In a temporary Stream Deck + profile, the Korean inspector loaded two playlists from signed-in Chrome. Direct selection showed no warning. Choosing a preset showed one line about duplicates, replaced by one line about immediate removal when toggle was enabled. Returning to direct selection cleared the warning.
+
+Remove and Play retained their destinations without extra hints. Enabling temporary tab switching on Remove left it off on Add. The membership check reported one occurrence. The dial retained its second starting list after reselection and the device preview showed `2/2`. The inspector's small icon field appeared blank on reselecting the playlist, volume and current-song dials. All three appeared in the device preview.
+
+The temporary profile was deleted and the original page and key reselected. This check used the Windows app editor without physical input, playback commands or playlist edits.
+
 **Inactive tab follow-up on `55706c9` (1.4.2-dev).** A temporary Virtual Stream Deck profile targeted the same private playlist in signed-in Windows Chrome. The tab switch was off by default and enabled only on the toggle key along with automatic tab management. The first press opened an inactive list. The next press saved the paused probe song. The check icon and one registered occurrence agreed.
 
 During removal the list tab became active about 530 ms after input and the original tab returned at 2,202 ms. These times sample the Chrome window title in one trial. The key returned to plus without a manual check. Both the loaded list and a fresh reload showed only the original song. No new playlist failure appeared in the plugin log. The Play key started the original song in the restored PWA.
