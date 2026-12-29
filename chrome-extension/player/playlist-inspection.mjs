@@ -265,9 +265,17 @@ export function expectPlaylistChange({ id, videoId, before, confirmedSave, remov
   window[unsettled].songs.set(videoId, { before, confirmedSave, removedEntry });
 }
 
-export function awaitingSavedRow({ id, videoId }) {
+export function awaitingSavedRow({ id, videoId, covered }) {
   const edits = window[unsettled];
-  return edits?.id === id && edits.songs.get(videoId)?.confirmedSave === true;
+  const pending = edits?.id === id && edits.songs.get(videoId);
+  if (pending?.confirmedSave) return true;
+  // In a covered window even the notification can miss the receipt
+  // deadline. A pending Add and a mismatched count justify a fresh read
+  // on a later Remove press, never a successful receipt or an edit.
+  if (!covered || !document.hidden || pending?.before !== 'absent') return false;
+  const list = inspectShelf(id, videoId);
+  return list?.coverage === 'partial' && !list.hasContinuation && list.declaredTracks > list.trackRows &&
+    list.trackRows === list.modelTracks && list.currentTrackMatches === 0 && list.modelTrackMatches === 0;
 }
 
 function membershipStatus(id, videoId, count) {

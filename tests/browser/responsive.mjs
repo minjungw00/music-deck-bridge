@@ -2592,7 +2592,7 @@ test('playlist removal requires the same live song, list, row and single edit th
   assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
 });
 
-test('playlist removal reopens a stale list once only after a confirmed save and never guesses a row', async t => {
+test('playlist removal reopens a stale list only with evidence and never guesses a row', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylistControls);
   await page.evaluate(() => {
@@ -2601,14 +2601,26 @@ test('playlist removal reopens a stale list once only after a confirmed save and
     shelf.replaceChildren();
     shelf.data.contents = [];
   });
-  const remove = confirmedSave => page.evaluate(async confirmedSave => {
+  const remove = (confirmedSave, covered = false) => page.evaluate(async ([confirmedSave, covered]) => {
     const target = { type: 'playlist', id: 'PL_first', videoId: 'aaaaaaaaaaa', nonce: 'test' };
     await run({ ...target, mode: 'toggle', phase: 'edited', before: 'absent', confirmedSave, dispatchBy: Date.now() + 800 });
-    return run({ ...target, mode: 'remove', phase: 'prepare', dispatchBy: Date.now() + 500 });
-  }, confirmedSave);
+    return run({ ...target, mode: 'remove', phase: 'prepare', covered, dispatchBy: Date.now() + 500 });
+  }, [confirmedSave, covered]);
   assert.equal((await remove(false)).ok, false);
   assert.deepEqual(await page.evaluate(() => operations), []);
   assert.equal((await remove(true)).ok, false);
+  assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first']);
+  await page.evaluate(() => {
+    operations.length = 0;
+    Object.defineProperty(document, 'hidden', { value: true });
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="second-subtitle">트랙 1개</span></ytmusic-responsive-header-renderer>`);
+    shelf.data.continuations = [{}];
+  });
+  assert.equal((await remove(false, true)).ok, false);
+  assert.deepEqual(await page.evaluate(() => operations), []);
+  await page.evaluate(() => { delete shelf.data.continuations; });
+  assert.equal((await remove(false, true)).ok, false);
   assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first']);
 });
 
