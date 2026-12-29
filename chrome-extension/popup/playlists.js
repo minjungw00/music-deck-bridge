@@ -4,7 +4,7 @@
 
   function create({ runtime, element: $, translate: t, onPlay }) {
     const button = $('lists'), panel = $('library'), rows = $('playlistRows');
-    let target, selection, open = false, busy = false, confirmation;
+    let target, selection, opening, busy = false, confirmation;
     let revision = 0;
     function label(node, text) {
       node.title = text;
@@ -17,22 +17,44 @@
       $('playlistResult').textContent = (name ? name + ' · ' : '') + t(key);
     };
 
-    function close() {
+    function invalidate() {
       revision++;
       confirmation = undefined;
-      open = false;
+      rows.textContent = '';
+    }
+    function close() {
+      invalidate();
+      opening = undefined;
       panel.hidden = true;
       button.disabled = busy || !target;
       button.setAttribute('aria-expanded', 'false');
-      rows.textContent = '';
     }
-    function observe(player, enabled) {
-      const next = enabled && player.mode !== 'saved' && player.trackEpoch && restorableTrackId(player)
+    const song = player => JSON.stringify([player.id, restorableTrackId(player), player.title, player.artist]);
+    function settle() {
+      button.disabled = !opening && (busy || !target);
+      if (!opening?.pending || busy || !target || document.hidden) return;
+      opening.pending = false;
+      // An interrupted lookup may restart once, only on a fresh binding.
+      // Never reopen Music's menus on a later visit or replay an action.
+      if (Date.now() > opening.retryUntil) return notify('controlChanged');
+      opening.retryUntil = 0;
+      void run('list');
+    }
+    function observe(player, enabled, reset) {
+      const next = enabled && !reset && player.mode !== 'saved' && player.trackEpoch && restorableTrackId(player)
         ? JSON.stringify([player.id, player.key, player.trackEpoch, player.playerTrackId]) : null;
-      if (next !== selection) close();
+      if (opening && (document.hidden || reset || (next && song(player) !== opening.song))) {
+        close();
+      } else if (opening && next !== selection) {
+        // A status poll may lose the player during a modal transition.
+        // Drop every row and confirmation before accepting a new epoch.
+        invalidate();
+        opening.pending = true;
+        notify(next ? 'playlistWorking' : 'controlChanged');
+      }
       selection = next;
       target = next && player;
-      button.disabled = !target || (busy && !open);
+      settle();
     }
 
     function confirm(row, mode) {
@@ -120,7 +142,8 @@
     }
 
     async function run(mode, row) {
-      if (!target || !open || busy || document.hidden) return;
+      if (!target || !opening || busy || document.hidden) return;
+      if (mode !== 'list') opening.retryUntil = 0;
       const issued = revision;
       if (confirmation) cancel(confirmation);
       busy = true;
@@ -141,20 +164,20 @@
         busy = false;
         rows.inert = false;
         panel.setAttribute('aria-busy', 'false');
-        button.disabled = !target;
+        settle();
       }
     }
 
     button.addEventListener('click', () => {
-      if (open) return close();
+      if (opening) return close();
       if (busy || button.disabled || document.hidden) return;
-      open = true;
+      opening = { song: song(target), retryUntil: Date.now() + 3000 };
       panel.hidden = false;
       button.setAttribute('aria-expanded', 'true');
       void run('list');
     });
     document.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !open) return;
+      if (event.key !== 'Escape' || !opening) return;
       event.preventDefault();
       if (confirmation) cancel(confirmation);
       else { close(); button.focus(); }

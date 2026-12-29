@@ -59,8 +59,8 @@ function updateControls() {
   $('volumeSlider').setAttribute('title', hint || t('volumeLabel'));
   volume.render(!enabled || !volumeSupported || Boolean(hint) || !Number.isFinite(currentPlayer?.volume));
   $('volumeLabel').textContent = hint ? t('volumeLabel') + ' · ' + hint : t('volumeLabel');
-  playlists.observe(currentPlayer, enabled && displayedRevision === selectionRevision &&
-    !pending.has('prev') && !pending.has('next') && !pending.has('dislike'));
+  const navigating = pending.has('prev') || pending.has('next') || pending.has('dislike');
+  playlists.observe(currentPlayer, enabled && displayedRevision === selectionRevision, navigating || connection.busy);
   renderButtonLabelsAndIcons(currentPlayer);
 }
 function renderButtonLabelsAndIcons(currentPlayer) {

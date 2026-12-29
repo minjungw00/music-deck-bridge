@@ -251,6 +251,46 @@ async function showState(h, state = playerState()) {
   await h.tick(); h.take('check').resolve(state); await flush();
 }
 
+test('a playlist lookup survives a brief loss of identity and reads the same song only once more', async () => {
+  const h = harness(); await h.ready();
+  await showState(h, playerState({ trackEpoch: 'first' }));
+  const button = h.element('lists');
+  button.click();
+  const first = h.take('popup-playlist');
+  await showState(h, playerState({ displayOnly: true }));
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(button.disabled, false);
+  await showState(h, playerState({ trackEpoch: 'second' }));
+  assert.ok(!h.requests.some(r => r.type === 'popup-playlist'));
+  first.resolve({ ok: false, reason: 'player-changed' });
+  await flush();
+  const second = h.take('popup-playlist');
+  assert.equal(second.mode, 'list');
+  assert.equal(second.trackEpoch, 'second');
+  second.resolve({ ok: true, playlist: { options: [] } });
+  await flush();
+  assert.equal(h.element('playlistResult').textContent, 'playlistEmpty');
+  await showState(h, playerState({ trackEpoch: 'third' }));
+  assert.ok(!h.requests.some(r => r.type === 'popup-playlist'));
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  await showState(h, playerState({ key: 'bbbbbbbbbbb', trackEpoch: 'next' }));
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+});
+
+test('closing a playlist during an interrupted lookup prevents a late refresh', async () => {
+  const h = harness(); await h.ready();
+  await showState(h, playerState({ trackEpoch: 'first' }));
+  const button = h.element('lists');
+  button.click();
+  const first = h.take('popup-playlist');
+  await showState(h, playerState({ displayOnly: true }));
+  button.click();
+  first.resolve({ ok: true, playlist: { options: [] } });
+  await showState(h, playerState({ trackEpoch: 'second' }));
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  assert.ok(!h.requests.some(r => r.type === 'popup-playlist'));
+});
+
 test('the popup separates the idle warning from stale routing and understands older bridges', async () => {
   const h = harness(); await h.ready();
   const stale = { ...playerState({ playing: false }), playerStale: true, canRefreshPlayer: true };
