@@ -1096,7 +1096,17 @@ test('opted-in playlist key opens only on press, restores once, and refreshes on
   // be needed for recovery and a second write must never occur.
   const refreshed = list.waitForEvent('domcontentloaded', { timeout: 8000 });
   await setup();
+  await send('sendToPlugin', { type: 'playlist-check', browser: 'chrome', id: 'PL_first' });
   await refreshed;
+  await setup();
+  await list.evaluate(() => {
+    const item = { playlistItemData: { videoId: 'bbbbbbbbbbb', playlistSetVideoId: 'set-2' } };
+    trackRow.querySelector('a').href = '/watch?v=bbbbbbbbbbb';
+    trackRow.data = item;
+    shelf.data.contents = [{ musicResponsiveListItemRenderer: item }];
+  });
+  await ack('absent');
+  await list.reload();
   await setup();
   await list.bringToFront();
   await source.bringToFront();

@@ -268,14 +268,15 @@
       try {
         await wait(500);
         if (!await reload(false)) return;
+        let retried = false;
         for (let attempt = 0; attempt < 6; attempt++) {
           await wait(650);
           if (!owned()) return;
           const status = await Promise.race([readMembership(id, videoId, owner), wait(1100)]);
           if (!status) return;
           if (status === 'unknown') continue;
-          if (status === before) await reload(true);
-          return;
+          if (status !== before || retried || !await reload(true)) return;
+          retried = true;
         }
       } finally {
         delete owner.refreshing;
@@ -283,6 +284,18 @@
     }
 
     let membershipRevision;
+    // Avoid caching an unknown key for 30 seconds just because its first
+    // automatic check coincided with our own reload. Only reads wait here.
+    async function displayMembership(id, videoId, budget, deadline) {
+      const url = MUSIC_URL + 'playlist?list=' + id;
+      const end = Math.min(deadline - 1000, budget.current() + 2400);
+      while ([...managedLists.values()].some(owner => owner.url === url && owner.refreshing === videoId)) {
+        if (budget.current() >= end) return 'unknown';
+        await wait(120);
+      }
+      return readMembership(id, videoId);
+    }
+
     async function readMembership(id, videoId, refreshing) {
       const tabId = await playlistTab(id);
       if (tabId == null) return 'unknown';
@@ -509,7 +522,7 @@
       if (mode === 'membership') {
         onAccepted();
         if (!(await invoke('prepare'))?.ok) return false;
-        const status = await readMembership(id, videoId);
+        const status = await displayMembership(id, videoId, budget, deadline);
         if (!await allowed(true) || !(await invoke('verify'))?.ok) return false;
         diagnostic.playlist = { status };
         return true;
