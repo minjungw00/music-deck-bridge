@@ -58,6 +58,8 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### Playlist synchronization and extension popup
 
+**December 31, 1.4.2-dev `478e91d`.** After a popup reported a match, the first inconclusive poll changed the SDK image from a check to a question mark on `afe422b`. The same poll kept the check on `478e91d`. In local Chromium, two temporary lists closed after reporting one match and one absence. Both periodic reads returned unknown. The next two simulated toggle presses retained the respective expectations and made no edits with the lists closed. Static checks, 805 Node tests, six focused Chromium cases and package checksums passed. Only the plugin bundle changed from `afe422b`. Windows and physical keys were not tested on this build.
+
 **December 30–31, 1.4.2-dev `afe422b`.** The shared policy matched `a31f0d1` on 7,366 destination inputs and 3,800 result combinations. A worker fixture rejected late observations after a document change or player closure. Chromium reported each temporary lookup once and retained periodic checks without the new subscription. The SDK fixture received all four membership icons. Firefox resumed an interrupted popup scan with simulated messages.
 
 Static checks, 803 Node tests, 215 Chromium cases, 26 focused Firefox cases, 16 Python tests and Firefox package validation passed. An additional ESLint review found the same 25 diagnostics on both revisions, covering test entry points, timer callbacks and the bundled inspector library. The development packages passed checksum verification. Both extensions include the new worker module with unchanged permissions. No signed-in or hardware check was run on this revision.
