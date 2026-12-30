@@ -1182,7 +1182,7 @@ test('a popup save updates the Deck toggle before its next periodic check', asyn
 });
 
 test('a popup save without a notification invalidates the paired key without retrying the click', async t => {
-  const { browser, origin, page, worker, send, receipt, show } =
+  const { browser, origin, page, list, worker, send, receipt, show } =
     await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave: false });
   await page.bringToFront();
   await show('toggle');
@@ -1196,10 +1196,34 @@ test('a popup save without a notification invalidates the paired key without ret
     await until(() => ui('document.querySelector(".membership")?.dataset.state === "unknown"'), 'unconfirmed save');
     await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'edit-uncertain')),
       'unconfirmed popup update');
+    assert.equal(await ui('document.querySelector(".membership").dataset.phase'), 'pending');
+    await ui('document.querySelector(".membership").click()');
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+    await send('toggle', 'keyDown');
+    await receipt('unknown');
+    await list.evaluate(() => showSong(true));
+    await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'late update');
   } finally { await close(); }
-  await send('toggle', 'keyDown');
-  await receipt('unknown');
+  assert.deepEqual(await list.evaluate(() => operations), []);
   assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+});
+
+test('a pending popup save resolves by a visible-row read without a paired key or a second click', async t => {
+  const { browser, origin, page, list, worker } = await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave: false });
+  await page.bringToFront();
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'empty list');
+    await ui('document.querySelector(".membership").click()');
+    await until(() => ui('document.querySelector(".membership").dataset.phase === "pending"'), 'waiting for change');
+    await list.evaluate(() => showSong(true));
+    await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'read after edit');
+    assert.equal(await ui('document.getElementById("playlistResult").textContent'), '');
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+    assert.deepEqual(await list.evaluate(() => operations), []);
+  } finally { await close(); }
 });
 
 test('a Deck toggle cancels a stale popup removal prompt and checks the changed list', async t => {
@@ -1217,8 +1241,9 @@ test('a Deck toggle cancels a stale popup removal prompt and checks the changed 
     assert.equal(await ui('document.querySelector(".confirm").hidden'), false);
     await send('toggle', 'keyDown');
     await receipt('removed');
+    // The receipt should reach the popup before Music updates its row.
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'removal receipt');
     await list.evaluate(() => showSong(false));
-    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'empty list');
     assert.equal(await ui('document.querySelector(".confirm").hidden'), true);
     assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
     assert.deepEqual(await page.evaluate(() => presses), []);
@@ -1323,6 +1348,46 @@ test('toolbar playlists scroll independently after three rows and keep the last 
   } finally { await close(); }
 });
 
+test('an opted-in Deck key checks in a temporary tab on a new song and rechecks before a single save', async t => {
+  const { page, list, browser, worker, send, receipt } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await list.close();
+  await page.bringToFront();
+  await browser.addInitScript(`if (location.pathname === '/playlist') {
+    document.addEventListener('DOMContentLoaded', () => {
+      (${installPlaylistControls})();
+      shelf.hidden = false;
+      trackRow.querySelector('a').href = '/watch?v=bbbbbbbbbbb';
+      trackRow.data.playlistItemData.videoId = 'bbbbbbbbbbb';
+      shelf.data.contents[0].musicResponsiveListItemRenderer = trackRow.data;
+      document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+        '<span class="second-subtitle">1 song</span></ytmusic-responsive-header-renderer>');
+    });
+  }`);
+  const opened = [];
+  browser.on('page', tab => opened.push(tab));
+  const settings = { playlistToggle: true, playlistBackgroundCheck: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' } };
+  await send('toggle', 'willAppear', { settings });
+  await receipt('absent');
+  assert.equal(opened.length, 1);
+  assert.ok(opened[0].isClosed());
+  assert.deepEqual(await page.evaluate(() => presses), []);
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  assert.equal(opened.length, 2);
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  await page.evaluate(() => {
+    control('next');
+    history.replaceState(null, '', '/watch?v=' + tracks[index]);
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await receipt('present');
+  assert.equal(opened.length, 3);
+  assert.ok(opened.every(tab => tab.isClosed()));
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  assert.equal(await worker.evaluate(() => acknowledgments.length), 3);
+});
+
 test('popup scans visible rows, reuses complete lists on a song change and cancels on close', async t => {
   const { browser, origin, worker, watch } = await createRuntime(t);
   const page = await browser.newPage();
@@ -1359,6 +1424,8 @@ test('popup scans visible rows, reuses complete lists on a song change and cance
   try {
     await until(() => ui('document.getElementById("lists").disabled === false'), 'live player');
     await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.phase === "checking"'), 'active lookup');
+    assert.equal(await ui('document.querySelectorAll(".membership")[1].dataset.phase'), 'waiting');
     await loaded('present,absent,present,unknown,unknown,unknown', 3);
     await ui('document.getElementById("playlistRows").scrollTop = 50');
     await loaded('present,absent,present,found,unknown,unknown', 4);

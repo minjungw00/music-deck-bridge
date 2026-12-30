@@ -3,6 +3,11 @@
   const { restorableTrackId } = root.MusicDeckTrackIdentity;
   const { playlistPolicy } = root.MusicDeckCommandPolicy;
 
+  function sameSong(target, update) {
+    return target && update && String(update.playerId) === String(target.id) &&
+      update.trackEpoch === target.trackEpoch && update.videoId === restorableTrackId(target);
+  }
+
   function visibleRows(rows, entries) {
     const bounds = rows.getBoundingClientRect();
     const visible = [];
@@ -17,13 +22,14 @@
 
   // Keep one read in flight. Cancelling a read retains the panel's cache,
   // while disconnecting releases it along with the worker port.
-  function createChecks({ runtime, rows, entries, player, membership, invalidateRow }) {
+  function createChecks({ runtime, rows, entries, player, membership, invalidateRow, phase, receive }) {
     let port, timer, checking, sequence = 0;
 
     function stop() {
       if (timer) clearTimeout(timer);
       timer = undefined;
       if (!checking) return;
+      phase(checking.row, checking.row.retry ? 'pending' : 'waiting');
       checking = undefined;
       try { port?.postMessage({ cancel: true }); } catch { /* disconnected */ }
     }
@@ -31,23 +37,40 @@
     function connect() {
       const channel = runtime.connect({ name: 'popup-membership' });
       channel.onDisconnect.addListener(() => {
-        if (channel === port) port = checking = undefined;
+        if (channel === port) {
+          port = undefined;
+          if (checking) {
+            const { row } = checking;
+            checking = undefined;
+            row.checked = true;
+            membership(row, 'unknown');
+          }
+        }
       });
-      channel.onMessage.addListener(({ seq, status, resume, id }) => {
+      channel.onMessage.addListener(({ seq, status, resume, id, update, receipt }) => {
         if (channel !== port) return;
+        if (update) {
+          const target = player();
+          if (!sameSong(target, update) || !playlistPolicy.observedMembership(update.status)) return;
+          const row = entries.find(item => item.id === update.id);
+          if (!row) return;
+          if (checking?.row === row) stop();
+          receive(row, update.status);
+          schedule();
+          return;
+        }
         if (resume) {
           if (!checking && !id) return;
           stop();
           const row = id && entries.find(item => item.id === id);
-          if (row) invalidateRow(row);
+          if (row) invalidateRow(row, receipt);
           schedule();
           return;
         }
         if (!checking || checking.seq !== seq) return;
         const { row } = checking;
         checking = undefined;
-        row.checked = true;
-        membership(row, status);
+        receive(row, status);
         checkVisible();
       });
       return channel;
@@ -62,12 +85,21 @@
       const row = visible.find(item => !item.checked);
       if (!row) return;
       listen();
-      if (!port) return;
+      if (!port) {
+        row.checked = true;
+        membership(row, 'unknown');
+        return;
+      }
       try {
+        phase(row, 'checking');
         checking = { row, seq: ++sequence };
         port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target),
           playerId: target.id, trackEpoch: target.trackEpoch });
-      } catch { checking = undefined; }
+      } catch {
+        checking = undefined;
+        row.checked = true;
+        membership(row, 'unknown');
+      }
     }
 
     function schedule() {
@@ -94,13 +126,15 @@
     let revision = 0;
     const entries = [];
     const checks = createChecks({
-      runtime, rows, entries, membership,
+      runtime, rows, entries, membership, phase, receive,
       player: () => opening && !busy && !confirmation && target,
-      invalidateRow(row) {
+      invalidateRow(row, receipt) {
         if (confirmation === row) cancel(row, false);
         if (resultId === row.id) notify();
-        row.checked = false;
-        membership(row, 'unknown');
+        resetRow(row);
+        if (!sameSong(target, receipt)) return;
+        if (receipt.status === 'edit-uncertain') recheck(row, 1);
+        else if (playlistPolicy.observedMembership(receipt.status)) receive(row, receipt.status);
       },
     });
     rows.addEventListener('scroll', checks.schedule, { passive: true });
@@ -120,6 +154,7 @@
       checks.stop();
       revision++;
       confirmation = undefined;
+      for (const row of entries) clearTimeout(row.retryTimer);
       entries.length = 0;
       rows.textContent = '';
     }
@@ -168,8 +203,8 @@
         if (confirmation) cancel(confirmation, false);
         if (next) opening.song = song(player);
         for (const row of entries) {
-          row.checked = row.matched = false;
-          membership(row, 'unknown');
+          row.matched = false;
+          resetRow(row);
         }
         rows.inert = busy || !next;
         notify(next ? null : 'playlistWorking');
@@ -213,7 +248,35 @@
       }
       notify();
     }
+    function phase(row, value) {
+      row.action.dataset.phase = value;
+      row.action.setAttribute('aria-busy', String(value === 'checking'));
+      if (value) label(row.action, row.name + ' · ' + t(value === 'pending' ? 'playlistRequested' : 'playlistWorking'));
+    }
+    function resetRow(row) {
+      row.checked = false;
+      membership(row, 'unknown');
+    }
+    // Retries only enter the visible-row reader. They cannot replay a click.
+    function recheck(row, attempt) {
+      row.checked = true;
+      row.retry = attempt;
+      phase(row, 'pending');
+      row.retryTimer = setTimeout(() => {
+        row.checked = false;
+        checks.schedule();
+      }, attempt === 1 ? 2000 : 5000);
+    }
+    function receive(row, status) {
+      if (row.retry === 1 && status === 'unknown') return recheck(row, 2);
+      if (row.retry && resultId === row.id && status !== 'unknown') notify();
+      row.checked = true;
+      membership(row, status);
+    }
     function membership(row, status) {
+      clearTimeout(row.retryTimer);
+      row.retry = 0;
+      phase(row, '');
       const known = playlistPolicy.definiteMembership(status);
       const partial = status === 'found' || status === 'duplicate';
       // A partial or duplicate match must never become permission to add
@@ -225,6 +288,7 @@
       const key = { present: 'playlistConfirm', absent: 'playlistAdd', duplicate: 'playlistDuplicate',
         found: 'playlistPresent' }[status] || 'playlistCheck';
       label(row.action, row.name + ' · ' + t(key) + (partial ? ' · ' + t('playlistCheck') : ''));
+      if (!row.checked && !partial && runtime.connect) phase(row, 'waiting');
     }
     function bindMembership(row) {
       // A native click fires on release. A check that becomes Add while the
@@ -244,6 +308,7 @@
         const start = pressed;
         pressed = undefined;
         if (start && (start.revision !== revision || start.state !== row.action.dataset.state)) return;
+        if (row.retry) return notify('playlistRequested', row);
         if (row.state === 'present') confirm(row, 'toggle');
         else void run('toggle', row);
       });
@@ -295,6 +360,7 @@
         return;
       }
       membership(row, playlistPolicy.popupMembership(result));
+      if (status === 'requested' && runtime.connect) recheck(row, 1);
       const message = { saved: 'playlistSaved', exists: 'playlistPresent', removed: 'playlistRemoved',
         present: 'playlistPresent', absent: 'playlistAbsent', requested: 'playlistRequested',
         duplicate: 'playlistDuplicate' }[status];
