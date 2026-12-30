@@ -1,6 +1,7 @@
 'use strict';
 (function (root) {
   const { restorableTrackId } = root.MusicDeckTrackIdentity;
+  const { playlistPolicy } = root.MusicDeckCommandPolicy;
 
   function create({ runtime, element: $, translate: t, onPlay }) {
     const button = $('lists'), panel = $('library'), rows = $('playlistRows');
@@ -164,13 +165,13 @@
       notify();
     }
     function membership(row, status) {
-      const known = status === 'present' || status === 'absent';
+      const known = playlistPolicy.definiteMembership(status);
+      const partial = status === 'found' || status === 'duplicate';
       // A partial or duplicate match must never become permission to add
       // just because a later read lost the destination tab.
       if (known) row.matched = status === 'present';
-      if (status === 'duplicate' || status === 'found') row.matched = true;
+      if (partial) row.matched = true;
       row.state = known ? status : 'unknown';
-      const partial = status === 'found' || status === 'duplicate';
       row.action.dataset.state = partial ? status : row.state;
       const key = { present: 'playlistConfirm', absent: 'playlistAdd', duplicate: 'playlistDuplicate',
         found: 'playlistPresent' }[status] || 'playlistCheck';
@@ -244,8 +245,7 @@
         confirm(row, 'save');
         return;
       }
-      const state = { saved: 'present', exists: 'present', removed: 'absent' }[status] || status;
-      membership(row, result.partialMatch ? 'found' : state);
+      membership(row, result.partialMatch ? 'found' : playlistPolicy.membershipAfter(status));
       const message = { saved: 'playlistSaved', exists: 'playlistPresent', removed: 'playlistRemoved',
         present: 'playlistPresent', absent: 'playlistAbsent', requested: 'playlistRequested',
         duplicate: 'playlistDuplicate' }[status];

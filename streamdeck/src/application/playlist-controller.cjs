@@ -61,7 +61,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
           clearFeedback(other);
         }
       }
-      if (status === 'present' || status === 'absent') {
+      if (playlistPolicy.definiteMembership(status)) {
         // A mismatch refreshed the key without editing the list.
         clearFeedback(item);
         onChange();

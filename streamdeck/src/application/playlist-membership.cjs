@@ -1,4 +1,5 @@
 'use strict';
+const { playlistPolicy } = require('../../../chrome-extension/command-policy.js');
 const { restorableTrackId } = require('../../../chrome-extension/track-identity.js');
 const { sameDestination } = require('../domain/playlists.cjs');
 const { actionName } = require('../domain/actions.cjs');
@@ -29,7 +30,7 @@ function membershipTarget({ session, players }, preset) {
 }
 
 function displayedMembership(item, target) {
-  return target && item.playlistStatusTarget === target && ['present', 'absent'].includes(item.playlistStatus)
+  return target && item.playlistStatusTarget === target && playlistPolicy.definiteMembership(item.playlistStatus)
     ? item.playlistStatus : 'unknown';
 }
 
@@ -52,10 +53,8 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   // The open playlist may still show the pre-edit rows. Keep a confirmed
   // receipt for one display interval only. Presses always scan the site.
   function confirm(target, { id, browser }, result) {
-    const status = ['removed', 'absent'].includes(result) ? 'absent' :
-      ['saved', 'exists', 'present'].includes(result) ? 'present' :
-      ['found', 'duplicate'].includes(result) ? result : null;
-    if (!status) return;
+    const status = playlistPolicy.membershipAfter(result);
+    if (status === 'unknown') return;
     records.set(target, { id, browser, commands: current().commands, status, until: now() + REFRESH_MS });
   }
 

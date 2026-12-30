@@ -120,7 +120,7 @@
         status = await inspect();
       }
       if (popup && (!await allowed(true) || !popup.valid())) return;
-      if (!['present', 'absent'].includes(status)) {
+      if (!playlistPolicy.definiteMembership(status)) {
         return { ok: true, status: ['duplicate', 'found'].includes(status) ? status : 'unknown' };
       }
       // Never invert the action shown on the Deck. An unknown or stale

@@ -76,6 +76,15 @@
   const membershipResults = ['present', 'absent', 'duplicate', 'unknown'];
   const saveResults = ['saved', 'exists', 'requested'];
   const removeResults = ['removed', 'requested'];
+  // A receipt can update a display without establishing a toggle direction.
+  // Partial and duplicate matches remain visible. A dispatch alone proves nothing.
+  const definiteMembership = status => status === 'present' || status === 'absent';
+  function membershipAfter(status) {
+    if (status === 'saved' || status === 'exists') return 'present';
+    if (status === 'removed') return 'absent';
+    if (definiteMembership(status) || status === 'found' || status === 'duplicate') return status;
+    return 'unknown';
+  }
   function validPlaylistResult({ mode, expected }, result) {
     const status = result?.status;
     switch (mode) {
@@ -87,15 +96,16 @@
       case 'save': return saveResults.includes(status);
       case 'toggle':
         if (status === 'unknown' || status === 'duplicate') return true;
-        if (status === 'present' || status === 'absent') return status !== expected;
+        if (definiteMembership(status)) return status !== expected;
         if (expected === 'present') return removeResults.includes(status);
         return expected === 'absent' && saveResults.includes(status);
       default: return false;
     }
   }
   const playlistPolicy = Object.freeze({
+    definiteMembership, membershipAfter,
     validMode: mode => playlistModes.has(mode),
-    validExpectation: expected => ['present', 'absent', 'unknown'].includes(expected),
+    validExpectation: expected => expected === 'unknown' || definiteMembership(expected),
     requiresDestination: mode => mode !== 'choose' && mode !== 'list',
     edits: mode => mode === 'save' || mode === 'remove' || mode === 'toggle',
     supported(mode, channel) {
