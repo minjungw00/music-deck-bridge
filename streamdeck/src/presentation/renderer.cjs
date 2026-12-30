@@ -7,9 +7,8 @@ const { translate } = require('./messages.cjs');
 const { albumTiles, keyDisplay } = require('../domain/album-groups.cjs');
 const { currentTrackKeySettings } = require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/key-display.js');
 const { KEY_ACTION_NAMES } = require('../domain/actions.cjs');
-const { playlistModes, dialSelection } = require('../domain/playlists.cjs');
+const { playlistKeyDisplay, playlistDialFeedback } = require('./playlist-display.cjs');
 const { trackKey } = require('../domain/player-state.cjs');
-const membershipIcons = { waiting: 'working', checking: 'checking', pending: 'pending', present: 'saved', found: 'found', duplicate: 'exists', unknown: 'requested' };
 const keyActions = new Set(KEY_ACTION_NAMES);
 const EMPTY_KEY_IMAGE = 'data:image/svg+xml;base64,' +
   btoa('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="black"/></svg>');
@@ -156,15 +155,9 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
   }
   function renderActionKey(context, item, kind, chosen, track, tile) {
     const live = chosen?.[1];
-    const feedback = playlistModes.has(kind) && item.playlistFeedback;
-    let indicator = membershipIcons[feedback] || feedback || membershipIcons[item.playlistStatus];
-    if (feedback === 'removed') indicator = kind === 'playlist' ? 'key' : 'saved';
-    if (feedback === 'playing') indicator = 'saved';
-    if (feedback === 'requested' && (kind === 'playlist' || kind === 'playlistremove')) indicator = 'pending';
-    if (indicator === 'saved' && kind === 'playlist' && item.settings.playlistToggle === true) indicator = 'removable';
-    const icon = indicator && indicator !== 'choose' ? `imgs/actions/playlist/${indicator}@2x.png` :
-      keyIcon(kind, live ?? track, Boolean(live));
     const artwork = keyDisplay(item.settings) !== 'icon';
+    const playlist = playlistKeyDisplay(kind, item, artwork, tr);
+    const icon = playlist?.icon ?? keyIcon(kind, live ?? track, Boolean(live));
     const frame = artwork ? null : item.volumeFeedback?.frame(chosen, item.settings, now());
     const value = frame?.volume != null ? volumeKeyImage?.(frame.volume, item.settings?.volumeShowPercent === true) : null;
     const nativeImage = kind === 'prev' || kind === 'next' || kind === 'open';
@@ -181,14 +174,8 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
         item.keyArtwork = null;
       }
     }
-    if (playlistModes.has(kind)) {
-      const label = item.settings.playlistDestination?.name;
-      // Respect artwork-only keys. Give them a short text result if their
-      // overlay is disabled, keeping the destination visible on icon keys.
-      const textFeedback = feedback && (feedback === 'choose' || (artwork && !item.settings.keyArtworkShowIcon));
-      const title = textFeedback ? tr('playlist_' + feedback) : typeof label === 'string' ? ellipsis(label, 9) : '';
-      writeTitle(context, item, title);
-    } else if (hideTitle || artwork) writeTitle(context, item, '');
+    if (playlist) writeTitle(context, item, playlist.title);
+    else if (hideTitle || artwork) writeTitle(context, item, '');
     else if (item.albumMode) writeTitle(context, item, undefined);
     item.albumMode = artwork;
     return frame?.expiresAt ?? Infinity;
@@ -204,14 +191,7 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
   }
 
   function renderPlaylistDial(context, item) {
-    const selected = dialSelection(item);
-    const feedback = {
-      title: 'YouTube Music',
-      icon: transparentBadge(keyIcon('playlistplay')),
-      value: selected?.name || tr('playlist_title'),
-      time: item.playlistFeedback ? tr('playlist_' + item.playlistFeedback) :
-        selected ? `${selected.index + 1} / ${selected.count}` : tr('playlist_load'),
-    };
+    const feedback = playlistDialFeedback(item, transparentBadge(keyIcon('playlistplay')), tr);
     cache.write(context, item, 'lastPlaylistFeedback', feedback, next => setFeedback(context, next), JSON.stringify(feedback));
   }
 
