@@ -1028,7 +1028,7 @@ async function toolbarPopup(browser, worker, origin) {
     .find(target => target.url === `${origin}/popup.html`), 'toolbar popup target');
   const { sessionId } = await popupSession.send('Target.attachToTarget', { targetId: popup.targetId, flatten: false });
   let popupCommand = 0, popupStatus = '';
-  async function popupEvaluate(expression = 'document.getElementById("trackTitle")?.textContent || ""') {
+  async function send(method, params) {
     const id = ++popupCommand;
     let listener;
     const response = new Promise(resolve => {
@@ -1039,19 +1039,59 @@ async function toolbarPopup(browser, worker, origin) {
       popupSession.on('Target.receivedMessageFromTarget', listener);
     });
     try {
-      await popupSession.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id,
-        method: 'Runtime.evaluate', params: { expression, returnByValue: true } }) });
+      await popupSession.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method, params }) });
       const message = await response;
       assert.equal(message.error, undefined);
       assert.equal(message.result.exceptionDetails, undefined);
-      return popupStatus = message.result.result.value;
+      return message.result;
     } finally { popupSession.off('Target.receivedMessageFromTarget', listener); }
+  }
+  async function popupEvaluate(expression = 'document.getElementById("trackTitle")?.textContent || ""') {
+    const { result } = await send('Runtime.evaluate', { expression, returnByValue: true });
+    return popupStatus = result.value;
   }
   async function close() {
     await popupSession.send('Target.closeTarget', { targetId: popup.targetId });
     await popupSession.detach();
   }
-  return { popupEvaluate, lastStatus: () => popupStatus, close };
+  return { popupEvaluate, lastStatus: () => popupStatus, send, close };
+}
+
+for (const input of ['pointer', 'space']) {
+  test(`popup cannot turn a check into a save while holding ${input}`, async t => {
+    const { browser, origin, page, list, worker } = await ordinaryPlaylistKeys(t);
+    await list.evaluate(() => { shelf.hidden = true; });
+    await page.bringToFront();
+    const { popupEvaluate: ui, send, close } = await toolbarPopup(browser, worker, origin);
+    try {
+      await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+      await ui('document.getElementById("lists").click()');
+      await until(() => ui('document.querySelector(".membership")?.dataset.state === "unknown"'), 'check button');
+      const point = await ui(`(() => {
+        const button = document.querySelector('.membership');
+        button.focus();
+        window.clicks = [];
+        button.addEventListener('click', event => clicks.push(event.isTrusted));
+        const box = button.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      })()`);
+      const press = down => input === 'pointer'
+        ? send('Input.dispatchMouseEvent', { ...point, type: down ? 'mousePressed' : 'mouseReleased',
+          button: 'left', buttons: down ? 1 : 0, clickCount: 1 })
+        : send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+      await press(true);
+      await list.evaluate(() => { shelf.hidden = false; });
+      await until(() => ui('document.querySelector(".membership").dataset.state === "absent"'), 'plus button');
+      await press(false);
+      await until(() => ui('clicks.length === 1 && !document.getElementById("playlistRows").inert'), 'finished check');
+      assert.deepEqual(await page.evaluate(() => presses), []);
+      await press(true);
+      await press(false);
+      await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'fresh save');
+      assert.deepEqual(await ui('clicks'), [true, true]);
+      assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+    } finally { await close(); }
+  });
 }
 
 test('toolbar playlists survive the chooser closing before Music unlocks the player', async t => {

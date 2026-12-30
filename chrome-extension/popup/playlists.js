@@ -176,6 +176,28 @@
         found: 'playlistPresent' }[status] || 'playlistCheck';
       label(row.action, row.name + ' · ' + t(key) + (partial ? ' · ' + t('playlistCheck') : ''));
     }
+    function bindMembership(row) {
+      // A native click fires on release. A check that becomes Add while the
+      // button is held must never inherit permission to save the song.
+      let pressed;
+      const begin = () => { pressed = { revision, state: row.action.dataset.state }; };
+      row.action.addEventListener('pointerdown', event => {
+        if (event.button === 0) begin();
+      });
+      row.action.addEventListener('pointercancel', () => { pressed = undefined; });
+      row.action.addEventListener('keydown', event => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        if (event.repeat) event.preventDefault();
+        else begin();
+      });
+      row.action.addEventListener('click', () => {
+        const start = pressed;
+        pressed = undefined;
+        if (start && (start.revision !== revision || start.state !== row.action.dataset.state)) return;
+        if (row.state === 'present') confirm(row, 'toggle');
+        else void run('toggle', row);
+      });
+    }
     function render(result) {
       const names = new Set(), repeated = new Set();
       for (const { name } of result.options) {
@@ -188,7 +210,7 @@
         const title = node.querySelector('.playlist-name');
         title.textContent = name;
         title.title = name;
-        const row = { name, node, id: item.id, checked: !!item.membership && item.membership !== 'unknown',
+        const row = { name, node, id: item.id, checked: ['present', 'absent', 'duplicate'].includes(item.membership),
           action: node.querySelector('.membership'),
           play: node.querySelector('.playlist-play'), cancel: node.querySelector('.cancel'),
           confirm: node.querySelector('.confirm') };
@@ -199,10 +221,7 @@
         row.confirm.addEventListener('click', () => {
           if (confirmation === row) void run(row.mode, row);
         });
-        row.action.addEventListener('click', () => {
-          if (row.state === 'present') confirm(row, 'toggle');
-          else void run('toggle', row);
-        });
+        bindMembership(row);
         row.play.addEventListener('click', () => void run('play', row));
         entries.push(row);
         rows.append(node);
