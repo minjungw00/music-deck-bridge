@@ -8,7 +8,7 @@
 
   // Each panel owns its indexes. Track lists never go to the popup.
   // Open tabs always take precedence over a snapshot of a closed list.
-  function create({ chrome, tabs, busy, wait, publishMembership, now = () => performance.now() }) {
+  function create({ chrome, tabs, busy, wait, publishMembership, onRecheck, now = () => performance.now() }) {
     const panels = new Map();
     let pending = Promise.resolve(), generation = 0;
 
@@ -117,6 +117,7 @@
           if (!current()) return;
           const stale = retry && result?.status === message.before;
           const status = !stale && playlistPolicy.observedMembership(result?.status) ? result.status : 'unknown';
+          if (retry) onRecheck?.(message, status);
           if (!result?.cached && status !== 'unknown') publishMembership?.({ playerId, trackEpoch, videoId, id, status });
           try { port.postMessage({ seq, status }); } catch { /* closed */ }
         });

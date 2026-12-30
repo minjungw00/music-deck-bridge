@@ -5,7 +5,6 @@ const { sameDestination } = require('../domain/playlists.cjs');
 const { actionName } = require('../domain/actions.cjs');
 
 const REFRESH_MS = 30000;
-const RECHECK_MS = [2000, 5000];
 
 function finishRead(record, result, time) {
   if (playlistPolicy.observedMembership(result)) {
@@ -16,7 +15,7 @@ function finishRead(record, result, time) {
   }
   // Only the reads are retried. A missing receipt never authorizes a write.
   if (record.status === 'pending') {
-    const delay = RECHECK_MS[++record.recheck];
+    const delay = playlistPolicy.recheckDelays[++record.recheck];
     if (delay) {
       record.nextReadAt = time + delay;
       return;
@@ -83,7 +82,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     if (result === 'requested' || result === 'edit-uncertain') {
       if (previous?.status === 'pending' && previous.before === before) return;
       records.set(target, { id, browser, commands: current().commands, status: 'pending', before,
-        recheck: 0, nextReadAt: now() + RECHECK_MS[0] });
+        recheck: 0, nextReadAt: now() + playlistPolicy.recheckDelays[0] });
     } else if (status !== 'unknown') {
       records.set(target, { id, browser, commands: current().commands, status, nextReadAt: now() + REFRESH_MS });
     }

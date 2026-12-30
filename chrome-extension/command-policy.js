@@ -112,6 +112,7 @@
   }
   const playlistPolicy = Object.freeze({
     definiteMembership, observedMembership, beforeEdit, membershipAfter,
+    recheckDelays: Object.freeze([2000, 5000]),
     // Only a dispatched edit can invalidate a prior observation. A failed
     // lookup or a request to play a list carries no membership update.
     validMembershipUpdate: status => observedMembership(status) || status === 'edit-uncertain',

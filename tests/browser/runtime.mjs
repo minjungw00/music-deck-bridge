@@ -1209,14 +1209,24 @@ test('a Deck Add warning preserves partial and duplicate popup matches', async t
   } finally { await close(); }
 });
 
-test('a closed list can still show the old count on the first read after a popup save', async t => {
+async function delayedPlaylist(t, remove = false) {
   const { page, list, browser, worker, origin } = await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave: false });
   await list.close();
   await page.bringToFront();
   await browser.addInitScript(`if (location.pathname === '/playlist') document.addEventListener('DOMContentLoaded', () => {
     (${installPlaylistControls})();
     shelf.hidden = false;
-    const present = localStorage.getItem('fixtureAdded');
+    const present = ${remove} !== Boolean(localStorage.getItem('fixtureChanged'));
+    if (${remove}) {
+      // The site accepts one removal but delays both the notice and row change.
+      Object.defineProperty(document, 'hidden', { value: true });
+      openRow.closest('ytmusic-menu-renderer').data = { items: [{ menuServiceItemRenderer: removeItem.data }] };
+      customElements.define('ytmusic-menu-service-item-renderer', class extends HTMLElement {
+        connectedCallback() {
+          if (!this.id) this.onclick = () => localStorage.setItem('removals', String(Number(localStorage.removals || 0) + 1));
+        }
+      });
+    }
     if (!present) {
       shelf.data.contents = [];
       shelf.replaceChildren();
@@ -1226,21 +1236,60 @@ test('a closed list can still show the old count on the first read after a popup
   })`);
   const tabs = [];
   browser.on('page', tab => tabs.push(tab));
-  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
-  try {
+  async function open() {
+    const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
     await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
     await ui('document.getElementById("lists").click()');
-    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'initial absence');
-    await ui('document.querySelector(".membership").click()');
-    await until(() => ui('document.querySelector(".membership").dataset.phase === "pending"'), 'unconfirmed save');
+    return { ui, close };
+  }
+  const panel = await open();
+  const { ui } = panel;
+  const before = remove ? 'present' : 'absent';
+  await until(() => ui('document.querySelector(".membership")?.dataset.state === "' + before + '"'), 'initial membership');
+  await ui('document.querySelector(".membership").click()');
+  if (remove) await ui('document.querySelector(".confirm").click()');
+  await until(() => ui('document.querySelector(".membership").dataset.phase === "pending"'), 'unconfirmed edit');
+  return { page, tabs, open, panel };
+}
+
+test('a closed list can still show the old count on the first read after a popup save', async t => {
+  const { page, tabs, panel: { ui, close } } = await delayedPlaylist(t);
+  try {
     await until(() => tabs.length === 3 && tabs.every(tab => tab.isClosed()), 'first read after clicking');
     assert.equal(await ui('document.querySelector(".membership").dataset.state'), 'unknown');
-    await page.evaluate(() => localStorage.setItem('fixtureAdded', '1'));
+    await page.evaluate(() => localStorage.setItem('fixtureChanged', '1'));
     await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'second read');
     assert.equal(tabs.length, 4);
     assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
   } finally { await close(); }
 });
+
+for (const remove of [false, true]) {
+  test('reopening the toolbar resumes an unconfirmed ' + (remove ? 'removal' : 'save'), async t => {
+    const { page, tabs, open, panel } = await delayedPlaylist(t, remove);
+    await panel.close();
+    let popup = await open();
+    try {
+      await until(() => tabs.length === 3 && tabs.every(tab => tab.isClosed()), 'first stale read');
+      await until(() => popup.ui('document.querySelector(".membership")?.dataset.phase === "pending"'), 'still pending');
+      assert.equal(await popup.ui('document.querySelector(".membership").dataset.state'), 'unknown');
+      const firstRead = performance.now();
+      if (remove) {
+        await popup.close();
+        popup = await open();
+        await until(() => popup.ui('document.querySelector(".membership")?.dataset.phase === "pending"'), 'second wait');
+      }
+      await page.evaluate(() => localStorage.setItem('fixtureChanged', '1'));
+      const after = remove ? 'absent' : 'present';
+      await until(() => popup.ui('document.querySelector(".membership")?.dataset.state === "' + after + '"'), 'late change');
+      assert.ok(performance.now() - firstRead >= 4500, 'second wait did not restart at two seconds');
+      assert.equal(tabs.length, 4);
+      assert.ok(tabs.every(tab => tab.isClosed()));
+      assert.deepEqual(await page.evaluate(() => presses), remove ? [] : ['PL_first']);
+      assert.equal(await page.evaluate(() => Number(localStorage.removals || 0)), remove ? 1 : 0);
+    } finally { await popup.close(); }
+  });
+}
 
 test('a popup save updates the Deck toggle before its next periodic check', async t => {
   const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);

@@ -94,7 +94,8 @@
         phase(row, 'checking');
         checking = { row, seq: ++sequence };
         port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target),
-          playerId: target.id, trackEpoch: target.trackEpoch, ...(row.before && { before: row.before }) });
+          playerId: target.id, trackEpoch: target.trackEpoch,
+          ...(row.before && { before: row.before, attempt: row.retry }) });
       } catch {
         checking = undefined;
         row.checked = true;
@@ -261,7 +262,7 @@
       membership(row, 'unknown');
     }
     // Retries only enter the visible-row reader. They cannot replay a click.
-    function recheck(row, attempt, before = row.before) {
+    function recheck(row, attempt, before = row.before, delay = playlistPolicy.recheckDelays[attempt - 1]) {
       row.before = before;
       row.checked = true;
       row.retry = attempt;
@@ -269,7 +270,7 @@
       row.retryTimer = setTimeout(() => {
         row.checked = false;
         checks.schedule();
-      }, attempt === 1 ? 2000 : 5000);
+      }, delay);
     }
     function receive(row, status) {
       if (row.retry && status === row.before) status = 'unknown';
@@ -336,6 +337,11 @@
           play: node.querySelector('.playlist-play'), cancel: node.querySelector('.cancel'),
           confirm: node.querySelector('.confirm') };
         membership(row, item.membership);
+        if (item.recheck && runtime.connect) {
+          const { before, attempt, delay } = item.recheck;
+          row.matched = before === 'present';
+          recheck(row, attempt, before, delay);
+        }
         label(row.play, name + ' · ' + t('play'));
         row.cancel.textContent = t('playlistCancel');
         row.cancel.addEventListener('click', () => cancel(row));
