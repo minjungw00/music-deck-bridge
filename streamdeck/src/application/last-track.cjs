@@ -4,7 +4,9 @@ const { normalizeTrackIdentity, trackKey, retainPlayerId } = require('../../../c
 const { rasterSize } = require('../domain/raster-artwork.cjs');
 const { normalizePlayerControls, normalizePlaybackTime } = require('../domain/player-state.cjs');
 const PROGRESS_SAVE_MS = 10000;
-const TRACK_FIELDS = ['title', 'artist', 'trackId', 'displayOnly', 'playerTrackId', 'retainedPlayerId', 'playlistId', 'image', 'volume', 'muted', 'rating', 'repeatMode', 'shuffleEnabled', 'durationSeconds'];
+const VOLUME_SETTLE_MS = 300;
+const VOLUME_SAVE_MS = 1000;
+const TRACK_FIELDS = ['title', 'artist', 'trackId', 'displayOnly', 'playerTrackId', 'retainedPlayerId', 'playlistId', 'image', 'muted', 'rating', 'repeatMode', 'shuffleEnabled', 'durationSeconds'];
 
 function volumeFields({ volume, muted, volumeReported }) {
   if (volumeReported === false || !Number.isInteger(volume) || volume < 0 || volume > 100) return null;
@@ -46,23 +48,39 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
   let coverSource = '';
   let savedSnapshot = snapshot;
   let lastSavedAt = now();
+  let volumeTimer;
+  function cancelVolumeSave() {
+    clearTimeout(volumeTimer);
+    volumeTimer = undefined;
+  }
   function save(record) {
     try { storage.saveLastTrack(record); return true; }
     catch { onError(); return false; }
   }
   function flush() {
+    cancelVolumeSave();
     if (snapshot !== savedSnapshot && save({ scope, track: snapshot })) {
       savedSnapshot = snapshot;
       lastSavedAt = now();
     }
   }
   function update(track, paused = false) {
-    if (!sameTrackFields(snapshot, track) || snapshot.positionSeconds !== track.positionSeconds) {
+    const volumeChanged = snapshot?.volume !== track.volume;
+    if (volumeChanged || !sameTrackFields(snapshot, track) || snapshot.positionSeconds !== track.positionSeconds) {
       snapshot = track;
       onChange();
     }
-    // Progress alone can change every second. Avoid rewriting the cached artwork at that rate.
-    if (paused || !sameTrackFields(savedSnapshot, snapshot) || now() - lastSavedAt >= PROGRESS_SAVE_MS) flush();
+    // The disk record includes artwork. Coalesce slider movement without
+    // delaying live feedback, pause, mute, track changes or disconnection.
+    const elapsed = now() - lastSavedAt;
+    if (paused || !sameTrackFields(savedSnapshot, snapshot) || elapsed >= PROGRESS_SAVE_MS) return flush();
+    if (savedSnapshot.volume === snapshot.volume) return cancelVolumeSave();
+    if (elapsed >= VOLUME_SAVE_MS) return flush();
+    if (volumeChanged || !volumeTimer) {
+      cancelVolumeSave();
+      volumeTimer = setTimeout(flush, Math.min(VOLUME_SETTLE_MS, VOLUME_SAVE_MS - elapsed));
+      volumeTimer.unref?.();
+    }
   }
   return {
     observe(state, image = '') {
@@ -107,6 +125,7 @@ function createLastTrack({ storage, onChange, onError = () => {}, now = Date.now
     get hasPending() { return snapshot !== savedSnapshot; },
     flush,
     resetPair() {
+      cancelVolumeSave();
       scope = pairScope();
       snapshot = savedSnapshot = null;
       sourcePage = undefined;

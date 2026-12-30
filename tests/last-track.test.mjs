@@ -71,6 +71,36 @@ test('unpairing clears the stored song, and a mismatched pairing or malformed fi
   assert.equal(open().snapshot, null);
 });
 
+test('playing volume bursts update live and bound artwork writes without delaying mute or disconnect', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const writes = [], changes = [];
+  const storage = { readAuth: () => ({ token: 'token' }), readLastTrack: () => null,
+    saveLastTrack: record => writes.push(record?.track.volume) };
+  const live = createLastTrack({ storage, onChange: () => changes.push(live.snapshot?.volume) });
+  const observe = (volume, muted = false) => live.observe({ ...song('First', 'a'), volume, muted }, image);
+  for (let volume = 40; volume < 70; volume++) {
+    observe(volume);
+    assert.equal(changes.at(-1), volume);
+    t.mock.timers.tick(100);
+  }
+  assert.deepEqual(writes, [40, 49, 59, 69]);
+  observe(70);
+  t.mock.timers.tick(299);
+  assert.equal(live.hasPending, true);
+  t.mock.timers.tick(1);
+  assert.equal(writes.at(-1), 70);
+  observe(71);
+  observe(72, true);
+  assert.equal(writes.at(-1), 72);
+  observe(73, true);
+  live.flush();
+  assert.equal(writes.at(-1), 73);
+  observe(74, true);
+  live.resetPair();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(writes.slice(4), [70, 72, 73, undefined]);
+});
+
 test('updates the saved volume and mute state while the confirmed track is paused', t => {
   const { open, storage } = fixture(t);
   const live = open();
