@@ -76,8 +76,9 @@
     // One temporary list at a time. A simultaneous Deck and popup check
     // may share a fresh result for the exact player, song and destination.
     let queued;
-    function enqueue(cache, { id, playerId, trackEpoch, videoId }, current, command) {
-      const key = trackEpoch && JSON.stringify([String(playerId), trackEpoch, videoId, id]);
+    function enqueue(cache, query, current, command) {
+      const { id, videoId } = query;
+      const key = query.trackEpoch && playlistPolicy.membershipKey(query);
       const previous = queued;
       const job = { key, deck: Boolean(command) };
       queued = job;

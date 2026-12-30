@@ -112,7 +112,12 @@
   }
   const playlistPolicy = Object.freeze({
     definiteMembership, observedMembership, beforeEdit, membershipAfter,
-    recheckDelays: Object.freeze([2000, 5000]),
+    // Index by completed reads. The wire format numbers attempts from one.
+    // These delays apply only to reads after an unconfirmed edit.
+    rechecks: Object.freeze([2000, 5000].map((delay, index) => Object.freeze({ attempt: index + 1, delay }))),
+    membershipKey({ playerId, trackEpoch, videoId, id }) {
+      return JSON.stringify([String(playerId), trackEpoch, videoId, id]);
+    },
     // Only a dispatched edit can invalidate a prior observation. A failed
     // lookup or a request to play a list carries no membership update.
     validMembershipUpdate: status => observedMembership(status) || status === 'edit-uncertain',

@@ -23,34 +23,64 @@
     return status === 'found' ? { status: 'unknown', partialMatch: true } : { status };
   }
 
+  function playerIdentity(command) {
+    return { playerId: command.preferredTabId, trackEpoch: command.trackEpoch,
+      videoId: normalizeTrackId(command.playerTrackId || command.playerKey) };
+  }
+
+  // A newly opened destination has no page-local edit guard. Keep one
+  // guard across keys and panels, even when no key polls the list.
+  function createEditGuard() {
+    const pending = new Map();
+    const { membershipKey, rechecks } = playlistPolicy;
+    function keyFor(command, id = command.playlist.id) {
+      return membershipKey({ ...playerIdentity(command), id });
+    }
+    function lookup(command, id) {
+      const edit = pending.get(keyFor(command, id));
+      if (edit && edit.pageId === command.pageId && edit.until > ticks()) return edit;
+    }
+    function record(command, status) {
+      if (!playlistPolicy.edits(command.playlist.mode)) return;
+      if (status === 'requested') {
+        const now = ticks();
+        for (const [key, edit] of pending) if (edit.until <= now) pending.delete(key);
+        const { attempt, delay } = rechecks[0];
+        pending.set(keyFor(command), { pageId: command.pageId, before: playlistPolicy.beforeEdit(command.playlist),
+          attempt, due: now + delay, until: now + 10000 });
+      } else if (['saved', 'exists', 'removed'].includes(status)) {
+        pending.delete(keyFor(command));
+      }
+    }
+
+    // Only completed reads consume an attempt. Closing the popup must not
+    // restart the wait, extend the guard or authorize another click.
+    function onRecheck(message, status) {
+      const edit = pending.get(membershipKey(message));
+      if (!edit || edit.before !== message.before || edit.attempt !== message.attempt) return;
+      const next = status === 'unknown' && rechecks[edit.attempt];
+      // A conclusive or final read allows an immediate check on reopen,
+      // without starting another retry sequence.
+      edit.attempt = next ? next.attempt : rechecks.length;
+      edit.due = next ? ticks() + next.delay : 0;
+    }
+    function resumeChecks(command, rows) {
+      for (const row of rows) {
+        const edit = lookup(command, row.id);
+        if (!edit) continue;
+        if (playlistPolicy.observedMembership(row.membership) && row.membership !== edit.before) continue;
+        // Never publish the state from before an unconfirmed edit.
+        delete row.membership;
+        row.recheck = { before: edit.before, attempt: edit.attempt, delay: Math.max(0, edit.due - ticks()) };
+      }
+    }
+    return { lookup, record, onRecheck, resumeChecks };
+  }
+
   function create(chrome, publishMembership) {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
-
-    // A newly opened destination has no page-local edit guard. Share a
-    // short window across keys and panels, even when no key polls the list.
-    const pendingEdits = new Map();
-    function editKey({ playerId, trackEpoch, videoId, id }) {
-      return JSON.stringify([String(playerId), trackEpoch, videoId, id]);
-    }
-    function commandKey(command, id = command.playlist.id) {
-      return editKey({ ...playerIdentity(command), id });
-    }
-    function pendingEdit(command, id) {
-      const edit = pendingEdits.get(commandKey(command, id));
-      if (edit && edit.pageId === command.pageId && edit.until > ticks()) return edit;
-    }
-
-    // Only completed popup reads consume an attempt. Disconnecting a panel
-    // cancels its tab and timer without restarting the wait or extending it.
-    function onRecheck(message, status) {
-      const edit = pendingEdits.get(editKey(message));
-      if (!edit || edit.before !== message.before || edit.attempt !== message.attempt) return;
-      // After a conclusive or final read, reopening can check immediately
-      // without starting a new retry sequence during the click guard.
-      edit.attempt = 2;
-      edit.due = status === 'unknown' && message.attempt === 1 ? ticks() + playlistPolicy.recheckDelays[1] : 0;
-    }
+    const edits = createEditGuard();
 
     async function editPlaylist(page, request, options, execution, verify, inactivePopup = false) {
       const { allowed, onAccepted, budget, deadline } = execution;
@@ -199,15 +229,7 @@
         row.membership = await tabs.displayMembership(row.id, videoId, execution.budget, execution.deadline)
           .catch(() => 'unknown');
       }));
-      for (const row of list.options) {
-        const edit = pendingEdit(command, row.id);
-        if (!edit) continue;
-        if (playlistPolicy.observedMembership(row.membership) && row.membership !== edit.before) continue;
-        // Neither the popup nor a subscribed key should receive the old
-        // state as evidence while the site is still processing the edit.
-        delete row.membership;
-        row.recheck = { before: edit.before, attempt: edit.attempt, delay: Math.max(0, edit.due - ticks()) };
-      }
+      edits.resumeChecks(command, list.options);
       return list;
     }
 
@@ -238,7 +260,7 @@
       if (!await allowed(true)) return false;
       const request = { type: 'playlist', mode, id, videoId, nonce: crypto.randomUUID() };
       const invoke = phase => player.invoke({ ...request, phase });
-      if (playlistPolicy.edits(mode)) execution.pendingBefore = pendingEdit(command)?.before;
+      if (playlistPolicy.edits(mode)) execution.pendingBefore = edits.lookup(command)?.before;
       if (mode === 'toggle') {
         if (!playlistPolicy.validExpectation(command.playlist.expected)) return false;
         request.expected = command.playlist.expected;
@@ -313,12 +335,8 @@
     // edit behind an in-flight request or replay it after popup closure.
     let active = false;
     const previews = chrome.runtime?.onConnect && root.MusicDeckPopupMembership.create({
-      chrome, tabs, wait, busy: () => active, publishMembership, onRecheck,
+      chrome, tabs, wait, busy: () => active, publishMembership, onRecheck: edits.onRecheck,
     });
-    function playerIdentity(command) {
-      return { playerId: command.preferredTabId, trackEpoch: command.trackEpoch,
-        videoId: normalizeTrackId(command.playerTrackId || command.playerKey) };
-    }
     function editUpdate(command, result) {
       const status = result.status === 'requested' ? 'edit-uncertain' : playlistPolicy.popupMembership(result);
       return { ...playerIdentity(command), id: command.playlist.id, status,
@@ -346,15 +364,7 @@
           if (exclusive && previews) await previews.pause(command.playlist);
           const ok = await dispatch(tab, command, diagnostic, execution);
           if (ok && !execution.repeated) {
-            const status = diagnostic.playlist?.status;
-            if (playlistPolicy.edits(command.playlist.mode) && status === 'requested') {
-              const now = ticks();
-              for (const [key, edit] of pendingEdits) if (edit.until <= now) pendingEdits.delete(key);
-              pendingEdits.set(commandKey(command), { pageId: command.pageId, before: playlistPolicy.beforeEdit(command.playlist),
-                attempt: 1, due: now + playlistPolicy.recheckDelays[0], until: now + 10000 });
-            } else if (['saved', 'exists', 'removed'].includes(status)) {
-              pendingEdits.delete(commandKey(command));
-            }
+            edits.record(command, diagnostic.playlist?.status);
             if (source === 'popup') sharePopupResult(command, diagnostic.playlist);
           }
           return ok;

@@ -15,9 +15,10 @@ function finishRead(record, result, time) {
   }
   // Only the reads are retried. A missing receipt never authorizes a write.
   if (record.status === 'pending') {
-    const delay = playlistPolicy.recheckDelays[++record.recheck];
-    if (delay) {
-      record.nextReadAt = time + delay;
+    const next = playlistPolicy.rechecks[record.attempt];
+    if (next) {
+      record.attempt = next.attempt;
+      record.nextReadAt = time + next.delay;
       return;
     }
     record.status = 'unknown';
@@ -81,8 +82,9 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const status = playlistPolicy.membershipAfter(result, previous?.status);
     if (result === 'requested' || result === 'edit-uncertain') {
       if (previous?.status === 'pending' && previous.before === before) return;
+      const { attempt, delay } = playlistPolicy.rechecks[0];
       records.set(target, { id, browser, commands: current().commands, status: 'pending', before,
-        recheck: 0, nextReadAt: now() + playlistPolicy.recheckDelays[0] });
+        attempt, nextReadAt: now() + delay });
     } else if (status !== 'unknown') {
       records.set(target, { id, browser, commands: current().commands, status, nextReadAt: now() + REFRESH_MS });
     }

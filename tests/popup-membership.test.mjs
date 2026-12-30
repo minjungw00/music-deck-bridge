@@ -162,6 +162,19 @@ test('Deck checks can join a fresh popup read but cannot inherit the closed-list
   assert.equal(h.reads(), 2);
 });
 
+test('concurrent Deck and popup reads stay independent across players, song epochs, videos and lists', async t => {
+  for (const change of [{ playerId: 2 }, { trackEpoch: 'replay' }, { videoId: 'bbbbbbbbbbb' }, { id: 'PL_other' }]) {
+    const h = harness(t);
+    const check = h.panel();
+    const query = { id: 'PL_list', videoId: 'aaaaaaaaaaa', playerId: 1, trackEpoch: 'song', ...change };
+    const execution = { budget: { current: h.elapsed }, deadline: 8000, allowed: async () => true };
+    h.state.result = () => ({ status: h.reads() === 1 ? 'present' : 'absent' });
+    assert.deepEqual(await Promise.all([check(), h.worker.readDeck(query, execution)]),
+      ['present', 'absent'], JSON.stringify(change));
+    assert.equal(h.reads(), 2);
+  }
+});
+
 test('a stale removal check neither publishes nor caches the old row', async t => {
   const h = harness(t);
   const check = h.panel();

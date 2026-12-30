@@ -135,7 +135,7 @@
         const previous = row.action.dataset.state;
         resetRow(row);
         if (!sameSong(target, receipt)) return;
-        if (receipt.status === 'edit-uncertain') recheck(row, 1, receipt.before);
+        if (receipt.status === 'edit-uncertain') recheck(row, receipt.before);
         else if (playlistPolicy.observedMembership(receipt.status)) {
           receive(row, receipt.alreadyListed ? playlistPolicy.membershipAfter('exists', previous) : receipt.status);
         }
@@ -262,7 +262,7 @@
       membership(row, 'unknown');
     }
     // Retries only enter the visible-row reader. They cannot replay a click.
-    function recheck(row, attempt, before = row.before, delay = playlistPolicy.recheckDelays[attempt - 1]) {
+    function recheck(row, before, { attempt, delay } = playlistPolicy.rechecks[0]) {
       row.before = before;
       row.checked = true;
       row.retry = attempt;
@@ -274,7 +274,8 @@
     }
     function receive(row, status) {
       if (row.retry && status === row.before) status = 'unknown';
-      if (row.retry === 1 && status === 'unknown') return recheck(row, 2);
+      const next = row.retry && playlistPolicy.rechecks[row.retry];
+      if (next && status === 'unknown') return recheck(row, row.before, next);
       if (row.retry && resultId === row.id && status !== 'unknown') notify();
       row.checked = true;
       membership(row, status);
@@ -338,9 +339,8 @@
           confirm: node.querySelector('.confirm') };
         membership(row, item.membership);
         if (item.recheck && runtime.connect) {
-          const { before, attempt, delay } = item.recheck;
-          row.matched = before === 'present';
-          recheck(row, attempt, before, delay);
+          row.matched = item.recheck.before === 'present';
+          recheck(row, item.recheck.before, item.recheck);
         }
         label(row.play, name + ' · ' + t('play'));
         row.cancel.textContent = t('playlistCancel');
@@ -373,7 +373,7 @@
       }
       const before = playlistPolicy.beforeEdit({ mode, expected: row.state });
       membership(row, playlistPolicy.popupMembership(result, row.action.dataset.state));
-      if (status === 'requested' && runtime.connect) recheck(row, 1, before);
+      if (status === 'requested' && runtime.connect) recheck(row, before);
       const message = { saved: 'playlistSaved', exists: 'playlistPresent', removed: 'playlistRemoved',
         present: 'playlistPresent', absent: 'playlistAbsent', requested: 'playlistRequested',
         duplicate: 'playlistDuplicate' }[status];
