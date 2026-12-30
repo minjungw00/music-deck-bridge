@@ -1026,6 +1026,28 @@ async function ordinaryPlaylistKeys(t, playlistIds, { confirmSave = true } = {})
   return { browser, origin, page, list, worker, token, send, receipt, show, returnToPlayer };
 }
 
+test('toolbar ratings and playlists work when Music displays a featured artist omitted by the player', async t => {
+  const { browser, origin, page, worker } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await page.bringToFront();
+  const title = 'Fixture song (feat. Guest Artist)';
+  await page.evaluate(title => {
+    playerTitle = 'Fixture song';
+    playerBar.querySelector('.title').textContent = title;
+    playerBar.queue.getItems = () => [{ videoId: tracks[index], title }];
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  }, title);
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(async () => await ui() === title, 'full Music title');
+    await until(() => ui('["like","dislike","lists"].every(id => !document.getElementById(id).disabled)'), 'song controls');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'playlist check');
+    await ui('document.querySelector(".membership").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "present"'), 'playlist save');
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  } finally { await close(); }
+});
+
 async function toolbarPopup(browser, worker, origin) {
   // Chromium exposes the toolbar popup as a CDP target without a Playwright
   // page event. A regular extension tab has a different runtime message sender.

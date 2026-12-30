@@ -736,7 +736,49 @@ test('a delayed queue index still resolves a unique ID and ignores unrelated or 
   assert.deepEqual(await logs(), []);
 });
 
-test('all available titles for the current ID must agree before a rating', async t => {
+test('a featured artist credit needs the same title on the bar and in the current ID queue rows', async t => {
+  const { page, state, logs } = await openPlayer(t);
+  const title = 'Song (feat. Guest Artist)';
+  const press = () => page.evaluate(title => run({ type: 'like', identity: { trackId: song, title, rating: 'LIKE' } }), title);
+  await page.evaluate(title => {
+    history.replaceState(null, '', '/watch?v=' + song);
+    bar.querySelector('.title').textContent = title;
+    bar.querySelector('.like').onclick = () => log.push(song);
+    bar.playerApi.getVideoData = () => ({ video_id: song, title: 'Song' });
+    window.details = { videoId: song, title: 'Song' };
+    bar.playerApi.getPlayerResponse = () => ({ videoDetails: details });
+    window.rows = [{ videoId: song, title }];
+    bar.queue = { getItems: () => rows };
+  }, title);
+  assert.equal((await state()).observedTitle, title);
+  assert.equal((await press()).ok, true);
+  assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
+
+  await page.evaluate(() => { rows[0].videoId = 'bbbbbbbbbbb'; });
+  assert.equal((await state()).observedTitle, 'Song');
+  assert.equal((await press()).reason, 'player-changed');
+  await page.evaluate(() => {
+    rows[0].videoId = song;
+    rows.push({ videoId: song, title: 'Song' });
+  });
+  assert.equal((await state()).observedTitle, null);
+  assert.equal((await press()).reason, 'player-changed');
+  await page.evaluate(() => { rows.pop(); details.videoId = 'bbbbbbbbbbb'; });
+  assert.equal((await state()).observedTitle, null);
+  await page.evaluate(() => { details.videoId = song; details.title = 'Song (feat. Other)'; });
+  assert.equal((await state()).observedTitle, null);
+  await page.evaluate(() => { details.title = 'Song'; bar.querySelector('.title').textContent = 'Song'; });
+  assert.equal((await state()).observedTitle, null);
+  for (const other of ['Song (Remix)', 'Song (feat. )', 'Song (feat. Guest) (Live)', 'Other (feat. Guest)']) {
+    await page.evaluate(value => { rows[0].title = bar.querySelector('.title').textContent = value; }, other);
+    assert.equal((await state()).observedTitle, null, other);
+  }
+  await page.evaluate(() => { rows[0].title = bar.querySelector('.title').textContent = 'Song (feat. Other)'; });
+  assert.equal((await press()).reason, 'player-changed');
+  assert.deepEqual(await logs(), []);
+});
+
+test('conflicting titles for the current ID block a rating', async t => {
   const { page, state, logs } = await openPlayer(t);
   const press = () => page.evaluate(() => run({ type: 'like', identity: { trackId: song, title: 'Song', rating: 'LIKE' } }));
   await page.evaluate(() => {

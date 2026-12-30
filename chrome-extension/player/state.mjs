@@ -1,6 +1,6 @@
 import { siteController } from './site.mjs';
 import { compactPrevious } from './compact.mjs';
-import { resolveBar, mediaFor, apiFor, adShowing, disabled, transportButton } from './dom.mjs';
+import { resolveBar, mediaFor, apiFor, adShowing, disabled, songTitle, transportButton } from './dom.mjs';
 
 // The site mounts independent controls at different times. A property
 // can exist before its owner is ready. Only read-only probes may fall
@@ -82,20 +82,28 @@ function readQueue(bar) {
   } catch { return { status: 'error' }; }
 }
 
+function normalizedTitle(value) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
+// Music can include a featured artist in its queue and bar while the
+// player omits that credit. Keep the full title for the final input check.
+function hasFeaturedCredit(playerTitle, queueTitle, bar) {
+  return queueTitle.startsWith(playerTitle) &&
+    /^ ?\((?:feat\.?|ft\.?|featuring) [^()\s][^()]*\)$/i.test(queueTitle.slice(playerTitle.length)) &&
+    songTitle(bar, true) === queueTitle;
+}
+
 // The queue index can lag, and even the selected ID may occur twice.
 // Missing evidence ('') allows a cached title. Conflicts (null) revoke it.
-function currentTitle(video, response, items, id) {
+function currentTitle(video, response, items, id, bar) {
   if (!id) return '';
-  let match = '';
-  function agrees(value) {
-    if (typeof value !== 'string') return true;
-    const title = value.replace(/\s+/g, ' ').trim();
-    if (!title) return true;
-    if (!match) match = title;
-    return match === title;
-  }
   const details = response?.videoDetails;
-  if (!agrees(video?.title) || (details?.videoId === id && !agrees(details.title))) return null;
+  const videoTitle = normalizedTitle(video?.title);
+  const responseTitle = details?.videoId === id ? normalizedTitle(details.title) : '';
+  if (videoTitle && responseTitle && videoTitle !== responseTitle) return null;
+  const playerTitle = videoTitle || responseTitle;
+  let queueTitle = '';
   const rows = Array.isArray(items) ? items : Object.values(items ?? {});
   for (const item of rows) {
     const row = item?.playlistPanelVideoRenderer ??
@@ -103,9 +111,16 @@ function currentTitle(video, response, items, id) {
     if (row?.videoId !== id) continue;
     const title = row.title;
     const value = Array.isArray(title?.runs) ? title.runs.map(run => run?.text).join('') : title?.simpleText ?? title;
-    if (!agrees(value)) return null;
+    const label = normalizedTitle(value);
+    if (!label) continue;
+    if (queueTitle && queueTitle !== label) return null;
+    queueTitle = label;
   }
-  return match.slice(0, 256);
+  if (playerTitle && queueTitle && playerTitle !== queueTitle) {
+    if (details?.videoId && details.videoId !== id) return null;
+    if (!hasFeaturedCredit(playerTitle, queueTitle, bar)) return null;
+  }
+  return (queueTitle || playerTitle).slice(0, 256);
 }
 
 export function readPlayer(type, selection, { bar } = resolveBar()) {
@@ -132,7 +147,7 @@ export function readPlayer(type, selection, { bar } = resolveBar()) {
   const { status: queue, items } = readQueue(bar);
   const index = observe(() => bar?.queue?.getCurrentItemIndex?.());
   const videoTitle = selection?.trackId || type === 'state' || type === 'like' || type === 'dislike'
-    ? observe(() => currentTitle(video, response, items, videoId), null) : '';
+    ? observe(() => currentTitle(video, response, items, videoId, bar), null) : '';
   const queueReady = queue === 'ready' || queue === 'unknown';
   const loaded = api ? apiReady && Boolean(videoId || media?.readyState > 0) : media?.readyState > 0;
   // The popup's state probe checks the same loaded-track toggle route.
