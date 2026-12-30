@@ -52,10 +52,16 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
 
   // The open playlist may still show the pre-edit rows. Keep a confirmed
   // receipt for one display interval only. Presses always scan the site.
-  function confirm(target, { id, browser }, result) {
+  function applyResult(target, { id, browser }, result, source) {
     const status = playlistPolicy.membershipAfter(result);
-    if (status === 'unknown') return;
-    records.set(target, { id, browser, commands: current().commands, status, until: now() + REFRESH_MS });
+    if (status !== 'unknown') {
+      records.set(target, { id, browser, commands: current().commands, status, until: now() + REFRESH_MS });
+    }
+    // A later result supersedes temporary feedback on matching idle keys.
+    // Only a key that issued the command keeps its own feedback.
+    for (const item of displayed.values()) {
+      if (item !== source && !item.playlistBusy && item.playlistFeedbackTarget === target) clearFeedback(item);
+    }
   }
 
   function destinations() {
@@ -90,10 +96,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     if (!target || ![...displayed.values()].some(item => automatic(item) && item.playlistStatusTarget === target &&
         sameDestination(item.settings.playlistDestination, preset))) return false;
     invalidate(preset);
-    confirm(target, preset, status);
-    for (const item of displayed.values()) {
-      if (!item.playlistBusy && item.playlistFeedbackTarget === target) clearFeedback(item);
-    }
+    applyResult(target, preset, status);
     onChange();
     return true;
   }
@@ -120,6 +123,38 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     return pending;
   }
 
+  function updateKey(item, runtime, active) {
+    if (!automatic(item)) {
+      delete item.playlistStatus;
+      delete item.playlistStatusTarget;
+      return;
+    }
+    const preset = item.settings.playlistDestination;
+    const target = membershipTarget(runtime, preset);
+    if (item.playlistFeedback && item.playlistFeedbackTarget !== target) {
+      clearFeedback(item);
+    }
+    item.playlistStatus = 'unknown';
+    item.playlistStatusTarget = target;
+    if (!target || !runtime.commands.playlistMembershipAvailable) return;
+    active.add(target);
+    if (item.playlistBusy) return;
+    if (item.playlistFeedback) {
+      // Only a paint can change the expected direction. A second press
+      // between a browser receipt and this frame still sees the old key.
+      if (item.playlistFeedback === 'saved') item.playlistStatus = 'present';
+      if (item.playlistFeedback === 'removed') item.playlistStatus = 'absent';
+      return;
+    }
+    let record = records.get(target);
+    if (!record || record.commands !== runtime.commands) {
+      record = { id: preset.id, browser: preset.browser, commands: runtime.commands, until: 0 };
+      records.set(target, record);
+    }
+    item.playlistStatus = record.status || 'checking';
+    return record;
+  }
+
   // Use the regular display refresh. Only visible presets participate, and
   // each completed read schedules a paint for the next waiting destination.
   function refresh() {
@@ -127,42 +162,14 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const active = new Set();
     let next;
     for (const item of displayed.values()) {
-      if (!automatic(item)) {
-        delete item.playlistStatus;
-        delete item.playlistStatusTarget;
-        continue;
-      }
-      const preset = item.settings.playlistDestination;
-      const target = membershipTarget(runtime, preset);
-      if (item.playlistFeedback && item.playlistFeedbackTarget !== target) {
-        clearFeedback(item);
-      }
-      item.playlistStatus = 'unknown';
-      item.playlistStatusTarget = target;
-      if (!target || !runtime.commands.playlistMembershipAvailable) continue;
-      active.add(target);
-      if (item.playlistBusy) continue;
-      if (item.playlistFeedback) {
-        // Only a paint can change the expected direction. A second press
-        // between a browser receipt and this frame still sees the old key.
-        if (item.playlistFeedback === 'saved') item.playlistStatus = 'present';
-        if (item.playlistFeedback === 'removed') item.playlistStatus = 'absent';
-        continue;
-      }
-      let record = records.get(target);
-      if (!record || record.commands !== runtime.commands) {
-        record = { id: preset.id, browser: preset.browser, commands: runtime.commands, until: 0 };
-        records.set(target, record);
-      }
-      item.playlistStatus = record.status || 'checking';
-      if (!record.pending && now() >= record.until && (!next || record.until < next.record.until)) {
-        next = { target, record };
-      }
+      const record = updateKey(item, runtime, active);
+      if (!record || record.pending || now() < record.until) continue;
+      if (!next || record.until < next.record.until) next = { target: item.playlistStatusTarget, record };
     }
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
     if (next && !runtime.commands.playlistBusy) void read(next.target, next.record);
   }
-  return { refresh, invalidate, confirm, read, destinations, observe, release };
+  return { refresh, invalidate, applyResult, read, destinations, observe, release };
 }
 
 module.exports = { createPlaylistMonitor, membershipTarget, displayedMembership, displayStatus, automatic, clearFeedback };

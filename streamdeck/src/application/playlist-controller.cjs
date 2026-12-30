@@ -54,13 +54,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
       return;
     }
     if (ok && target && sameTrack && (toggle || status === 'saved' || status === 'removed')) {
-      monitor.confirm(target, selected, status);
-      // A later edit supersedes the two-second feedback on sibling keys.
-      for (const other of displayed.values()) {
-        if (other !== item && !other.playlistBusy && other.playlistFeedbackTarget === target) {
-          clearFeedback(other);
-        }
-      }
+      monitor.applyResult(target, selected, status, item);
       if (playlistPolicy.definiteMembership(status)) {
         // A mismatch refreshed the key without editing the list.
         clearFeedback(item);

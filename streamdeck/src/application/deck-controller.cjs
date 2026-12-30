@@ -73,6 +73,13 @@ function createDeckController({ displayed, commands, session, ports, players, br
     }
   }
 
+  function removeKey(context) {
+    const item = displayed.get(context);
+    if (!displayed.delete(context)) return false;
+    monitor.release(item.playlistStatusTarget);
+    return true;
+  }
+
   function handleDeckEvent(e) {
     if (!e || !e.event) return;
     if (e.event === 'willAppear') {
@@ -84,21 +91,13 @@ function createDeckController({ displayed, commands, session, ports, players, br
       onChange(); return;
     }
     if (e.event === 'willDisappear') {
-      const item = displayed.get(e.context);
-      if (displayed.delete(e.context)) {
-        monitor.release(item.playlistStatusTarget);
-        onChange();
-      }
+      if (removeKey(e.context)) onChange();
       return;
     }
     if (e.event === 'deviceDidDisconnect') {
       let removed = false;
       for (const [context, item] of displayed) {
-        if (item.position?.device === e.device) {
-          displayed.delete(context);
-          monitor.release(item.playlistStatusTarget);
-          removed = true;
-        }
+        if (item.position?.device === e.device && removeKey(context)) removed = true;
       }
       if (removed) onChange();
       return;
