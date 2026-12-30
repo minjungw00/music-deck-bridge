@@ -84,20 +84,23 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
     const grace = request.gapUntil - request.issuedAt;
     function check() {
       if (!unsent(request)) return;
-      const session = getSession();
       if (!listening() && request.state === 'waiting') {
+        // Sample time first. An online snapshot taken just before expiry
+        // must not be paired with a later clock reading past the deadline.
+        const at = now();
+        const session = getSession();
         request.gapUntil = graceUntil(request, session.contactUntil);
-        const delay = request.gapUntil - now();
+        const delay = request.gapUntil - at;
         if (delay > 0) {
           request.dispatchTimer = setTimeout(check, delay);
           return;
         }
-      }
-      if (!listening() && request.state === 'waiting' && !session.online && !session.pairingRequired && !session.blocked) {
-        // The timer that fired first may belong to an expired input.
-        const firstFresh = disconnect();
-        if (firstFresh) startup.schedule(now() - firstFresh.issuedAt);
-        return;
+        if (!session.online && !session.pairingRequired && !session.blocked) {
+          // The timer that fired first may belong to an expired input.
+          const firstFresh = disconnect();
+          if (firstFresh) startup.schedule(now() - firstFresh.issuedAt);
+          return;
+        }
       }
       request.state = 'queued';
       if (cold || request.duplicateOf) return;

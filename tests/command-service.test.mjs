@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { createCommandService } from '../streamdeck/src/application/command-service.cjs';
 import { createDeckHistory } from '../streamdeck/src/application/deck-history.cjs';
 
-function harness({ selected = null, history, savedTrack, launch, wallOffset = () => 0 } = {}) {
+function harness({ selected = null, history, savedTrack, launch, wallOffset = () => 0, getSession } = {}) {
   let clock = 1000, id = 0;
   const timers = new Map(), launches = [];
   const session = { paired: true, generation: 1, blocked: false, pairingRequired: false };
-  const commands = createCommandService({ getSession: () => session, selectedEntry: () => selected, history, savedTrack,
+  const commands = createCommandService({ getSession: getSession ?? (() => session), selectedEntry: () => selected, history, savedTrack,
     now: () => clock, wallNow: () => clock + wallOffset(), newId: () => String(++id), log() {},
     launch: launch ?? (async options => { launches.push(options); }),
     setTimeout: (run, delay) => { const key = ++id; timers.set(key, { run, at: clock + delay }); return key; },
@@ -478,6 +478,45 @@ for (const acknowledged of [true, false]) {
     assert.equal(h.timers.size, 0);
   });
 }
+
+test('crossing the renewed contact deadline during a session read preserves the waiting input', async () => {
+  let crossDeadline = false;
+  const h = harness({
+    selected: ['1', { title: 'Song', pageId: 'old', lastMediaSyncAt: 1000 }],
+    getSession() {
+      const snapshot = { ...h.session };
+      if (crossDeadline) {
+        crossDeadline = false;
+        h.jump(1);
+        h.session.online = false;
+      }
+      return snapshot;
+    },
+  });
+  Object.assign(h.session, { online: true, contactUntil: 4000 });
+  const poll = h.channel(true, true, true, [1], true, 'original');
+  const old = h.commands.request('volume_delta', 4);
+  const [sent] = poll.replies[0].data.commands;
+  const input = h.commands.request('toggle');
+  // A final sync extends the original timer by one millisecond. The
+  // session still reports online when the original timer starts.
+  h.session.contactUntil = 4001;
+  crossDeadline = true;
+  await h.advance(3000);
+  assert.equal(h.launches.length, 0);
+  await h.advance(1); // Recheck the expired session.
+  await h.advance(1); // Run the scheduled launch.
+  assert.equal(h.launches.length, 1);
+  const [fresh] = h.channel(true, true, true, [2], true, 'new').replies[0].data.commands;
+  assert.equal(fresh.type, 'toggle');
+  assert.equal(fresh.nativeLaunched, true);
+  assert.equal(fresh.preferredTabId, 2);
+  assert.equal(fresh.restoredTab, true);
+  h.commands.acknowledge(fresh.id, true);
+  h.commands.acknowledge(sent.id, false);
+  assert.deepEqual(await Promise.all([old, input]), [null, true]);
+  assert.equal(h.timers.size, 0);
+});
 
 for (const reconnect of ['during grace', 'after launch']) {
   test(`an ACK between fresh inputs keeps a single startup batch when reconnecting ${reconnect}`, async () => {
