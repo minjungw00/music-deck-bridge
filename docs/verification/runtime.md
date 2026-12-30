@@ -65,6 +65,12 @@ The final local build passed 816 Node tests, 16 Python tests and four focused br
 
 ### Playlist synchronization and extension popup
 
+**December 31, 1.5.0-dev, covered player lookup.** On Windows Chrome with `bc98327`, the connected popup showed the menu error when the Music app was behind other windows. No Music menu was visible at the start. The player menu appeared after revealing the app, and a second lookup failed with that menu open. The same installed bundle timed out in a Chromium fixture that deferred menu rendering. The fixture modeled the delay. The live document's visibility flag and internal timeout were not measured.
+
+On `d250b30`, with the previous menu dismissed and the app covered again, the real Chrome popup displayed Add and Play for test1 and test2 by the 615 ms sample. No menu was visible afterward. No edit or playback command was requested. All 146 extension files matched the backups before replacement and the new packages afterward. Chrome, Edge and temporary Firefox reloaded and connected. Only Chrome received the live popup check.
+
+The new Chromium and Firefox fixture checked equal names, duplicate IDs, a conflicting song, a malformed response and a song change without a menu or edit. Static checks, 823 Node tests, 49 focused Chromium tests, five Firefox tests and local Firefox package validation passed.
+
 **December 31, 1.5.0-dev.** Both Chrome toggle keys had temporary tabs enabled. At a natural song change, the Windows plugin on `5bc7e30` recorded display-only metadata for 181 seconds until the next song. The selected queue row and bar showed `Prefix - Title`. Both player sources reported `Title`. Video IDs, channel and artist credits agreed. A temporary read-only probe ran the previous and revised title checks back to back on the same live player. The former returned a conflict and the latter returned the full bar title. The probe was removed without changing playback or editing playlists.
 
 The prior Chromium bundle withheld the title and timed out waiting for the next membership receipt. The revised fixture observed a change from present to absent without a press. Chromium and Firefox fixtures rejected a different selected row, watch target, response ID, channel, artist, bar title or conflicting queue title. The live probe verified title resolution only.
