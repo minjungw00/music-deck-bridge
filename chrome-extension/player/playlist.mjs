@@ -1,6 +1,7 @@
 import { coveredSave } from './playlist-covered.mjs';
 import { chooseControl, resolveBar, usable } from './dom.mjs';
-import { currentVideo, containsTrack, expandedPanel, expandedTitle, inspectToggle, expectPlaylistChange,
+import { containsTrack, inspectToggle } from './playlist-membership.mjs';
+import { currentVideo, expandedPanel, expandedTitle, expectPlaylistChange,
   menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';

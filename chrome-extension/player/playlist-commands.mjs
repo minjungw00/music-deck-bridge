@@ -1,6 +1,7 @@
 import { coveredRemoval } from './playlist-covered.mjs';
 import { chooseControl, usable } from './dom.mjs';
-import { awaitingSavedRow, inspectAfterRemoval, inspectShelf, inspectToggle, model, visible } from './playlist-inspection.mjs';
+import { inspectShelf, model, visible } from './playlist-inspection.mjs';
+import { atPlaylist, awaitingSavedRow, inspectAfterRemoval, inspectToggle } from './playlist-membership.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 
@@ -30,11 +31,6 @@ export async function playPlaylist(request) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   return { ok: true, status: 'requested' };
-}
-
-function atPlaylist(id) {
-  const lists = new URLSearchParams(location.search).getAll('list');
-  return location.pathname === '/playlist' && lists.length === 1 && lists[0] === id;
 }
 
 function browsePlaylist(id) {

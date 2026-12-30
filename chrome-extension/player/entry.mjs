@@ -1,5 +1,6 @@
 import { playlistAction, playlistObservation } from './playlist.mjs';
-import { inspectMembership, inspectPlaylist, popupMembership } from './playlist-inspection.mjs';
+import { inspectPlaylist } from './playlist-inspection.mjs';
+import { inspectMembership, popupMembership } from './playlist-membership.mjs';
 import { pageNow } from './timing.mjs';
 import { resolveBar, inspectBar } from './dom.mjs';
 import { ratingControl } from './rating-controls.mjs';

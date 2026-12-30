@@ -259,15 +259,36 @@ export function inspectShelf(pageId, videoId, onAligned, backdrop) {
     currentTrackMatches: videoId ? counts.get(videoId) || 0 : null };
 }
 
+// Polymer can update item data before replacing the rendered rows.
+// A cached index must still agree with both sources and the header.
+export function matchesShelf(id, { shelf, tracks, rendered }) {
+  const data = model(shelf);
+  const items = data?.contents;
+  const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
+  return shelves.length === 1 && shelves[0] === shelf && data?.playlistId === id &&
+    (!shelf.data?.playlistId || shelf.data.playlistId === id) &&
+    declaredTrackCount() === tracks.length && Array.isArray(items) && items.length === tracks.length &&
+    !continuation(shelf, data, items) && tracks.every((track, i) => {
+      const row = rendered[i];
+      const other = row.data?.playlistItemData?.videoId;
+      return items[i]?.musicResponsiveListItemRenderer?.playlistItemData?.videoId === track &&
+        model(row)?.playlistItemData?.videoId === track && (other == null || other === track);
+    });
+}
+
 // A save from a different player tab can leave this document showing the
 // pre-click list. Until it catches up or reloads, don't repeat the edit.
 const unsettled = Symbol.for('music-deck-bridge.playlist-edits');
 
+export function pendingEdits(id) {
+  const edits = window[unsettled];
+  return edits?.id === id ? edits.songs : undefined;
+}
+
 // A partial list proves only a lower bound. Require the same ordered rows
 // and distinct occurrence IDs so a redraw cannot look like a duplicate.
 function partialMembership(id, videoId, shelf, tracks, rendered) {
-  const edits = window[unsettled];
-  if (edits?.id === id && edits.songs.get(videoId)?.before === 'present') return 'unknown';
+  if (pendingEdits(id)?.get(videoId)?.before === 'present') return 'unknown';
   const data = model(shelf);
   if (data?.playlistId !== id || !Array.isArray(data.contents)) return 'unknown';
   const items = data.contents.filter(row => row?.musicResponsiveListItemRenderer);
@@ -290,153 +311,6 @@ export function expectPlaylistChange({ id, videoId, before, confirmedSave, remov
   if (location.pathname !== '/playlist' || new URLSearchParams(location.search).get('list') !== id) return;
   if (window[unsettled]?.id !== id) window[unsettled] = { id, songs: new Map() };
   window[unsettled].songs.set(videoId, { before, confirmedSave, removedEntry });
-}
-
-export function awaitingSavedRow({ id, videoId, covered }) {
-  const edits = window[unsettled];
-  const pending = edits?.id === id && edits.songs.get(videoId);
-  if (pending?.confirmedSave) return true;
-  // In a covered window even the notification can miss the receipt
-  // deadline. A pending Add and a mismatched count justify a fresh read
-  // on a later Remove press, never a successful receipt or an edit.
-  if (!covered || !document.hidden || pending?.before !== 'absent') return false;
-  const list = inspectShelf(id, videoId);
-  return list?.coverage === 'partial' && !list.hasContinuation && list.declaredTracks > list.trackRows &&
-    list.trackRows === list.modelTracks && list.currentTrackMatches === 0 && list.modelTrackMatches === 0;
-}
-
-function membershipStatus(id, videoId, count) {
-  const status = count === 0 ? 'absent' : count === 1 ? 'present' : 'duplicate';
-  const edits = window[unsettled];
-  if (edits?.id === id) {
-    if (edits.songs.get(videoId)?.before === status) return 'unknown';
-    edits.songs.delete(videoId);
-  }
-  return status;
-}
-
-export function inspectToggle(id, videoId, backdrop, recoverEdit) {
-  const lists = new URLSearchParams(location.search).getAll('list');
-  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return 'unknown';
-  const edits = window[unsettled];
-  const pending = edits?.id === id ? edits.songs.get(videoId) : undefined;
-  const { shelf, stale, staleCount } = inspectAfterRemoval(id, videoId, pending?.removedEntry, backdrop);
-  // A hidden list can retain a removed row or just its header count.
-  // Only the initial inspection of a separate tab may request a fresh read.
-  if (recoverEdit && pending?.removedEntry && (stale || staleCount)) return recoverEdit();
-  if (shelf?.coverage !== 'aligned') return shelf?.partialStatus ?? 'unknown';
-  const status = membershipStatus(id, videoId, shelf.currentTrackMatches);
-  if (recoverEdit && status === 'unknown' && !shelf.currentTrackMatches && pending?.confirmedSave) {
-    return recoverEdit();
-  }
-  return status;
-}
-
-// Only the exact occurrence Music confirmed removing can be stale.
-// A replacement or second copy of the same song must still prevent a save.
-export function inspectAfterRemoval(id, videoId, removed, backdrop) {
-  let stale = false;
-  const checkEntry = ({ shelf, rendered, tracks, counts }) => {
-    if (counts.get(videoId) !== 1) return;
-    const i = tracks.indexOf(videoId);
-    const item = model(shelf).contents[i].musicResponsiveListItemRenderer.playlistItemData;
-    stale = item.playlistSetVideoId === removed && model(rendered[i])?.playlistItemData?.playlistSetVideoId === removed;
-  };
-  const shelf = inspectShelf(id, videoId, removed ? checkEntry : undefined, backdrop);
-  const staleCount = shelf?.coverage === 'partial' && !shelf.hasContinuation &&
-    shelf.declaredTracks === shelf.trackRows + 1 && shelf.modelTracks === shelf.trackRows &&
-    shelf.currentTrackMatches === 0 && shelf.modelTrackMatches === 0;
-  return { shelf, stale, staleCount };
-}
-
-// A single positive match is enough to skip an Add, even in a long
-// playlist. Never infer absence or authorize removal from partial rows.
-export function containsTrack(id, videoId, backdrop) {
-  const lists = new URLSearchParams(location.search).getAll('list');
-  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return false;
-  const edits = window[unsettled];
-  const pending = edits?.id === id && edits.songs.get(videoId);
-  const { shelf, stale } = inspectAfterRemoval(id, videoId, pending?.removedEntry, backdrop);
-  if (stale) return false;
-  if (shelf?.currentTrackMatches > 0 || shelf?.modelTrackMatches > 0) {
-    if (pending?.before === 'absent' && shelf.coverage === 'aligned') edits.songs.delete(videoId);
-    return true;
-  }
-  // Only a confirmed save can suppress an ordinary Add on stale rows.
-  // A dispatched but unconfirmed click still leaves membership unknown.
-  return pending?.confirmedSave === true;
-}
-
-// Each playlist document keeps at most one verified index. It is only a
-// display hint. Neither a save nor a removal uses it to authorize a click.
-const membership = Symbol.for('music-deck-bridge.playlist-membership');
-const indexLifetime = 30000;
-
-// Only the extension's read-only popup worker receives the bounded ID list.
-// A partial shelf or pending edit cannot establish absence for another song.
-export function popupMembership({ id, videoId }) {
-  const lists = new URLSearchParams(location.search).getAll('list');
-  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return;
-  let status = 'unknown', snapshot;
-  const result = inspectShelf(id, videoId, ({ counts, tracks }) => {
-    status = membershipStatus(id, videoId, counts.get(videoId) || 0);
-    const pending = window[unsettled];
-    if (pending?.id !== id || !pending.songs.size) snapshot = tracks;
-  });
-  if (result?.coverage === 'partial') {
-    return { status: result.partialStatus ?? 'unknown', partial: true,
-      trackRows: result.trackRows, modelTracks: result.modelTracks };
-  }
-  return { status, tracks: snapshot };
-}
-
-export function inspectMembership({ id, videoId, revision }) {
-  const lists = new URLSearchParams(location.search).getAll('list');
-  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id ||
-      !/^PL[\w-]{1,178}$/.test(id) || !/^[\w-]{11}$/.test(videoId) || !revision) return 'unknown';
-  const cached = window[membership];
-  if (cached && cached.id === id && cached.revision === revision && cached.valid()) {
-    return cached.lookup(videoId);
-  }
-  cached?.clear();
-  let status = 'unknown';
-  const result = inspectShelf(id, videoId, ({ shelf, tracks, counts, rendered }) => {
-    const started = ticks();
-    const lookup = video => membershipStatus(id, video, counts.get(video) || 0);
-    status = lookup(videoId);
-    if (!tracks.length) return; // Recheck the empty state on every read.
-    const valid = () => {
-      const data = model(shelf);
-      const items = data?.contents;
-      const shelves = visible(document, 'ytmusic-playlist-shelf-renderer');
-      // Polymer can update item data before replacing the rendered rows.
-      return ticks() - started < indexLifetime && !observer.takeRecords().length &&
-        shelves.length === 1 && shelves[0] === shelf && data?.playlistId === id &&
-        (!shelf.data?.playlistId || shelf.data.playlistId === id) &&
-        declaredTrackCount() === tracks.length && Array.isArray(items) && items.length === tracks.length &&
-        !continuation(shelf, data, items) && tracks.every((track, i) => {
-          const row = rendered[i];
-          const other = row.data?.playlistItemData?.videoId;
-          return items[i]?.musicResponsiveListItemRenderer?.playlistItemData?.videoId === track &&
-            model(row)?.playlistItemData?.videoId === track && (other == null || other === track);
-        });
-    };
-    const clear = () => {
-      observer.disconnect();
-      clearTimeout(timer);
-      window.removeEventListener('pagehide', clear);
-      document.removeEventListener('yt-navigate-start', clear);
-      if (window[membership]?.clear === clear) delete window[membership];
-    };
-    const observer = new MutationObserver(clear);
-    observer.observe(shelf, { subtree: true, childList: true, attributes: true,
-      attributeFilter: ['href', 'hidden', 'aria-hidden', 'inert', 'class', 'style'] });
-    const timer = setTimeout(clear, indexLifetime);
-    window.addEventListener('pagehide', clear);
-    document.addEventListener('yt-navigate-start', clear);
-    window[membership] = { id, revision, valid, lookup, clear };
-  });
-  return result?.partialStatus ?? status;
 }
 
 export function inspectPlaylist(scope, state) {
