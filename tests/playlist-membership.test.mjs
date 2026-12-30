@@ -224,7 +224,11 @@ test('a checked Add key still saves, gives temporary feedback and forgets it on 
   t.mock.timers.tick(1999);
   assert.equal(h.paint().a, 'exists');
   t.mock.timers.tick(1);
-  assert.equal(h.paint().a, 'working');
+  assert.equal(h.paint().a, 'saved');
+  assert.equal(h.calls.length, 2);
+  h.advance(30000);
+  assert.equal(h.paint().a, 'saved');
+  assert.equal(h.calls[2].mode, 'membership');
   h.send('a', 'keyDown');
   assert.equal(h.calls[3].mode, 'save');
   await h.calls[2].finish('absent');
@@ -234,6 +238,39 @@ test('a checked Add key still saves, gives temporary feedback and forgets it on 
   assert.equal(h.paint().a, 'working');
   await h.calls[4].finish('absent');
   assert.equal(h.paint().a, 'key');
+});
+
+test('already listed updates matching keys and a read-only toggle keeps the last icon after feedback', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };
+  h.show('add', preset.id, false);
+  h.show('auto', preset.id);
+  h.send('toggle', 'willAppear', { settings: { playlistToggle: true, playlistDestination: preset } });
+  h.paint();
+  await h.calls[0].finish('absent');
+  h.send('add', 'keyDown');
+  await h.calls[1].finish('exists');
+  assert.deepEqual(h.paint(), { add: 'exists', auto: 'saved', toggle: 'saved' });
+  t.mock.timers.tick(2000);
+  for (const [expected, icon] of [['present', 'saved'], ['absent', 'key']]) {
+    h.send('toggle', 'keyDown');
+    assert.equal(h.calls.at(-1).expected, expected);
+    assert.equal(h.paint().auto, icon);
+    await h.calls.at(-1).finish('unknown');
+    assert.deepEqual(h.paint(), { add: 'key', auto: icon, toggle: 'requested' });
+    t.mock.timers.tick(2000);
+    assert.deepEqual(h.paint(), { add: 'key', auto: icon, toggle: icon });
+    h.advance(30000);
+    h.paint();
+    assert.equal(h.calls.at(-1).mode, 'membership');
+    await h.calls.at(-1).finish('unknown');
+    assert.equal(h.paint().toggle, icon);
+    h.send('toggle', 'keyDown');
+    assert.equal(h.calls.at(-1).expected, expected);
+    await h.calls.at(-1).finish(expected === 'present' ? 'absent' : 'present');
+    h.paint();
+  }
 });
 
 test('ordinary edits synchronize sibling keys only for the same list and live song', async t => {

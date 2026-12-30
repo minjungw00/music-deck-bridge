@@ -35,7 +35,8 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     const target = editing && selected ? membershipTarget(current(), selected) : undefined;
     const expected = toggle && displayedMembership(item, target);
     const playlist = playlistRequest(mode, selected, item.settings, expected);
-    if (editing) monitor.invalidate(selected);
+    // A toggle inspects first and can finish without sending an edit.
+    if (editing && !toggle) monitor.invalidate(selected);
     clearFeedback(item);
     item.playlistFeedbackTarget = target;
     item.playlistBusy = true;
@@ -45,15 +46,18 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     const ok = playlist ? await commands.request('playlist', 0,
       { action: item, playlist, onPlaylist: result => { status = displayStatus(result); } }) : false;
     item.playlistBusy = false;
-    if (displayed.get(context) !== item) return;
     const sameTrack = !editing || target === membershipTarget(current(), selected);
+    if (toggle && sameTrack && commands === current().commands) {
+      monitor.invalidate(selected, ok && status === 'unknown' ? target : undefined);
+    }
+    if (displayed.get(context) !== item) return;
     if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected) ||
         (automatic(item) && !sameTrack)) {
       clearFeedback(item);
       onChange();
       return;
     }
-    if (ok && target && sameTrack && (toggle || status === 'saved' || status === 'removed')) {
+    if (ok && target && sameTrack && status !== 'unknown') {
       monitor.applyResult(target, selected, status, item);
       if (playlistPolicy.definiteMembership(status)) {
         // A mismatch refreshed the key without editing the list.

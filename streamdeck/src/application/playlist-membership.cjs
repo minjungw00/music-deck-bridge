@@ -41,8 +41,11 @@ function displayStatus(result) {
 function createPlaylistMonitor({ displayed, current, onChange, now }) {
   const records = new Map();
 
-  function invalidate(preset) {
+  function invalidate(preset, keepObservationFor) {
     for (const [target, record] of records) {
+      // With no prior observation, retry after feedback (the press may
+      // just have opened a managed tab). Never restore a retired record.
+      if (target === keepObservationFor && playlistPolicy.observedMembership(record.status)) continue;
       if (!preset || sameDestination(record, preset)) records.delete(target);
     }
     for (const item of displayed.values()) {
