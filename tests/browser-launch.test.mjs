@@ -279,6 +279,7 @@ test('modern browser routing avoids per-tab HTTP polls, with fallback for older 
     requests.length = 0;
     const result = await h.send({ type: 'listen' }, { tab: { id: 7 }, url: 'https://music.youtube.com/' });
     assert.equal(result.paired, true);
+    assert.equal(result.browserCommands === true, !legacy);
     assert.equal(requests.some(url => url.endsWith('/listen')), legacy);
   }
 });

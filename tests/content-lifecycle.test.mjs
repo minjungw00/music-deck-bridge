@@ -4,7 +4,7 @@ import { loadContent } from './helpers/content.mjs';
 
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
-function harness({ observe = true } = {}) {
+function harness({ observe = true, reply = type => type === 'listen' ? new Promise(() => {}) : { paired: true, commands: [] } } = {}) {
   const events = new EventTarget(), document = new EventTarget();
   const intervals = new Map(), timeouts = new Map(), snapshots = [], observers = [];
   const createBar = () => ({ querySelector: () => null, querySelectorAll: () => [] });
@@ -17,9 +17,9 @@ function harness({ observe = true } = {}) {
     addEventListener: events.addEventListener.bind(events),
     chrome: { runtime: { id: 'fixture-extension', onMessage: { addListener() {} },
       sendMessage(message) {
-        if (message.type === 'listen') { listens++; return new Promise(() => {}); }
+        if (message.type === 'listen') { listens++; return Promise.resolve(reply('listen')); }
         assert.equal(message.type, 'sync'); snapshots.push(message.state);
-        return Promise.resolve({ paired: true, commands: [] });
+        return Promise.resolve(reply('sync'));
       } } },
     setInterval(run) { const id = ++nextId; intervals.set(id, run); return id; },
     clearInterval: id => intervals.delete(id),
@@ -74,6 +74,24 @@ test('each cached-page restoration restarts DOM observation and cancels suspende
     h.mutate(); await h.runTimeouts();
     assert.equal(h.snapshots.length, before + 2, 'DOM changes must still trigger a sync');
   }
+  h.event('pagehide');
+});
+
+test('a confirmed browser channel parks tab polls and a later legacy sync resumes exactly one', async () => {
+  let modern = true;
+  const h = harness({ reply(type) {
+    if (!modern && type === 'listen') return new Promise(() => {});
+    return { paired: true, commands: [], idle: true, browserCommands: modern };
+  } });
+  const tick = async () => { for (const run of h.intervals.values()) run(); await flush(); };
+  await flush();
+  await h.runTimeouts();
+  await tick();
+  assert.equal(h.listens, 1);
+  modern = false;
+  await tick();
+  await tick();
+  assert.equal(h.listens, 2);
   h.event('pagehide');
 });
 

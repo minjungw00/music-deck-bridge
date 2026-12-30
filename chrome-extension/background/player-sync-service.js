@@ -61,6 +61,7 @@
       // The modern browser channel carries every input. Keeping a separate
       // long poll per tab can exhaust Chrome's per-origin HTTP connection pool.
       // A 404 from older plugins enables the legacy tab channel instead.
+      if (browserChannel.available === true) return { ...pairedIdle, browserCommands: true };
       if (client.blocked() || browserChannel.available !== false) return pairedIdle;
       return contentReply(await post('/listen', { token, clientId: tabId }, 15500));
     }
@@ -157,10 +158,11 @@
       }
       return result;
     }
-    // Only commands and idleness cross back into the content script.
+    // Advertise the browser route only after a successful browser poll.
     function contentReply(result) {
       void browserChannel.start();
-      return { paired: true, commands: result.commands || [], idle: result.idle === true };
+      return { paired: true, commands: result.commands || [], idle: result.idle === true,
+        ...(browserChannel.available === true && { browserCommands: true }) };
     }
     function retire(tab) {
       return tab.retiring ??= (async () => {

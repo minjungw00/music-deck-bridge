@@ -78,6 +78,7 @@
       return true;
     });
     let listenerGeneration = 0;
+    let parked = false;
     let inFlight = false;
     let resync = false;
     let syncTimer = null;
@@ -94,6 +95,9 @@
         const state = current();
         submittedTrack = selection(state);
         const result = await chrome.runtime.sendMessage({ type: 'sync', state });
+        // The regular heartbeat detects a replacement worker or an older
+        // plugin. A running legacy poll is never duplicated or cancelled.
+        if (active && parked && !result?.browserCommands) void listen();
         if (active && result?.paired && Array.isArray(result.commands)) {
           for (const c of result.commands) void command(c).catch(() => {});
         }
@@ -115,6 +119,7 @@
     // Independent one-shot long-poll. A command wakes this immediately instead
     // of waiting for the next periodic metadata update.
     async function listen() {
+      parked = false;
       const generation = ++listenerGeneration;
       while (active && generation === listenerGeneration) {
         try {
@@ -122,6 +127,7 @@
           if (!active || generation !== listenerGeneration) return;
           if (response?.paired && Array.isArray(response.commands)) {
             for (const c of response.commands) void command(c).catch(() => {});
+            if (response.browserCommands === true) { parked = true; return; }
             if (response.commands.length) continue;
             if (response.idle) await new Promise(resolve => setTimeout(resolve, 300));
           } else if (!response?.paired) {
