@@ -145,7 +145,7 @@
     }
     /* Keep the native range in the Tab order even when folded. */
     #volumeSlider {
-      position: absolute; left: 50px; width: 68px; height: 44px; margin: 0; padding: 0; border: 0;
+      position: absolute; left: 50px; width: 68px; height: 44px; margin: 0; padding: 0 0 0 4px; border: 0;
       accent-color: var(--accent); cursor: pointer; clip-path: inset(0 100% 0 0); opacity: 0; pointer-events: none;
     }
     .volume-controls[data-open] #volumeSlider { clip-path: inset(0); opacity: 1; pointer-events: auto; }
@@ -166,16 +166,17 @@
         --fill: var(--accent);
         /* The thumb center travels between the two inset endpoints. */
         --thumb: 14px;
+        --track-height: 4px;
         --stop: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--level, 0));
         --track: linear-gradient(to right, var(--fill) var(--stop), #efefef var(--stop));
       }
       #volumeSlider:enabled:active { --fill: color-mix(in srgb, var(--accent) 72%, white); }
-      #volumeSlider::-webkit-slider-runnable-track { height: 6px; border-radius: 4px; background: var(--track); }
+      #volumeSlider::-webkit-slider-runnable-track { height: var(--track-height); border-radius: 4px; background: var(--track); }
       #volumeSlider::-webkit-slider-thumb {
-        appearance: none; width: var(--thumb); height: var(--thumb); margin-top: -4px;
+        appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc((var(--track-height) - var(--thumb)) / 2);
         border-radius: 50%; background: var(--fill);
       }
-      #volumeSlider::-moz-range-track { height: 6px; border-radius: 4px; background: var(--track); }
+      #volumeSlider::-moz-range-track { height: var(--track-height); border-radius: 4px; background: var(--track); }
       #volumeSlider::-moz-range-thumb {
         width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--fill);
       }
