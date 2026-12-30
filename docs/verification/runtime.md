@@ -6,6 +6,7 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Background work](#background-work-during-playback) | With 20 style changes per second, an eight-second sample went from 99 syncs to 10. Unchanged rows in a partial playlist needed two full scans instead of five. | Local Chromium fixtures and simulated players. |
 | [Waiting Deck inputs](#contact-deadline-during-command-recovery) | On `2fa2395`, crossing the contact deadline during a session read preserved one waiting Toggle without replaying the previous input. | Simulated clock and local bridge tests. No Windows installation change. |
 | [Playlist synchronization](#playlist-synchronization-and-extension-popup) | On `3b343ac`, closing and reopening the toolbar resumed checks after a delayed save or removal. Each edit was sent once. | Local Chromium with simulated Music and Deck inputs. A separate SDK fixture checked the pending icon and read-only request. |
 | [Extension popup](#playlist-synchronization-and-extension-popup) | On `0bc8dbb`, the slider opened beside Mute without moving Like, Dislike, Playlists or the playlist rows. The speaker showed the percentage during adjustment. | Chromium toolbar and local sample players. All three Windows installations matched the packages. Edge reload unconfirmed. |
@@ -56,6 +57,23 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 | [Repeat and Shuffle from closed Chrome](#repeat-and-shuffle-after-chrome-exits) and [mixed versions](#november-27-windows-mixed-version-upgrade) | Chromium applied each queued control once after restart. Both plugin/extension upgrade orders retained pairing and the port. | Separate tests with a local player model, including an isolated native Windows run for mixed versions. |
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
+
+### Background work during playback
+
+**December 31, 1.5.0-dev.** Compared `527eece` with the optimization series through `ce761df` using isolated Chromium, a local bridge and simulated Music pages. Counts are sample observations. They do not measure total CPU, battery use or performance on signed-in accounts.
+
+| Scenario | Before | After |
+| --- | ---: | ---: |
+| One tab, eight seconds, 0 / 4 / 20 player-bar style changes per second, sync messages | 10 / 42 / 99 | 10 / 10 / 10 |
+| Three tabs, eight seconds after browser channel confirmation, tab-to-worker listen messages | 80 | 0 |
+| Three tabs, six seconds with the toolbar open, additional MAIN player reads beyond sync | 18 | 3 |
+| 3,000 rows displayed, 3,001 declared, full passes before reporting a match | 5 | 2 |
+| Same rows, unrecognized total, full passes before reporting unknown | 21 | 7 |
+| 30 volume steps spaced 100 ms apart after the initial save, storage calls including final flush | 30 | 4 |
+
+An idle browser still polled per tab until its first browser-level reply. Neither build made legacy HTTP polls in that sample. The unrecognized total still took about six seconds. Lightweight probes continued during that wait. A count alone never established membership. The volume comparison used a simulated clock and counted writes of the track record with embedded artwork. Live changes remained immediate.
+
+The browser counts above repeated on `ce761df`. Static checks, 829 Node tests, 16 Python tests, 229 Chromium suite cases, a separate Chromium large-list case and nine focused Firefox cases passed. Firefox package validation and development checksums passed. The changed runtime files in both extension packages and the plugin bundle matched the tested files. No Windows installation or account was changed.
 
 ### Contact deadline during command recovery
 
