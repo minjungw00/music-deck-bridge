@@ -32,14 +32,15 @@
     }
     // Use the existing player heartbeat as a change hint. Only a single,
     // already loaded destination may supply evidence for the selected song.
-    async function inspectChange(tab, tabId, id, shape, watch) {
+    async function inspectChange(tab, tabId, page, id, shape, watch) {
       if (!id || !shape || !watch) { tab.shape = undefined; return; }
-      const signature = JSON.stringify([id, watch.playerId, watch.trackEpoch, shape]);
+      // Reloading a list can replace a song without changing its length.
+      const signature = JSON.stringify([page, id, watch.playerId, watch.trackEpoch, shape]);
       if (tab.shape === signature || tab.inspecting) return;
       tab.inspecting = true;
       try {
         const status = await readOpenList(tabId, id, watch.videoId);
-        if (!status || tab.closed || selected?.watch?.token !== watch.token ||
+        if (!status || tab.closed || tab.latest?.page !== page || selected?.watch?.token !== watch.token ||
             selected.watch.trackEpoch !== watch.trackEpoch) return;
         tab.shape = signature;
         publishMembership({ ...watch, id, status });
@@ -135,7 +136,7 @@
         } catch { /* A tab can close between the two reads. */ }
         foreground = await readingForeground;
         if (tab.latest !== input) return pairedIdle;
-        void inspectChange(tab, source.id, list, observation?.playlistShape, watch).catch(() => {});
+        void inspectChange(tab, source.id, input.page, list, observation?.playlistShape, watch).catch(() => {});
         const merged = await identities.observe(source.id, input.page, state, input.revision, observation);
         if (tab.latest !== input) return pairedIdle;
         state = tab.closed && (!merged || merged.displayOnly) ? input.pendingDisplay : merged;

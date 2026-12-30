@@ -1967,6 +1967,13 @@ test('opted-in playlist key opens only on press, restores once, and refreshes on
   await send('keyDown');
   await ack('unknown');
   const list = await until(() => browser.pages().find(page => page.url() === url), 'new list tab');
+  const expectPresent = async () => {
+    await list.evaluate(() => document.dispatchEvent(new Event('yt-navigate-finish')));
+    await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'present')),
+      'fresh membership from the loaded list');
+    await source.waitForTimeout(220);
+    assert.deepEqual(await list.evaluate(() => operations), []);
+  };
   const setup = async () => {
     await list.waitForFunction(() => ready && cued);
     await list.evaluate(installPlaylistControls);
@@ -1977,7 +1984,7 @@ test('opted-in playlist key opens only on press, restores once, and refreshes on
     });
   };
   await setup();
-  await ack('present');
+  await expectPresent();
   await worker.evaluate(() => {
     const get = chrome.windows.get.bind(chrome.windows);
     const update = chrome.windows.update.bind(chrome.windows);
@@ -2008,12 +2015,14 @@ test('opted-in playlist key opens only on press, restores once, and refreshes on
     shelf.data.contents = [{ musicResponsiveListItemRenderer: item }];
   });
   await ack('absent');
+  await worker.evaluate(() => { playlistUpdates.length = 0; });
   await list.reload();
   await setup();
   await list.bringToFront();
   await source.bringToFront();
-  await send('keyDown');
-  await ack('present');
+  // The reloaded document has the same length but now contains this song.
+  // Its observation must repaint the key before the only removal press.
+  await expectPresent();
   await send('keyDown');
   await ack('removed');
   assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
