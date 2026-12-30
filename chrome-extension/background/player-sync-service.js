@@ -1,59 +1,19 @@
 'use strict';
 (function (root) {
-  const { playlistPolicy } = root.MusicDeckCommandPolicy;
-  function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer, temporarySelection, readOpenList }) {
+  function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer, playlistSync,
+    temporarySelection, readOpenList }) {
     const identities = lastPlayer?.identities ?? root.MusicDeckTrackMemory.create(chrome.scripting, chrome.tabs, chrome.storage?.session);
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
     const removedTabs = new Set(), tabs = new Map(), closing = new Set(), unacknowledged = new Set();
     const popups = new Set();
-    // Only the selected, paired player receives visible Deck destinations.
-    // Keep these in the worker, never in the content-script reply.
-    let selected;
-    function publishMembership({ playerId, trackEpoch, videoId, id, status }) {
-      const tab = tabs.get(Number(playerId));
-      const watch = tab?.watch;
-      if (!watch || selected !== tab || tab.closed || !watch.ids.has(id) || watch.trackEpoch !== trackEpoch ||
-          watch.videoId !== videoId || !playlistPolicy.observedMembership(status)) return;
-      const { token, pageId } = watch;
-      const issued = performance.now();
-      // Preserve observation order without delaying the popup or retrying an edit.
-      tab.updates = (tab.updates || Promise.resolve()).then(async () => {
-        if (await pairedToken() !== token || tab.closed || client.blocked() || selected !== tab ||
-            tab.watch?.pageId !== pageId || tab.watch?.trackEpoch !== trackEpoch || tab.watch.videoId !== videoId ||
-            !tab.watch.ids.has(id) || performance.now() - issued > 2000) return;
-        await post('/playlist-membership', { token, clientId: String(playerId), pageId, trackEpoch, videoId, id, status }, 1200);
-      }).catch(() => {});
-    }
-    function watchedList(url, token) {
-      if (!readOpenList || !url || !token || selected?.watch?.token !== token) return;
-      const location = new URL(url);
-      const ids = location.searchParams.getAll('list');
-      if (location.pathname === '/playlist' && ids.length === 1 && selected.watch.ids.has(ids[0])) return ids[0];
-    }
-    // Use the existing player heartbeat as a change hint. Only a single,
-    // already loaded destination may supply evidence for the selected song.
-    async function inspectChange(tab, tabId, page, id, shape, watch) {
-      if (!id || !shape || !watch) { tab.shape = undefined; return; }
-      // Reloading a list can replace a song without changing its length.
-      const signature = JSON.stringify([page, id, watch.playerId, watch.trackEpoch, shape]);
-      if (tab.shape === signature || tab.inspecting) return;
-      tab.inspecting = true;
-      try {
-        const status = await readOpenList(tabId, id, watch.videoId);
-        if (!status || tab.closed || tab.latest?.page !== page || selected?.watch?.token !== watch.token ||
-            selected.watch.trackEpoch !== watch.trackEpoch) return;
-        tab.shape = signature;
-        publishMembership({ ...watch, id, status });
-      } finally { tab.inspecting = false; }
-    }
     chrome.runtime?.onConnect?.addListener(port => {
       if (port.name !== 'player-updates' || port.sender?.tab ||
           port.sender?.url !== chrome.runtime.getURL('popup.html')) return;
       popups.add(port);
       port.onDisconnect.addListener(() => popups.delete(port));
     });
-    function notifyControlChange(tab, id, state) {
+    function notifyControlChange(tab, state) {
       if (!popups.size) { tab.controls = undefined; return; }
       // Ignore heartbeat and progress updates. Only the plugin can choose
       // the active player, so send a refresh hint, never a player snapshot.
@@ -61,7 +21,7 @@
       if (tab.controls === controls) return;
       tab.controls = controls;
       for (const port of popups) {
-        try { port.postMessage(id); }
+        try { port.postMessage(tab.id); }
         catch { popups.delete(port); }
       }
     }
@@ -74,7 +34,7 @@
       if (type === 'listen') return listen(source.id);
       let tab = tabs.get(source.id);
       if (!tab) {
-        tab = { pending: new Set(), latest: null, publication: null, closed: false };
+        tab = { id: source.id, pending: new Set(), latest: null, publication: null, closed: false };
         tabs.set(source.id, tab);
       }
       const page = sender.documentId ?? state?.pageId;
@@ -102,7 +62,7 @@
       // long poll per tab can exhaust Chrome's per-origin HTTP connection pool.
       // A 404 from older plugins enables the legacy tab channel instead.
       if (client.blocked() || browserChannel.available !== false) return pairedIdle;
-      return forward('/listen', { token, clientId: tabId }, 15500);
+      return contentReply(await post('/listen', { token, clientId: tabId }, 15500));
     }
     async function readForeground() {
       if (!chrome.tabs?.query) return undefined;
@@ -126,8 +86,7 @@
       let foreground;
       if (frameId === 0 && (bridge || state?.title)) {
         const readingForeground = readForeground();
-        const watch = selected?.watch;
-        const list = bridge && watchedList(source.url, token);
+        const list = bridge && readOpenList && playlistSync.watchedList(source.url, token);
         let observation;
         try {
           const [result] = await chrome.scripting.executeScript({ target: { tabId: source.id, frameIds: [0] },
@@ -137,7 +96,7 @@
         } catch { /* A tab can close between the two reads. */ }
         foreground = await readingForeground;
         if (tab.latest !== input) return pairedIdle;
-        void inspectChange(tab, source.id, input.page, list, observation?.playlistShape, watch).catch(() => {});
+        void playlistSync.inspect(tab, list, observation?.playlistShape, readOpenList).catch(() => {});
         const merged = await identities.observe(source.id, input.page, state, input.revision, observation);
         if (tab.latest !== input) return pairedIdle;
         state = tab.closed && (!merged || merged.displayOnly) ? input.pendingDisplay : merged;
@@ -167,18 +126,13 @@
           if (tab.latest !== input || tab.retiring || client.blocked()) return inactive;
         }
         const snapshot = { state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) };
-        tab.inFlight = forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
-          playlistUpdates: true, ...snapshot }, undefined, result => {
-          if (result.selected) selected = tab;
-          else if (selected === tab) selected = undefined;
-          tab.watch = result.selected && Array.isArray(result.playlistKeys) && state.trackEpoch && {
-            token, playerId: source.id, pageId: state.pageId, trackEpoch: state.trackEpoch,
-            videoId: root.MusicDeckTrackIdentity.restorableTrackId(state), ids: new Set(result.playlistKeys),
-          };
-        });
+        tab.inFlight = publish('/sync', { token, clientId: tab.id, browserCommands: browserChannel.available !== false,
+          playlistUpdates: true, ...snapshot });
         try {
-          const result = await tab.inFlight;
-          if (!tab.closed) notifyControlChange(tab, source.id, state);
+          const reply = await tab.inFlight;
+          playlistSync.select(tab, token, state, reply);
+          const result = contentReply(reply);
+          if (!tab.closed) notifyControlChange(tab, state);
           return result;
         }
         catch (error) {
@@ -203,9 +157,8 @@
       }
       return result;
     }
-    async function forward(route, body, timeout, observe) {
-      const result = route === '/sync' ? await publish(route, body, timeout) : await post(route, body, timeout);
-      observe?.(result);
+    // Only commands and idleness cross back into the content script.
+    function contentReply(result) {
       void browserChannel.start();
       return { paired: true, commands: result.commands || [], idle: result.idle === true };
     }
@@ -239,9 +192,8 @@
         removedTabs.delete(oldest);
         unacknowledged.delete(oldest);
       }
-      const tab = tabs.get(tabId) ?? { pending: [] };
-      if (selected === tab) selected = undefined;
-      tab.id = tabId;
+      const tab = tabs.get(tabId) ?? { id: tabId, pending: [] };
+      playlistSync.release(tab);
       tab.closed = true;
       tab.finishClose = lastPlayer?.remove(tabId, tab.latest?.pendingDisplay);
       closing.add(tab);
@@ -252,7 +204,7 @@
         await retire(tab);
       })().catch(() => {});
     }
-    return { synchronize, onRemoved, publishMembership };
+    return { synchronize, onRemoved };
   }
   root.MusicDeckPlayerSyncService = Object.freeze({ create: createPlayerSyncService });
 })(globalThis);

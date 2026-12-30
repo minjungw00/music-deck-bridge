@@ -2,7 +2,7 @@
 // Classic MV3 composition root. The modules expose factories without starting work on import.
 if (typeof importScripts === 'function') importScripts('protocol.js', 'artwork-policy.js', 'command-policy.js', 'track-identity.js', 'player-priority.js', 'player-fields.js',
   'background/bridge-client.js', 'background/command-diagnostics.js', 'background/tab-commands.js',
-  'background/playlist-tabs.js', 'background/popup-membership.js', 'background/playlist-commands.js', 'background/browser-channel.js',
+  'background/playlist-sync.js', 'background/playlist-tabs.js', 'background/popup-membership.js', 'background/playlist-commands.js', 'background/browser-channel.js',
   'background/track-memory.js', 'background/page-controls.js', 'background/last-player.js', 'background/local-player.js', 'background/management-service.js',
   'background/player-sync-service.js', 'background/message-router.js');
 
@@ -15,7 +15,8 @@ const contentScripts = extensionApi.runtime.getManifest().content_scripts[0].js;
 const lastPlayer = MusicDeckLastPlayer.create({ storage: privateStorage || extensionApi.storage.local,
   scripting: extensionApi.scripting, tabs: extensionApi.tabs, session: extensionApi.storage.session,
   ready: bridgeClient.storageReady });
-const playlistCommands = MusicDeckPlaylistCommands.create(extensionApi, update => players.publishMembership(update));
+const playlistSync = MusicDeckPlaylistSync.create(bridgeClient);
+const playlistCommands = MusicDeckPlaylistCommands.create(extensionApi, playlistSync.publish);
 const tabCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts, lastPlayer,
   runPlaylist: playlistCommands.execute, blocked: bridgeClient.blocked });
 const browserChannel = MusicDeckBrowserChannel.create({ chrome: extensionApi, client: bridgeClient, tabCommands });
@@ -27,7 +28,8 @@ const management = MusicDeckManagementService.create({ client: bridgeClient, bro
   hasMusicAccess: () => MusicDeckTabCommands.hasMusicAccess(extensionApi),
   translate: key => extensionApi.i18n?.getMessage?.(key) || '' });
 const players = MusicDeckPlayerSyncService.create({ chrome: extensionApi, client: bridgeClient,
-  browserChannel, pageControls: MusicDeckPageControls, lastPlayer, temporarySelection: playlistCommands.temporarySelection,
+  browserChannel, pageControls: MusicDeckPageControls, lastPlayer, playlistSync,
+  temporarySelection: playlistCommands.temporarySelection,
   readOpenList: playlistCommands.readOpenList });
 const router = MusicDeckMessageRouter.create({ chrome: extensionApi, client: bridgeClient,
   pageControls: MusicDeckPageControls, management, players, localPlayer,

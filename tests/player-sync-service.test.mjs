@@ -26,10 +26,12 @@ function localCache(scripting) {
   return { cache: open(), restart: open };
 }
 
-function harness({ runtime, page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
-  const context = vm.createContext({ performance, MusicDeckCommandPolicy: commandPolicy,
+function harness({ runtime, page = {}, lastPlayer, observe = async () => [], readOpenList, paired = true } = {}) {
+  const context = vm.createContext({ URL, performance, MusicDeckCommandPolicy: commandPolicy,
     MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerFields: playerFields });
-  vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
+  for (const name of ['playlist-sync', 'player-sync-service']) {
+    vm.runInContext(readFileSync(new URL('../chrome-extension/background/' + name + '.js', import.meta.url), 'utf8'), context);
+  }
   const requests = [], applied = [], closures = [], updates = [];
   let token = paired ? 'fixture-token' : null;
   // Wait for publication itself, including asynchronous page guard writes.
@@ -48,30 +50,31 @@ function harness({ runtime, page = {}, lastPlayer, observe = async () => [], pai
     return [{ result }];
   } };
   lastPlayer ??= localCache(scripting).cache;
+  const client = { pairedToken: async () => token, blocked: () => false,
+    post(route, body) {
+      if (route === '/sync') {
+        assert.equal(body.browserCommands, true);
+        const pending = deferred();
+        requests.push(pending);
+        nextPublication.resolve();
+        return pending.promise.then(reply => {
+          present = true; published = body.state; applied.push(body.state.title); return { commands: [], ...reply };
+        });
+      }
+      if (route === '/playlist-membership') { updates.push({ ...body }); return Promise.resolve({ ok: true }); }
+      assert.equal(route, '/player-closed');
+      closures.push(body);
+      present = false; applied.push('closed');
+      return Promise.resolve({ ok: true });
+    } };
+  const playlistSync = context.MusicDeckPlaylistSync.create(client);
   const players = context.MusicDeckPlayerSyncService.create({
-    chrome: { scripting, runtime }, lastPlayer,
-    client: { pairedToken: async () => token, blocked: () => false,
-      post(route, body) {
-        if (route === '/sync') {
-          assert.equal(body.browserCommands, true);
-          const pending = deferred();
-          requests.push(pending);
-          nextPublication.resolve();
-          return pending.promise.then(reply => {
-            present = true; published = body.state; applied.push(body.state.title); return { commands: [], ...reply };
-          });
-        }
-        if (route === '/playlist-membership') { updates.push({ ...body }); return Promise.resolve({ ok: true }); }
-        assert.equal(route, '/player-closed');
-        closures.push(body);
-        present = false; applied.push('closed');
-        return Promise.resolve({ ok: true });
-      } },
+    chrome: { scripting, runtime }, lastPlayer, playlistSync, client, readOpenList,
     browserChannel: { start() {} }, pageControls: { playerPlayback() {} },
   });
-  return { players, requests, waitForPublication, applied, lastPlayer, closures, updates, pair(value) { token = value; },
+  return { players, playlistSync, requests, waitForPublication, applied, lastPlayer, closures, updates, pair(value) { token = value; },
     get published() { return published; }, get present() { return present; },
-    sync: (title, fields, id = 7) => players.synchronize('sync', { title, ...fields }, { tab: { id }, frameId: 0 }) };
+    sync: (title, fields, id = 7, url) => players.synchronize('sync', { title, ...fields }, { tab: { id, url }, frameId: 0 }) };
 }
 
 test('only paired visible keys get observations for the selected player, without exposing presets to the page', async () => {
@@ -83,7 +86,7 @@ test('only paired visible keys get observations for the selected player, without
   assert.equal((await sync).playlistKeys, undefined);
   const trackEpoch = h.published.trackEpoch;
   assert.ok(trackEpoch);
-  const send = fields => h.players.publishMembership({ playerId: '7', id: 'PL_first', videoId, trackEpoch, status: 'absent', ...fields });
+  const send = fields => h.playlistSync.publish({ playerId: '7', id: 'PL_first', videoId, trackEpoch, status: 'absent', ...fields });
   for (const other of [{ id: 'PL_second' }, { playerId: '8' }, { trackEpoch: 'old' }, { videoId: 'bbbbbbbbbbb' },
     { status: 'unknown' }, { status: 'requested' }]) send(other);
   send({});
@@ -93,6 +96,49 @@ test('only paired visible keys get observations for the selected player, without
   send({ status: 'present' });
   await flush();
   assert.equal(h.updates.length, 1);
+});
+
+test('open-list reads coalesce across heartbeats and discard an old document or a closed player', async () => {
+  const videoId = 'aaaaaaaaaaa', reads = [];
+  let shape = '1/1/1';
+  const h = harness({
+    observe: async ({ args: [request] }) => [{ result: { observedTrackId: videoId, observedTitle: 'Song',
+      ...(request.watchPlaylist && { playlistShape: shape }) } }],
+    readOpenList(tab, id, video) {
+      assert.deepEqual([tab, id, video], [8, 'PL_first', videoId]);
+      const read = deferred();
+      reads.push(read);
+      return read.promise;
+    },
+  });
+  async function heartbeat(tab, doc, list = 'PL_first') {
+    const sync = h.sync('Song', { pageId: doc.repeat(36), trackId: videoId, trackConfirmed: true }, tab,
+      tab === 8 ? 'https://music.youtube.com/playlist?list=' + list : undefined);
+    await h.waitForPublication();
+    h.requests.at(-1).resolve(tab === 7 ? { selected: true, playlistKeys: ['PL_first'] } : { selected: false });
+    await sync;
+  }
+  await heartbeat(7, 'a');
+  await heartbeat(8, 'b', 'PL_other');
+  await heartbeat(8, 'b', 'PL_first&list=PL_other');
+  assert.equal(reads.length, 0);
+  await heartbeat(8, 'b');
+  await heartbeat(8, 'c');
+  assert.equal(reads.length, 1);
+  reads[0].resolve('absent');
+  await flush();
+  assert.equal(h.updates.length, 0);
+  await heartbeat(8, 'c');
+  reads[1].resolve('present');
+  await flush();
+  await heartbeat(8, 'c');
+  assert.equal(reads.length, 2);
+  shape = '2/2/2';
+  await heartbeat(8, 'c');
+  h.players.onRemoved(7);
+  reads[2].resolve('duplicate');
+  await flush();
+  assert.deepEqual(h.updates.map(update => update.status), ['present']);
 });
 
 test('a mismatched MAIN observation publishes transport but never a song binding', async () => {
