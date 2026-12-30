@@ -57,6 +57,8 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 30 extension popup playlists
 
+**Local refactor checks, 1.4.2-dev.** On `f1cc918`, the shared policy accepted or rejected the same 4,500 combinations of playlist mode, expected state, result and partial-match flag as `6c13acd`. Static checks, 797 Node tests, 210 Chromium cases, 16 Python tests and the Firefox package check passed. The 26 focused Firefox cases passed after the player changes, before the popup scheduling and plugin changes. Windows installations and signed-in playlists were unchanged.
+
 **20:10–20:11 KST, 1.4.2-dev `2fd8f5c`.** Before the fix, holding the mouse button or Space while **?** changed to **+** sent a save request on release in the local Chromium toolbar. After the fix both inputs sent zero requests, including a 123 ms mouse press. A fresh press on **+** saved once. A playlist that initially stayed unresolved until a manual check showed the match automatically when the remaining rows arrived after 450 ms.
 
 On signed-in Windows, Chrome and temporary Firefox automatically showed test1 as present and test2 as absent. Tab counts returned to their starting values (Chrome 6 → 7 → 6, Firefox 18 → 19 → 18). Both players stayed paused at 0:19 and 0:06 respectively. No account edits were requested. All three extensions were reloaded and all 296 installed files matched the packages. Edge had no live player for this check.
