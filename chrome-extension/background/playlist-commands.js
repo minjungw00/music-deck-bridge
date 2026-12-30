@@ -23,7 +23,7 @@
     return status === 'found' ? { status: 'unknown', partialMatch: true } : { status };
   }
 
-  function create(chrome) {
+  function create(chrome, publishMembership) {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
 
@@ -261,8 +261,21 @@
     // edit behind an in-flight request or replay it after popup closure.
     let active = false;
     const previews = chrome.runtime?.onConnect && root.MusicDeckPopupMembership.create({
-      chrome, tabs, wait, busy: () => active,
+      chrome, tabs, wait, busy: () => active, publishMembership,
     });
+    function sharePopupResult(command, result) {
+      if (!publishMembership || !result) return;
+      const player = { playerId: command.preferredTabId, trackEpoch: command.trackEpoch,
+        videoId: normalizeTrackId(command.playerTrackId || command.playerKey) };
+      if (result.status === 'list') {
+        for (const row of result.options) {
+          if (row.membership) publishMembership({ ...player, id: row.id, status: row.membership });
+        }
+      } else if (playlistPolicy.edits(command.playlist.mode)) {
+        const status = result.partialMatch ? 'found' : playlistPolicy.membershipAfter(result.status);
+        publishMembership({ ...player, id: command.playlist.id, status });
+      }
+    }
     function handler(source) {
       return async (tab, command, diagnostic, execution) => {
         if (command.source !== source) return false;
@@ -271,7 +284,9 @@
         if (exclusive) active = true;
         try {
           if (exclusive && previews) await previews.pause(command.playlist);
-          return await dispatch(tab, command, diagnostic, execution);
+          const ok = await dispatch(tab, command, diagnostic, execution);
+          if (ok && source === 'popup') sharePopupResult(command, diagnostic.playlist);
+          return ok;
         } finally {
           if (exclusive) {
             active = false;
@@ -284,7 +299,12 @@
         }
       };
     }
-    return { execute: handler('deck'), executePopup: handler('popup'), temporarySelection: tabs.temporarySelection };
+    async function readOpenList(tabId, id, videoId) {
+      if (active) return;
+      const status = await tabs.readOpenList(tabId, id, videoId);
+      if (!active) return status;
+    }
+    return { execute: handler('deck'), executePopup: handler('popup'), temporarySelection: tabs.temporarySelection, readOpenList };
   }
   root.MusicDeckPlaylistCommands = Object.freeze({ create });
 })(globalThis);

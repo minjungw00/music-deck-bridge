@@ -58,6 +58,47 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     records.set(target, { id, browser, commands: current().commands, status, until: now() + REFRESH_MS });
   }
 
+  function destinations() {
+    const runtime = current();
+    const ids = new Set();
+    for (const item of displayed.values()) {
+      if (!automatic(item)) continue;
+      const preset = item.settings.playlistDestination;
+      if (preset.browser === runtime.session.access.browser && /^PL[\w-]{1,178}$/.test(preset.id)) ids.add(preset.id);
+    }
+    return [...ids];
+  }
+
+  // A profile switch may remove and recreate a key between two paints.
+  // Do not inherit a receipt from the last instance of a hidden preset.
+  function release(target) {
+    if (!target) return;
+    for (const item of displayed.values()) if (item.playlistStatusTarget === target) return;
+    records.delete(target);
+  }
+
+  // A browser observation replaces only the matching display record. It
+  // never sends a command or changes the direction of an unpainted key.
+  function observe({ clientId, pageId, trackEpoch, videoId, id, status }) {
+    const runtime = current();
+    const [tab, state] = runtime.players.selected() || [];
+    if (!runtime.commands.playlistMembershipAvailable || tab !== clientId || !state ||
+        state.pageId !== pageId || state.trackEpoch !== trackEpoch || restorableTrackId(state) !== videoId ||
+        !['present', 'absent', 'duplicate', 'found'].includes(status) ||
+        typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id)) return false;
+    const preset = { id, browser: runtime.session.access.browser };
+    const target = membershipTarget(runtime, preset);
+    if (!target || ![...displayed.values()].some(item => automatic(item) && item.playlistStatusTarget === target &&
+        sameDestination(item.settings.playlistDestination, preset))) return false;
+    invalidate(preset);
+    confirm(target, preset, status);
+    for (const item of displayed.values()) {
+      if (!item.playlistBusy && item.playlistFeedbackTarget === target) clearFeedback(item);
+    }
+    onChange();
+    return true;
+  }
+
   // Manual checks bypass cached results but can join an outstanding read.
   function read(target, { id, browser }) {
     const { commands } = current();
@@ -122,7 +163,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
     if (next && !runtime.commands.playlistBusy) void read(next.target, next.record);
   }
-  return { refresh, invalidate, confirm, read };
+  return { refresh, invalidate, confirm, read, destinations, observe, release };
 }
 
 module.exports = { createPlaylistMonitor, membershipTarget, displayedMembership, displayStatus, automatic, clearFeedback };

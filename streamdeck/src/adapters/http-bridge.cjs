@@ -7,7 +7,7 @@ const { validOrigin } = require('../domain/credentials.cjs');
 const { playerFreshness, trackKey } = require('../domain/player-state.cjs');
 const LOCALHOST = '127.0.0.1';
 
-function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = false }) {
+function createHttpBridge({ browsers, getPorts, onDeckEvent, playlistKeys, observeMembership, version, isTest = false }) {
   function sendHttp(res, status, data, origin) {
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
     if (validOrigin(origin)) {
@@ -80,6 +80,10 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     if (req.url === '/browser-result') {
       commands.acknowledge(body.id, body.ok, body.reason, body.queueReordered, body.controlIssue, body.playlist);
       return sendHttp(res, 200, { ok: true }, origin);
+    }
+    if (req.url === '/playlist-membership') {
+      const ok = target === browsers.current && observeMembership?.(body) === true;
+      return sendHttp(res, 200, { ok }, origin);
     }
     if (['/player-closed', '/listen', '/sync'].includes(req.url)) {
       return handlePlayer(req.url, body, target, httpChannel(res, origin));
@@ -162,7 +166,8 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     });
   }
 
-  function handlePlayer(path, body, { players, commands }, channel) {
+  function handlePlayer(path, body, target, channel) {
+    const { players, commands } = target;
     const clientId = String(body.clientId ?? '');
     if (!/^\d{1,12}$/.test(clientId)) return channel.reply({ error: 'Invalid client' }, 400);
     if (path === '/listen') {
@@ -192,7 +197,9 @@ function createHttpBridge({ browsers, getPorts, onDeckEvent, version, isTest = f
     }
     if (body.browserCommands === true) commands.expectBrowserChannel();
     const selected = players.sync(clientId, body.state, body.foreground);
-    return channel.reply({ commands: commands.dispatch(clientId), selected, ...ack });
+    const keys = selected && body.playlistUpdates === true && target === browsers.current && playlistKeys?.();
+    return channel.reply({ commands: commands.dispatch(clientId), selected, ...ack,
+      ...(keys?.length && { playlistKeys: keys }) });
   }
 
   function makeServer() {

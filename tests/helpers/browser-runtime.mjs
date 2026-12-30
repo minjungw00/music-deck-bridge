@@ -62,6 +62,7 @@ export async function createRuntime(t) {
     globalThis.legacyPollsStarted = 0;
     globalThis.playerSnapshots = [];
     globalThis.completedSync = { revision: 0 };
+    globalThis.playlistUpdates = [];
     globalThis.tabSelections = [];
     const original = fetch;
     globalThis.fetch = async (url, options) => {
@@ -76,6 +77,10 @@ export async function createRuntime(t) {
         acknowledgments.push({ ok, reason, legacyPollsStarted, ...(playlist && { playlist }) });
       }
       const response = await original(url, options);
+      if (url.endsWith('/playlist-membership') && (await response.clone().json()).ok) {
+        const { id, status } = JSON.parse(options.body);
+        playlistUpdates.push({ id, status });
+      }
       if (url.endsWith('/sync') && response.ok) {
         const { state } = JSON.parse(options.body);
         globalThis.completedSync = { revision: completedSync.revision + 1,

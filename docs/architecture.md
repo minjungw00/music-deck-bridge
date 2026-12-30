@@ -72,6 +72,8 @@ The [popup membership reader](../chrome-extension/background/popup-membership.js
 
 Each panel can reuse up to eight complete playlist indexes for five minutes when the destination is closed. The worker invalidates affected indexes before edits. The edit path never consults these indexes.
 
+The selected player’s authenticated `/sync` response can include destination IDs for visible automatic and toggle keys. The worker keeps these IDs out of the content-script reply. It forwards fresh observations from popup reads and edit receipts, skipping the five-minute panel cache. For a matching open list, changes in the header, model or rendered count trigger a read of the single loaded tab. A count change alone cannot establish membership. The plugin checks the browser, player, document, song epoch, video and displayed preset before replacing the display record. A late result from an older read cannot overwrite that record. Older peers retain periodic checks.
+
 If a complete separate list omits a confirmed save, the initial scan on a toggle press can ask Music to browse that same list once. The read waits up to 2.5 seconds within the command deadline. Focus, user input or an open menu stops recovery. Automatic checks and final edit checks never initiate this read. An unknown or mismatched key indication permits only an indicator update. Removal still requires one matching row and its current occurrence ID.
 
 For a covered active Firefox tab, [covered playlist edits](../chrome-extension/player/playlist-covered.mjs) use temporary Music components with the page's own menu data. Add reads a fresh chooser response for the current song and requires a single matching destination with duplicate checking enabled. Remove binds the menu command to one occurrence in the destination. The worker rechecks authorization before commit. Only a preparation that could not obtain a command can fall back to the visible menu within the original deadline. A dispatched edit is never retried. The page can confirm a fresh Music notification even if the toast has not been painted.
@@ -144,6 +146,7 @@ The [shared protocol contract](protocol.md) reports `pluginVersion` and `extensi
 | `/listen` | Wait up to 12 seconds for player commands |
 | `/browser-listen` | Wait for a launch/playback request even when no player tab exists |
 | `/browser-result` | Acknowledge a delivered browser request |
+| `/playlist-membership` | Update a matching visible key from a paired browser observation without issuing an edit |
 | `/player-closed` | Remove a closed tab's player state and end its legacy polls |
 | `/configure-port` | Change the shared port while preserving authentication |
 

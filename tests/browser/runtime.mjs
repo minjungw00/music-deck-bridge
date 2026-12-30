@@ -1139,6 +1139,48 @@ for (const during of [false, true]) {
   });
 }
 
+test('a change in an open Music playlist updates the Deck without a popup or an edit command', async t => {
+  const { page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await list.evaluate(() => showSong(true));
+  await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'present')),
+    'open playlist update');
+  await page.waitForTimeout(220); // Allow the Deck's 120 ms paint cycle.
+  assert.deepEqual(await worker.evaluate(() => acknowledgments.map(a => a.playlist?.status)), ['absent']);
+  assert.deepEqual(await list.evaluate(() => operations), []);
+  await send('toggle', 'keyDown');
+  await receipt('removed');
+  assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
+  assert.deepEqual(await page.evaluate(() => presses), []);
+});
+
+test('a popup save updates the Deck toggle before its next periodic check', async t => {
+  const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'initial empty list');
+    await ui('document.querySelector(".membership").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "present"'), 'popup save');
+    // Keep Music's list stale until the receipt has reached the plugin.
+    await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'present')),
+      'confirmed popup update');
+    await page.waitForTimeout(220);
+    await list.evaluate(() => showSong(true));
+    assert.deepEqual(await list.evaluate(() => operations), []);
+    await send('toggle', 'keyDown');
+    await receipt('removed');
+    assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  } finally { await close(); }
+});
+
 test('a Deck toggle cancels a stale popup removal prompt and checks the changed list', async t => {
   const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await list.evaluate(() => showSong(true));

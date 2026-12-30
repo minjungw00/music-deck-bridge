@@ -182,6 +182,16 @@ function declaredTrackCount(backdrop) {
   return total <= maxTracks ? total : null;
 }
 
+// A change only requests a fresh membership check. Counts cannot prove
+// that a particular song is present, absent or safe to remove.
+export function playlistShape() {
+  const shelves = document.getElementsByTagName('ytmusic-playlist-shelf-renderer');
+  if (shelves.length !== 1) return;
+  const shelf = shelves[0];
+  return [declaredTrackCount(), model(shelf)?.contents?.length,
+    shelf.getElementsByTagName('ytmusic-responsive-list-item-renderer').length].join('/');
+}
+
 function continuation(shelf, data, contents, backdrop) {
   const marker = visible(shelf, 'ytmusic-continuation-item-renderer, yt-continuation-item-renderer, yt-next-continuation', backdrop);
   return marker.length > 0 || Boolean(data?.continuations?.length) ||

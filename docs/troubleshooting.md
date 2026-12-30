@@ -69,9 +69,9 @@ To check a preset Add or Remove key, open its playlist in exactly one tab of the
 
 추가·제거 키에 지정한 목록을 연결된 브라우저의 탭 하나에만 열고 끝까지 불러온 뒤 키 설정에서 **등록 상태 확인**을 누르세요. 재생 화면은 별도 탭에 두어도 됩니다. 불러온 화면을 기준으로 확인하므로 다른 곳에서 편집했다면 목록 탭을 새로고침하세요. 곡 수를 확인할 수 없는 빈 목록이나 여러 탭에 열린 같은 목록은 등록 여부를 확인할 수 없습니다. 조회만으로 곡이 추가되거나 제거되지는 않습니다.
 
-On a preset Add key, turn on **Show membership automatically** to check when the song changes and about every 30 seconds. Enable the small icon on artwork keys. A plus means no match, a check means one match, a circled check means multiple matches and a question mark means unknown. With toggle off, the key still requests a save with the usual duplicate checks. Its two-second feedback takes priority over the automatic icon.
+On a preset Add key, turn on **Show membership automatically** to check when the song changes and about every 30 seconds. Fresh checks and edits in the popup also update matching visible keys. Changes to track counts in a single open playlist trigger a new check. Enable the small icon on artwork keys. A plus means no match, a check means one match, a circled check means multiple matches and a question mark means unknown. With toggle off, the key still requests a save with the usual duplicate checks.
 
-목록을 지정한 추가 키에서 **등록 상태 자동 표시**를 켜면 곡이 바뀔 때와 약 30초마다 확인합니다. 앨범 이미지 모드라면 작은 아이콘도 켜세요. 더하기는 미등록, 체크는 한 번 등록, 원 안의 체크는 중복 등록, 물음표는 확인 불가를 뜻합니다. 토글이 꺼져 있으면 버튼을 눌러도 기존 중복 확인을 거쳐 추가만 시도합니다. 아래 조작 결과가 2초간 우선 표시됩니다.
+목록을 지정한 추가 키에서 **등록 상태 자동 표시**를 켜면 곡이 바뀔 때와 약 30초마다 확인합니다. 팝업에서 새로 확인한 등록 상태와 편집 결과도 같은 목록을 지정한 화면상의 키에 반영됩니다. 목록을 탭 하나에 열어 두면 표시된 곡 수가 바뀔 때도 다시 확인합니다. 앨범 이미지 모드라면 작은 아이콘도 켜세요. 더하기는 미등록, 체크는 한 번 등록, 원 안의 체크는 중복 등록, 물음표는 확인 불가를 뜻합니다. 토글이 꺼져 있으면 버튼을 눌러도 기존 중복 확인을 거쳐 추가만 시도합니다.
 
 **Toggle add and remove** is off by default. Update both components, choose a preset on an Add key and enable the toggle. Load the complete destination in one Music tab. A verified zero count and empty list allow the first song. A press checks the list again. A matching + adds the song and a matching ✓ **removes one entry without confirmation**. If the key is out of date or shows ?, the press only checks membership. Duplicates block edits.
 

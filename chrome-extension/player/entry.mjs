@@ -1,5 +1,5 @@
 import { playlistAction, playlistObservation } from './playlist.mjs';
-import { inspectPlaylist } from './playlist-inspection.mjs';
+import { inspectPlaylist, playlistShape } from './playlist-inspection.mjs';
 import { inspectMembership, popupMembership } from './playlist-membership.mjs';
 import { pageNow } from './timing.mjs';
 import { resolveBar, inspectBar } from './dom.mjs';
@@ -32,7 +32,11 @@ export async function execute(request) {
   if (type === 'playlist') return playlistAction(request);
   if (type === 'rating-result') return checkRatingResult(player, request.identity);
   if (type === 'like' || type === 'dislike') return rateCurrentTrack(player, type, request.identity, request);
-  if (type === 'state' || type === 'inspect') return playerSnapshot(player, type === 'inspect', request.inspectPlaylist);
+  if (type === 'state' || type === 'inspect') {
+    const result = playerSnapshot(player, type === 'inspect', request.inspectPlaylist);
+    if (request.watchPlaylist) result.playlistShape = observe(playlistShape);
+    return result;
+  }
   const key = Symbol.for('music-deck-bridge.playback');
   const control = globalThis[key] ||= { sequence: 0, latest: 0, interrupt: 0,
     dispatch: Promise.resolve(), results: new Map() };

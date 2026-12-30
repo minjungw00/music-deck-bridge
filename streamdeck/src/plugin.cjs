@@ -72,6 +72,7 @@ const browsers = createBrowserSessions({ storage, createRuntime,
 const deck = createDeckAdapter({ onEvent: event => controller.handle(event),
   onConnected: drawSoon, onDisconnected: shutdown, log, isTest });
 const transport = createHttpBridge({ browsers, version, isTest,
+  playlistKeys: () => controller.playlistKeys(), observeMembership: update => controller.observeMembership(update),
   getPorts: () => ports, onDeckEvent: event => controller.handle(event) });
 const ports = createPortService({ initialPort: storage.readPort(), savePort: storage.savePort,
   bindPort: transport.bind, notifyPortChange: browsers.notifyPortChange, log });

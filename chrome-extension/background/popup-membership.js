@@ -7,7 +7,7 @@
 
   // Each panel owns its indexes. Track lists never go to the popup.
   // Open tabs always take precedence over a snapshot of a closed list.
-  function create({ chrome, tabs, busy, wait, now = () => performance.now() }) {
+  function create({ chrome, tabs, busy, wait, publishMembership, now = () => performance.now() }) {
     const panels = new Map();
     let pending = Promise.resolve(), generation = 0;
 
@@ -33,7 +33,7 @@
         const item = cache.get(id);
         if (!item || now() >= item.expires) return;
         const count = item.counts.get(videoId) || 0;
-        return { status: !count ? 'absent' : count === 1 ? 'present' : 'duplicate' };
+        return { cached: true, status: !count ? 'absent' : count === 1 ? 'present' : 'duplicate' };
       };
       const execution = { allowed: current, budget: { current: now }, deadline: now() + 8000, cached };
       return tabs.withPopupList(id, execution, async ({ tabId, valid, end }) => {
@@ -82,7 +82,7 @@
       });
       port.onMessage.addListener(message => {
         const issued = ++latest, version = generation;
-        const { id, videoId, seq } = message || {};
+        const { id, videoId, seq, playerId, trackEpoch } = message || {};
         if (!Number.isSafeInteger(seq) || !/^PL./.test(normalizePlaylistId(id)) || !normalizeTrackId(videoId)) return;
         const current = () => issued === latest && version === generation && !busy();
         // Serialize even across panel reopenings. A manual command waits only
@@ -93,6 +93,7 @@
           if (!current()) return;
           const status = ['present', 'absent', 'duplicate', 'found'].includes(result?.status)
             ? result.status : 'unknown';
+          if (!result?.cached && status !== 'unknown') publishMembership?.({ playerId, trackEpoch, videoId, id, status });
           try { port.postMessage({ seq, status }); } catch { /* closed */ }
         });
       });

@@ -1,11 +1,50 @@
 'use strict';
 (function (root) {
-  function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer, temporarySelection }) {
+  function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer, temporarySelection, readOpenList }) {
     const identities = lastPlayer?.identities ?? root.MusicDeckTrackMemory.create(chrome.scripting, chrome.tabs, chrome.storage?.session);
     const { post, pairedToken } = client;
     const { playerPlayback } = pageControls;
     const removedTabs = new Set(), tabs = new Map(), closing = new Set(), unacknowledged = new Set();
     const popups = new Set();
+    // Only the selected, paired player receives visible Deck destinations.
+    // Keep these in the worker, never in the content-script reply.
+    let selected;
+    function publishMembership({ playerId, trackEpoch, videoId, id, status }) {
+      const tab = tabs.get(Number(playerId));
+      const watch = tab?.watch;
+      if (!watch || selected !== tab || tab.closed || !watch.ids.has(id) || watch.trackEpoch !== trackEpoch ||
+          watch.videoId !== videoId || !['present', 'absent', 'found', 'duplicate'].includes(status)) return;
+      const { token, pageId } = watch;
+      const issued = performance.now();
+      // Preserve observation order without delaying the popup or retrying an edit.
+      tab.updates = (tab.updates || Promise.resolve()).then(async () => {
+        if (await pairedToken() !== token || tab.closed || client.blocked() || selected !== tab ||
+            tab.watch?.pageId !== pageId || tab.watch?.trackEpoch !== trackEpoch || tab.watch.videoId !== videoId ||
+            !tab.watch.ids.has(id) || performance.now() - issued > 2000) return;
+        await post('/playlist-membership', { token, clientId: String(playerId), pageId, trackEpoch, videoId, id, status }, 1200);
+      }).catch(() => {});
+    }
+    function watchedList(url, token) {
+      if (!readOpenList || !url || !token || selected?.watch?.token !== token) return;
+      const location = new URL(url);
+      const ids = location.searchParams.getAll('list');
+      if (location.pathname === '/playlist' && ids.length === 1 && selected.watch.ids.has(ids[0])) return ids[0];
+    }
+    // Use the existing player heartbeat as a change hint. Only a single,
+    // already loaded destination may supply evidence for the selected song.
+    async function inspectChange(tab, tabId, id, shape, watch) {
+      if (!id || !shape || !watch) { tab.shape = undefined; return; }
+      const signature = JSON.stringify([id, watch.playerId, watch.trackEpoch, shape]);
+      if (tab.shape === signature || tab.inspecting) return;
+      tab.inspecting = true;
+      try {
+        const status = await readOpenList(tabId, id, watch.videoId);
+        if (!status || tab.closed || selected?.watch?.token !== watch.token ||
+            selected.watch.trackEpoch !== watch.trackEpoch) return;
+        tab.shape = signature;
+        publishMembership({ ...watch, id, status });
+      } finally { tab.inspecting = false; }
+    }
     chrome.runtime?.onConnect?.addListener(port => {
       if (port.name !== 'player-updates' || port.sender?.tab ||
           port.sender?.url !== chrome.runtime.getURL('popup.html')) return;
@@ -85,15 +124,18 @@
       let foreground;
       if (frameId === 0 && (bridge || state?.title)) {
         const readingForeground = readForeground();
+        const watch = selected?.watch;
+        const list = bridge && watchedList(source.url, token);
         let observation;
         try {
           const [result] = await chrome.scripting.executeScript({ target: { tabId: source.id, frameIds: [0] },
-            world: 'MAIN', func: playerPlayback, args: [{ type: 'state' }] });
+            world: 'MAIN', func: playerPlayback, args: [{ type: 'state', ...(list && { watchPlaylist: true }) }] });
           if (documentId && result?.documentId && documentId !== result.documentId) return pairedIdle;
           observation = result?.result;
         } catch { /* A tab can close between the two reads. */ }
         foreground = await readingForeground;
         if (tab.latest !== input) return pairedIdle;
+        void inspectChange(tab, source.id, list, observation?.playlistShape, watch).catch(() => {});
         const merged = await identities.observe(source.id, input.page, state, input.revision, observation);
         if (tab.latest !== input) return pairedIdle;
         state = tab.closed && (!merged || merged.displayOnly) ? input.pendingDisplay : merged;
@@ -124,7 +166,14 @@
         }
         const snapshot = { state: { ...state, workerId: browserChannel.workerId }, ...(foreground && { foreground }) };
         tab.inFlight = forward('/sync', { token, clientId: source.id, browserCommands: browserChannel.available !== false,
-          ...snapshot });
+          playlistUpdates: true, ...snapshot }, undefined, result => {
+          if (result.selected) selected = tab;
+          else if (selected === tab) selected = undefined;
+          tab.watch = result.selected && Array.isArray(result.playlistKeys) && state.trackEpoch && {
+            token, playerId: source.id, pageId: state.pageId, trackEpoch: state.trackEpoch,
+            videoId: root.MusicDeckTrackIdentity.restorableTrackId(state), ids: new Set(result.playlistKeys),
+          };
+        });
         try {
           const result = await tab.inFlight;
           if (!tab.closed) notifyControlChange(tab, source.id, state);
@@ -152,8 +201,9 @@
       }
       return result;
     }
-    async function forward(route, body, timeout) {
+    async function forward(route, body, timeout, observe) {
       const result = route === '/sync' ? await publish(route, body, timeout) : await post(route, body, timeout);
+      observe?.(result);
       void browserChannel.start();
       return { paired: true, commands: result.commands || [], idle: result.idle === true };
     }
@@ -188,6 +238,7 @@
         unacknowledged.delete(oldest);
       }
       const tab = tabs.get(tabId) ?? { pending: [] };
+      if (selected === tab) selected = undefined;
       tab.id = tabId;
       tab.closed = true;
       tab.finishClose = lastPlayer?.remove(tabId, tab.latest?.pendingDisplay);
@@ -199,7 +250,7 @@
         await retire(tab);
       })().catch(() => {});
     }
-    return { synchronize, onRemoved };
+    return { synchronize, onRemoved, publishMembership };
   }
   root.MusicDeckPlayerSyncService = Object.freeze({ create: createPlayerSyncService });
 })(globalThis);

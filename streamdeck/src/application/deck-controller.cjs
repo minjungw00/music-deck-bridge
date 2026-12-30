@@ -84,13 +84,21 @@ function createDeckController({ displayed, commands, session, ports, players, br
       onChange(); return;
     }
     if (e.event === 'willDisappear') {
-      if (displayed.delete(e.context)) onChange();
+      const item = displayed.get(e.context);
+      if (displayed.delete(e.context)) {
+        monitor.release(item.playlistStatusTarget);
+        onChange();
+      }
       return;
     }
     if (e.event === 'deviceDidDisconnect') {
       let removed = false;
       for (const [context, item] of displayed) {
-        if (item.position?.device === e.device) removed = displayed.delete(context) || removed;
+        if (item.position?.device === e.device) {
+          displayed.delete(context);
+          monitor.release(item.playlistStatusTarget);
+          removed = true;
+        }
       }
       if (removed) onChange();
       return;
@@ -104,6 +112,7 @@ function createDeckController({ displayed, commands, session, ports, players, br
     if (e.event === 'sendToPlugin') return inspector.handleRequest(e);
     handleInput(e);
   }
-  return { handle: handleDeckEvent, refreshPlaylists: monitor.refresh };
+  return { handle: handleDeckEvent, refreshPlaylists: monitor.refresh,
+    playlistKeys: monitor.destinations, observeMembership: monitor.observe };
 }
 module.exports = { createDeckController };

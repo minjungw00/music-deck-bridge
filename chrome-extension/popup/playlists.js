@@ -65,7 +65,8 @@
       if (!port) return;
       try {
         checking = { row, seq: ++sequence };
-        port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target) });
+        port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target),
+          playerId: target.id, trackEpoch: target.trackEpoch });
       } catch { checking = undefined; }
     }
 

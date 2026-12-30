@@ -25,8 +25,10 @@ function harness(t) {
       return cached || run({ tabId: 7, valid: () => true, end: now + 6000 });
     },
   };
+  const updates = [];
   const worker = context.MusicDeckPopupMembership.create({
     chrome, tabs, busy: () => false, now: () => now, wait: async ms => { now += ms; },
+    publishMembership(update) { updates.push({ ...update }); },
   });
   function panel(sender = { url: chrome.runtime.getURL('popup.html') }) {
     let receive, disconnect, reply;
@@ -39,14 +41,14 @@ function harness(t) {
     t.after(disconnect);
     return async (videoId = 'aaaaaaaaaaa', id = 'PL_list') => {
       const result = new Promise(resolve => { reply = resolve; });
-      receive({ id, videoId, seq: ++seq });
+      receive({ id, videoId, seq: ++seq, playerId: '1', trackEpoch: 'song' });
       const response = await result;
       assert.deepEqual(Object.keys(response).sort(), ['seq', 'status']);
       assert.equal(response.seq, seq);
       return response.status;
     };
   }
-  return { panel, connect, worker, state, reads: () => reads, elapsed: () => now, advance(ms) { now += ms; } };
+  return { panel, connect, worker, state, updates, reads: () => reads, elapsed: () => now, advance(ms) { now += ms; } };
 }
 
 test('interrupted reads yield without a false unknown and only open panels resume', async t => {
@@ -76,6 +78,7 @@ test('popup membership cache expires, counts duplicates and defers to open tabs 
   assert.equal(await check('bbbbbbbbbbb'), 'duplicate');
   assert.equal(await check('ccccccccccc'), 'absent');
   assert.equal(h.reads(), 1);
+  assert.deepEqual(h.updates, [{ playerId: '1', trackEpoch: 'song', id: 'PL_list', videoId: 'aaaaaaaaaaa', status: 'present' }]);
   h.advance(300000);
   h.state.result = { status: 'absent', tracks: [] };
   assert.equal(await check(), 'absent');

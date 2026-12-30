@@ -151,9 +151,9 @@
       return readMembership(id, videoId);
     }
 
-    async function readMembership(id, videoId, refreshing) {
+    async function readMembership(id, videoId, refreshing, expectedTabId) {
       const tabId = await playlistTab(id);
-      if (tabId == null) return 'unknown';
+      if (tabId == null || (expectedTabId != null && tabId !== expectedTabId)) return 'unknown';
       const owner = managedLists.get(tabId);
       if (refreshing ? owner !== refreshing : owner?.refreshing === videoId) return 'unknown';
       const revision = membershipRevision ??= crypto.randomUUID();
@@ -322,6 +322,7 @@
 
     return {
       playlistTab, playlistPage, openMissingList, refreshManagedList, displayMembership, withPopupList,
+      readOpenList: (tabId, id, videoId) => readMembership(id, videoId, undefined, tabId),
       isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),
       invalidateMembership() { membershipRevision = undefined; },
       waitForWindow, watchSelection, revealMenu, restoreSelection, temporarySelection,

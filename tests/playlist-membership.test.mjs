@@ -37,8 +37,52 @@ function harness() {
     renderer.paint();
     return { ...images };
   }
-  return { show, send, paint, calls, commands, session, state, advance(ms) { time += ms; }, reply: () => reply };
+  return { show, send, paint, calls, commands, session, state, controller, advance(ms) { time += ms; }, reply: () => reply };
 }
+
+test('fresh observations repaint matching keys, supersede late reads and never act on partial evidence', async () => {
+  const h = harness();
+  h.show('auto', 'PL_one');
+  h.show('ordinary', 'PL_two', false);
+  h.send('toggle', 'willAppear', { settings: { playlistToggle: true,
+    playlistDestination: { id: 'PL_one', browser: 'chrome', name: 'One' } } });
+  assert.deepEqual(h.controller.playlistKeys(), ['PL_one']);
+  const observe = fields => h.controller.observeMembership({ clientId: '1', pageId: 'doc', trackEpoch: 'first',
+    videoId: 'aaaaaaaaaaa', id: 'PL_one', status: 'present', ...fields });
+  h.paint();
+  for (const wrong of [{ clientId: '2' }, { pageId: 'new' }, { trackEpoch: 'other' }, { videoId: 'bbbbbbbbbbb' },
+    { id: 'PL_two' }, { status: 'saved' }, { status: 'unknown' }]) assert.equal(observe(wrong), false);
+  assert.equal(observe(), true);
+  await h.calls[0].finish('absent');
+  assert.deepEqual(h.paint(), { auto: 'saved', toggle: 'saved', ordinary: 'key' });
+  for (const [status, icon] of [['absent', 'key'], ['duplicate', 'exists'], ['found', 'found']]) {
+    assert.equal(observe({ status }), true);
+    assert.deepEqual(h.paint(), { auto: icon, toggle: icon, ordinary: 'key' });
+  }
+  assert.equal(h.calls.length, 1);
+  h.send('toggle', 'keyDown');
+  assert.equal(h.calls[1].expected, 'unknown');
+  await h.calls[1].finish('absent');
+  h.session.access.browser = 'edge';
+  assert.equal(observe(), false);
+  assert.deepEqual(h.controller.playlistKeys(), []);
+});
+
+test('only the last disappearing key retires a shared observation before the next paint', async () => {
+  const h = harness();
+  h.show('a', 'PL_one');
+  h.show('b', 'PL_one');
+  h.paint();
+  await h.calls[0].finish('present');
+  h.send('a', 'willDisappear');
+  assert.equal(h.paint().b, 'saved');
+  h.send('b', 'willDisappear');
+  h.show('a', 'PL_one');
+  assert.equal(h.paint().a, 'working');
+  assert.equal(h.calls.length, 2);
+  await h.calls[1].finish('absent');
+  assert.equal(h.paint().a, 'key');
+});
 
 test('only opted-in visible Add presets read, serially and once per destination until expiry', async () => {
   const h = harness();
