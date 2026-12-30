@@ -6,6 +6,7 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Waiting Deck inputs](#contact-deadline-during-command-recovery) | On `2fa2395`, crossing the contact deadline during a session read preserved one waiting Toggle without replaying the previous input. | Simulated clock and local bridge tests. No Windows installation change. |
 | [Playlist synchronization](#playlist-synchronization-and-extension-popup) | On `3b343ac`, closing and reopening the toolbar resumed checks after a delayed save or removal. Each edit was sent once. | Local Chromium with simulated Music and Deck inputs. A separate SDK fixture checked the pending icon and read-only request. |
 | [Extension popup](#playlist-synchronization-and-extension-popup) | On `0bc8dbb`, the slider opened beside Mute without moving Like, Dislike, Playlists or the playlist rows. The speaker showed the percentage during adjustment. | Chromium toolbar and local sample players. All three Windows installations matched the packages. Edge reload unconfirmed. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
@@ -56,7 +57,15 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
+### Contact deadline during command recovery
+
+**December 31, 1.4.2-dev `2fa2395`.** A simulated clock crossed the renewed contact deadline while the plugin read the session. With the same test, `4ac78b2` failed to launch and `2fa2395` scheduled one launch, sent the waiting Toggle to the restored tab and retired the earlier volume input without replay. The initial real-timer sync test had timed out once and passed unchanged on rerun before the fix. Its exact cause remains unconfirmed.
+
+The final local build passed 816 Node tests, 16 Python tests and four focused browser checks covering cold startup, concurrent workers, clock changes and popup input. Package checksums matched. No signed-in window or installation was changed.
+
 ### Playlist synchronization and extension popup
+
+**December 31, 1.4.2-dev `4ac78b2`.** Compared with the pre-refactor code, all 1,920 popup state combinations and 4,032 Deck image, title and dial combinations matched. Repeated sample captures in Chromium showed minor pixel variation during a drag even within one build. Both versions showed 50% at the midpoint. Firefox matched across all six captured states. The 226 headless browser tests passed. The subsequent contact deadline fix changed only the packaged plugin script.
 
 **December 31, 1.4.2-dev `0bc8dbb`.** The Chromium toolbar fixture kept song buttons clickable and an open playlist stationary during mouse and keyboard edits. All eight catalogs fit. With sample data in Chromium and Firefox, the slider stayed open during a drag beyond the row. The icon returned on release or 700 ms after keyboard input. Reverse Tab and emulated touch also passed. Headless Windows Edge and Chrome showed the same 6 px and 12 px slider insets, unchanged button positions and an unclipped 100% with simulated input.
 
