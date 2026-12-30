@@ -3,12 +3,86 @@
   const { restorableTrackId } = root.MusicDeckTrackIdentity;
   const { playlistPolicy } = root.MusicDeckCommandPolicy;
 
+  function visibleRows(rows, entries) {
+    const bounds = rows.getBoundingClientRect();
+    const visible = [];
+    for (const row of entries) {
+      const box = row.node.getBoundingClientRect();
+      const center = (box.top + box.bottom) / 2;
+      if (center >= bounds.top && center < bounds.bottom) visible.push(row);
+      if (visible.length === 3) break;
+    }
+    return visible;
+  }
+
+  // Keep one read in flight. Cancelling a read retains the panel's cache,
+  // while disconnecting releases it along with the worker port.
+  function createChecks({ runtime, rows, entries, player, membership }) {
+    let port, timer, checking, sequence = 0;
+
+    function stop() {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      if (!checking) return;
+      checking = undefined;
+      try { port?.postMessage({ cancel: true }); } catch { /* disconnected */ }
+    }
+
+    function connect() {
+      const channel = runtime.connect({ name: 'popup-membership' });
+      channel.onDisconnect.addListener(() => {
+        if (channel === port) port = checking = undefined;
+      });
+      channel.onMessage.addListener(({ seq, status }) => {
+        if (channel !== port || checking?.seq !== seq) return;
+        const { row } = checking;
+        checking = undefined;
+        row.checked = true;
+        membership(row, status);
+        checkVisible();
+      });
+      return channel;
+    }
+
+    function checkVisible() {
+      const target = player();
+      if (!target || document.hidden) return;
+      const visible = visibleRows(rows, entries);
+      if (checking && visible.includes(checking.row)) return;
+      stop();
+      const row = visible.find(item => !item.checked);
+      if (!row) return;
+      try {
+        port ??= connect();
+        checking = { row, seq: ++sequence };
+        port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target) });
+      } catch { checking = undefined; }
+    }
+
+    function schedule() {
+      if (!entries.length || !player() || !runtime.connect) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(checkVisible, 200);
+    }
+
+    function disconnect() {
+      port?.disconnect();
+      port = undefined;
+    }
+    return { schedule, stop, disconnect };
+  }
+
   function create({ runtime, element: $, translate: t, onPlay }) {
     const button = $('lists'), panel = $('library'), rows = $('playlistRows');
     let target, selection, opening, busy = false, confirmation;
     let revision = 0;
     const entries = [];
-    let port, timer, checking, sequence = 0;
+    const checks = createChecks({
+      runtime, rows, entries, membership,
+      player: () => opening && !busy && !confirmation && target,
+    });
+    rows.addEventListener('scroll', checks.schedule, { passive: true });
+
     function label(node, text) {
       node.title = text;
       node.setAttribute('aria-label', text);
@@ -19,55 +93,8 @@
       $('playlistResult').textContent = key ? (name ? name + ' · ' : '') + t(key) : '';
     };
 
-    function stopChecks() {
-      if (timer) clearTimeout(timer);
-      timer = undefined;
-      if (!checking) return;
-      checking = undefined;
-      try { port?.postMessage({ cancel: true }); } catch { /* disconnected */ }
-    }
-    function checkVisible() {
-      timer = undefined;
-      if (!target || !opening || busy || confirmation || document.hidden || !runtime.connect) return;
-      const bounds = rows.getBoundingClientRect();
-      const visible = entries.filter(row => {
-        const box = row.node.getBoundingClientRect();
-        const center = (box.top + box.bottom) / 2;
-        return center >= bounds.top && center < bounds.bottom;
-      }).slice(0, 3);
-      if (checking && visible.includes(checking.row)) return;
-      stopChecks();
-      const row = visible.find(item => !item.checked);
-      if (!row) return;
-      try {
-        if (!port) {
-          const channel = runtime.connect({ name: 'popup-membership' });
-          channel.onDisconnect.addListener(() => {
-            if (channel === port) port = checking = undefined;
-          });
-          channel.onMessage.addListener(({ seq, status }) => {
-            if (channel !== port || checking?.seq !== seq) return;
-            const { row } = checking;
-            checking = undefined;
-            row.checked = true;
-            membership(row, status);
-            checkVisible();
-          });
-          port = channel;
-        }
-        checking = { row, seq: ++sequence };
-        port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target) });
-      } catch { checking = undefined; }
-    }
-    function scheduleChecks() {
-      if (!entries.length || !target || busy || confirmation || !runtime.connect) return;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(checkVisible, 200);
-    }
-    rows.addEventListener('scroll', scheduleChecks, { passive: true });
-
     function invalidate() {
-      stopChecks();
+      checks.stop();
       revision++;
       confirmation = undefined;
       entries.length = 0;
@@ -75,8 +102,7 @@
     }
     function close() {
       invalidate();
-      port?.disconnect();
-      port = undefined;
+      checks.disconnect();
       opening = undefined;
       panel.hidden = true;
       button.disabled = busy || !target;
@@ -108,12 +134,13 @@
       const next = enabled && !reset && player.mode !== 'saved' && player.trackEpoch && restorableTrackId(player)
         ? JSON.stringify([player.id, player.key, player.trackEpoch, player.playerTrackId]) : null;
       const changed = next && opening && song(player) !== opening.song;
+      const refresh = changed || next !== selection;
       if (opening && (document.hidden || reset || (next && player.id !== opening.playerId))) {
         close();
-      } else if (opening && entries.length && (changed || next !== selection)) {
+      } else if (opening && entries.length && refresh) {
         // Keep the destinations and scroll position, never a confirmation
         // or a membership result from a previous song.
-        stopChecks();
+        checks.stop();
         revision++;
         if (confirmation) cancel(confirmation, false);
         if (next) opening.song = song(player);
@@ -123,7 +150,7 @@
         }
         rows.inert = busy || !next;
         notify(next ? null : 'playlistWorking');
-      } else if (opening && (changed || next !== selection)) {
+      } else if (opening && refresh) {
         // A status poll may lose the player during a modal transition.
         // Drop every row and confirmation before accepting a new epoch.
         invalidate();
@@ -134,16 +161,15 @@
         opening.pending = true;
         if (!next) reportInterruption();
       }
-      const refresh = changed || next !== selection;
       selection = next;
       target = next && player;
       settle();
-      if (refresh) scheduleChecks();
+      if (refresh) checks.schedule();
     }
 
     function confirm(row, mode) {
       if (confirmation) cancel(confirmation, false);
-      stopChecks();
+      checks.stop();
       confirmation = row;
       row.action.hidden = row.play.hidden = true;
       row.cancel.hidden = row.confirm.hidden = false;
@@ -160,7 +186,7 @@
       row.cancel.hidden = row.confirm.hidden = true;
       if (resume) {
         row.action.focus();
-        scheduleChecks();
+        checks.schedule();
       }
       notify();
     }
@@ -256,7 +282,7 @@
       if (!target || !opening || busy || document.hidden) return;
       if (mode !== 'list') opening.retryUntil = 0;
       const issued = revision;
-      stopChecks();
+      checks.stop();
       if (confirmation) cancel(confirmation, false);
       busy = true;
       panel.setAttribute('aria-busy', 'true');
@@ -278,7 +304,7 @@
         rows.inert = !target;
         panel.setAttribute('aria-busy', 'false');
         settle();
-        scheduleChecks();
+        checks.schedule();
       }
     }
 
