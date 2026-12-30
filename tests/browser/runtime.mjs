@@ -1091,7 +1091,9 @@ test('toolbar playlists survive the chooser closing before Music unlocks the pla
       history.replaceState(null, '', '/watch?v=' + tracks[index]);
       document.dispatchEvent(new Event('yt-navigate-finish'));
     });
-    await until(() => ui('document.getElementById("library").hidden'), 'changed song');
+    await until(() => ui('playback.player?.key === "bbbbbbbbbbb"'), 'changed song');
+    assert.equal(await ui('document.getElementById("library").hidden'), false);
+    assert.equal(await ui('document.querySelectorAll(".playlist-row").length'), 2);
     assert.deepEqual(await page.evaluate(() => presses), []);
   } finally { await close(); }
 });
@@ -1131,6 +1133,67 @@ test('toolbar playlists scroll independently after three rows and keep the last 
     await ui('document.querySelector(".playlist-row:last-child .playlist-play").click()');
     await until(() => page.evaluate(id => operations.includes('play:' + id), ids.at(-1)), 'last playlist');
   } finally { await close(); }
+});
+
+test('popup scans visible rows, reuses complete lists on a song change and cancels on close', async t => {
+  const { browser, origin, worker, watch } = await createRuntime(t);
+  const page = await browser.newPage();
+  await page.goto(watch);
+  await page.waitForFunction(() => ready && cued);
+  await page.evaluate(installPlaylist, ['PL_one', 'PL_two', 'PL_three', 'PL_four', 'PL_slow', 'PL_last']);
+  await page.evaluate(() => {
+    api.playVideo();
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await browser.addInitScript(`if (location.pathname === '/playlist') {
+    document.addEventListener('DOMContentLoaded', () => {
+      (${installPlaylistControls})();
+      const id = new URLSearchParams(location.search).get('list');
+      shelf.data.playlistId = id;
+      const track = id === 'PL_two' ? 'bbbbbbbbbbb' : 'aaaaaaaaaaa';
+      trackRow.querySelector('a').href = '/watch?v=' + track;
+      trackRow.data.playlistItemData.videoId = track;
+      shelf.data.contents[0].musicResponsiveListItemRenderer = trackRow.data;
+      document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+        '<span class="second-subtitle">' + (id === 'PL_four' ? 2 : 1) + ' songs</span></ytmusic-responsive-header-renderer>');
+      shelf.hidden = id === 'PL_slow';
+    });
+  }`);
+  const opened = [];
+  browser.on('page', tab => opened.push(tab));
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  const states = () => ui('[...document.querySelectorAll(".membership")].map(b => b.dataset.state).join()');
+  const loaded = async (expected, count) => {
+    await until(async () => await states() === expected, expected);
+    await until(() => opened.every(t => t.isClosed()), 'released temporary tabs');
+    assert.equal(opened.length, count);
+  };
+  try {
+    await until(() => ui('document.getElementById("lists").disabled === false'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    await loaded('present,absent,present,unknown,unknown,unknown', 3);
+    await ui('document.getElementById("playlistRows").scrollTop = 50');
+    await loaded('present,absent,present,found,unknown,unknown', 4);
+    await ui('document.querySelectorAll(".membership")[2].click()');
+    assert.equal(await ui('document.querySelectorAll(".confirm")[2].hidden'), false);
+    await page.evaluate(() => {
+      control('next');
+      history.replaceState(null, '', '/watch?v=' + tracks[index]);
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    await until(() => ui('playback.player?.key === "bbbbbbbbbbb"'), 'new player selection');
+    await until(() => opened.length >= 5, 'reload partial list only');
+    await loaded('unknown,present,absent,unknown,unknown,unknown', 5);
+    assert.equal(await ui('document.querySelectorAll(".confirm")[2].hidden'), true);
+    assert.equal(await ui('document.getElementById("playlistRows").scrollTop'), 50);
+    assert.deepEqual(await page.evaluate(() => presses), []);
+    await ui('document.getElementById("playlistRows").scrollTop = 150');
+    await until(() => opened.length >= 6, 'slow lookup');
+  } finally { await close(); }
+  await until(() => opened.every(t => t.isClosed()), 'disconnect closes the last tab');
+  await page.waitForTimeout(450);
+  assert.equal(opened.length, 6);
+  assert.deepEqual(await page.evaluate(() => presses), []);
 });
 
 test('popup checks only the chosen closed playlist, then rechecks before editing and cleans up', async t => {

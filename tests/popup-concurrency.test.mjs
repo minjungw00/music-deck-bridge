@@ -277,6 +277,9 @@ test('a playlist lookup survives a brief loss of identity and reads the same son
   assert.ok(!h.requests.some(r => r.type === 'popup-playlist'));
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   await showState(h, playerState({ key: 'bbbbbbbbbbb', trackEpoch: 'next' }));
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(h.take('popup-playlist').trackEpoch, 'next');
+  await showState(h, playerState({ id: '13', trackEpoch: 'other' }));
   assert.equal(button.getAttribute('aria-expanded'), 'false');
 });
 

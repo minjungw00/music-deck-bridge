@@ -1,5 +1,5 @@
 import { playlistAction, playlistObservation } from './playlist.mjs';
-import { inspectMembership, inspectPlaylist } from './playlist-inspection.mjs';
+import { inspectMembership, inspectPlaylist, popupMembership } from './playlist-inspection.mjs';
 import { pageNow } from './timing.mjs';
 import { resolveBar, inspectBar } from './dom.mjs';
 import { ratingControl } from './rating-controls.mjs';
@@ -17,6 +17,7 @@ import { transport } from './transport.mjs';
 export async function execute(request) {
   const { type, selection, originTime, dispatchBy } = request;
   if (type === 'playlist-membership') return inspectMembership(request);
+  if (type === 'popup-membership') return popupMembership(request);
   const player = createPlayer(type === 'inspect' ? 'state' : type, selection);
   if (player.guarded && !player.matches(player.read())) return { ok: false, reason: 'player-changed' };
   if (type === 'volume_delta' || type === 'volume_set' || type === 'mute') {

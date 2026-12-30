@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+function harness(t) {
+  const context = vm.createContext({ setTimeout, clearTimeout, MusicDeckPageControls: {} });
+  for (const file of ['track-identity', 'background/popup-membership']) {
+    vm.runInContext(readFileSync(new URL('../chrome-extension/' + file + '.js', import.meta.url), 'utf8'), context);
+  }
+  let connect, now = 0, seq = 0, reads = 0;
+  const state = { open: false, result: { status: 'present', tracks: ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'bbbbbbbbbbb'] } };
+  const chrome = {
+    runtime: { getURL: path => 'chrome-extension://test/' + path, onConnect: { addListener(fn) { connect = fn; } } },
+    scripting: { executeScript: async ({ args: [request] }) => {
+      assert.equal(request.type, 'popup-membership');
+      reads++;
+      return [{ result: state.result }];
+    } },
+  };
+  const tabs = {
+    playlistTab: async () => 7, isRefreshing: () => false,
+    withPopupList: async (id, execution, run) => {
+      const cached = !state.open && execution.cached();
+      return cached || run({ tabId: 7, valid: () => true, end: now + 6000 });
+    },
+  };
+  const worker = context.MusicDeckPopupMembership.create({
+    chrome, tabs, busy: () => false, now: () => now, wait: async ms => { now += ms; },
+  });
+  function panel(sender = { url: chrome.runtime.getURL('popup.html') }) {
+    let receive, disconnect, reply;
+    connect({ sender, name: 'popup-membership',
+      onMessage: { addListener(fn) { receive = fn; } },
+      onDisconnect: { addListener(fn) { disconnect = fn; } },
+      postMessage(result) { reply({ ...result }); },
+    });
+    if (!receive) return;
+    t.after(disconnect);
+    return async (videoId = 'aaaaaaaaaaa', id = 'PL_list') => {
+      const result = new Promise(resolve => { reply = resolve; });
+      receive({ id, videoId, seq: ++seq });
+      const response = await result;
+      assert.deepEqual(Object.keys(response).sort(), ['seq', 'status']);
+      assert.equal(response.seq, seq);
+      return response.status;
+    };
+  }
+  return { panel, worker, state, reads: () => reads, advance(ms) { now += ms; } };
+}
+
+test('popup membership cache expires, counts duplicates and defers to open tabs and edits', async t => {
+  const h = harness(t);
+  const check = h.panel();
+  assert.equal(await check(), 'present');
+  assert.equal(await check('bbbbbbbbbbb'), 'duplicate');
+  assert.equal(await check('ccccccccccc'), 'absent');
+  assert.equal(h.reads(), 1);
+  h.advance(300000);
+  h.state.result = { status: 'absent', tracks: [] };
+  assert.equal(await check(), 'absent');
+  assert.equal(h.reads(), 2);
+  h.state.open = true;
+  h.state.result = { status: 'present', tracks: ['aaaaaaaaaaa'] };
+  assert.equal(await check(), 'present');
+  h.state.open = false;
+  await h.worker.pause({ mode: 'remove', id: 'PL_list' });
+  h.state.result = { status: 'absent', tracks: [] };
+  assert.equal(await check(), 'absent');
+  assert.equal(h.reads(), 4);
+});
+
+test('popup membership never reuses partial evidence or shares snapshots between panels', async t => {
+  const h = harness(t);
+  const check = h.panel();
+  h.state.result = { status: 'found', partial: true };
+  assert.equal(await check(), 'found');
+  h.state.result = { status: 'present', tracks: ['bbbbbbbbbbb'] };
+  assert.equal(await check('bbbbbbbbbbb'), 'present');
+  assert.equal(await h.panel()('bbbbbbbbbbb'), 'present');
+  assert.equal(h.reads(), 3);
+  assert.equal(h.panel({ url: 'https://music.youtube.com/' }), undefined);
+  assert.equal(h.panel({ url: 'chrome-extension://test/popup.html', tab: { id: 2 } }), undefined);
+});
+
+test('only eight complete playlist indexes are retained per panel', async t => {
+  const h = harness(t);
+  const check = h.panel();
+  for (let i = 0; i < 9; i++) await check('aaaaaaaaaaa', 'PL_' + i);
+  await check('aaaaaaaaaaa', 'PL_1');
+  assert.equal(h.reads(), 9);
+  await check('aaaaaaaaaaa', 'PL_0');
+  assert.equal(h.reads(), 10);
+});

@@ -60,7 +60,7 @@ function updateControls() {
   volume.render(!enabled || !volumeSupported || Boolean(hint) || !Number.isFinite(currentPlayer?.volume));
   $('volumeLabel').textContent = hint ? t('volumeLabel') + ' · ' + hint : t('volumeLabel');
   const navigating = pending.has('prev') || pending.has('next') || pending.has('dislike');
-  playlists.observe(currentPlayer, enabled && displayedRevision === selectionRevision, navigating || connection.busy);
+  playlists.observe(currentPlayer, enabled && !navigating && displayedRevision === selectionRevision, connection.busy);
   renderButtonLabelsAndIcons(currentPlayer);
 }
 function renderButtonLabelsAndIcons(currentPlayer) {

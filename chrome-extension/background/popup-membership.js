@@ -1,0 +1,97 @@
+'use strict';
+(function (root) {
+  const { normalizeTrackId, normalizePlaylistId } = root.MusicDeckTrackIdentity;
+  const lifetime = 5 * 60 * 1000;
+  const maxLists = 8;
+
+  // One panel owns one in-memory index. Only status codes go to the popup.
+  // Open tabs always take precedence over a snapshot of a closed list.
+  function create({ chrome, tabs, busy, wait, now = () => performance.now() }) {
+    const panels = new Set();
+    let pending = Promise.resolve(), generation = 0;
+
+    function forget(cache, id) {
+      clearTimeout(cache.get(id)?.timer);
+      cache.delete(id);
+    }
+    function clear(cache) {
+      for (const id of cache.keys()) forget(cache, id);
+    }
+    function remember(cache, id, tracks) {
+      if (!Array.isArray(tracks) || tracks.length > 5000 || !tracks.every(normalizeTrackId)) return;
+      const counts = new Map();
+      for (const key of tracks) counts.set(key, (counts.get(key) || 0) + 1);
+      if (cache.size >= maxLists) forget(cache, cache.keys().next().value);
+      const timer = setTimeout(() => cache.delete(id), lifetime);
+      cache.set(id, { counts, timer, expires: now() + lifetime });
+    }
+
+    async function read(cache, id, videoId, current) {
+      if (!current()) return;
+      const cached = () => {
+        const item = cache.get(id);
+        if (!item || now() >= item.expires) return;
+        const count = item.counts.get(videoId) || 0;
+        return { status: !count ? 'absent' : count === 1 ? 'present' : 'duplicate' };
+      };
+      const execution = { allowed: current, budget: { current: now }, deadline: now() + 8000, cached };
+      return tabs.withPopupList(id, execution, async ({ tabId, valid, end }) => {
+        forget(cache, id);
+        while (current() && valid() && now() < end) {
+          if (await tabs.playlistTab(id) !== tabId || !current()) return;
+          if (tabs.isRefreshing(tabId)) { await wait(250); continue; }
+          const [frame] = await chrome.scripting.executeScript({
+            target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
+            args: [{ type: 'popup-membership', id, videoId }],
+          });
+          const result = frame?.result;
+          if (result?.partial || (result && result.status !== 'unknown')) {
+            if (await tabs.playlistTab(id) !== tabId || !valid() || !current()) return;
+            if (!result.partial) remember(cache, id, result.tracks);
+            return { status: result.status };
+          }
+          await wait(250);
+        }
+      });
+    }
+
+    chrome.runtime.onConnect.addListener(port => {
+      if (port.name !== 'popup-membership' || port.sender?.tab ||
+          port.sender?.url !== chrome.runtime.getURL('popup.html')) return;
+      const cache = new Map();
+      panels.add(cache);
+      let latest = 0;
+      port.onDisconnect.addListener(() => {
+        latest++;
+        clear(cache);
+        panels.delete(cache);
+      });
+      port.onMessage.addListener(message => {
+        const issued = ++latest, version = generation;
+        const { id, videoId, seq } = message || {};
+        if (!Number.isSafeInteger(seq) || !/^PL./.test(normalizePlaylistId(id)) || !normalizeTrackId(videoId)) return;
+        const current = () => issued === latest && version === generation && !busy();
+        // Serialize even across panel reopenings. A manual command waits only
+        // for the cancelled read to release its tab, never for a full scan.
+        pending = pending.then(async () => {
+          const result = await read(cache, id, videoId, current).catch(() => null);
+          if (issued !== latest) return;
+          const status = current() && ['present', 'absent', 'duplicate', 'found'].includes(result?.status)
+            ? result.status : 'unknown';
+          try { port.postMessage({ seq, status }); } catch { /* closed */ }
+        });
+      });
+    });
+    return {
+      pause(request) {
+        generation++;
+        for (const cache of panels) {
+          if (request.mode === 'choose') clear(cache);
+          else if (['save', 'remove', 'toggle'].includes(request.mode)) forget(cache, request.id);
+        }
+        return pending;
+      },
+    };
+  }
+  root.MusicDeckPopupMembership = Object.freeze({ create });
+})(globalThis);

@@ -372,6 +372,20 @@ export function containsTrack(id, videoId, backdrop) {
 const membership = Symbol.for('music-deck-bridge.playlist-membership');
 const indexLifetime = 30000;
 
+// Only the extension's read-only popup worker receives the bounded ID list.
+// A partial shelf or pending edit cannot establish absence for another song.
+export function popupMembership({ id, videoId }) {
+  const lists = new URLSearchParams(location.search).getAll('list');
+  if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id) return;
+  let status = 'unknown', snapshot;
+  const result = inspectShelf(id, videoId, ({ counts, tracks }) => {
+    status = membershipStatus(id, videoId, counts.get(videoId) || 0);
+    const pending = window[unsettled];
+    if (pending?.id !== id || !pending.songs.size) snapshot = tracks;
+  });
+  return { status: result?.partialStatus ?? status, tracks: snapshot, partial: result?.coverage === 'partial' };
+}
+
 export function inspectMembership({ id, videoId, revision }) {
   const lists = new URLSearchParams(location.search).getAll('list');
   if (location.pathname !== '/playlist' || lists.length !== 1 || lists[0] !== id ||

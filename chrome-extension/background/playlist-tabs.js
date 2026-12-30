@@ -55,7 +55,7 @@
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
 
-    async function withPopupList(id, { allowed, budget, deadline }, run) {
+    async function withPopupList(id, { allowed, budget, deadline, cached }, run) {
       const matches = await playlistTabs(id);
       if (!matches) return;
       if (matches.length > 1) return { ok: true, status: 'unknown' };
@@ -63,6 +63,8 @@
       const url = MUSIC_URL + 'playlist?list=' + id;
       let owner;
       if (!tab) {
+        const hit = cached?.();
+        if (hit) return hit;
         if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove) return { ok: true, status: 'unknown' };
         if (!await allowed(true)) return;
         tab = await chrome.tabs.create({ url, active: false });

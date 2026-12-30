@@ -164,7 +164,7 @@
         const url = new URL(tab.url);
         if (url.pathname === '/playlist') return url.searchParams.get('list');
       }));
-      const visible = list.options.filter(row => open.has(row.id)).slice(0, 8);
+      const visible = list.options.slice(0, 3).filter(row => open.has(row.id));
       await Promise.all(visible.map(async row => {
         row.membership = await tabs.displayMembership(row.id, videoId, execution.budget, execution.deadline)
           .catch(() => 'unknown');
@@ -260,13 +260,19 @@
     // Both routes operate the same Music menus. Do not queue a second
     // edit behind an in-flight request or replay it after popup closure.
     let active = false;
+    const previews = chrome.runtime?.onConnect && root.MusicDeckPopupMembership.create({
+      chrome, tabs, wait, busy: () => active,
+    });
     function handler(source) {
       return async (tab, command, diagnostic, execution) => {
         if (command.source !== source) return false;
         const exclusive = command.playlist?.mode !== 'membership';
         if (exclusive && active) { diagnostic.reason = 'player-not-ready'; return false; }
         if (exclusive) active = true;
-        try { return await dispatch(tab, command, diagnostic, execution); }
+        try {
+          if (exclusive && previews) await previews.pause(command.playlist);
+          return await dispatch(tab, command, diagnostic, execution);
+        }
         finally { if (exclusive) active = false; }
       };
     }

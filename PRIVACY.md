@@ -8,7 +8,9 @@ In 1.4.2-dev, **Copy diagnostics** also checks the displayed Music tab for an op
 
 In 1.4.2-dev, **Load playlists** opens the YouTube Music chooser and sends eligible playlist names and IDs over the paired local bridge to Stream Deck. Each playlist key stores the selected browser, playlist ID and display name in its settings. Loading playlists for a dial stores the returned names and IDs, browser and starting selection in the dial settings. Turning the dial changes the selection locally. Delete the action to remove its settings.
 
-In 1.4.2-dev, opening the **extension popup** playlist panel checks only playlists already open in Music. When you check or edit a specific playlist, the extension may load its YouTube Music URL in a temporary background tab. This visit may appear in browser history. The extension closes the tab after the operation unless you take it over.
+In 1.4.2-dev, the **extension popup** checks up to three visible playlists when the panel opens, you scroll or the song changes. Automatic checks and manual actions can load a playlist's YouTube Music URL in a temporary background tab. These visits may appear in browser history. The extension reuses existing tabs and closes its temporary tabs unless you take them over.
+
+For each open panel, the extension can keep video IDs and occurrence counts from up to eight fully loaded playlists in memory for up to five minutes. The cache supplies display indicators only. It is cleared when the panel closes and is never written to disk or sent to Stream Deck. The popup receives the membership status for the current song.
 
 **Check current song** on Stream Deck sends the current video ID to the single open Music tab matching the preset. The extension compares the displayed entries with Music's page data. A complete match allows reuse of the video IDs and occurrence counts in that page's memory for up to 30 seconds. The index is never written to disk or sent to the plugin. Only the result code crosses the paired local bridge. Stream Deck briefly shows it in the key settings. This key setting never opens a tab or edits a playlist.
 
