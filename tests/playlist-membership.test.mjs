@@ -68,6 +68,33 @@ test('fresh observations repaint matching keys, supersede late reads and never a
   assert.deepEqual(h.controller.playlistKeys(), []);
 });
 
+test('an unconfirmed popup edit clears only matching icons and supersedes a stale in-flight check', async () => {
+  const h = harness();
+  h.show('a', 'PL_one');
+  h.show('other', 'PL_two');
+  h.send('toggle', 'willAppear', { settings: { playlistToggle: true,
+    playlistDestination: { id: 'PL_one', browser: 'chrome', name: 'One' } } });
+  h.paint();
+  await h.calls[0].finish('present');
+  h.paint();
+  await h.calls[1].finish('present');
+  h.advance(30000);
+  const update = { clientId: '1', pageId: 'doc', trackEpoch: 'first', videoId: 'aaaaaaaaaaa',
+    id: 'PL_one', status: 'edit-uncertain' };
+  assert.deepEqual(h.paint(), { a: 'saved', toggle: 'saved', other: 'saved' });
+  assert.equal(h.calls[2].id, 'PL_one');
+  assert.equal(h.controller.observeMembership({ ...update, trackEpoch: 'old' }), false);
+  assert.equal(h.controller.observeMembership(update), true);
+  await h.calls[2].finish('present');
+  assert.deepEqual(h.paint(), { a: 'requested', toggle: 'requested', other: 'saved' });
+  assert.equal(h.calls[3].id, 'PL_two');
+  await h.calls[3].finish('unknown');
+  h.send('toggle', 'keyDown');
+  assert.equal(h.calls[4].expected, 'unknown');
+  await h.calls[4].finish('absent');
+  assert.deepEqual(h.paint(), { a: 'key', toggle: 'key', other: 'saved' });
+});
+
 test('only the last disappearing key retires a shared observation before the next paint', async () => {
   const h = harness();
   h.show('a', 'PL_one');

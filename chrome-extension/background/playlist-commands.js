@@ -272,7 +272,7 @@
           if (row.membership) publishMembership({ ...player, id: row.id, status: row.membership });
         }
       } else if (playlistPolicy.edits(command.playlist.mode)) {
-        const status = playlistPolicy.popupMembership(result);
+        const status = result.status === 'requested' ? 'edit-uncertain' : playlistPolicy.popupMembership(result);
         publishMembership({ ...player, id: command.playlist.id, status });
       }
     }

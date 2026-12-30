@@ -57,7 +57,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   // A toggle always inspects the live list before committing an edit.
   function applyResult(target, { id, browser }, result, source) {
     const status = playlistPolicy.membershipAfter(result);
-    if (status !== 'unknown') {
+    if (status !== 'unknown' || result === 'edit-uncertain') {
       records.set(target, { id, browser, commands: current().commands, status, nextReadAt: now() + REFRESH_MS });
     }
     // A later result supersedes temporary feedback on matching idle keys.
@@ -93,7 +93,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const [tab, state] = runtime.players.selected() || [];
     if (!runtime.commands.playlistMembershipAvailable || tab !== clientId || !state ||
         state.pageId !== pageId || state.trackEpoch !== trackEpoch || restorableTrackId(state) !== videoId ||
-        !playlistPolicy.observedMembership(status) || !playlistPolicy.validDestination(id)) return false;
+        !playlistPolicy.validMembershipUpdate(status) || !playlistPolicy.validDestination(id)) return false;
     const preset = { id, browser: runtime.session.access.browser };
     const target = membershipTarget(runtime, preset);
     if (!target || ![...displayed.values()].some(item => automatic(item) && item.playlistStatusTarget === target &&

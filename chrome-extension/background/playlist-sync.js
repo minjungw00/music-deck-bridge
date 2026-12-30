@@ -24,7 +24,7 @@
     }
 
     function publish(update) {
-      if (!matches(update) || !playlistPolicy.observedMembership(update.status)) return;
+      if (!matches(update) || !playlistPolicy.validMembershipUpdate(update.status)) return;
       const { tab, token, pageId } = selected;
       const { playerId, trackEpoch, videoId, id, status } = update;
       const issued = performance.now();

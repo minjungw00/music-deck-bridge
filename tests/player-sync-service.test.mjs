@@ -90,12 +90,15 @@ test('only paired visible keys get observations for the selected player, without
   for (const other of [{ id: 'PL_second' }, { playerId: '8' }, { trackEpoch: 'old' }, { videoId: 'bbbbbbbbbbb' },
     { status: 'unknown' }, { status: 'requested' }]) send(other);
   send({});
+  send({ status: 'edit-uncertain', trackEpoch: 'old' });
+  send({ status: 'edit-uncertain' });
   await flush();
-  assert.deepEqual(h.updates, [{ token: 'fixture-token', clientId: '7', pageId, trackEpoch, videoId, id: 'PL_first', status: 'absent' }]);
+  const update = { token: 'fixture-token', clientId: '7', pageId, trackEpoch, videoId, id: 'PL_first' };
+  assert.deepEqual(h.updates, [{ ...update, status: 'absent' }, { ...update, status: 'edit-uncertain' }]);
   h.pair('another-pairing');
   send({ status: 'present' });
   await flush();
-  assert.equal(h.updates.length, 1);
+  assert.equal(h.updates.length, 2);
 });
 
 test('open-list reads coalesce across heartbeats and discard an old document or a closed player', async () => {

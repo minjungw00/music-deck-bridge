@@ -956,24 +956,24 @@ test('paired playlist key sends one request for a live song through the bundled 
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second', 'PL_second']);
 });
 
-async function ordinaryPlaylistKeys(t, playlistIds) {
+async function ordinaryPlaylistKeys(t, playlistIds, { confirmSave = true } = {}) {
   const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
   const page = await browser.newPage();
   await page.goto(watch);
   await page.waitForFunction(() => ready && cued);
   await page.evaluate(installPlaylist, playlistIds);
   await page.evaluate(installPlaylistControls);
-  await page.evaluate(() => {
+  await page.evaluate(confirmSave => {
     document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
       <span class="second-subtitle">1 song</span></ytmusic-responsive-header-renderer>`);
-    rows[0].querySelector('button').addEventListener('click', () => {
+    if (confirmSave) rows[0].querySelector('button').addEventListener('click', () => {
       document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
         <tp-yt-paper-toast class="paper-toast-open"><span id="text">Saved to Same title</span></tp-yt-paper-toast>
         </yt-notification-action-renderer>`);
     });
     api.playVideo();
     document.dispatchEvent(new Event('yt-navigate-finish'));
-  });
+  }, confirmSave);
   await until(() => worker.evaluate(async token => (await post('/status', { token })).player?.trackEpoch, token), 'song');
   settings.homeTrack = { index: 1, watch: false };
   const list = await browser.newPage();
@@ -1179,6 +1179,27 @@ test('a popup save updates the Deck toggle before its next periodic check', asyn
     assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
     assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
   } finally { await close(); }
+});
+
+test('a popup save without a notification invalidates the paired key without retrying the click', async t => {
+  const { browser, origin, page, worker, send, receipt, show } =
+    await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave: false });
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'initial empty list');
+    await ui('document.querySelector(".membership").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "unknown"'), 'unconfirmed save');
+    await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'edit-uncertain')),
+      'unconfirmed popup update');
+  } finally { await close(); }
+  await send('toggle', 'keyDown');
+  await receipt('unknown');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
 });
 
 test('a Deck toggle cancels a stale popup removal prompt and checks the changed list', async t => {

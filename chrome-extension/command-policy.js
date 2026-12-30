@@ -105,6 +105,9 @@
   }
   const playlistPolicy = Object.freeze({
     definiteMembership, observedMembership, membershipAfter,
+    // Only a dispatched edit can invalidate a prior observation. A failed
+    // lookup or a request to play a list carries no membership update.
+    validMembershipUpdate: status => observedMembership(status) || status === 'edit-uncertain',
     popupMembership: result => result.partialMatch ? 'found' : membershipAfter(result.status),
     // Queue IDs can be mixes. Preset destinations must be user playlists.
     validDestination: id => typeof id === 'string' && /^PL[\w-]{1,178}$/.test(id),
