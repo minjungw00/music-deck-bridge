@@ -1,11 +1,12 @@
 # Runtime verification
 
-Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [Playlist synchronization](#playlist-synchronization-and-extension-popup) | On `afe422b`, each temporary lookup reported once. A replaced document and a closed player produced no late update. | Local Chromium, worker fixtures and a simulated Deck host. Windows remained on `f524b77`. |
 | [Extension popup](#december-30-extension-popup-playlists) | On `2fd8f5c`, a press that started on **?** and ended on **+** did not save the song. Automatic checks recognized a match in a second batch of rows. | Local Chromium toolbar. Signed-in Windows Chrome and temporary Firefox verified automatic reads and tab cleanup. Edge was reloaded only. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
@@ -55,7 +56,11 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
-### December 30 extension popup playlists
+### Playlist synchronization and extension popup
+
+**December 30–31, 1.4.2-dev `afe422b`.** The shared policy matched `a31f0d1` on 7,366 destination inputs and 3,800 result combinations. A worker fixture rejected late observations after a document change or player closure. Chromium reported each temporary lookup once and retained periodic checks without the new subscription. The SDK fixture received all four membership icons. Firefox resumed an interrupted popup scan with simulated messages.
+
+Static checks, 803 Node tests, 215 Chromium cases, 26 focused Firefox cases, 16 Python tests and Firefox package validation passed. An additional ESLint review found the same 25 diagnostics on both revisions, covering test entry points, timer callbacks and the bundled inspector library. The development packages passed checksum verification. Both extensions include the new worker module with unchanged permissions. No signed-in or hardware check was run on this revision.
 
 **Local key synchronization, 1.4.2-dev `f524b77`.** In paired Chromium, a popup save or a song appearing in the open destination previously left the next Deck press reporting a match. After the change the popup receipt reached the plugin before the list changed. With the popup closed, the plugin also recognized the song appearing in the open list. Each path produced zero automatic edits and one removal on the next press. A local SDK host received the saved, duplicate, partial-match and absent icons from the bundled plugin.
 
