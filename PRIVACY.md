@@ -8,7 +8,7 @@ In 1.4.2-dev, **Copy diagnostics** also checks the displayed Music tab for an op
 
 In 1.4.2-dev, **Load playlists** opens the YouTube Music chooser and sends eligible playlist names and IDs over the paired local bridge to Stream Deck. Each playlist key stores the selected browser, playlist ID and display name in its settings. Loading playlists for a dial stores the returned names and IDs, browser and starting selection in the dial settings. Turning the dial changes the selection locally. Delete the action to remove its settings.
 
-In 1.4.2-dev, the **extension popup** checks up to three visible playlists when the panel opens, you scroll or the song changes. Automatic checks and manual actions can load a playlist's YouTube Music URL in a temporary background tab. These visits may appear in browser history. The extension reuses existing tabs and closes its temporary tabs unless you take them over.
+In 1.4.2-dev, the **extension popup** checks up to three visible playlists when the panel opens, you scroll or the song changes. While the panel is open, it also rechecks a visible playlist after a Stream Deck edit and resumes interrupted checks. Automatic checks and manual actions can load a playlist's YouTube Music URL in a temporary background tab. These visits may appear in browser history. The extension reuses existing tabs and closes its temporary tabs unless you take them over.
 
 For each open panel, the extension can keep video IDs and occurrence counts from up to eight fully loaded playlists in memory for up to five minutes. The cache supplies display indicators only. It is cleared when the panel closes and is never written to disk or sent to Stream Deck. The popup receives the membership status for the current song.
 

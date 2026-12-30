@@ -46,8 +46,28 @@ function harness(t) {
       return response.status;
     };
   }
-  return { panel, worker, state, reads: () => reads, elapsed: () => now, advance(ms) { now += ms; } };
+  return { panel, connect, worker, state, reads: () => reads, elapsed: () => now, advance(ms) { now += ms; } };
 }
+
+test('interrupted reads yield without a false unknown and only open panels resume', async t => {
+  const h = harness(t);
+  const messages = [];
+  let send, disconnect;
+  h.connect({ name: 'popup-membership', sender: { url: 'chrome-extension://test/popup.html' },
+    onMessage: { addListener(fn) { send = fn; } },
+    onDisconnect: { addListener(fn) { disconnect = fn; } },
+    postMessage(message) { messages.push({ ...message }); },
+  });
+  send({ id: 'PL_first', videoId: 'aaaaaaaaaaa', seq: 1 });
+  await h.worker.pause({ mode: 'remove', id: 'PL_second' });
+  assert.deepEqual(messages, []);
+  h.worker.resume('PL_second');
+  assert.deepEqual(messages, [{ resume: true, id: 'PL_second' }]);
+  assert.equal(h.reads(), 0);
+  disconnect();
+  h.worker.resume('PL_first');
+  assert.equal(messages.length, 1);
+});
 
 test('popup membership cache expires, counts duplicates and defers to open tabs and edits', async t => {
   const h = harness(t);

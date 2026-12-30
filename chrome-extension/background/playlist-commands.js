@@ -272,8 +272,16 @@
         try {
           if (exclusive && previews) await previews.pause(command.playlist);
           return await dispatch(tab, command, diagnostic, execution);
+        } finally {
+          if (exclusive) {
+            active = false;
+            // Resume even on failure. Only a Deck operation can invalidate
+            // an already displayed row independently of the popup's own result.
+            const refresh = source === 'deck' && playlistPolicy.edits(command.playlist?.mode) &&
+              (diagnostic.playlist || execution.stage === 'commit');
+            previews?.resume(refresh ? command.playlist.id : undefined);
+          }
         }
-        finally { if (exclusive) active = false; }
       };
     }
     return { execute: handler('deck'), executePopup: handler('popup'), temporarySelection: tabs.temporarySelection };

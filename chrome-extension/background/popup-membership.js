@@ -5,10 +5,10 @@
   const maxLists = 8;
   const partialGrace = 1000;
 
-  // One panel owns one in-memory index. Only status codes go to the popup.
+  // Each panel owns its indexes. Track lists never go to the popup.
   // Open tabs always take precedence over a snapshot of a closed list.
   function create({ chrome, tabs, busy, wait, now = () => performance.now() }) {
-    const panels = new Set();
+    const panels = new Map();
     let pending = Promise.resolve(), generation = 0;
 
     function forget(cache, id) {
@@ -73,12 +73,12 @@
       if (port.name !== 'popup-membership' || port.sender?.tab ||
           port.sender?.url !== chrome.runtime.getURL('popup.html')) return;
       const cache = new Map();
-      panels.add(cache);
+      panels.set(port, cache);
       let latest = 0;
       port.onDisconnect.addListener(() => {
         latest++;
         clear(cache);
-        panels.delete(cache);
+        panels.delete(port);
       });
       port.onMessage.addListener(message => {
         const issued = ++latest, version = generation;
@@ -89,8 +89,9 @@
         // for the cancelled read to release its tab, never for a full scan.
         pending = pending.then(async () => {
           const result = await read(cache, id, videoId, current).catch(() => null);
-          if (issued !== latest) return;
-          const status = current() && ['present', 'absent', 'duplicate', 'found'].includes(result?.status)
+          // A preempted read has no result. Leave its row eligible for resume.
+          if (!current()) return;
+          const status = ['present', 'absent', 'duplicate', 'found'].includes(result?.status)
             ? result.status : 'unknown';
           try { port.postMessage({ seq, status }); } catch { /* closed */ }
         });
@@ -99,11 +100,16 @@
     return {
       pause(request) {
         generation++;
-        for (const cache of panels) {
+        for (const cache of panels.values()) {
           if (request.mode === 'choose') clear(cache);
           else if (['save', 'remove', 'toggle'].includes(request.mode)) forget(cache, request.id);
         }
         return pending;
+      },
+      resume(id) {
+        for (const port of panels.keys()) {
+          try { port.postMessage({ resume: true, id }); } catch { /* closed */ }
+        }
       },
     };
   }

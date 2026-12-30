@@ -68,7 +68,9 @@ The paired and popup executors share the [playlist command handler](../chrome-ex
 
 [Playlist inspection](../chrome-extension/player/playlist-inspection.mjs) compares the visible rows with Music's page data and track count. [Membership checks](../chrome-extension/player/playlist-membership.mjs) use those observations to distinguish complete lists, partial matches and stale rows after an edit. Deck display checks can reuse a verified index for up to 30 seconds in the same document. An edit always inspects the list again.
 
-The [popup membership reader](../chrome-extension/background/popup-membership.js) accepts a dedicated port from the toolbar popup. It serializes visible-row checks, yields to manual commands and cancels on disconnect. Each panel can reuse up to eight complete playlist indexes for five minutes when the destination is closed. The worker invalidates affected indexes before edits. The edit path never consults these indexes.
+The [popup membership reader](../chrome-extension/background/popup-membership.js) keeps a port for each open panel, even when every row already has a result. It serializes visible-row checks, yields to manual commands and cancels on disconnect. Interrupted reads remain eligible when the command finishes. After a Deck edit, the worker sends the destination ID so the popup can dismiss a stale confirmation and recheck that row when visible.
+
+Each panel can reuse up to eight complete playlist indexes for five minutes when the destination is closed. The worker invalidates affected indexes before edits. The edit path never consults these indexes.
 
 If a complete separate list omits a confirmed save, the initial scan on a toggle press can ask Music to browse that same list once. The read waits up to 2.5 seconds within the command deadline. Focus, user input or an open menu stops recovery. Automatic checks and final edit checks never initiate this read. An unknown or mismatched key indication permits only an indicator update. Removal still requires one matching row and its current occurrence ID.
 

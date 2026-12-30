@@ -17,7 +17,7 @@
 
   // Keep one read in flight. Cancelling a read retains the panel's cache,
   // while disconnecting releases it along with the worker port.
-  function createChecks({ runtime, rows, entries, player, membership }) {
+  function createChecks({ runtime, rows, entries, player, membership, invalidateRow }) {
     let port, timer, checking, sequence = 0;
 
     function stop() {
@@ -33,8 +33,17 @@
       channel.onDisconnect.addListener(() => {
         if (channel === port) port = checking = undefined;
       });
-      channel.onMessage.addListener(({ seq, status }) => {
-        if (channel !== port || checking?.seq !== seq) return;
+      channel.onMessage.addListener(({ seq, status, resume, id }) => {
+        if (channel !== port) return;
+        if (resume) {
+          if (!checking && !id) return;
+          stop();
+          const row = id && entries.find(item => item.id === id);
+          if (row) invalidateRow(row);
+          schedule();
+          return;
+        }
+        if (!checking || checking.seq !== seq) return;
         const { row } = checking;
         checking = undefined;
         row.checked = true;
@@ -52,8 +61,9 @@
       stop();
       const row = visible.find(item => !item.checked);
       if (!row) return;
+      listen();
+      if (!port) return;
       try {
-        port ??= connect();
         checking = { row, seq: ++sequence };
         port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target) });
       } catch { checking = undefined; }
@@ -69,17 +79,28 @@
       port?.disconnect();
       port = undefined;
     }
-    return { schedule, stop, disconnect };
+    function listen() {
+      // Even a fully resolved list can change when a Deck key is pressed.
+      if (!runtime.connect) return;
+      try { port ??= connect(); } catch { /* retry on the next check */ }
+    }
+    return { listen, schedule, stop, disconnect };
   }
 
   function create({ runtime, element: $, translate: t, onPlay }) {
     const button = $('lists'), panel = $('library'), rows = $('playlistRows');
-    let target, selection, opening, busy = false, confirmation;
+    let target, selection, opening, busy = false, confirmation, resultId;
     let revision = 0;
     const entries = [];
     const checks = createChecks({
       runtime, rows, entries, membership,
       player: () => opening && !busy && !confirmation && target,
+      invalidateRow(row) {
+        if (confirmation === row) cancel(row, false);
+        if (resultId === row.id) notify();
+        row.checked = false;
+        membership(row, 'unknown');
+      },
     });
     rows.addEventListener('scroll', checks.schedule, { passive: true });
 
@@ -89,8 +110,9 @@
     }
     label(button, t('playlists'));
     $('libraryTitle').textContent = t('playlists');
-    const notify = (key, name) => {
-      $('playlistResult').textContent = key ? (name ? name + ' · ' : '') + t(key) : '';
+    const notify = (key, row) => {
+      resultId = row?.id;
+      $('playlistResult').textContent = key ? (row?.name ? row.name + ' · ' : '') + t(key) : '';
     };
 
     function invalidate() {
@@ -260,7 +282,7 @@
       const { status } = result;
       if (mode === 'list') return render(result);
       if (mode === 'play') {
-        notify(status === 'playing' ? 'playlistPlaying' : 'playlistRequested', row.name);
+        notify(status === 'playing' ? 'playlistPlaying' : 'playlistRequested', row);
         onPlay();
         return;
       }
@@ -275,7 +297,7 @@
       const message = { saved: 'playlistSaved', exists: 'playlistPresent', removed: 'playlistRemoved',
         present: 'playlistPresent', absent: 'playlistAbsent', requested: 'playlistRequested',
         duplicate: 'playlistDuplicate' }[status];
-      notify(message || 'playlistIncomplete', row.name);
+      notify(message || 'playlistIncomplete', row);
     }
 
     async function run(mode, row) {
@@ -314,6 +336,7 @@
       opening = { playerId: target.id, song: song(target), retryUntil: Date.now() + 3000 };
       panel.hidden = false;
       button.setAttribute('aria-expanded', 'true');
+      checks.listen();
       void run('list');
     });
     document.addEventListener('keydown', event => {

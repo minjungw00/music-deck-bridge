@@ -956,12 +956,12 @@ test('paired playlist key sends one request for a live song through the bundled 
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second', 'PL_second']);
 });
 
-async function ordinaryPlaylistKeys(t) {
+async function ordinaryPlaylistKeys(t, playlistIds) {
   const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
   const page = await browser.newPage();
   await page.goto(watch);
   await page.waitForFunction(() => ready && cued);
-  await page.evaluate(installPlaylist);
+  await page.evaluate(installPlaylist, playlistIds);
   await page.evaluate(installPlaylistControls);
   await page.evaluate(() => {
     document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
@@ -1093,6 +1093,74 @@ for (const input of ['pointer', 'space']) {
     } finally { await close(); }
   });
 }
+
+for (const during of [false, true]) {
+  test('Deck Add refreshes the popup ' + (during ? 'during a scan and resumes other rows' : 'after all rows were checked'), async t => {
+    const { browser, origin, page, list, worker, send, receipt } =
+      await ordinaryPlaylistKeys(t, during ? ['PL_first', 'PL_second'] : ['PL_first']);
+    if (during) {
+      await list.evaluate(() => { shelf.hidden = true; });
+      await browser.addInitScript(`if (location.search === '?list=PL_second') {
+        document.addEventListener('DOMContentLoaded', () => {
+          (${installPlaylistControls})();
+          shelf.data.playlistId = 'PL_second';
+          shelf.hidden = false;
+          document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+            '<span class="second-subtitle">1 song</span></ytmusic-responsive-header-renderer>');
+        });
+      }`);
+      await worker.evaluate(() => {
+        const execute = chrome.scripting.executeScript.bind(chrome.scripting);
+        chrome.scripting.executeScript = (info, ...args) => {
+          if (info.args?.[0]?.type === 'popup-membership') globalThis.scanning = true;
+          return execute(info, ...args);
+        };
+      });
+    }
+    await page.bringToFront();
+    const opened = [];
+    browser.on('page', tab => opened.push(tab));
+    const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+    const states = () => ui('[...document.querySelectorAll(".membership")].map(b => b.dataset.state).join()');
+    try {
+      await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+      await ui('document.getElementById("lists").click()');
+      if (during) await until(() => worker.evaluate(() => globalThis.scanning), 'automatic read');
+      else await until(async () => await states() === 'absent', 'initial empty list');
+      await send('add', 'keyDown');
+      await receipt('saved');
+      await list.evaluate(() => { shelf.hidden = false; showSong(true); });
+      await until(async () => await states() === (during ? 'present,present' : 'present'), 'updated popup');
+      await until(() => opened.every(tab => tab.isClosed()), 'released lookup tabs');
+      assert.equal(opened.length, during ? 1 : 0);
+      assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+      assert.deepEqual(await list.evaluate(() => operations), []);
+    } finally { await close(); }
+  });
+}
+
+test('a Deck toggle cancels a stale popup removal prompt and checks the changed list', async t => {
+  const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await list.evaluate(() => showSong(true));
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('present');
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "present"'), 'initial match');
+    await ui('document.querySelector(".membership").click()');
+    assert.equal(await ui('document.querySelector(".confirm").hidden'), false);
+    await send('toggle', 'keyDown');
+    await receipt('removed');
+    await list.evaluate(() => showSong(false));
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'empty list');
+    assert.equal(await ui('document.querySelector(".confirm").hidden'), true);
+    assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
+    assert.deepEqual(await page.evaluate(() => presses), []);
+  } finally { await close(); }
+});
 
 test('popup rechecks a partially rendered playlist after its remaining rows arrive', async t => {
   const { browser, origin, page, list, worker } = await ordinaryPlaylistKeys(t);
