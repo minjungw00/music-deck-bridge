@@ -319,6 +319,27 @@ test('already listed updates matching keys and a read-only toggle keeps the last
   }
 });
 
+test('an already-listed response cannot shorten the read-only feedback on a sibling toggle', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };
+  h.show('add', preset.id, false);
+  h.send('toggle', 'willAppear', { settings: { playlistToggle: true, playlistDestination: preset } });
+  h.paint();
+  await h.calls[0].finish('present');
+  assert.equal(h.paint().toggle, 'saved');
+  h.send('toggle', 'keyDown');
+  await h.calls[1].finish('unknown');
+  assert.equal(h.paint().toggle, 'requested');
+  t.mock.timers.tick(1000);
+  h.send('add', 'keyDown');
+  await h.calls[2].finish('exists');
+  t.mock.timers.tick(999);
+  assert.equal(h.paint().toggle, 'requested');
+  t.mock.timers.tick(1);
+  assert.equal(h.paint().toggle, 'saved');
+});
+
 test('ordinary edits synchronize sibling keys only for the same list and live song', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();

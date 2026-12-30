@@ -64,9 +64,10 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     if (status !== 'unknown' || result === 'edit-uncertain') {
       records.set(target, { id, browser, commands: current().commands, status, nextReadAt: now() + REFRESH_MS });
     }
-    // A later result supersedes temporary feedback on matching idle keys.
-    // Only a key that issued the command keeps its own feedback.
+    // A duplicate warning from Add is not a fresh inspection of the list.
+    // Keep a sibling's question mark read-only until its feedback expires.
     for (const item of displayed.values()) {
+      if (result === 'exists' && item.playlistFeedback === 'unknown') continue;
       if (item !== source && !item.playlistBusy && item.playlistFeedbackTarget === target) clearFeedback(item);
     }
   }
