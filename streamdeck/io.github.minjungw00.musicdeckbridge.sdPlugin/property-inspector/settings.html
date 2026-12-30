@@ -17,12 +17,12 @@
     #pinOutput:empty { display: none; }
     .inline { display: flex; align-items: center; gap: 8px; }
     .connection-actions { flex-wrap: wrap; align-items: flex-start; }
-    #guideBrowser, #targetBrowser, #pinBrowser, #playlistDestination {
+    #guideBrowser, #targetBrowser, #pinBrowser, #playlistSection select {
       background: #414141; color: #eee; border: 1px solid #595959; border-radius: 3px;
       height: 28px; padding: 0 4px; font: inherit; min-width: 0; flex: 1 0 120px;
     }
     /* SDPI uses a 95px label and a 241px control column. */
-    #targetBrowser, #playlistDestination, #guideRow .connection-actions { width: min(100%, 100vw - 103px); }
+    #targetBrowser, #playlistSection select, #guideRow .connection-actions { width: min(100%, 100vw - 103px); }
     /* Reserve the same space for browsers without a store listing. */
     #installExtension[inert] { visibility: hidden; }
     @media (max-width: 343px) {
@@ -30,10 +30,15 @@
       #guideBrowser { flex: none; }
       #installExtension[inert] { display: none; }
     }
+    #playlistAdvanced { margin: 8px 0 14px; }
+    #playlistAdvanced summary { margin: 0 8px 10px 95px; color: #ddd; cursor: pointer; }
+    #playlistSection :is(.hint, .status) { margin-left: 95px; padding-left: 0; }
+    #playlistSection .status:empty { display: none; }
+    :lang(ko) #playlistSection { word-break: keep-all; }
     #pinOptions { margin-top: 6px; margin-bottom: 8px; }
     #pinOptions summary { cursor: pointer; }
     #pinBrowser { width: 100%; margin-top: 5px; }
-    #guideBrowser:focus-visible, #targetBrowser:focus-visible, #pinBrowser:focus-visible { outline: 2px solid #9e9e9e; }
+    #guideBrowser:focus-visible, #targetBrowser:focus-visible, #pinBrowser:focus-visible, #playlistSection select:focus-visible { outline: 2px solid #9e9e9e; }
     #commandStatus:empty, #pairHint:empty { display: none; }
     #recentFailure { margin: 0 12px 14px 116px; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
     #recentFailure summary { cursor: pointer; color: #ffd18a; }
@@ -121,34 +126,42 @@
   </section>
   <section id="playlistSection" class="hidden">
     <sdpi-item id="playlistRow" label="Playlist">
-      <select id="playlistDestination" aria-describedby="playlistHint"></select>
+      <select id="playlistDestination"></select>
     </sdpi-item>
     <sdpi-item>
       <sdpi-button id="playlistRefresh">Load playlists</sdpi-button>
     </sdpi-item>
-    <sdpi-item id="playlistToggleRow" class="hidden">
-      <sdpi-checkbox id="playlistToggle" setting="playlistToggle" label="Toggle add and remove"></sdpi-checkbox>
+    <sdpi-item id="playlistModeRow" class="hidden" label="Key action">
+      <select id="playlistMode" aria-describedby="playlistHint">
+        <option id="playlistAdd" value="add">Add only</option>
+        <option id="playlistToggle" value="toggle">Add and remove</option>
+      </select>
     </sdpi-item>
     <div id="playlistHint" class="hint hidden"></div>
-    <sdpi-item id="playlistManageTabRow" class="hidden">
-      <sdpi-checkbox id="playlistManageTab" setting="playlistManageTab" label="Open and refresh playlist in background"></sdpi-checkbox>
+    <sdpi-item id="playlistAutoRow" class="hidden" label="Membership">
+      <select id="playlistLookup">
+        <option id="playlistOff" value="off">No automatic checks</option>
+        <option id="playlistOpen" value="open">Check open tabs</option>
+        <option id="playlistTemporary" value="temporary">Use a temporary tab if closed</option>
+      </select>
     </sdpi-item>
-    <sdpi-item id="playlistSwitchTabRow" class="hidden">
-      <sdpi-checkbox id="playlistSwitchTab" setting="playlistSwitchTab" label="Temporarily switch tabs if needed for removal"></sdpi-checkbox>
-    </sdpi-item>
-    <sdpi-item id="playlistRestoreWindowRow" class="hidden">
-      <sdpi-checkbox id="playlistRestoreWindow" setting="playlistRestoreWindow" label="Restore minimized window for edits"></sdpi-checkbox>
-    </sdpi-item>
-    <sdpi-item id="playlistAutoRow" class="hidden">
-      <sdpi-checkbox id="playlistAutoCheck" setting="playlistAutoCheck" label="Show membership automatically"></sdpi-checkbox>
-    </sdpi-item>
-    <sdpi-item id="playlistBackgroundRow" class="hidden">
-      <sdpi-checkbox id="playlistBackgroundCheck" setting="playlistBackgroundCheck" label="Check closed playlists in a temporary tab"></sdpi-checkbox>
-    </sdpi-item>
+    <div class="hint hidden" role="status" id="playlistManageHint"></div>
     <sdpi-item id="playlistCheckRow" class="hidden">
       <sdpi-button id="playlistCheck">Check current song</sdpi-button>
     </sdpi-item>
     <div class="status" role="status" id="playlistMembership"></div>
+    <details id="playlistAdvanced" class="hidden">
+      <summary id="playlistAdvancedLabel">Advanced settings</summary>
+      <sdpi-item id="playlistManageTabRow" class="hidden">
+        <sdpi-checkbox id="playlistManageTab" setting="playlistManageTab" label="Keep playlist tab open"></sdpi-checkbox>
+      </sdpi-item>
+      <sdpi-item id="playlistSwitchTabRow" class="hidden">
+        <sdpi-checkbox id="playlistSwitchTab" setting="playlistSwitchTab" label="Allow tab switch for removal"></sdpi-checkbox>
+      </sdpi-item>
+      <sdpi-item id="playlistRestoreWindowRow" class="hidden">
+        <sdpi-checkbox id="playlistRestoreWindow" setting="playlistRestoreWindow" label="Restore minimized window for edits"></sdpi-checkbox>
+      </sdpi-item>
+    </details>
     <div class="status" role="status" id="playlistStatus"></div>
   </section>
   <section id="trackSection" class="hidden">

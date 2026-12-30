@@ -96,7 +96,7 @@ test('real SDPI components localize their first rendered labels without changing
             checked: checkbox ? element.shadowRoot.querySelector('input').checked : undefined };
         });
       });
-      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 15);
+      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 12);
       const selects = await page.evaluate(async () => {
         const elements = [...document.querySelectorAll('sdpi-select')];
         await Promise.all(elements.map(element => element.items.taskComplete));
@@ -240,12 +240,14 @@ test('real SDPI components localize their first rendered labels without changing
         assert.equal(await hints.count(), 0);
         assert.equal(await destination.getAttribute('aria-label'), dial ? '시작 목록' : '재생목록');
         const check = page.locator('#playlistCheck');
-        const auto = page.locator('#playlistAutoCheck');
-        const toggle = page.locator('#playlistToggle');
+        const auto = page.locator('#playlistLookup');
+        const mode = page.locator('#playlistMode');
+        const advanced = page.locator('#playlistAdvanced');
         const manageTab = page.locator('#playlistManageTab');
         const switchTab = page.locator('#playlistSwitchTab');
         const restoreWindow = page.locator('#playlistRestoreWindow');
-        assert.equal(await toggle.isVisible(), false);
+        assert.equal(await mode.isVisible(), false);
+        assert.equal(await advanced.isVisible(), false);
         assert.equal(await switchTab.isVisible(), false);
         assert.equal(await manageTab.isVisible(), false);
         assert.equal(await restoreWindow.isVisible(), false);
@@ -263,49 +265,62 @@ test('real SDPI components localize their first rendered labels without changing
         assert.deepEqual(change()?.payload, { ...settings, ...(dial && { playlistLibrary: library }), playlistDestination: {
           browser: 'chrome', name: '팝', id: 'PL_second',
         } });
-        assert.equal(await toggle.isVisible(), action === 'playlist');
-        assert.equal(await switchTab.isVisible(), action === 'playlistremove');
-        assert.equal(await restoreWindow.isVisible(), ['playlist', 'playlistremove'].includes(action));
-        assert.equal(await manageTab.isVisible(), false);
+        assert.equal(await mode.isVisible(), action === 'playlist');
         assert.equal(await auto.isVisible(), action === 'playlist');
         assert.equal(await hints.count(), action === 'playlist' ? 1 : 0);
+        assert.equal(await advanced.isVisible(), ['playlist', 'playlistremove'].includes(action));
+        assert.equal(await restoreWindow.isVisible(), false);
+        if (action === 'playlist' || action === 'playlistremove') {
+          await advanced.locator('summary').click();
+          assert.equal(await switchTab.isVisible(), action === 'playlistremove');
+          assert.equal(await restoreWindow.isVisible(), true);
+          assert.equal(await manageTab.isVisible(), false);
+        }
         if (action === 'playlist') {
-          const background = page.locator('#playlistBackgroundCheck');
-          assert.equal(await background.isVisible(), false);
-          const addWarning = await hints.innerText();
-          assert.match(addWarning, /중복/);
-          await auto.locator('.checkable-symbol').click({ timeout: 2000 });
-          const enabled = () => messages.slice(before).find(m => m.event === 'setSettings' && m.payload.playlistAutoCheck);
-          for (let attempt = 0; attempt < 25 && !enabled(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
-          assert.deepEqual(enabled()?.payload, { ...change().payload, playlistAutoCheck: true });
-          assert.equal(await background.isVisible(), true);
-          assert.equal(await background.evaluate(element => !!element.value), false);
-          await toggle.locator('.checkable-symbol').click({ timeout: 2000 });
-          const toggled = () => messages.slice(before).find(m => m.event === 'setSettings' && m.payload.playlistToggle);
-          for (let attempt = 0; attempt < 25 && !toggled(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
-          assert.deepEqual(toggled()?.payload, { ...enabled().payload, playlistToggle: true });
-          assert.equal(await auto.isVisible(), false);
+          const lastSave = () => messages.slice(before).filter(m => m.event === 'setSettings').at(-1)?.payload;
+          async function select(control, value, patch) {
+            const expected = { ...lastSave(), ...patch };
+            const offset = messages.length;
+            await control.selectOption(value);
+            const saves = () => messages.slice(offset).filter(m => m.event === 'setSettings').map(m => m.payload);
+            for (let attempt = 0; attempt < 25 && !saves().length; attempt++) await new Promise(resolve => setTimeout(resolve, 20));
+            assert.deepEqual(saves(), [expected]);
+            assert.equal(await control.inputValue(), value);
+          }
+          assert.equal(await auto.inputValue(), 'off');
+          assert.equal(await mode.inputValue(), 'add');
+          assert.match(await hints.innerText(), /중복/);
+          await select(auto, 'temporary', { playlistAutoCheck: true, playlistBackgroundCheck: true });
+          await select(mode, 'toggle', { playlistToggle: true });
+          assert.equal(await auto.inputValue(), 'temporary');
+          assert.equal(await page.locator('#playlistOff').isDisabled(), true);
           assert.match(await hints.innerText(), /✓.*확인 없이/);
           assert.equal(await manageTab.isVisible(), true);
           assert.equal(await switchTab.isVisible(), true);
           assert.equal(await switchTab.evaluate(element => !!element.value), false);
+          if (settings === saved) {
+            assert.equal(await page.locator('#keyArtworkShowIcon').isVisible(), false);
+            assert.equal(await page.locator('#keyArtworkIconPosition').isVisible(), true);
+          }
+          const toggled = lastSave();
           await manageTab.locator('.checkable-symbol').click({ timeout: 2000 });
           await switchTab.locator('.checkable-symbol').click({ timeout: 2000 });
           await restoreWindow.locator('.checkable-symbol').click({ timeout: 2000 });
-          const optedIn = () => messages.slice(before).find(m => m.event === 'setSettings' &&
-            m.payload.playlistManageTab && m.payload.playlistRestoreWindow && m.payload.playlistSwitchTab);
-          for (let attempt = 0; attempt < 25 && !optedIn(); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
-          assert.deepEqual(optedIn()?.payload, { ...toggled().payload, playlistManageTab: true, playlistRestoreWindow: true,
-            playlistSwitchTab: true });
-          await toggle.locator('.checkable-symbol').click({ timeout: 2000 });
-          assert.equal(await switchTab.isVisible(), false);
-          assert.equal(await manageTab.isVisible(), false);
-          assert.equal(await auto.isVisible(), true);
-          assert.equal(await auto.evaluate(element => element.value), true);
-          assert.equal(await hints.innerText(), addWarning);
-          await background.locator('.checkable-symbol').click({ timeout: 2000 });
-          await page.waitForFunction(() => document.getElementById('playlistBackgroundCheck').value === true);
-          assert.ok(messages.slice(before).some(m => m.event === 'setSettings' && m.payload.playlistBackgroundCheck));
+          for (let attempt = 0; attempt < 25 && !lastSave().playlistRestoreWindow; attempt++) await new Promise(resolve => setTimeout(resolve, 20));
+          assert.deepEqual(lastSave(), { ...toggled, playlistManageTab: true, playlistRestoreWindow: true, playlistSwitchTab: true });
+          await advanced.locator('summary').click();
+          assert.equal(await page.locator('#playlistManageHint').isVisible(), true);
+          await select(auto, 'open', { playlistBackgroundCheck: false });
+          await select(mode, 'add', { playlistToggle: false });
+          assert.equal(await page.locator('#playlistManageHint').isVisible(), false);
+          assert.equal(await auto.inputValue(), 'open');
+          assert.equal(await page.locator('#playlistOff').isDisabled(), false);
+          await select(auto, 'off', { playlistAutoCheck: false });
+          await select(mode, 'toggle', { playlistToggle: true });
+          assert.equal(await auto.inputValue(), 'open');
+          await select(mode, 'add', { playlistToggle: false });
+          assert.equal(await auto.inputValue(), 'off');
+          if (settings === saved) assert.equal(await page.locator('#keyArtworkShowIcon').isVisible(), true);
         }
         if (action === 'playlist' || action === 'playlistremove') {
           await check.click({ timeout: 2000 });

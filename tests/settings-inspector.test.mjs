@@ -621,6 +621,40 @@ test('playlist dial restores the saved list and starting ID, keeps them on failu
   assert.equal(pi.calls.at(-1).settings.playlistLibrary.options.length, 0);
 });
 
+test('existing toggle settings select the effective lookup mode without saving or hiding the icon position', async () => {
+  for (const language of ['ko', 'en', 'ja', 'zh_CN', 'zh_TW', 'es', 'fr', 'de']) {
+    const pi = makeInspector('io.github.minjungw00.musicdeckbridge.playlist', language);
+    await pi.ready();
+    const { playlistMode, playlistLookup, playlistOff, keyArtworkIconRow, keyArtworkIconPositionRow,
+      playlistMembership } = pi.elems;
+    const preset = { browser: 'chrome', id: 'PL_one', name: 'Pop' };
+    const settings = { playlistDestination: preset, playlistToggle: true, playlistBackgroundCheck: true,
+      keyDisplay: 'artwork', keyArtworkShowIcon: false };
+    pi.subscribers.settings({ payload: { settings } });
+    assert.equal(playlistMode.value, 'toggle');
+    assert.equal(playlistLookup.value, 'temporary');
+    assert.equal(playlistOff.disabled, true);
+    assert.equal(keyArtworkIconRow.classList.hidden, true);
+    assert.equal(keyArtworkIconPositionRow.classList.hidden, false);
+    const issues = ['track', 'browser', 'connection', 'player', 'conflict', 'access', 'unpaired', 'busy',
+      'closed', 'multiple', 'incomplete', undefined];
+    const messages = new Set();
+    for (const issue of issues) {
+      pi.subscribers.connection({ payload: { type: 'connection', paired: true, browser: 'chrome',
+        extensionOnline: true, playerActive: true, playlistMembership: { ...preset, status: 'unknown', issue } } });
+      assert.ok(playlistMembership.textContent);
+      messages.add(playlistMembership.textContent);
+    }
+    assert.equal(messages.size, issues.length);
+    pi.subscribers.settings({ payload: { settings: { ...settings, playlistToggle: false } } });
+    assert.equal(playlistMode.value, 'add');
+    assert.equal(playlistLookup.value, 'off');
+    assert.equal(keyArtworkIconRow.classList.hidden, false);
+    assert.equal(keyArtworkIconPositionRow.classList.hidden, true);
+    assert.equal(pi.calls.some(call => call.event === 'setSettings'), false);
+  }
+});
+
 test('playlist membership check is scoped to the configured edit key without persisting a result', async () => {
   const preset = { browser: 'chrome', id: 'PL_one', name: '가요' };
   for (const name of ['playlist', 'playlistremove', 'playlistplay', 'playlistdial']) {

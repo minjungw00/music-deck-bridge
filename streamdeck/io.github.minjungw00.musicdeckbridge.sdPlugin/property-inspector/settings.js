@@ -36,7 +36,7 @@ const editor = MusicDeckVolumeEditor.createVolumeEditor({
 
 const t = key => strings[language][key];
 const playlists = MusicDeckPlaylistEditor.create({ element: $, translate: t, request: requestConnection,
-  editor, sdpi: SDPIComponents });
+  editor, sdpi: SDPIComponents, updateKeyArtworkOptions });
 const linkedArtwork = MusicDeckLinkedArtworkEditor.create({ element: $, request: requestConnection, translate: t });
 function setLabel(id, value) {
   const element = $(id);

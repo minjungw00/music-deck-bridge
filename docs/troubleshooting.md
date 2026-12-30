@@ -65,28 +65,31 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 | Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
 | Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
 
-To check a preset Add or Remove key, open its playlist in exactly one tab of the paired browser, load all entries and click **Check current song** in the key settings. You can keep the player in a separate tab. The result describes the loaded page. After edits elsewhere, reload that page before checking again. Incomplete lists, empty lists without a verifiable count and duplicate tabs can give an unknown result. This check never triggers a save or removal.
+**Check current song** on a preset Add or Remove key reads the list without editing. If you see **?**, use this check to find out why. Wait for Music to identify the song, or follow the message about the playlist. Keep just one copy open and load the full list. Reload it after edits elsewhere.
 
-추가·제거 키에 지정한 목록을 연결된 브라우저의 탭 하나에만 열고 끝까지 불러온 뒤 키 설정에서 **등록 상태 확인**을 누르세요. 재생 화면은 별도 탭에 두어도 됩니다. 불러온 화면을 기준으로 확인하므로 다른 곳에서 편집했다면 목록 탭을 새로고침하세요. 곡 수를 확인할 수 없는 빈 목록이나 여러 탭에 열린 같은 목록은 등록 여부를 확인할 수 없습니다. 조회만으로 곡이 추가되거나 제거되지는 않습니다.
+추가·제거 키에 **?**가 보이면 설정에서 **현재 곡 확인**을 누르세요. 조회만 하므로 곡이 추가되거나 제거되지 않습니다. 곡을 식별할 수 없다면 잠시 기다리세요. 목록을 확인할 수 없다면 탭 하나에만 열고 끝까지 불러오세요. 다른 곳에서 편집했다면 목록을 새로고침하세요.
 
-On a preset Add key, turn on **Show membership automatically** to check when the song changes and about every 30 seconds. Repeated failures extend the interval up to four minutes. Fresh checks and edits in the popup also update matching visible keys. With the playlist open in one tab, a reload or a change in the track count triggers a new check. If a check cannot read the list, the key keeps the last known result for the same song and preset. A manual check reports its own result. Enable the small icon on artwork keys. A plus means no match, a check means one match, a circled check means multiple matches and a question mark means unknown. With toggle off, the key still requests a save with the usual duplicate checks.
+**Key action** defaults to **Add only**. With **Add and remove**, the key always shows the status icon, even on artwork. A press rechecks the song and list. **+** adds a song and a check above a minus **removes it without confirmation** if the displayed state still matches. A changed state or **?** allows a check only. Duplicates block edits.
 
-목록을 지정한 추가 키에서 **등록 상태 자동 표시**를 켜면 곡이 바뀔 때와 약 30초마다 확인합니다. 조회에 계속 실패하면 간격이 최대 4분까지 늘어납니다. 팝업에서 새로 확인한 등록 상태와 편집 결과도 같은 목록을 지정한 화면상의 키에 반영됩니다. 목록을 탭 하나에 열어 두면 새로고침하거나 표시된 곡 수가 바뀔 때도 다시 확인합니다. 목록을 읽지 못해도 곡과 지정 목록이 그대로라면 키에는 마지막으로 확인한 상태가 남습니다. 설정의 수동 확인 결과는 별도로 표시됩니다. 앨범 이미지 모드라면 작은 아이콘도 켜세요. 더하기는 미등록, 체크는 한 번 등록, 원 안의 체크는 중복 등록, 물음표는 확인 불가를 뜻합니다. 토글이 꺼져 있으면 버튼을 눌러도 기존 중복 확인을 거쳐 추가만 시도합니다.
+**버튼 동작**의 기본값은 **추가만**입니다. **추가 및 제거**를 선택하면 앨범 이미지에도 상태 아이콘이 항상 표시됩니다. 누를 때 곡과 목록을 다시 확인해 표시와 일치하면 **+**는 추가하고 빼기 위의 체크는 **확인 없이 제거**합니다. 표시와 다르거나 **?**가 보이면 조회만 합니다. 중복된 곡은 변경하지 않습니다.
 
-**Toggle add and remove** is off by default. Update both components, choose a preset on an Add key and enable the toggle. Load the complete destination in one Music tab. A verified zero count and empty list allow the first song. A press checks the list again. A matching + adds the song and a matching check above a minus **removes one entry without confirmation**. If the key is out of date or shows ?, the press only checks membership. Duplicates block edits.
+**Membership** controls automatic checks on preset Add keys. **No automatic checks** is available only for **Add only**. **Check open tabs only** needs the list in one Music tab. **Use a temporary tab if closed** can briefly open the list in the background for a new song, a retry, a manual check or a toggle press. Visits may appear in browser history. A temporary tab cannot identify a missing song ID.
 
-**추가·제거 토글**은 기본적으로 꺼져 있습니다. 플러그인과 확장 프로그램을 모두 업데이트하고 추가 키에 목록을 지정한 뒤 토글을 켜세요. Music 탭 하나에 목록 전체를 불러오세요. 곡 수가 0이고 실제로 비어 있는 것이 확인되면 첫 곡도 추가할 수 있습니다. 버튼을 누르면 다시 조회하며, 표시와 일치할 때만 +는 추가하고 체크 아래에 빼기 표시가 있는 키는 **확인 없이 한 곡을 제거합니다**. 표시가 달라졌거나 ?가 보이면 첫 입력은 조회만 합니다. 중복된 곡은 변경하지 않습니다.
+**등록 상태**에서 자동 조회 방식을 선택하세요. **자동 확인 안 함**은 **추가만**에서 선택할 수 있습니다. **열린 탭에서만 확인**을 쓰려면 목록을 탭 하나에 열어 두세요. **닫힌 목록은 임시 탭으로 확인**을 선택하면 곡 변경, 재시도, 수동 확인 또는 토글 입력 시 백그라운드에 목록을 잠시 열 수 있습니다. 방문 기록이 남을 수 있습니다. 곡을 식별하기 전에는 조회하지 않습니다.
 
-| Optional setting / 선택 설정 | English | 한국어 |
+Automatic checks run on song changes and about every 30 seconds. Routine checks of a known result only use open tabs. Repeated failures extend the interval up to four minutes. An inconclusive check preserves the last observation for the same song and list. Fresh popup results, playlist reloads and track count changes can also update visible keys.
+
+자동 조회는 곡 변경 시와 약 30초마다 실행합니다. 이미 확인한 상태의 정기 조회는 열린 탭만 사용합니다. 조회에 계속 실패하면 간격이 최대 4분까지 늘어납니다. 같은 곡과 목록이라면 조회에 실패해도 마지막으로 확인한 표시를 유지합니다. 팝업 조회나 편집, 목록 새로고침, 곡 수 변경도 화면에 있는 키에 반영됩니다.
+
+| Advanced settings / 고급 설정 | English | 한국어 |
 | --- | --- | --- |
-| Check closed playlists in a temporary tab / 닫힌 목록은 임시 탭에서 확인 | With automatic display or toggle, checks and toggle presses can briefly open a missing list in the background. Visits may appear in browser history. | 자동 표시 또는 토글을 켜면 조회나 토글 입력 시 닫힌 목록을 백그라운드에서 잠시 엽니다. 방문 기록이 남을 수 있습니다. |
-| Keep the list open and refresh it on press / 누르면 목록 탭을 열어 유지하고 새로고침 | Takes priority over temporary tabs on a toggle press. The first press opens a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글을 누르면 임시 탭 옵션보다 우선합니다. 목록이 닫혀 있으면 첫 입력은 탭만 엽니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
-| Temporarily switch tabs if needed for removal / 제거 시 필요하면 목록 탭으로 잠시 전환 | If the removal menu stalls, briefly select the playlist tab. Choosing another tab interrupts the switch back. | 제거 메뉴가 뜨지 않으면 목록 탭으로 잠시 전환합니다. 도중에 다른 탭을 선택하면 원래 탭으로 돌아가지 않습니다. |
-| Restore minimized window for edits / 편집할 때 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. With this off, a Chrome or Edge toggle can remove a verified entry in a minimized playlist. Otherwise restore manually within 9 seconds. | 편집할 창을 한 번 복원하고 열린 상태로 둡니다. 꺼 두어도 Chrome·Edge에서는 최소화된 목록에서 제거할 항목과 명령이 확인되면 토글로 제거할 수 있습니다. 그 외에는 9초 안에 직접 창을 복원하세요. |
+| Keep playlist tab open / 목록 탭을 열어 유지 | Takes priority over temporary tabs on a toggle press. The first press opens a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글을 누르면 임시 탭 옵션보다 우선합니다. 목록이 닫혀 있으면 첫 입력은 탭만 엽니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
+| Allow tab switch for removal / 제거 시 탭 전환 허용 | If the removal menu stalls, briefly select the playlist tab. Choosing another tab interrupts the switch back. | 제거 메뉴가 뜨지 않으면 목록 탭으로 잠시 전환합니다. 도중에 다른 탭을 선택하면 원래 탭으로 돌아가지 않습니다. |
+| Restore minimized window for edits / 편집 시 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. With this off, a Chrome or Edge toggle can remove a verified entry in a minimized playlist. Otherwise restore manually within 9 seconds. | 편집할 창을 한 번 복원하고 열린 상태로 둡니다. 꺼 두어도 Chrome·Edge에서는 최소화된 목록에서 제거할 항목과 명령이 확인되면 토글로 제거할 수 있습니다. 그 외에는 9초 안에 직접 창을 복원하세요. |
 
-All four options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
+All three advanced options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
 
-네 옵션 모두 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
+고급 설정 세 가지는 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
 
 In Firefox, preset edits can run while another window covers the selected Music tab. If Music cannot supply a matching command, uncover the window within the original nine-second limit without pressing again. After a timeout, check the playlist before retrying. Keep the window visible when loading playlists in settings or choosing a playlist manually.
 
