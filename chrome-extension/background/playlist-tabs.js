@@ -69,7 +69,7 @@
         if (!await allowed(true)) return;
         tab = await chrome.tabs.create({ url, active: false });
         if (tab?.id == null || tab.active) return;
-        owner = { url };
+        owner = { url, popup: true };
         managedLists.set(tab.id, owner);
       }
       const owned = () => owner && managedLists.get(tab.id) === owner;
@@ -152,6 +152,9 @@
     }
 
     async function readMembership(id, videoId, refreshing, expectedTabId) {
+      // The popup already reads and publishes its own temporary list.
+      // A user taking over the tab releases it for normal observation.
+      if (expectedTabId != null && managedLists.get(expectedTabId)?.popup) return;
       const tabId = await playlistTab(id);
       if (tabId == null || (expectedTabId != null && tabId !== expectedTabId)) return 'unknown';
       const owner = managedLists.get(tabId);

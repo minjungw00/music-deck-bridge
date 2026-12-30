@@ -10,12 +10,13 @@ function popupCheck({ existing = 0, loading = false, duringWait } = {}) {
   const url = MUSIC_URL + 'playlist?list=PL_one';
   const tab = { id: 8, url, windowId: 3, active: false, status: loading || !existing ? 'loading' : 'complete' };
   const opened = Array.from({ length: existing }, (_, i) => i ? { ...tab, id: 8 + i } : tab);
-  const context = { URL, location: { protocol: 'moz-extension:' },
+  const context = { URL, crypto, MusicDeckPageControls: { playerPlayback() {} }, location: { protocol: 'moz-extension:' },
     MusicDeckTabCommands: { MUSIC_URL, musicTabs: async () => opened.map(t => ({ ...t })) } };
   vm.runInNewContext(source, context);
   const listeners = {}, events = [];
   let time = 0, allowed = true;
   const chrome = {
+    scripting: { executeScript: async () => { events.push('read'); return [{ result: 'present' }]; } },
     tabs: {
       ...Object.fromEntries(['onActivated', 'onRemoved', 'onUpdated', 'onMoved', 'onDetached'].map(name =>
         [name, { addListener(fn) { listeners[name] = fn; } }])),
@@ -47,6 +48,16 @@ test('popup leaves existing playlists alone, including ambiguous destinations', 
     assert.deepEqual(events, existing === 1 ? ['run'] : []);
     if (existing > 1) assert.equal(result.status, 'unknown');
   }
+});
+
+test('open-list observations skip a popup-owned tab until the user takes it over', async () => {
+  const { check, tabs, listeners, events } = popupCheck({ duringWait: (_, tab) => { tab.status = 'complete'; } });
+  await check(async ({ tabId }) => {
+    assert.equal(await tabs.readOpenList(tabId, 'PL_one', 'aaaaaaaaaaa'), undefined);
+    listeners.onActivated({ tabId, windowId: 3 });
+    assert.equal(await tabs.readOpenList(tabId, 'PL_one', 'aaaaaaaaaaa'), 'present');
+  });
+  assert.deepEqual(events, ['create', 'read']);
 });
 
 test('popup waits for a loading user tab and stops on navigation or timeout without closing it', async () => {
