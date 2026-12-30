@@ -3,8 +3,7 @@
   function create({ element: $, translate: t, request, editor, sdpi, browsers, updateKeyArtworkOptions }) {
     let controlKey = '';
     let activeBrowser = null;
-    let playlistChoices = [];
-    let playlistBrowser = '';
+    let loadedLibrary;
     let playlistTimeout;
     let membershipTimeout;
     const playlistActions = new Set(['playlist', 'playlistremove', 'playlistplay', 'playlistdial']);
@@ -126,16 +125,27 @@
       void request('playlist-check', { id: preset.id, browser: preset.browser });
     });
 
+    // A dial navigates its saved library. Buttons only keep the choices
+    // loaded during this editing session. Rendering never changes either.
+    function currentLibrary() {
+      const library = controlKey === 'playlistdial' ? editor.settings.playlistLibrary : loadedLibrary;
+      return { browser: library?.browser, options: Array.isArray(library?.options) ? library.options : [] };
+    }
+
+    function optionValue(browser, id) {
+      return JSON.stringify([browser, id]);
+    }
+
     function setBrowser(browser) {
       if (activeBrowser === browser) return;
       const switched = Boolean(activeBrowser);
       activeBrowser = browser;
       if (!playlistActions.has(controlKey)) return;
-      if (switched || (playlistBrowser && browser !== playlistBrowser)) {
+      const previous = currentLibrary().browser;
+      if (switched || (previous && browser !== previous)) {
         clearTimeout(playlistTimeout);
         $('playlistRefresh').disabled = false;
-        playlistChoices = [];
-        playlistBrowser = '';
+        loadedLibrary = undefined;
         $('playlistStatus').textContent = '';
       }
       render();
@@ -148,11 +158,7 @@
       const saved = editor.settings.playlistDestination;
       const select = $('playlistDestination');
       const dial = controlKey === 'playlistdial';
-      if (dial) {
-        const library = editor.settings.playlistLibrary;
-        playlistChoices = Array.isArray(library?.options) ? library.options : [];
-        playlistBrowser = library?.browser;
-      }
+      const { browser: playlistBrowser, options: playlistChoices } = currentLibrary();
       const browser = activeBrowser || playlistBrowser;
       const changedBrowser = saved?.id && browser && saved.browser !== browser;
       select.disabled = Boolean(dial && changedBrowser);
@@ -169,13 +175,13 @@
       const rows = dial && playlistChoices.length ? playlistChoices : [null, ...playlistChoices];
       const options = rows.map(row => {
         const option = document.createElement('option');
-        option.value = row ? JSON.stringify([playlistBrowser, row.id]) : '';
+        option.value = row ? optionValue(playlistBrowser, row.id) : '';
         const repeated = row && duplicates.has(row.name);
         option.textContent = row ? row.name + (repeated ? ' · ' + row.id.slice(-6) : '') :
           t(controlKey === 'playlist' ? 'playlistChoose' : 'playlistSelect');
         return option;
       });
-      const value = saved?.id ? JSON.stringify([saved.browser, saved.id]) : '';
+      const value = saved?.id ? optionValue(saved.browser, saved.id) : '';
       // A saved preset outside the loaded library is a display value only.
       if (value) {
         let selected = options.find(option => option.value === value);
@@ -192,30 +198,36 @@
       select.value = value;
     }
 
+    async function saveDialLibrary(browser, options) {
+      const saved = editor.settings.playlistDestination;
+      const start = options.find(row => row.id === saved?.id) || options[0];
+      const settings = {
+        playlistLibrary: { browser, options },
+        playlistDestination: start ? { ...start, browser } : null,
+      };
+      await sdpi.streamDeckClient.setSettings({ ...editor.settings, ...settings });
+      editor.receive(settings);
+    }
+
     async function receiveOptions(payload) {
       if (!playlistActions.has(controlKey)) return;
       if (activeBrowser && payload.browser && payload.browser !== activeBrowser) return;
       clearTimeout(playlistTimeout);
-      playlistBrowser = payload.browser;
-      const valid = payload.ok && Array.isArray(payload.options) ? payload.options.filter(row =>
+      const { browser } = payload;
+      const received = payload.ok && Array.isArray(payload.options);
+      const valid = received ? payload.options.filter(row =>
         typeof row?.name === 'string' && /^PL[\w-]{1,178}$/.test(row.id)) : [];
-      playlistChoices = Array.from(new Map(valid.map(row => [row.id, row])).values());
+      const options = Array.from(new Map(valid.map(row => [row.id, row])).values());
       const partial = payload.truncated || valid.length < payload.options?.length;
       let message = !payload.ok ? t('playlistFailed') : partial ?
-        t('playlistPartial') : playlistChoices.length ? '' : t('playlistEmpty');
-      const dial = controlKey === 'playlistdial' && payload.ok && Array.isArray(payload.options);
-      if (dial && partial && editor.settings.playlistLibrary?.options?.length) {
-        // render() restores both the library and its browser from the saved settings.
+        t('playlistPartial') : options.length ? '' : t('playlistEmpty');
+      if (controlKey !== 'playlistdial') {
+        loadedLibrary = { browser, options };
+      } else if (received && partial && currentLibrary().options.length) {
         message = t('playlistKept');
-      } else if (dial) {
-        const saved = editor.settings.playlistDestination;
-        const start = playlistChoices.find(row => row.id === saved?.id) || playlistChoices[0];
-        const settings = { playlistLibrary: { browser: playlistBrowser, options: playlistChoices },
-          playlistDestination: start ? { ...start, browser: playlistBrowser } : null };
-        try {
-          await sdpi.streamDeckClient.setSettings({ ...editor.settings, ...settings });
-          editor.receive(settings);
-        } catch { message = t('playlistFailed'); }
+      } else if (received) {
+        try { await saveDialLibrary(browser, options); }
+        catch { message = t('playlistFailed'); }
       }
       $('playlistRefresh').disabled = false;
       render();
@@ -235,9 +247,10 @@
     $('playlistDestination').addEventListener('change', async () => {
       const select = $('playlistDestination');
       const value = select.value;
-      const row = playlistChoices.find(item => JSON.stringify([playlistBrowser, item.id]) === value);
+      const { browser, options } = currentLibrary();
+      const row = options.find(item => optionValue(browser, item.id) === value);
       if (select.disabled || select.selectedIndex === -1 || (value && !row)) return render();
-      const playlistDestination = row ? { id: row.id, name: row.name, browser: playlistBrowser } : null;
+      const playlistDestination = row ? { id: row.id, name: row.name, browser } : null;
       try {
         if (controlKey === 'playlistdial') await sdpi.streamDeckClient.setSettings({ ...editor.settings, playlistDestination });
         else await saveDestination(playlistDestination);
