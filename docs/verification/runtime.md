@@ -6,8 +6,8 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Playlist synchronization](#playlist-synchronization-and-extension-popup) | On `3febd8e`, two quick Add inputs made one save click. A second read resolved a delayed save. Add warnings preserved partial and duplicate matches. | Local Chromium, worker fixtures and a simulated Deck host. The installed Windows packages matched this build. |
-| [Extension popup](#playlist-synchronization-and-extension-popup) | On `3febd8e`, all three toolbar panels showed test1 as present and test2 as absent. Each added the current song to test2, removed it and showed the original state on reopening the list. | Signed-in Windows Chrome with a Music app, Edge with a new Music tab and temporary Firefox with an existing tab. |
+| [Playlist synchronization](#playlist-synchronization-and-extension-popup) | On `3b343ac`, closing and reopening the toolbar resumed checks after a delayed save or removal. Each edit was sent once. | Local Chromium with simulated Music and Deck inputs. A separate SDK fixture checked the pending icon and read-only request. |
+| [Extension popup](#playlist-synchronization-and-extension-popup) | On `3b343ac`, Chrome showed test2 as present after closing and reopening the toolbar after Add, then absent after the same sequence with Remove. All three installations matched the packages. | Signed-in Windows Chrome with a Music app. Edge and temporary Firefox verified the restored state with read-only checks. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
@@ -57,6 +57,14 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### Playlist synchronization and extension popup
+
+**December 31, 1.4.2-dev `3b343ac`.** Before the fix, reopening the Chromium toolbar dropped the pending state on both save and removal. A simulated change remained invisible for 8.3 seconds until the list was opened again. After the fix, the first read still showed the old count. The second read resolved each change without another edit, including after closing and reopening again during the second wait. The temporary tabs closed.
+
+No lookup ran during 10.2 seconds with the popup closed. Reopening then checked normally. The song-change fixture initially kept the previous song in its save menu and timed out. With the menu bound to the new song, the popup looked up the new song without inheriting the earlier request.
+
+A separate simulated Deck Add resolved in a newly opened toolbar after two reads and one save click. The SDK host received the pending icon and a read-only request. Static checks, 814 Node tests, 223 Chromium cases, 16 Python tests, local Firefox package validation and package checksums passed. Physical key input and the hardware display were not independently verified on this build.
+
+On Windows, all 308 files were backed up before changing 13. The restarted plugin listened on port 17864 and all three extensions were reloaded. After an Add in the signed-in Chrome popup, closing and reopening showed test2 as present. Repeating this after removal showed the original absence. Edge and temporary Firefox showed test1 present and test2 absent. The temporary Edge tab closed. All 308 installed files matched the packages. These checks did not force a missing notification or delayed response on the live service.
 
 **December 31, 1.4.2-dev `3febd8e`.** In local Chromium, two Add inputs for the same destination had previously made two clicks without a confirmation. The worker now delivered one click across sibling keys or a popup followed by a Deck key. A different list remained available immediately. A manual press after ten seconds succeeded. A closed list showed the old count on the first check and the new row on the second, with one save click. When neither check showed a change, the popup stayed unresolved. A Deck Add warning preserved both partial and duplicate indications. Controller fixtures covered stale reads and pushes in both directions.
 
