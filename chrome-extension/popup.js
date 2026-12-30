@@ -247,6 +247,7 @@ function refreshPlayers(periodic = false) {
 }
 async function executeControl(command, player, extra = {}) {
   const request = ++latestControl;
+  const starting = command === 'toggle' && player.playing === false;
   pendingControls.set(request, command);
   display('controlFeedback', '');
   updateControls();
@@ -263,7 +264,9 @@ async function executeControl(command, player, extra = {}) {
         return result;
       }
       const message = result?.reason === 'autoplay-blocked' ? t('controlAutoplay') :
-        result?.reason === 'player-changed' ? t('controlChanged') : t('controlFailed');
+        result?.reason === 'player-changed' ? t('controlChanged') :
+        starting && ['playback-unconfirmed', 'command-timeout', 'delivery-uncertain'].includes(result?.reason)
+          ? t('controlPlayUnconfirmed') : t('controlFailed');
       display('controlFeedback', message);
     } else if (command === 'shuffle' && result.queueReordered) {
       display('controlFeedback', t('queueReordered'), true);

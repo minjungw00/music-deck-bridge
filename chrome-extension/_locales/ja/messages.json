@@ -179,6 +179,9 @@
   "controlFailed": {
     "message": "コマンドの結果を確認できませんでした。再試行する前に YouTube Music を確認してください。"
   },
+  "controlPlayUnconfirmed": {
+    "message": "再生開始を確認できませんでした。曲が停止したままの場合は、YouTube Music で一度再生してください。"
+  },
   "controlAutoplay": {
     "message": "ブラウザーが自動再生をブロックしました。YouTube Music のタブで再生してから、もう一度お試しください。"
   },

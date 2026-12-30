@@ -179,6 +179,9 @@
   "controlFailed": {
     "message": "无法确认命令结果，请先检查 YouTube Music，再决定是否重试。"
   },
+  "controlPlayUnconfirmed": {
+    "message": "无法确认是否已开始播放。如果歌曲仍处于暂停状态，请在 YouTube Music 中手动播放一次。"
+  },
   "controlAutoplay": {
     "message": "浏览器阻止了自动播放。请先在 YouTube Music 标签页中播放，然后重试。"
   },

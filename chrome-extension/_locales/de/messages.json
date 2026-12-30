@@ -179,6 +179,9 @@
   "controlFailed": {
     "message": "Befehl konnte nicht bestätigt werden. Vor einem erneuten Versuch YouTube Music prüfen."
   },
+  "controlPlayUnconfirmed": {
+    "message": "Wiedergabe nicht bestätigt. Falls der Titel noch pausiert ist, starte ihn einmal in YouTube Music."
+  },
   "controlAutoplay": {
     "message": "Der Browser hat die automatische Wiedergabe blockiert. Starte die Wiedergabe im YouTube Music-Tab und versuche es erneut."
   },

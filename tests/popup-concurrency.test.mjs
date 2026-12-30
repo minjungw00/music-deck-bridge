@@ -507,6 +507,18 @@ test('a status read started before navigation cannot replace its follow-up or ta
   command.resolve({ ok: true }); await previous; h.close();
 });
 
+test('unconfirmed Play suggests a manual start without blaming autoplay or repeating the command', async () => {
+  for (const playing of [false, true]) {
+    const h = harness(); await h.ready(); await showState(h, playerState({ playing }));
+    const operation = h.element('playPause').click();
+    h.take('control').resolve({ ok: false, reason: 'playback-unconfirmed' });
+    await operation;
+    assert.equal(h.element('controlFeedback').textContent, playing ? 'controlFailed' : 'controlPlayUnconfirmed');
+    assert.equal(h.requests.filter(r => r.type === 'control').length, 0);
+    h.close();
+  }
+});
+
 test('the popup explains a blocked Play without retrying it', async () => {
   const h = harness(); await h.ready(); await showState(h);
   const operation = h.element('playPause').click();

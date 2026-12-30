@@ -179,6 +179,9 @@
   "controlFailed": {
     "message": "No se pudo confirmar el comando. Comprueba YouTube Music antes de volver a intentarlo."
   },
+  "controlPlayUnconfirmed": {
+    "message": "No se pudo confirmar la reproducción. Si la canción sigue en pausa, iníciala una vez en YouTube Music."
+  },
   "controlAutoplay": {
     "message": "El navegador bloqueó la reproducción automática. Inicia la reproducción en la pestaña de YouTube Music e inténtalo de nuevo."
   },
