@@ -6,7 +6,7 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Extension popup](#december-30-extension-popup-playlists) | On `674b01c`, Chrome and Firefox automatically distinguished a match from an empty playlist and cleaned up their temporary tabs. On `a8f4660`, both edited an inactive playlist. | Signed-in Windows. Firefox used a temporary extension. Edge was reloaded only on the latest build. Scrolling and song changes were tested locally. |
+| [Extension popup](#december-30-extension-popup-playlists) | On `2fd8f5c`, a press that started on **?** and ended on **+** did not save the song. Automatic checks recognized a match in a second batch of rows. | Local Chromium toolbar. Signed-in Windows Chrome and temporary Firefox verified automatic reads and tab cleanup. Edge was reloaded only. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
@@ -56,6 +56,12 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 30 extension popup playlists
+
+**20:10–20:11 KST, 1.4.2-dev `2fd8f5c`.** Before the fix, holding the mouse button or Space while **?** changed to **+** sent a save request on release in the local Chromium toolbar. After the fix both inputs sent zero requests, including a 123 ms mouse press. A fresh press on **+** saved once. A playlist that initially stayed unresolved until a manual check showed the match automatically when the remaining rows arrived after 450 ms.
+
+On signed-in Windows, Chrome and temporary Firefox automatically showed test1 as present and test2 as absent. Tab counts returned to their starting values (Chrome 6 → 7 → 6, Firefox 18 → 19 → 18). Both players stayed paused at 0:19 and 0:06 respectively. No account edits were requested. All three extensions were reloaded and all 296 installed files matched the packages. Edge had no live player for this check.
+
+Static checks, 797 Node tests, 26 focused Firefox cases and 16 Python tests passed. The first Chromium run returned `player-not-ready` in the mini player’s unchanged mute case. The isolated group and all 210 cases on a full rerun passed without changes. The cause remains undetermined.
 
 **18:47–18:50 KST, 1.4.2-dev `674b01c`.** Opening the signed-in toolbar panel in Chrome and Firefox identified test1 as present and test2 as absent without pressing either row. Observed tab counts were 6 → 7 → 6 in Chrome and 18 → 19 → 18 in Firefox. Both players stayed paused at their initial positions of 0:19 and 0:06. No account edits were requested. All three extensions were reloaded and all 296 installed files matched the packages.
 
