@@ -32,8 +32,24 @@ let selectionRevision = 0;
 // (or vice versa). Keep transport available during the refresh.
 let bridgeRevision = 0, localRevision = 0;
 const pendingControls = new Map();
-const controlButtons = { previous: 'prev', playPause: 'toggle', next: 'next', like: 'like', dislike: 'dislike',
-  repeat: 'repeat', shuffle: 'shuffle', mute: 'mute' };
+// Rendering and dispatch share one command per button. Resolve its player
+// again on click because the bridge or local route can change between paints.
+const controlButtons = [
+  { id: 'previous', command: 'prev', label: () => 'previous' },
+  { id: 'next', command: 'next', label: () => 'next' },
+  { id: 'playPause', command: 'toggle', label: player => player?.playing === true ? 'pause' : 'play' },
+  { id: 'mute', command: 'mute', label: player => player?.muted ? 'unmute' : 'mute',
+    pressed: player => player?.muted === true },
+  { id: 'like', command: 'like', label: () => 'likeLabel', pressed: player => player?.rating === 'LIKE' },
+  { id: 'dislike', command: 'dislike', label: () => 'dislikeLabel', pressed: player => player?.rating === 'DISLIKE' },
+  { id: 'repeat', command: 'repeat',
+    label: player => ({ NONE: 'repeatOff', ALL: 'repeatAll', ONE: 'repeatOne' })[player?.repeatMode] || 'repeatLabel',
+    pressed: player => player?.repeatMode === 'ALL' || player?.repeatMode === 'ONE' },
+  { id: 'shuffle', command: 'shuffle',
+    label: player => player?.shuffleEnabled == null ? 'shuffleLabel' : player.shuffleEnabled ? 'shuffleOn' : 'shuffleOff',
+    pressed: player => player?.shuffleEnabled === true },
+];
+const selectionCommands = ['prev', 'next', 'dislike'];
 function playerFor(command) {
   return commandPlayer(command, playback, localStatus?.player);
 }
@@ -49,55 +65,48 @@ function updateControls() {
   const enabled = controlsAvailable && currentPlayer && !connection.busy;
   const pending = new Set(pendingControls.values());
   const displayedRevision = currentPlayer?.mode === 'bridge' ? bridgeRevision : localRevision;
-  for (const [id, command] of Object.entries(controlButtons)) {
-    const state = buttonState(command, enabled && playerFor(command), pending, displayedRevision !== selectionRevision);
-    const button = $(id);
-    button.disabled = state.disabled;
-    button.setAttribute('data-unavailable', String(state.unavailable));
-    button.setAttribute('aria-busy', String(state.busy));
-  }
+  const refreshing = displayedRevision !== selectionRevision;
+  renderButtons(enabled, pending, refreshing);
   const hint = t(issueKey('volume', currentPlayer));
   $('volumeSlider').setAttribute('title', hint || t('volumeLabel'));
   volume.render(!enabled || !volumeSupported || Boolean(hint) || !Number.isFinite(currentPlayer?.volume));
   $('volumeLabel').textContent = hint ? t('volumeLabel') + ' · ' + hint : t('volumeLabel');
-  const navigating = pending.has('prev') || pending.has('next') || pending.has('dislike');
-  playlists.observe(currentPlayer, enabled && !navigating && displayedRevision === selectionRevision, connection.busy);
-  renderButtonLabelsAndIcons(currentPlayer);
+  const navigating = selectionCommands.some(command => pending.has(command));
+  playlists.observe(currentPlayer, enabled && !navigating && !refreshing, connection.busy);
 }
-function renderButtonLabelsAndIcons(currentPlayer) {
-  const playing = currentPlayer?.playing === true;
-  const repeat = playerFor('repeat')?.repeatMode;
-  const shuffle = playerFor('shuffle')?.shuffleEnabled;
-  const repeatLabel = ({ NONE: t('repeatOff'), ALL: t('repeatAll'), ONE: t('repeatOne') })[repeat] || t('repeatLabel');
-  const shuffleLabel = shuffle == null ? t('shuffleLabel') : shuffle ? t('shuffleOn') : t('shuffleOff');
+
+function renderButtons(enabled, pending, refreshing) {
   const hiddenControls = [];
-  for (const [id, label] of [['previous', t('previous')], ['next', t('next')], ['playPause', playing ? t('pause') : t('play')],
-    ['mute', currentPlayer?.muted ? t('unmute') : t('mute')], ['like', t('likeLabel')], ['dislike', t('dislikeLabel')],
-    ['repeat', repeatLabel], ['shuffle', shuffleLabel]]) {
-    const command = controlButtons[id];
-    const issue = issueKey(command, playerFor(command));
-    if (issue === 'controlHidden') hiddenControls.push(label);
-    const hint = t(issue);
-    const description = hint ? label + ' · ' + hint : label;
-    $(id).setAttribute('aria-label', description);
-    $(id).setAttribute('title', description);
+  for (const { id, command, label, pressed } of controlButtons) {
+    const player = playerFor(command);
+    const state = buttonState(command, player, pending, refreshing);
+    const button = $(id);
+    button.disabled = !enabled || state.disabled;
+    button.setAttribute('data-unavailable', String(!enabled || state.unavailable));
+    button.setAttribute('aria-busy', String(state.busy));
+    if (pressed) button.setAttribute('aria-pressed', String(pressed(player)));
+
+    const name = t(label(player));
+    if (state.issue === 'controlHidden') hiddenControls.push(name);
+    const hint = t(state.issue);
+    const description = hint ? name + ' · ' + hint : name;
+    button.setAttribute('aria-label', description);
+    button.setAttribute('title', description);
+
+    if (command === 'toggle') {
+      $('playIcon').hidden = player?.playing === true;
+      $('pauseIcon').hidden = player?.playing !== true;
+    } else if (command === 'repeat') {
+      button.setAttribute('data-mode', player?.repeatMode || 'unavailable');
+      button.setAttribute('data-known', String(player?.repeatMode != null));
+    } else if (command === 'shuffle') {
+      button.setAttribute('data-known', String(player?.shuffleEnabled != null));
+    }
   }
   const notice = $('layoutNotice');
   const message = hiddenControls.length ? hiddenControls.join(', ') + ' · ' + t('controlHidden') : '';
   if (notice.textContent !== message) notice.textContent = message;
   notice.hidden = !message;
-  $('playIcon').hidden = playing;
-  $('pauseIcon').hidden = !playing;
-  for (const id of ['like', 'dislike']) {
-    const selected = currentPlayer?.rating === id.toUpperCase();
-    $(id).setAttribute('aria-pressed', String(selected));
-  }
-  $('mute').setAttribute('aria-pressed', String(currentPlayer?.muted === true));
-  $('repeat').setAttribute('aria-pressed', String(repeat === 'ALL' || repeat === 'ONE'));
-  $('shuffle').setAttribute('aria-pressed', String(shuffle === true));
-  $('repeat').setAttribute('data-mode', repeat || 'unavailable');
-  $('repeat').setAttribute('data-known', String(repeat != null));
-  $('shuffle').setAttribute('data-known', String(shuffle != null));
 }
 
 function clearArtwork() {
@@ -239,13 +248,13 @@ async function executeControl(command, player, extra = {}) {
   } catch {
     if (!closed && request === latestControl) display('controlFeedback', t('controlFailed'));
   } finally {
-    if (['prev', 'next', 'dislike'].includes(command)) selectionRevision++;
+    if (selectionCommands.includes(command)) selectionRevision++;
     pendingControls.delete(request);
     updateControls();
     if (!closed) { connection.refreshLatest(); void refreshLocalPlayer(); }
   }
 }
-for (const [id, command] of Object.entries(controlButtons)) {
+for (const { id, command } of controlButtons) {
   $(id).addEventListener('click', async () => {
     const player = playerFor(command);
     if ($(id).disabled || !player || closed || document.hidden) return;

@@ -60,7 +60,8 @@
     const rating = isRatingCommand(command);
     const moving = command === 'next' || command === 'prev';
     const navigating = pending.has('next') || pending.has('prev');
-    const unavailable = !player || Boolean(issueKey(command, player)) ||
+    const issue = issueKey(command, player);
+    const unavailable = !player || Boolean(issue) ||
       (rating && (player.rating == null || !(normalizeTrackId(player.key) || normalizeTrackId(player.playerTrackId)))) ||
       (command === 'repeat' && player.repeatMode == null) ||
       (command === 'shuffle' && player.shuffleEnabled == null);
@@ -68,7 +69,7 @@
     const disabled = unavailable || busy ||
       (moving && (navigating || pending.has('toggle'))) ||
       (rating && (refreshingSelection || navigating || pending.has('like') || pending.has('dislike')));
-    return { unavailable, busy, disabled };
+    return { unavailable, busy, disabled, issue };
   }
 
   root.MusicDeckPopupPlayer = Object.freeze({ selectStatus, describePlayer, commandPlayer, buttonState, issueKey });
