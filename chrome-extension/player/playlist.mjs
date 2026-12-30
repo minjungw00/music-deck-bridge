@@ -1,8 +1,8 @@
-import { coveredSave } from './playlist-covered.mjs';
+import { coveredPlaylists, coveredSave } from './playlist-covered.mjs';
 import { chooseControl, resolveBar, usable } from './dom.mjs';
 import { containsTrack, inspectToggle } from './playlist-membership.mjs';
 import { currentVideo, expandedPanel, expandedTitle, expectPlaylistChange,
-  menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
+  menuItems, model, playlistIdCounts, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve, takeEditResult } from './playlist-result.mjs';
@@ -33,26 +33,51 @@ function waitForRender() {
   });
 }
 
+function destinationName(id, data, videoId, label) {
+  if (!/^PL[\w-]{1,178}$/.test(id) || id !== data?.playlistId || data.isEditable === false) return;
+  // Reject a stale destination or a different song even if the label matches.
+  const edit = data.addToPlaylistServiceEndpoint?.playlistEditEndpoint;
+  if (edit?.playlistId != null && edit.playlistId !== id) return;
+  if (Array.isArray(edit?.actions) && edit.actions.some(action =>
+    action?.removedVideoId != null || (action?.addedVideoId != null && action.addedVideoId !== videoId))) return;
+  const name = label || data.title?.simpleText || data.title?.runs?.map(run => run.text).join('');
+  if (typeof name === 'string' && name.trim()) return name.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120);
+}
+
 function destinations(dialog, videoId) {
   const { rows, linked } = playlistRows(dialog);
   const choices = [];
   for (const { option, id, data } of rows) {
-    // Ordinary playlists only. Do not treat system lists (such as Likes)
-    // or text/position alone as a destination.
-    if (!id?.startsWith('PL') || id !== data?.playlistId || !linked(id) || data.isEditable === false) continue;
-    // Some rows also expose the edit behind the button. Reject a stale
-    // destination or a different song even if the displayed row still matches.
-    const edit = data.addToPlaylistServiceEndpoint?.playlistEditEndpoint;
-    if (edit?.playlistId != null && edit.playlistId !== id) continue;
-    if (Array.isArray(edit?.actions) && edit.actions.some(action =>
-      action?.removedVideoId != null || (action?.addedVideoId != null && action.addedVideoId !== videoId))) continue;
+    if (!linked(id)) continue;
+    const name = destinationName(id, data, videoId, option.querySelector('#title')?.textContent);
+    if (!name) continue;
     const button = chooseControl([...option.querySelectorAll('button')]).button;
-    const label = option.querySelector('#title')?.textContent || data.title?.simpleText ||
-      data.title?.runs?.map(run => run.text).join('');
-    if (!button || typeof label !== 'string' || !label.trim()) continue;
-    choices.push({ id, option, button, data, name: label.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120) });
+    if (button) choices.push({ id, option, button, data, name });
   }
   return choices;
+}
+
+// Model-only options are read-only. Never retain a button or an edit command.
+function coveredListResult(playlists, videoId) {
+  const counts = playlistIdCounts(playlists);
+  const options = [];
+  for (const item of playlists) {
+    const data = item?.playlistAddToOptionRenderer;
+    const id = data?.playlistId;
+    if (counts.get(id) !== 1) continue;
+    const name = destinationName(id, data, videoId);
+    if (name) options.push({ id, name });
+  }
+  return listResult(playlists, options);
+}
+
+function listResult(playlists, options) {
+  const available = new Set(options.map(row => row.id));
+  const truncated = playlists.some(entry => {
+    const row = entry?.playlistAddToOptionRenderer;
+    return row?.isEditable !== false && /^PL[\w-]{1,178}$/.test(row?.playlistId) && !available.has(row.playlistId);
+  });
+  return { ok: true, status: 'list', truncated, options: options.map(({ id, name }) => ({ id, name })) };
 }
 
 function alreadyAdded(choice, videoId, layout) {
@@ -220,6 +245,14 @@ export async function playlistAction(request) {
     const trigger = playlistMenu(bar, videoId).button;
     if (!trigger) return failure;
     task.layout = trigger.closest('ytmusic-app-layout');
+    if (mode === 'list' && document.hidden) {
+      // Covered windows can defer rendering until after the command expires.
+      // Only return names and IDs. Edits still require a separate preparation.
+      const playlists = await coveredPlaylists(trigger, request, waitFor);
+      if (!valid()) return stopped();
+      if (playlists === null || menus().length || choosers().length) return failure;
+      if (playlists) return coveredListResult(playlists, videoId);
+    }
     if (mode === 'save' && request.covered && document.hidden) {
       task.covered = await coveredSave(trigger, request, waitFor);
       if (!valid()) return stopped();
@@ -268,12 +301,7 @@ export async function playlistAction(request) {
     }
     if (mode === 'list') {
       // The chooser can expose the full model before all buttons are usable.
-      const available = new Set(options.map(row => row.id));
-      const truncated = model(dialog).playlists.some(entry => {
-        const row = entry?.playlistAddToOptionRenderer;
-        return row?.isEditable !== false && /^PL[\w-]{1,178}$/.test(row?.playlistId) && !available.has(row.playlistId);
-      });
-      return { ok: true, status: 'list', truncated, options: options.map(({ id, name }) => ({ id, name })) };
+      return listResult(model(dialog).playlists, options);
     }
     const choice = options.find(row => row.id === id);
     if (!choice) return failure;

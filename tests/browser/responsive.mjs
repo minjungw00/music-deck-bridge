@@ -2435,6 +2435,55 @@ test('expanded mobile player uses its own confirmed song and menu when both bars
   assert.deepEqual(await page.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
 });
 
+test('a covered player can list destinations without waiting for a menu to paint or pressing a playlist', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    actionsMenu.onclick = () => presses.push('deferred menu');
+    actionsMenu.parentNode.data = { items: [{ menuNavigationItemRenderer: saveItem.data }] };
+    window.choices = ['PL_first', 'PL_second', 'LM'].map(playlistId => ({ playlistAddToOptionRenderer: {
+      playlistId, title: { runs: [{ text: 'Same title' }] },
+      addToPlaylistServiceEndpoint: { playlistEditEndpoint: { playlistId, actions: [
+        { action: 'ACTION_ADD_VIDEO', addedVideoId: song, dedupeOption: 'DEDUPE_OPTION_CHECK' },
+      ] } },
+    } }));
+    choices.push({ playlistAddToOptionRenderer: { playlistId: 'PL_shared', isEditable: false,
+      title: { simpleText: 'Read only' } } });
+    document.addEventListener('yt-action', () => presses.push('popup'));
+    customElements.define('ytmusic-menu-navigation-item-renderer', class extends HTMLElement {
+      connectedCallback() {
+        if (this.id) return;
+        this.innerHTML = '<a id="navigation-endpoint">Save</a>';
+        this.onclick = () => {
+          if (this.data !== saveItem.data) return;
+          if (window.skipDuringLookup) song = 'bbbbbbbbbbb';
+          const popup = { addToPlaylistRenderer: { playlists: choices } };
+          this.dispatchEvent(new CustomEvent('yt-action', { bubbles: true,
+            detail: { actionName: 'yt-open-popup-action', args: [{ openPopupAction: { popup } }] } }));
+        };
+      }
+    });
+  });
+  const list = () => page.evaluate(() => run({ type: 'playlist', mode: 'list', phase: 'prepare',
+    nonce: 'list', videoId: song, dispatchBy: Date.now() + 800 }));
+  const first = { id: 'PL_first', name: 'Same title' };
+  assert.deepEqual(await list(), { ok: true, status: 'list', truncated: false,
+    options: [first, { ...first, id: 'PL_second' }] });
+  await page.evaluate(() => {
+    choices[1].playlistAddToOptionRenderer.addToPlaylistServiceEndpoint.playlistEditEndpoint.actions[0].addedVideoId = 'bbbbbbbbbbb';
+  });
+  assert.deepEqual(await list(), { ok: true, status: 'list', truncated: true, options: [first] });
+  await page.evaluate(() => { choices.push(choices[0]); });
+  assert.deepEqual(await list(), { ok: true, status: 'list', truncated: true, options: [] });
+  await page.evaluate(() => { choices = null; });
+  assert.equal((await list()).ok, false);
+  await page.evaluate(() => { choices = []; window.skipDuringLookup = true; });
+  assert.deepEqual(await list(), { ok: false, reason: 'player-changed' });
+  assert.deepEqual(await page.evaluate(() => [presses, saveMenu.hidden, picker.hidden, actionsMenu.parentNode.children.length]),
+    [[], true, true, 1]);
+});
+
 test('playlist edits in a covered window use only the current Music command and never open a menu', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);

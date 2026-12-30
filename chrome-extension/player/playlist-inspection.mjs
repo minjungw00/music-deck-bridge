@@ -131,6 +131,10 @@ function frequencies(ids) {
   return counts;
 }
 
+export function playlistIdCounts(playlists) {
+  return frequencies(playlists.map(item => item?.playlistAddToOptionRenderer?.playlistId));
+}
+
 export function playlistRows(dialog) {
   const options = visible(dialog, 'ytmusic-playlist-add-to-option-renderer');
   const rows = options.map(option => {
@@ -140,8 +144,7 @@ export function playlistRows(dialog) {
   });
   const ids = frequencies(rows.map(row => row.id));
   const playlists = model(dialog)?.playlists;
-  const listed = Array.isArray(playlists) ?
-    frequencies(playlists.map(item => item?.playlistAddToOptionRenderer?.playlistId)) : null;
+  const listed = Array.isArray(playlists) ? playlistIdCounts(playlists) : null;
   const linked = id => ids.get(id) === 1 && listed?.get(id) === 1;
   return { options, rows, ids, playlists, listed, linked };
 }

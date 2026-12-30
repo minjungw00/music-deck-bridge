@@ -45,9 +45,9 @@ function destination(rows, { id, videoId }) {
   return data;
 }
 
-export async function coveredSave(trigger, request, waitFor) {
+async function readChooser(trigger, request, waitFor) {
   const owner = trigger.closest('ytmusic-menu-renderer');
-  if (!owner || !customElements.get(option)) return;
+  if (!owner) return;
   const item = saveMenu(owner, request.videoId);
   const node = item && mount(owner, navigation, item);
   if (!node) return;
@@ -65,6 +65,23 @@ export async function coveredSave(trigger, request, waitFor) {
     link.click();
     await waitFor(() => rows);
   } finally { node.remove(); }
+  return { owner, item, rows };
+}
+
+// undefined means no lookup was issued. Once issued, never click the
+// visible trigger as a retry, even if Music returned an unusable popup.
+export async function coveredPlaylists(trigger, request, waitFor) {
+  const lookup = await readChooser(trigger, request, waitFor);
+  if (!lookup) return;
+  const { owner, item, rows } = lookup;
+  return owner.isConnected && saveMenu(owner, request.videoId) === item && Array.isArray(rows) ? rows : null;
+}
+
+export async function coveredSave(trigger, request, waitFor) {
+  if (!customElements.get(option)) return;
+  const lookup = await readChooser(trigger, request, waitFor);
+  if (!lookup) return;
+  const { owner, item, rows } = lookup;
   const data = destination(rows, request);
   if (!data) return;
   const name = data.title?.simpleText || data.title?.runs?.map(run => run.text).join('');
