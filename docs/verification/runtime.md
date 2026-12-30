@@ -57,6 +57,10 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 30 extension popup playlists
 
+**Local Deck and popup checks, 1.4.2-dev `62569e5`.** Before the fix, a Deck Add left the toolbar showing **+** after the list changed, or **?** on both rows when it interrupted the first read. Both Chromium fixtures timed out after ten seconds. After the fix, the popup showed the saved song and finished the interrupted scan. Each case logged one save. A Deck toggle removed one occurrence, dismissed the popup's pending removal prompt and restored **+**. Lookup tabs closed.
+
+Static checks, 798 Node tests, 213 Chromium cases, 16 Python tests, Firefox package validation and local build checksums passed. Firefox 159 with simulated extension messaging resumed visible checks and skipped the fourth row. No Windows installation or signed-in account was changed.
+
 **Local refactor checks, 1.4.2-dev.** On `f1cc918`, the shared policy accepted or rejected the same 4,500 combinations of playlist mode, expected state, result and partial-match flag as `6c13acd`. Static checks, 797 Node tests, 210 Chromium cases, 16 Python tests and the Firefox package check passed. The 26 focused Firefox cases passed after the player changes, before the popup scheduling and plugin changes. Windows installations and signed-in playlists were unchanged.
 
 **20:10–20:11 KST, 1.4.2-dev `2fd8f5c`.** Before the fix, holding the mouse button or Space while **?** changed to **+** sent a save request on release in the local Chromium toolbar. After the fix both inputs sent zero requests, including a 123 ms mouse press. A fresh press on **+** saved once. A playlist that initially stayed unresolved until a manual check showed the match automatically when the remaining rows arrived after 450 ms.
