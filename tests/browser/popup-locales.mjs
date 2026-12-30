@@ -89,7 +89,7 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
       const controlLabels = { lists: 'playlists', playPause: 'play', repeat: 'repeatLabel', shuffle: 'shuffleLabel' };
       for (const [key, value] of Object.entries(ui.controls)) assert.equal(value, catalog[controlLabels[key] || key]);
       assert.deepEqual(ui.rows.map(row => row.ids), [
-        ['shuffle', 'previous', 'playPause', 'next', 'repeat'], ['like', 'dislike'], ['mute', 'volumeToggle', 'like', 'dislike', 'lists'],
+        ['shuffle', 'previous', 'playPause', 'next', 'repeat'], ['like', 'dislike'], ['mute', 'like', 'dislike', 'lists'],
       ]);
       const [transport, ratings, volume] = ui.rows;
       assert.ok(Math.abs(transport.left - volume.left) < 0.5 && Math.abs(transport.right - volume.right) < 0.5);

@@ -12,6 +12,7 @@
 - Keep the playlist name visible on icon keys and change the symbol for two seconds. A check marks a save reported by Music, a circled check marks a duplicate, and a question mark marks an unconfirmed request.
 - In development builds, Copy diagnostics checks the Save to playlist target and compares the chooser with the open playlist. It flags partial loading, compares loaded and displayed tracks, and counts repeated video IDs and matches to the current song. It reports page visibility and scan time, and discards incomplete counts when a scan exceeds its limits.
 - Show current and saved tracks directly below the extension name in the popup. Screen readers still distinguish between them.
+- Hover over the speaker or focus it with Tab to adjust volume in the popup. The speaker shows the percentage during adjustment. Like, Dislike and Playlists stay in place.
 
 ## v1.4.1 — 2026-12-28
 

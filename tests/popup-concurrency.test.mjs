@@ -700,17 +700,18 @@ test('paired and standalone popups explain layout restrictions per command and c
     assert.equal(h.element('like').disabled, false);
     assert.equal(h.element('volumeSlider').disabled, false);
     assert.equal(h.element('volumeValue').textContent, '0%');
-    const toggle = h.element('volumeToggle');
-    assert.equal(toggle.disabled, false);
-    toggle.handlers.click({ detail: 1 });
-    assert.equal(h.element('songActions').inert, true);
+    const group = h.element('volumeControls');
+    group.handlers.pointerenter();
+    assert.notEqual(group.getAttribute('data-open'), null);
+    h.element('volumeSlider').handlers.pointerdown({ isPrimary: true, button: 0, pointerId: 1 });
+    assert.notEqual(group.getAttribute('data-adjusting'), null);
     player.controlIssues = { volume: 'hidden' };
     await h.tick();
     h.take('check').resolve(mode === 'bridge' ? status : { ok: false });
     await flush();
-    assert.equal(toggle.disabled, true);
-    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-    assert.equal(h.element('songActions').inert, false);
+    assert.equal(h.element('volumeSlider').disabled, true);
+    assert.equal(group.getAttribute('data-open'), null);
+    assert.equal(group.getAttribute('data-adjusting'), null);
     assert.equal(h.element('mute').disabled, false);
     h.close();
   }

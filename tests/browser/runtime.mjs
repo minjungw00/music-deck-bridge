@@ -434,8 +434,6 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       await until(() => music.evaluate(rating => document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status') === rating, rating), 'popup site rating');
       await until(() => popupEvaluate(`document.getElementById("${button}").getAttribute("aria-pressed") === "true"`), 'observed popup rating');
     }
-    await until(() => popupEvaluate('!document.getElementById("volumeToggle").disabled'), 'popup volume ready');
-    await popupEvaluate('document.getElementById("volumeToggle").click()');
     for (const amount of [0, 83]) {
       await until(() => popupEvaluate('!document.getElementById("volumeSlider").disabled'), 'popup volume ready');
       await popupEvaluate(`(() => { const slider=document.getElementById("volumeSlider"); slider.value=${amount}; slider.dispatchEvent(new Event("input",{bubbles:true})); slider.dispatchEvent(new Event("change",{bubbles:true})); })()`);
@@ -452,7 +450,7 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
     assert.equal(await popupEvaluate(`[...document.querySelectorAll(".media-button")].filter(button => {
       const icons = [...button.querySelectorAll('svg[aria-hidden="true"]')].filter(icon => icon.getClientRects().length);
       return icons.length === 1 && icons[0].getBBox().width > 0;
-    }).length`), 10, 'each media control has one visible inline glyph');
+    }).length`), 9, 'each media control has one visible inline glyph');
     const beforeLocal = await worker.evaluate(() => acknowledgments.length);
     await bridge.stop();
     await worker.evaluate(() => chrome.storage.local.remove('bridgeToken'));
@@ -463,13 +461,11 @@ test('real MV3 worker retains cold-tab inputs and safely recovers a replaced rec
       await until(() => popupEvaluate('!document.getElementById("playPause").disabled'), 'standalone playback completion');
     }
     await until(() => popupEvaluate('playback.player?.mode === "local" && !document.getElementById("volumeSlider").disabled'), 'standalone volume ready');
-    await popupEvaluate('document.getElementById("volumeToggle").click()');
     await popupEvaluate('(() => { const slider=document.getElementById("volumeSlider"); slider.value=37; slider.dispatchEvent(new Event("input",{bubbles:true})); slider.dispatchEvent(new Event("change",{bubbles:true})); })()');
     await until(() => music.evaluate(() => Number(document.querySelector('#volume-slider').value) === 37), 'standalone volume');
     await until(() => popupEvaluate('!volume.sending'), 'standalone volume completion');
     await popupEvaluate('document.getElementById("mute").click()');
     await until(() => music.evaluate(() => muted), 'standalone mute');
-    await popupEvaluate('document.getElementById("volumeToggle").click()');
     await popupEvaluate('document.getElementById("like").click()');
     await until(() => music.evaluate(() => document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status') === 'LIKE'), 'standalone rating');
     await popupQueueControls('local', 'ONE', false);
@@ -1090,7 +1086,7 @@ async function toolbarPopup(browser, worker, origin) {
   return { popupEvaluate, lastStatus: () => popupStatus, send, close };
 }
 
-test('the volume slider shares a row with song actions and Escape keeps the playlist open', async t => {
+test('the volume slider shares a row with active song actions during pointer and keyboard edits', async t => {
   const { browser, origin, page, worker } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await page.bringToFront();
   const { popupEvaluate: ui, send, close } = await toolbarPopup(browser, worker, origin);
@@ -1100,23 +1096,51 @@ test('the volume slider shares a row with song actions and Escape keeps the play
     }
   };
   try {
-    await until(() => ui('!$("lists").disabled && !$("volumeToggle").disabled'), 'live controls');
+    await until(() => ui('!$("lists").disabled && !$("volumeSlider").disabled'), 'live controls');
     await ui('$("lists").click()');
     await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'playlist check');
-    const position = () => ui('[$("library").offsetTop, $("mute").getBoundingClientRect().x, $("volumeValue").getBoundingClientRect().x]');
+    const position = () => ui(`["mute","like","dislike","lists","library"].map(id => {
+      const { x, y } = $(id).getBoundingClientRect();
+      return [x, y];
+    })`);
     const initial = await position();
-    const level = await ui('Number($("volumeSlider").value)');
-    await ui('$("volumeToggle").click()');
-    await until(() => ui('$("volumeControls").offsetWidth === $("songActions").parentElement.offsetWidth'), 'expanded volume');
-    assert.equal(await ui('$("songActions").inert && document.activeElement === $("volumeSlider")'), true);
-    assert.equal(await ui('$("volumeToggle").querySelector("svg").getBoundingClientRect().left > $("volumeSlider").getBoundingClientRect().right'), true);
+    const mouse = (type, x, y) => send('Input.dispatchMouseEvent', {
+      type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1,
+    });
+    const [[x, y]] = initial;
+    const feedback = () => ui(`[getComputedStyle($("mute").querySelector("svg")).visibility,
+      getComputedStyle($("volumeValue")).display, $("volumeValue").textContent === $("volumeSlider").value + "%"]`);
+    const expanded = () => ui('getComputedStyle($("volumeSlider")).opacity === "1"');
+    const collapsed = () => ui('getComputedStyle($("volumeSlider")).opacity === "0"');
+    assert.ok(await collapsed());
+    await mouse('mouseMoved', x + 22, y + 22);
+    await until(expanded, 'speaker hover');
+    assert.deepEqual(await feedback(), ['visible', 'none', true]);
+    const [left, right] = await ui('[$("volumeSlider").getBoundingClientRect().left, $("volumeSlider").getBoundingClientRect().right]');
+    assert.ok(left > x + 44 && right < initial[1][0]);
+    await mouse('mousePressed', (left + right) / 2, y + 22);
+    assert.deepEqual(await feedback(), ['hidden', 'block', true]);
+    assert.equal(await ui(`["like","dislike","lists"].every(id => {
+      const button = $(id), rect = button.getBoundingClientRect();
+      return !button.disabled && button.contains(document.elementFromPoint(rect.x + 22, rect.y + 22));
+    })`), true);
     assert.deepEqual(await position(), initial);
-    assert.ok(level < 100);
+    await mouse('mouseReleased', (left + right) / 2, y + 22);
+    assert.deepEqual(await feedback(), ['visible', 'none', true]);
+    await mouse('mouseMoved', 1, 1);
+    await until(collapsed, 'pointer left');
+    await ui('$("mute").focus()');
+    await press('Tab', 9);
+    await until(expanded, 'keyboard focus');
+    assert.equal(await ui('document.activeElement === $("volumeSlider")'), true);
+    const level = await ui('Number($("volumeSlider").value)');
     await press('ArrowRight', 39);
+    assert.deepEqual(await feedback(), ['hidden', 'block', true]);
     await until(() => page.evaluate(value => Number(slider.value) === value, level + 1), 'volume input');
-    await press('Escape', 27);
-    await until(() => ui('getComputedStyle($("lists")).visibility === "visible" && $("volumeSlider").inert'), 'restored actions');
-    assert.equal(await ui('!$("library").hidden && document.activeElement === $("volumeToggle")'), true);
+    await until(async () => (await feedback())[0] === 'visible', 'speaker restored');
+    await press('Tab', 9);
+    await until(collapsed, 'focus left');
+    assert.equal(await ui('!$("library").hidden && document.activeElement === $("like")'), true);
     assert.deepEqual(await position(), initial);
     assert.deepEqual(await page.evaluate(() => presses), []);
   } finally { await close(); }

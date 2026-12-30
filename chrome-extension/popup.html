@@ -81,7 +81,6 @@
     .player-controls { justify-content: space-between; }
     .track-controls { position: relative; margin-top: 6px; }
     .song-actions { position: absolute; right: 0; gap: 12px; }
-    .song-actions[inert] { opacity: 0; visibility: hidden; }
     .ratings { position: relative; }
     .ratings::after { content: ''; position: absolute; left: 50%; width: 1px; height: 16px; background: #41495b; pointer-events: none; }
     .media-button {
@@ -102,9 +101,9 @@
     }
     /* Draw focus on the painted half, keeping the full click target. */
     :is(.ratings, .volume-controls) .media-button:focus-visible { outline: none; }
-    .ratings:has(:focus-visible)::after, #volumeToggle:focus-visible::after { visibility: hidden; }
+    .ratings:has(:focus-visible)::after { visibility: hidden; }
     #like, #mute { border-radius: 18px 0 0 18px; }
-    #dislike, #volumeToggle { border-radius: 0 18px 18px 0; }
+    #dislike { border-radius: 0 18px 18px 0; }
     .ratings [aria-pressed="true"] svg { fill: currentColor; }
     #lists[aria-expanded="true"], .playlist-row .confirm {
       --tint: #151923d4;
@@ -126,57 +125,57 @@
     }
     #repeat:not([data-mode="ONE"]) .one, #mute[aria-pressed="true"] .speaker,
     #mute[aria-pressed="false"] .muted, [data-known="true"] .slash { display: none; }
-    .volume-controls { position: relative; width: 108px; }
-    .volume-controls:has([aria-expanded="true"]) { width: 100%; }
-    #volumeToggle {
-      display: flex; flex: 1; justify-content: flex-start; font-size: 12px;
-      font-variant-numeric: tabular-nums;
+    /* Reserve the slider's space without intercepting clicks while folded. */
+    .volume-controls { position: relative; isolation: isolate; width: 130px; pointer-events: none; }
+    .volume-controls::before {
+      content: ''; position: absolute; z-index: -1; inset: 4px 90px 4px 4px;
+      border-radius: 18px; background: var(--button-bg); pointer-events: none;
     }
-    #volumeToggle::after { content: ''; position: absolute; left: 0; width: 1px; height: 16px; background: #41495b; }
-    #volumeToggle #volumeValue {
-      display: block; width: 43px; text-align: center;
-      /* Center the digits on the rail without reserving space for descenders. */
-      text-box: trim-both cap alphabetic;
+    #mute { pointer-events: auto; }
+    .volume-controls:not([data-open]) #mute::before { inset: 4px; border-radius: 50%; }
+    .volume-controls[data-open] { pointer-events: auto; }
+    .volume-controls[data-open]::before { inset: 4px 0; }
+    .volume-controls:has(#volumeSlider:enabled:hover)::before { background: #353c4a; }
+    #volumeValue { display: none; }
+    .volume-controls[data-adjusting] #mute svg { visibility: hidden; }
+    .volume-controls[data-adjusting] #volumeValue {
+      display: block; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 44px;
+      text-align: center; font-size: 12px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums;
+      color: #f6f7ff; text-box: trim-both cap alphabetic; pointer-events: none;
     }
-    #volumeToggle svg { position: absolute; right: 7px; width: 14px; height: 14px; stroke-width: 2; }
-    #volumeToggle[aria-expanded="true"] svg { right: 16px; transform: rotate(180deg); color: var(--accent); }
-    /* The range sits over the middle of the expanded button. Keep the mute target separate. */
+    /* Keep the native range in the Tab order even when folded. */
     #volumeSlider {
-      position: absolute; left: 96px; width: 146px; height: 44px; margin: 0; padding: 0; border: 0;
-      accent-color: var(--accent); cursor: pointer; clip-path: inset(0);
+      position: absolute; left: 50px; width: 68px; height: 44px; margin: 0; padding: 0; border: 0;
+      accent-color: var(--accent); cursor: pointer; clip-path: inset(0 100% 0 0); opacity: 0; pointer-events: none;
     }
-    #volumeSlider[inert] { clip-path: inset(0 100% 0 0); opacity: 0; visibility: hidden; }
-    /* Leave space around the thumb even at the two endpoints. */
+    .volume-controls[data-open] #volumeSlider { clip-path: inset(0); opacity: 1; pointer-events: auto; }
     #volumeSlider:focus-visible { outline: none; }
     .volume-controls:has(#volumeSlider:focus-visible)::after {
-      content: ''; position: absolute; inset: 4px 38px 4px 90px; pointer-events: none;
-      border: 2px solid var(--accent); border-radius: 12px;
+      content: ''; position: absolute; inset: 4px 0 4px 44px; pointer-events: none;
+      border: 2px solid var(--accent); border-radius: 0 18px 18px 0;
     }
-    .volume-controls:has(#volumeSlider:enabled:hover) #volumeToggle { --button-bg: #353c4a; }
     @media (prefers-reduced-motion: no-preference) {
-      .volume-controls { transition: width 220ms ease-in-out; }
+      .volume-controls::before { transition: inset 170ms ease-in-out, background-color 100ms; }
       .volume-controls .media-button::before { transition: background-color 120ms ease-out; }
-      #volumeToggle svg { transition: transform 220ms ease-in-out, right 220ms ease-in-out, color 160ms; }
-      #volumeSlider { transition: clip-path 190ms ease-in-out 30ms, opacity 110ms ease-out 45ms; }
-      #volumeSlider[inert] { transition: clip-path 190ms ease-in-out, opacity 120ms ease-in 60ms, visibility 0s linear 200ms; }
-      .song-actions:not([inert]) { transition: opacity 90ms ease-out 150ms, visibility 0s linear 150ms; }
+      #volumeSlider { transition: clip-path 140ms ease-in-out, opacity 110ms ease-out; }
+      .volume-controls[data-open] #volumeSlider { transition-delay: 30ms; }
     }
     @media (forced-colors: none) {
       #volumeSlider {
         appearance: none; background: transparent;
         --fill: var(--accent);
         /* The thumb center travels between the two inset endpoints. */
-        --thumb: 16px;
+        --thumb: 14px;
         --stop: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--level, 0));
         --track: linear-gradient(to right, var(--fill) var(--stop), #efefef var(--stop));
       }
       #volumeSlider:enabled:active { --fill: color-mix(in srgb, var(--accent) 72%, white); }
-      #volumeSlider::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--track); }
+      #volumeSlider::-webkit-slider-runnable-track { height: 6px; border-radius: 4px; background: var(--track); }
       #volumeSlider::-webkit-slider-thumb {
         appearance: none; width: var(--thumb); height: var(--thumb); margin-top: -4px;
         border-radius: 50%; background: var(--fill);
       }
-      #volumeSlider::-moz-range-track { height: 8px; border-radius: 4px; background: var(--track); }
+      #volumeSlider::-moz-range-track { height: 6px; border-radius: 4px; background: var(--track); }
       #volumeSlider::-moz-range-thumb {
         width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--fill);
       }
@@ -250,11 +249,8 @@
       <div id="volumeControls" class="volume-controls" role="group" aria-labelledby="volumeLabel">
         <span id="volumeLabel" class="sr-only">Volume</span>
         <button id="mute" class="media-button" aria-label="Mute" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4L12.5 4v16L7 15H3z"/><g class="speaker"><path d="M16 8.5a5 5 0 0 1 0 7M19 5.5a9.5 9.5 0 0 1 0 13"/></g><g class="muted"><path d="m16.8 9.7 4.6 4.6m0-4.6-4.6 4.6"/></g></svg></button>
-        <button id="volumeToggle" class="media-button" aria-labelledby="volumeLabel volumeValue" aria-controls="volumeSlider" aria-expanded="false" disabled>
-          <span id="volumeValue">—</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-        </button>
-        <input id="volumeSlider" type="range" min="0" max="100" step="1" value="0" aria-labelledby="volumeLabel" inert disabled />
+        <span id="volumeValue" aria-hidden="true">—</span>
+        <input id="volumeSlider" type="range" min="0" max="100" step="1" value="0" aria-labelledby="volumeLabel" disabled />
       </div>
       <div id="songActions" class="song-actions">
         <div class="ratings">
