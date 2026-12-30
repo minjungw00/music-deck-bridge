@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'streamdeck', 'io.github.minjungw00.musicdeckbridge.sdPlugin');
 const html = readFileSync(join(dir,'property-inspector','settings.html'),'utf8');
-function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying', language='ko') {
+function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying', language='ko', settings={volumeStep:3, customFlag:true}) {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id);
   const elems=Object.fromEntries(ids.map(id=>[id,{
     id, textContent:'',value:id==='volumeStep'?'4':'',listeners:{},attrs:{},dataset:{},
@@ -33,13 +33,15 @@ function makeInspector(action='io.github.minjungw00.musicdeckbridge.nowplaying',
   const calls=[];const subscribers={};const client={
     sendToPropertyInspector:{subscribe:fn=>subscribers.connection=fn},
     didReceiveSettings:{subscribe:fn=>subscribers.settings=fn},
-    getConnectionInfo:async()=>({info:{application:{language}},actionInfo:{action, payload:{settings:{volumeStep:3, customFlag:true}}}}),
+    getConnectionInfo:async()=>({info:{application:{language}},actionInfo:{action, payload:{settings}}}),
     setSettings:async settings=>{calls.push({event:'setSettings',settings})},
     send:async(event,payload)=>{calls.push({event,payload})},
   };
-  const useSettings = key => [null, async value => {
-    const { actionInfo } = await client.getConnectionInfo();
-    await client.setSettings({ ...actionInfo.payload.settings, [key]: value });
+  const staged = { ...settings };
+  const useSettings = (key, fallback, delay, save = true) => [null, async value => {
+    staged[key] = value;
+    if (!save) return;
+    await client.setSettings({ ...staged });
   }];
   const sandbox={SDPIComponents:{streamDeckClient:client, useSettings},
     document:{getElementById:id=>elems[id],createElement:()=>({}),documentElement:{lang:''},body},
@@ -582,14 +584,50 @@ test('playlist destinations are configured per key with the browser and ID, even
   assert.equal(pi.calls.at(-1).settings.playlistDestination, null);
 });
 
+test('playlist keys require explicit reselection after switching browsers, including for the same ID', async () => {
+  for (const action of ['playlist', 'playlistremove', 'playlistplay']) {
+    const pi = makeInspector('io.github.minjungw00.musicdeckbridge.' + action);
+    await pi.ready();
+    const { playlistDestination: select, playlistBrowserHint: hint } = pi.elems;
+    const send = payload => pi.subscribers.connection({ payload });
+    const connect = browser => send({ type: 'connection', browser, paired: true, extensionOnline: true });
+    const load = (browser, options) => send({ type: 'playlist-options', browser, ok: true, options });
+    const first = { id: 'PL_one', name: '가요' };
+    const other = { id: 'PL_two', name: '팝' };
+    const original = JSON.stringify(['chrome', first.id]);
+    pi.subscribers.settings({ payload: { settings: { playlistDestination: { ...first, browser: 'chrome' } } } });
+    connect('chrome');
+    load('chrome', [first, other]);
+    connect('edge');
+    assert.match(hint.textContent, /불러/);
+    assert.equal(select.options.some(option => !option.disabled && option.value), false);
+    load('chrome', [first, other]);
+    assert.equal(select.options.some(option => !option.disabled && option.value), false);
+    load('edge', [other, first, first]);
+    assert.equal(select.value, original);
+    assert.match(hint.textContent, /선택/);
+    assert.deepEqual(Array.from(select.options).filter(o => o.value && !o.hidden).map(o => o.textContent), ['팝', '가요']);
+    assert.equal(pi.calls.some(call => call.event === 'setSettings'), false);
+    select.value = JSON.stringify(['edge', first.id]);
+    await select.listeners.change();
+    assert.deepEqual({ ...pi.calls.at(-1).settings.playlistDestination }, { ...first, browser: 'edge' });
+    assert.equal(hint.textContent, '');
+    assert.equal(select.options.some(o => o.value === original), false);
+    select.value = original;
+    await select.listeners.change();
+    assert.equal(select.value, JSON.stringify(['edge', first.id]));
+    assert.equal(pi.calls.filter(call => call.event === 'setSettings').length, 1);
+  }
+});
+
 test('playlist dial restores the saved list and starting ID, keeps them on failure and clears an empty refresh', async () => {
   const action = 'io.github.minjungw00.musicdeckbridge.playlistdial';
   const pi = makeInspector(action);
   await pi.ready();
   const options = [{ id: 'PL_one', name: '가요' }, { id: 'PL_two', name: '팝' }];
-  const load = async (ok, options, truncated = false) => {
+  const load = async (ok, options, truncated = false, browser = 'chrome') => {
     pi.elems.playlistRefresh.listeners.click();
-    pi.subscribers.connection({ payload: { type: 'playlist-options', browser: 'chrome', ok, options, truncated } });
+    pi.subscribers.connection({ payload: { type: 'playlist-options', browser, ok, options, truncated } });
     await pi.ready();
   };
   await load(true, options);
@@ -616,9 +654,35 @@ test('playlist dial restores the saved list and starting ID, keeps them on failu
   assert.equal(select.value, JSON.stringify(['chrome', 'PL_two']));
   await load(false, []);
   assert.equal(select.options.length, 2);
-  await load(true, []);
+  pi.subscribers.connection({ payload: { type: 'connection', browser: 'edge', paired: true } });
+  assert.equal(select.disabled, true);
+  await load(true, [options[0]], true, 'edge');
+  assert.equal(select.value, JSON.stringify(['chrome', 'PL_two']));
+  await load(true, [options[0], { id: 'PL_two', name: 'Pop' }], false, 'edge');
+  assert.equal(select.disabled, false);
+  assert.equal(select.value, JSON.stringify(['edge', 'PL_two']));
+  assert.equal(pi.calls.at(-1).settings.playlistDestination.name, 'Pop');
+  await load(true, [], false, 'edge');
   assert.equal(pi.calls.at(-1).settings.playlistDestination, null);
   assert.equal(pi.calls.at(-1).settings.playlistLibrary.options.length, 0);
+});
+
+test('switching modes preserves effective lookup without reviving an inactive temporary-tab preference', async () => {
+  for (const toggle of [true, false]) {
+    const settings = { playlistDestination: { browser: 'chrome', id: 'PL_one', name: 'Pop' },
+      playlistToggle: toggle, playlistBackgroundCheck: true };
+    const pi = makeInspector('io.github.minjungw00.musicdeckbridge.playlist', 'ko', settings);
+    await pi.ready();
+    const { playlistMode, playlistLookup } = pi.elems;
+    assert.equal(playlistLookup.value, toggle ? 'temporary' : 'off');
+    playlistMode.value = toggle ? 'add' : 'toggle';
+    await playlistMode.listeners.change();
+    assert.equal(playlistLookup.value, toggle ? 'temporary' : 'open');
+    const writes = pi.calls.filter(call => call.event === 'setSettings');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].settings, { ...settings, playlistToggle: !toggle,
+      playlistAutoCheck: true, playlistBackgroundCheck: toggle });
+  }
 });
 
 test('existing toggle settings select the effective lookup mode without saving or hiding the icon position', async () => {

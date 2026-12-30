@@ -316,10 +316,16 @@ test('real SDPI components localize their first rendered labels without changing
           assert.equal(await auto.inputValue(), 'open');
           assert.equal(await page.locator('#playlistOff').isDisabled(), false);
           await select(auto, 'off', { playlistAutoCheck: false });
-          await select(mode, 'toggle', { playlistToggle: true });
+          await select(mode, 'toggle', { playlistToggle: true, playlistAutoCheck: true });
           assert.equal(await auto.inputValue(), 'open');
+          assert.equal(await page.locator('#playlistTemporary').textContent(), '임시 탭 사용 (권장)');
           await select(mode, 'add', { playlistToggle: false });
-          assert.equal(await auto.inputValue(), 'off');
+          assert.equal(await auto.inputValue(), 'open');
+          await select(mode, 'toggle', { playlistToggle: true });
+          await select(auto, 'temporary', { playlistBackgroundCheck: true });
+          await select(mode, 'add', { playlistToggle: false });
+          assert.equal(await auto.inputValue(), 'temporary');
+          assert.equal(await page.locator('#playlistTemporary').textContent(), '임시 탭 사용');
           if (settings === saved) assert.equal(await page.locator('#keyArtworkShowIcon').isVisible(), true);
         }
         if (action === 'playlist' || action === 'playlistremove') {

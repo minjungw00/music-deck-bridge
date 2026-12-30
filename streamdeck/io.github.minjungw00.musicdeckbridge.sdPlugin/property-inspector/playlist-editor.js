@@ -1,7 +1,8 @@
 'use strict';
 (function (root) {
-  function create({ element: $, translate: t, request, editor, sdpi, updateKeyArtworkOptions }) {
+  function create({ element: $, translate: t, request, editor, sdpi, browsers, updateKeyArtworkOptions }) {
     let controlKey = '';
+    let activeBrowser = null;
     let playlistChoices = [];
     let playlistBrowser = '';
     let playlistTimeout;
@@ -17,7 +18,7 @@
         setLabel(row, t(id));
         $(id).setAttribute('aria-label', t(id));
       }
-      for (const id of ['playlistAdd', 'playlistToggle', 'playlistOff', 'playlistOpen', 'playlistTemporary',
+      for (const id of ['playlistAdd', 'playlistToggle', 'playlistOff', 'playlistOpen',
         'playlistAdvancedLabel', 'playlistManageHint']) $(id).textContent = t(id);
       setLabel('playlistManageTab', t('playlistManageTab'));
       setLabel('playlistSwitchTab', t('playlistSwitchTab'));
@@ -51,6 +52,7 @@
       $('playlistHint').classList.toggle('hidden', !preset);
       $('playlistAutoRow').classList.toggle('hidden', !preset);
       $('playlistOff').hidden = $('playlistOff').disabled = toggle;
+      $('playlistTemporary').textContent = t(toggle ? 'playlistTemporaryRecommended' : 'playlistTemporary');
       $('playlistLookup').value = !automatic ? 'off' : settings.playlistBackgroundCheck === true ? 'temporary' : 'open';
       $('playlistAdvanced').classList.toggle('hidden', !preset && !remove);
       $('playlistManageTabRow').classList.toggle('hidden', !toggle);
@@ -85,13 +87,21 @@
       }
       showPlaylistMode();
     }
-    $('playlistMode').addEventListener('change', () => changeMode({ playlistToggle: $('playlistMode').value === 'toggle' }));
+    $('playlistMode').addEventListener('change', () => {
+      const toggle = $('playlistMode').value === 'toggle';
+      // Both modes share the effective lookup. Entering toggle from Off must
+      // never reactivate a dormant temporary-tab flag from an older profile.
+      const patch = { playlistToggle: toggle, playlistAutoCheck: true };
+      if ($('playlistLookup').value === 'off' && editor.settings.playlistBackgroundCheck === true) {
+        patch.playlistBackgroundCheck = false;
+      }
+      return changeMode(patch);
+    });
     $('playlistLookup').addEventListener('change', () => {
       const value = $('playlistLookup').value;
-      // A toggle always checks. Preserve the Add-only preference while toggling.
       if (editor.settings.playlistToggle === true && value === 'off') return showPlaylistMode();
       return changeMode({
-        ...(editor.settings.playlistToggle !== true && { playlistAutoCheck: value !== 'off' }),
+        playlistAutoCheck: value !== 'off',
         playlistBackgroundCheck: value === 'temporary',
       });
     });
@@ -117,48 +127,81 @@
       void request('playlist-check', { id: preset.id, browser: preset.browser });
     });
 
+    function setBrowser(browser) {
+      if (activeBrowser === browser) return;
+      const switched = Boolean(activeBrowser);
+      activeBrowser = browser;
+      if (!playlistActions.has(controlKey)) return;
+      if (switched || (playlistBrowser && browser !== playlistBrowser)) {
+        clearTimeout(playlistTimeout);
+        $('playlistRefresh').disabled = false;
+        playlistChoices = [];
+        playlistBrowser = '';
+        $('playlistStatus').textContent = '';
+      }
+      render();
+    }
+
     function render() {
       if (!playlistActions.has(controlKey)) return;
       showPlaylistMode();
       showMembership();
       const saved = editor.settings.playlistDestination;
       const select = $('playlistDestination');
-      if (controlKey === 'playlistdial') {
+      const dial = controlKey === 'playlistdial';
+      if (dial) {
         const library = editor.settings.playlistLibrary;
         playlistChoices = Array.isArray(library?.options) ? library.options : [];
         playlistBrowser = library?.browser;
       }
-      const choices = playlistChoices.slice();
-      if (saved?.id && (saved.browser !== playlistBrowser || !choices.some(row => row.id === saved.id))) {
-        choices.unshift(saved);
-      }
+      const browser = activeBrowser || playlistBrowser;
+      const changedBrowser = saved?.id && browser && saved.browser !== browser;
+      select.disabled = Boolean(dial && changedBrowser);
+      $('playlistBrowserHint').textContent = changedBrowser ?
+        t(!dial && playlistChoices.length ? 'playlistReselect' : 'playlistReload') : '';
       // Compute repeated titles once even for large libraries.
       const names = new Set();
       const duplicates = new Set();
-      for (const row of choices) {
+      for (const row of playlistChoices) {
         if (!row) continue;
         if (names.has(row.name)) duplicates.add(row.name);
         names.add(row.name);
       }
-      const rows = controlKey === 'playlistdial' && choices.length ? choices : [null, ...choices];
-      select.replaceChildren(...rows.map(row => {
+      const rows = dial && playlistChoices.length ? playlistChoices : [null, ...playlistChoices];
+      const options = rows.map(row => {
         const option = document.createElement('option');
-        option.value = row ? JSON.stringify([row.browser || playlistBrowser, row.id]) : '';
+        option.value = row ? JSON.stringify([playlistBrowser, row.id]) : '';
         const repeated = row && duplicates.has(row.name);
         option.textContent = row ? row.name + (repeated ? ' · ' + row.id.slice(-6) : '') :
           t(controlKey === 'playlist' ? 'playlistChoose' : 'playlistSelect');
         return option;
-      }));
-      select.value = saved?.id ? JSON.stringify([saved.browser, saved.id]) : '';
+      });
+      const value = saved?.id ? JSON.stringify([saved.browser, saved.id]) : '';
+      // A saved preset outside the loaded library is a display value only.
+      if (value) {
+        let selected = options.find(option => option.value === value);
+        if (!selected) {
+          selected = document.createElement('option');
+          selected.hidden = selected.disabled = true;
+          selected.value = value;
+          selected.textContent = saved.name;
+          options.unshift(selected);
+        }
+        if (changedBrowser) selected.textContent = (browsers.get(saved.browser) || saved.browser) + ' · ' + selected.textContent;
+      }
+      select.replaceChildren(...options);
+      select.value = value;
     }
 
     async function receiveOptions(payload) {
       if (!playlistActions.has(controlKey)) return;
+      if (activeBrowser && payload.browser && payload.browser !== activeBrowser) return;
       clearTimeout(playlistTimeout);
       playlistBrowser = payload.browser;
-      playlistChoices = payload.ok && Array.isArray(payload.options) ? payload.options.filter(row =>
+      const valid = payload.ok && Array.isArray(payload.options) ? payload.options.filter(row =>
         typeof row?.name === 'string' && /^PL[\w-]{1,178}$/.test(row.id)) : [];
-      const partial = payload.truncated || playlistChoices.length < payload.options?.length;
+      playlistChoices = Array.from(new Map(valid.map(row => [row.id, row])).values());
+      const partial = payload.truncated || valid.length < payload.options?.length;
       let message = !payload.ok ? t('playlistFailed') : partial ?
         t('playlistPartial') : playlistChoices.length ? '' : t('playlistEmpty');
       const dial = controlKey === 'playlistdial' && payload.ok && Array.isArray(payload.options);
@@ -167,7 +210,7 @@
         message = t('playlistKept');
       } else if (dial) {
         const saved = editor.settings.playlistDestination;
-        const start = playlistChoices.find(row => playlistBrowser === saved?.browser && row.id === saved.id) || playlistChoices[0];
+        const start = playlistChoices.find(row => row.id === saved?.id) || playlistChoices[0];
         const settings = { playlistLibrary: { browser: playlistBrowser, options: playlistChoices },
           playlistDestination: start ? { ...start, browser: playlistBrowser } : null };
         try {
@@ -191,23 +234,23 @@
     // even before Stream Deck echoes the new destination.
     const [, saveDestination] = sdpi.useSettings('playlistDestination', null, 0);
     $('playlistDestination').addEventListener('change', async () => {
-      const value = $('playlistDestination').value;
+      const select = $('playlistDestination');
+      const value = select.value;
       const row = playlistChoices.find(item => JSON.stringify([playlistBrowser, item.id]) === value);
-      if (value && !row) return;
+      if (select.disabled || select.selectedIndex === -1 || (value && !row)) return render();
       const playlistDestination = row ? { id: row.id, name: row.name, browser: playlistBrowser } : null;
       try {
         if (controlKey === 'playlistdial') await sdpi.streamDeckClient.setSettings({ ...editor.settings, playlistDestination });
         else await saveDestination(playlistDestination);
         editor.receive({ playlistDestination });
-        showPlaylistMode();
-        showMembership();
+        render();
       } catch {
         render();
         $('playlistStatus').textContent = t('playlistFailed');
       }
     });
 
-    return { localize, mount, render, receiveOptions, receiveMembership };
+    return { localize, mount, render, setBrowser, receiveOptions, receiveMembership };
   }
   root.MusicDeckPlaylistEditor = Object.freeze({ create });
 })(globalThis);

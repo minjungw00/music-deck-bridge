@@ -54,9 +54,9 @@ The popup waits up to six seconds per playlist. It reuses open tabs without sele
 
 **Stream Deck**
 
-Update both the plugin and extension. Open a song in the paired browser, close any menus and click **Load playlists** in each action's settings. Loading uses the classic player bar's Korean or English save menu. Only ordinary editable playlists identified in the chooser are eligible. Bring Music to the foreground if a list is missing. Reload after changing playlists, accounts or browsers.
+Update both the plugin and extension. Open a song in the paired browser, close any menus and click **Load playlists** in each action's settings. Loading uses the classic player bar's Korean or English save menu. Only ordinary editable playlists identified in the chooser are eligible. Bring Music to the foreground if a list is missing. Reload after changing playlists, accounts or browsers. When switching browsers, select the playlist again for each key. A dial keeps its starting playlist if its ID is in the new list.
 
-플러그인과 확장 프로그램을 모두 업데이트하세요. 연결한 브라우저에서 곡을 열고 메뉴를 닫은 뒤 각 액션 설정에서 **재생목록 불러오기**를 누르세요. 기본 플레이어 바의 한국어·영어 저장 메뉴에서 ID가 확인되는 편집 가능한 일반 재생목록을 불러옵니다. 목록이 빠지면 Music 창을 앞으로 가져오세요. 목록이나 계정, 브라우저를 변경했다면 다시 불러오세요.
+플러그인과 확장 프로그램을 모두 업데이트하세요. 연결한 브라우저에서 곡을 열고 메뉴를 닫은 뒤 각 액션 설정에서 **재생목록 불러오기**를 누르세요. 기본 플레이어 바의 한국어·영어 저장 메뉴에서 ID가 확인되는 편집 가능한 일반 재생목록을 불러옵니다. 목록이 빠지면 Music 창을 앞으로 가져오세요. 목록이나 계정, 브라우저를 변경했다면 다시 불러오세요. 브라우저를 바꿨다면 키마다 사용할 목록을 다시 선택하세요. 다이얼은 같은 ID의 목록이 있으면 시작 목록을 유지합니다.
 
 | Action / 액션 | English | 한국어 |
 | --- | --- | --- |
@@ -65,17 +65,17 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 | Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
 | Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
 
-**Check current song** on a preset Add or Remove key reads the list without editing. If you see **?**, use this check to find out why. Wait for Music to identify the song, or follow the message about the playlist. Keep just one copy open and load the full list. Reload it after edits elsewhere.
+**Check now** on a preset Add or Remove key reads the list without editing. If you see **?**, use this check to find out why. Wait for Music to identify the song, or follow the message about the playlist. Keep just one copy open and load the full list. Reload it after edits elsewhere.
 
-추가·제거 키에 **?**가 보이면 설정에서 **현재 곡 확인**을 누르세요. 조회만 하므로 곡이 추가되거나 제거되지 않습니다. 곡을 식별할 수 없다면 잠시 기다리세요. 목록을 확인할 수 없다면 탭 하나에만 열고 끝까지 불러오세요. 다른 곳에서 편집했다면 목록을 새로고침하세요.
+추가·제거 키에 **?**가 보이면 설정에서 **지금 확인**을 누르세요. 조회만 하므로 곡이 추가되거나 제거되지 않습니다. 곡을 식별할 수 없다면 잠시 기다리세요. 목록을 확인할 수 없다면 탭 하나에만 열고 끝까지 불러오세요. 다른 곳에서 편집했다면 목록을 새로고침하세요.
 
 **Key action** defaults to **Add only**. With **Add and remove**, the key always shows the status icon, even on artwork. A press rechecks the song and list. **+** adds a song and a check above a minus **removes it without confirmation** if the displayed state still matches. A changed state or **?** allows a check only. Duplicates block edits.
 
 **버튼 동작**의 기본값은 **추가만**입니다. **추가 및 제거**를 선택하면 앨범 이미지에도 상태 아이콘이 항상 표시됩니다. 누를 때 곡과 목록을 다시 확인해 표시와 일치하면 **+**는 추가하고 빼기 위의 체크는 **확인 없이 제거**합니다. 표시와 다르거나 **?**가 보이면 조회만 합니다. 중복된 곡은 변경하지 않습니다.
 
-**Membership** controls automatic checks on preset Add keys. **No automatic checks** is available only for **Add only**. **Check open tabs only** needs the list in one Music tab. **Use a temporary tab if closed** can briefly open the list in the background for a new song, a retry, a manual check or a toggle press. Visits may appear in browser history. A temporary tab cannot identify a missing song ID.
+**Membership** controls automatic checks on preset Add keys. **No automatic checks** is available only for **Add only**. Switching to **Add and remove** changes disabled checks to **Open tabs only**. Switching back keeps the active lookup setting. Keep one Music tab open for the playlist or choose **Use a temporary tab**. This opt-in setting can briefly open the list in the background for a new song, a retry, a manual check or a toggle press. Visits may appear in browser history. A temporary tab cannot identify a missing song ID.
 
-**등록 상태**에서 자동 조회 방식을 선택하세요. **자동 확인 안 함**은 **추가만**에서 선택할 수 있습니다. **열린 탭에서만 확인**을 쓰려면 목록을 탭 하나에 열어 두세요. **닫힌 목록은 임시 탭으로 확인**을 선택하면 곡 변경, 재시도, 수동 확인 또는 토글 입력 시 백그라운드에 목록을 잠시 열 수 있습니다. 방문 기록이 남을 수 있습니다. 곡을 식별하기 전에는 조회하지 않습니다.
+**등록 여부 확인**에서 자동 조회 방식을 선택하세요. **자동 확인 안 함**은 **추가만**에서 선택할 수 있습니다. 자동 확인을 끄고 **추가 및 제거**로 전환하면 **열린 탭만 사용**으로 바뀝니다. **추가만**으로 돌아와도 사용 중인 확인 방식이 유지됩니다. 목록을 탭 하나에 열어 두거나 **임시 탭 사용**을 선택하세요. 임시 탭을 허용하면 곡 변경, 재시도, 수동 확인 또는 토글 입력 시 백그라운드에 목록을 잠시 열 수 있습니다. 방문 기록이 남을 수 있습니다. 곡을 식별하기 전에는 조회하지 않습니다.
 
 Automatic checks run on song changes and about every 30 seconds. Routine checks of a known result only use open tabs. Repeated failures extend the interval up to four minutes. An inconclusive check preserves the last observation for the same song and list. Fresh popup results, playlist reloads and track count changes can also update visible keys.
 
@@ -83,9 +83,9 @@ Automatic checks run on song changes and about every 30 seconds. Routine checks 
 
 | Advanced settings / 고급 설정 | English | 한국어 |
 | --- | --- | --- |
-| Keep playlist tab open / 목록 탭을 열어 유지 | Takes priority over temporary tabs on a toggle press. The first press opens a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글을 누르면 임시 탭 옵션보다 우선합니다. 목록이 닫혀 있으면 첫 입력은 탭만 엽니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
+| Keep playlist tab open / 목록 탭 유지 | Takes priority over temporary tabs on a toggle press. The first press opens a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글을 누르면 임시 탭 옵션보다 우선합니다. 목록이 닫혀 있으면 첫 입력은 탭만 엽니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
 | Allow tab switch for removal / 제거 시 탭 전환 허용 | If the removal menu stalls, briefly select the playlist tab. Choosing another tab interrupts the switch back. | 제거 메뉴가 뜨지 않으면 목록 탭으로 잠시 전환합니다. 도중에 다른 탭을 선택하면 원래 탭으로 돌아가지 않습니다. |
-| Restore minimized window for edits / 편집 시 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. With this off, a Chrome or Edge toggle can remove a verified entry in a minimized playlist. Otherwise restore manually within 9 seconds. | 편집할 창을 한 번 복원하고 열린 상태로 둡니다. 꺼 두어도 Chrome·Edge에서는 최소화된 목록에서 제거할 항목과 명령이 확인되면 토글로 제거할 수 있습니다. 그 외에는 9초 안에 직접 창을 복원하세요. |
+| Allow restoring minimized windows / 최소화된 창 복원 허용 | Restore the window needed for the edit once and leave it open. With this off, a Chrome or Edge toggle can remove a verified entry in a minimized playlist. Otherwise restore manually within 9 seconds. | 편집할 창을 한 번 복원하고 열린 상태로 둡니다. 꺼 두어도 Chrome·Edge에서는 최소화된 목록에서 제거할 항목과 명령이 확인되면 토글로 제거할 수 있습니다. 그 외에는 9초 안에 직접 창을 복원하세요. |
 
 All three advanced options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
 
@@ -99,9 +99,9 @@ A confirmed edit or an “already added” response updates matching keys. If a 
 
 편집이 완료되거나 이미 등록된 곡이라는 안내가 오면 같은 곡과 목록을 가리키는 키의 표시가 함께 바뀝니다. 토글을 눌렀을 때 목록을 읽지 못하면 2초 동안 **?**가 표시된 뒤 이전 아이콘으로 돌아옵니다. 추가·제거 요청 후 완료 여부가 확인되지 않으면 시계 표시가 나타납니다. 화면에 보이는 항목은 2초 뒤, 여전히 불확실하면 첫 조회가 끝난 뒤 5초 후에 다시 확인합니다. 편집 요청은 반복하지 않습니다. 별도 탭에 이전 항목이나 곡 수가 남아 있으면 토글을 눌렀을 때 목록을 한 번 다시 읽을 수 있습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. **?**가 표시된 상태에서는 조회만 합니다. **+** 또는 빼기 위의 체크가 표시된 뒤 눌러야 편집됩니다. 곡 수가 계속 맞지 않으면 목록 탭을 새로고침하세요.
 
-**Long playlists.** A check above three dots means the current song was found in the loaded portion. A circled check can identify multiple entries even before loading finishes. A missing song remains **?** until the whole list is verified. These indicators allow a toggle press to check again only. Scroll to the end and select **Check current song**. If the total still exceeds the loaded rows, try reopening the list. A regular Add key can still detect a match among loaded rows.
+**Long playlists.** A check above three dots means the current song was found in the loaded portion. A circled check can identify multiple entries even before loading finishes. A missing song remains **?** until the whole list is verified. These indicators allow a toggle press to check again only. Scroll to the end and select **Check now**. If the total still exceeds the loaded rows, try reopening the list. A regular Add key can still detect a match among loaded rows.
 
-**긴 재생목록**에서 체크 아래에 점 세 개가 보이면 불러온 부분에서 현재 곡을 찾았다는 뜻입니다. 중복이 확인되면 원 안의 체크가 뜹니다. 곡을 찾지 못하면 전체 목록이 확인될 때까지 **?**로 표시합니다. 이 세 가지 표시에서는 토글을 눌러도 조회만 합니다. 끝까지 스크롤한 뒤 **등록 상태 확인**을 누르세요. 총곡 수가 실제 불러온 곡보다 많으면 목록을 다시 열어 보세요. 일반 추가 키는 불러온 곡 중에서 중복을 감지할 수 있습니다.
+**긴 재생목록**에서 체크 아래에 점 세 개가 보이면 불러온 부분에서 현재 곡을 찾았다는 뜻입니다. 중복이 확인되면 원 안의 체크가 뜹니다. 곡을 찾지 못하면 전체 목록이 확인될 때까지 **?**로 표시합니다. 이 세 가지 표시에서는 토글을 눌러도 조회만 합니다. 끝까지 스크롤한 뒤 **지금 확인**을 누르세요. 총곡 수가 실제 불러온 곡보다 많으면 목록을 다시 열어 보세요. 일반 추가 키는 불러온 곡 중에서 중복을 감지할 수 있습니다.
 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |

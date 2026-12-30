@@ -36,7 +36,7 @@ const editor = MusicDeckVolumeEditor.createVolumeEditor({
 
 const t = key => strings[language][key];
 const playlists = MusicDeckPlaylistEditor.create({ element: $, translate: t, request: requestConnection,
-  editor, sdpi: SDPIComponents, updateKeyArtworkOptions });
+  editor, sdpi: SDPIComponents, browsers, updateKeyArtworkOptions });
 const linkedArtwork = MusicDeckLinkedArtworkEditor.create({ element: $, request: requestConnection, translate: t });
 function setLabel(id, value) {
   const element = $(id);
@@ -341,8 +341,9 @@ function commandLabel(payload, browser, queueError, error) {
   return `${t('commandFailed')} ${hint} (${error})`;
 }
 function showConnection(payload) {
-  playlists.receiveMembership(payload.playlistMembership);
   const browser = pairedBrowser(payload);
+  playlists.setBrowser(browser);
+  playlists.receiveMembership(payload.playlistMembership);
   const switched = browser && browser !== pairedBrowser(currentStatus);
   currentStatus = payload;
   showTargets(payload, browser);

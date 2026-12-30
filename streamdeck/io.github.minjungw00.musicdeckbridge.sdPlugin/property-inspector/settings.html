@@ -35,6 +35,8 @@
     #playlistSection :is(.hint, .status) { margin-left: 95px; padding-left: 0; }
     #playlistSection .status:empty { display: none; }
     :lang(ko) #playlistSection { word-break: keep-all; }
+    :lang(ko) #playlistAutoRow { letter-spacing: -0.5px; }
+    :lang(ko) #playlistLookup { letter-spacing: normal; }
     #pinOptions { margin-top: 6px; margin-bottom: 8px; }
     #pinOptions summary { cursor: pointer; }
     #pinBrowser { width: 100%; margin-top: 5px; }
@@ -126,8 +128,9 @@
   </section>
   <section id="playlistSection" class="hidden">
     <sdpi-item id="playlistRow" label="Playlist">
-      <select id="playlistDestination"></select>
+      <select id="playlistDestination" aria-describedby="playlistBrowserHint"></select>
     </sdpi-item>
+    <div class="status" role="status" id="playlistBrowserHint"></div>
     <sdpi-item>
       <sdpi-button id="playlistRefresh">Load playlists</sdpi-button>
     </sdpi-item>
@@ -141,13 +144,13 @@
     <sdpi-item id="playlistAutoRow" class="hidden" label="Membership">
       <select id="playlistLookup">
         <option id="playlistOff" value="off">No automatic checks</option>
-        <option id="playlistOpen" value="open">Check open tabs</option>
-        <option id="playlistTemporary" value="temporary">Use a temporary tab if closed</option>
+        <option id="playlistOpen" value="open">Open tabs only</option>
+        <option id="playlistTemporary" value="temporary">Use a temporary tab</option>
       </select>
     </sdpi-item>
     <div class="hint hidden" role="status" id="playlistManageHint"></div>
     <sdpi-item id="playlistCheckRow" class="hidden">
-      <sdpi-button id="playlistCheck">Check current song</sdpi-button>
+      <sdpi-button id="playlistCheck">Check now</sdpi-button>
     </sdpi-item>
     <div class="status" role="status" id="playlistMembership"></div>
     <details id="playlistAdvanced" class="hidden">
@@ -159,7 +162,7 @@
         <sdpi-checkbox id="playlistSwitchTab" setting="playlistSwitchTab" label="Allow tab switch for removal"></sdpi-checkbox>
       </sdpi-item>
       <sdpi-item id="playlistRestoreWindowRow" class="hidden">
-        <sdpi-checkbox id="playlistRestoreWindow" setting="playlistRestoreWindow" label="Restore minimized window for edits"></sdpi-checkbox>
+        <sdpi-checkbox id="playlistRestoreWindow" setting="playlistRestoreWindow" label="Allow restoring minimized windows"></sdpi-checkbox>
       </sdpi-item>
     </details>
     <div class="status" role="status" id="playlistStatus"></div>
