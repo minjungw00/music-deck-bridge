@@ -200,6 +200,29 @@ test('manual checks explain blocked reads, share in-flight issues and never use 
   assert.deepEqual(h.reply().playlistMembership, { id: 'PL_one', browser: 'chrome', status: 'unknown' });
 });
 
+test('manual checks respect each key’s effective lookup even when keys share a destination', async () => {
+  const h = harness();
+  const preset = { browser: 'chrome', id: 'PL_one' };
+  const settings = { playlistDestination: preset, playlistBackgroundCheck: true };
+  h.send('add', 'willAppear', { settings });
+  h.send('legacy', 'willAppear', { settings: { ...settings, playlistToggle: true } });
+  h.send('remove', 'willAppear', { settings }, 'playlistremove');
+  h.paint();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].temporaryTab, true);
+  await h.calls[0].finish('unknown');
+
+  for (const key of ['add', 'remove', 'legacy']) {
+    const before = h.calls.length;
+    h.send(key, 'sendToPlugin', { type: 'playlist-check', ...preset }, key === 'remove' ? 'playlistremove' : 'playlist');
+    assert.equal(h.calls.length, before + 1);
+    const call = h.calls.at(-1);
+    assert.equal(call.mode, 'membership');
+    assert.equal(call.temporaryTab, key === 'legacy' ? true : undefined);
+    await call.finish('unknown');
+  }
+});
+
 test('manual checks report an inconclusive read while the icon retains the last matching result', async () => {
   const h = harness();
   h.show('auto', 'PL_one');

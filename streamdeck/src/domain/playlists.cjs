@@ -1,9 +1,15 @@
 'use strict';
 const { playlistPolicy } = require('../../../chrome-extension/command-policy.js');
+const { playlistKeySettings } = require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/playlist-settings.js');
+const { actionName } = require('./actions.cjs');
 
 const playlistModes = new Map([
   ['playlist', 'save'], ['playlistremove', 'remove'], ['playlistplay', 'play'], ['playlistdial', 'play'],
 ]);
+
+function playlistLookup(item) {
+  return playlistKeySettings(actionName(item.action), item.settings).lookup;
+}
 
 // Rotation is local to the displayed dial. A press captures a fresh snapshot
 // of its selection, even when more ticks arrive during browser delivery.
@@ -43,4 +49,4 @@ function playlistRequest(mode, selected, settings, expected) {
   return request;
 }
 
-module.exports = { playlistModes, dialSelection, destination, sameDestination, playlistRequest };
+module.exports = { playlistModes, playlistKeySettings, playlistLookup, dialSelection, destination, sameDestination, playlistRequest };

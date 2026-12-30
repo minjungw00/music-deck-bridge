@@ -39,13 +39,12 @@
       showMembership(check && check.id === preset?.id && check.browser === preset?.browser ? check : undefined);
     }
 
+    function keySettings() {
+      return MusicDeckPlaylistSettings.playlistKeySettings(controlKey, editor.settings);
+    }
+
     function showPlaylistMode() {
-      const settings = editor.settings;
-      const configured = Boolean(settings.playlistDestination?.id);
-      const preset = controlKey === 'playlist' && configured;
-      const toggle = MusicDeckKeyDisplay.requiresPlaylistIcon(controlKey, settings);
-      const remove = controlKey === 'playlistremove' && configured;
-      const automatic = toggle || settings.playlistAutoCheck === true;
+      const { preset, toggle, remove, lookup } = keySettings();
       $('playlistModeRow').classList.toggle('hidden', !preset);
       $('playlistMode').value = toggle ? 'toggle' : 'add';
       $('playlistHint').textContent = preset ? t(toggle ? 'playlistToggleHint' : 'playlistHint') : '';
@@ -53,7 +52,7 @@
       $('playlistAutoRow').classList.toggle('hidden', !preset);
       $('playlistOff').hidden = $('playlistOff').disabled = toggle;
       $('playlistTemporary').textContent = t(toggle ? 'playlistTemporaryRecommended' : 'playlistTemporary');
-      $('playlistLookup').value = !automatic ? 'off' : settings.playlistBackgroundCheck === true ? 'temporary' : 'open';
+      $('playlistLookup').value = lookup;
       $('playlistAdvanced').classList.toggle('hidden', !preset && !remove);
       $('playlistManageTabRow').classList.toggle('hidden', !toggle);
       $('playlistSwitchTabRow').classList.toggle('hidden', !toggle && !remove);
@@ -63,7 +62,7 @@
       updateKeyArtworkOptions();
     }
     function showTabPriority() {
-      const keepOpen = MusicDeckKeyDisplay.requiresPlaylistIcon(controlKey, editor.settings) && $('playlistManageTab').value === true;
+      const keepOpen = keySettings().toggle && $('playlistManageTab').value === true;
       $('playlistManageHint').classList.toggle('hidden', !keepOpen);
     }
     $('playlistManageTab').addEventListener('valuechange', showTabPriority);
@@ -92,14 +91,14 @@
       // Both modes share the effective lookup. Entering toggle from Off must
       // never reactivate a dormant temporary-tab flag from an older profile.
       const patch = { playlistToggle: toggle, playlistAutoCheck: true };
-      if ($('playlistLookup').value === 'off' && editor.settings.playlistBackgroundCheck === true) {
+      if (keySettings().lookup === 'off' && editor.settings.playlistBackgroundCheck === true) {
         patch.playlistBackgroundCheck = false;
       }
       return changeMode(patch);
     });
     $('playlistLookup').addEventListener('change', () => {
       const value = $('playlistLookup').value;
-      if (editor.settings.playlistToggle === true && value === 'off') return showPlaylistMode();
+      if (keySettings().toggle && value === 'off') return showPlaylistMode();
       return changeMode({
         playlistAutoCheck: value !== 'off',
         playlistBackgroundCheck: value === 'temporary',
@@ -108,12 +107,12 @@
 
     const issueLabels = { unpaired: 'unpaired', player: 'playerMissing', access: 'siteAccessRequired' };
     function showMembership(check) {
-      const visible = ['playlist', 'playlistremove'].includes(controlKey) && !!editor.settings.playlistDestination?.id;
+      const { preset, remove } = keySettings();
       const checking = check?.status === 'checking';
       $('playlistCheck').disabled = checking;
       const issue = check?.status === 'unknown' && check.issue;
       const label = issue ? issueLabels[issue] || 'membership_' + issue : 'membership_' + check?.status;
-      const message = visible && check ? t(label) || t('membership_unknown') : '';
+      const message = (preset || remove) && check ? t(label) || t('membership_unknown') : '';
       if ($('playlistMembership').textContent === message) return;
       $('playlistMembership').textContent = message;
       clearTimeout(membershipTimeout);

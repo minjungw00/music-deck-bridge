@@ -28,7 +28,7 @@ STREAMDECK_FILES = (
     "bin/plugin.js", "property-inspector/settings.html", "property-inspector/settings.js",
     "property-inspector/sdpi-components.js", "property-inspector/language.js", "property-inspector/locales.js",
     "property-inspector/key-display.js", "property-inspector/volume-settings.js", "property-inspector/volume-editor.js",
-    "property-inspector/linked-artwork-editor.js", "property-inspector/playlist-editor.js",
+    "property-inspector/linked-artwork-editor.js", "property-inspector/playlist-settings.js", "property-inspector/playlist-editor.js",
     "layouts/current-track-artwork.json", "layouts/current-track-info.json",
     "layouts/current-track-title.json",
     *(f"{locale}.json" for locale in LOCALES),

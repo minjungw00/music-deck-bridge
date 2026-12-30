@@ -1,8 +1,9 @@
 'use strict';
 const { playlistPolicy } = require('../../../chrome-extension/command-policy.js');
 const { actionName } = require('../domain/actions.cjs');
-const { playlistModes, dialSelection, destination, sameDestination, playlistRequest } = require('../domain/playlists.cjs');
-const { membershipTarget, displayedMembership, displayStatus, automatic, clearFeedback } = require('./playlist-membership.cjs');
+const { playlistModes, playlistKeySettings, playlistLookup, dialSelection, destination, sameDestination,
+  playlistRequest } = require('../domain/playlists.cjs');
+const { membershipTarget, displayedMembership, displayStatus, clearFeedback } = require('./playlist-membership.cjs');
 
 function resetPlaylistState(item, settings) {
   if (sameDestination(item.settings.playlistDestination, settings.playlistDestination) &&
@@ -29,7 +30,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     if (!item || item.playlistBusy || actionName(item.action) !== kind) return;
     const { commands } = current();
     const selected = destination(item);
-    const toggle = kind === 'playlist' && selected?.id && item.settings.playlistToggle === true;
+    const { toggle } = playlistKeySettings(kind, item.settings);
     const mode = toggle ? 'toggle' : playlistModes.get(kind);
     const editing = playlistPolicy.edits(mode);
     const target = editing && selected ? membershipTarget(current(), selected) : undefined;
@@ -54,7 +55,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     }
     if (displayed.get(context) !== item) return;
     if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected) ||
-        (automatic(item) && !sameTrack)) {
+        (!sameTrack && playlistLookup(item) !== 'off')) {
       clearFeedback(item);
       onChange();
       return;

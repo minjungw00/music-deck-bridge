@@ -1,8 +1,7 @@
 'use strict';
 const { playlistPolicy } = require('../../../chrome-extension/command-policy.js');
 const { restorableTrackId } = require('../../../chrome-extension/track-identity.js');
-const { sameDestination } = require('../domain/playlists.cjs');
-const { actionName } = require('../domain/actions.cjs');
+const { sameDestination, playlistLookup } = require('../domain/playlists.cjs');
 
 const REFRESH_MS = 30000;
 
@@ -32,11 +31,6 @@ function clearFeedback(item) {
   clearTimeout(item.playlistTimer);
   delete item.playlistTimer;
   delete item.playlistFeedback;
-}
-
-function automatic(item) {
-  return actionName(item.action) === 'playlist' && (item.settings.playlistAutoCheck === true || item.settings.playlistToggle === true) &&
-    Boolean(item.settings.playlistDestination?.id);
 }
 
 // A result belongs to an uninterrupted song in one document and pairing.
@@ -107,7 +101,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const runtime = current();
     const ids = new Set();
     for (const item of displayed.values()) {
-      if (!automatic(item)) continue;
+      if (playlistLookup(item) === 'off') continue;
       const preset = item.settings.playlistDestination;
       if (preset.browser === runtime.session.access.browser && playlistPolicy.validDestination(preset.id)) ids.add(preset.id);
     }
@@ -132,7 +126,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         !playlistPolicy.validMembershipUpdate(status) || !playlistPolicy.validDestination(id)) return false;
     const preset = { id, browser: runtime.session.access.browser };
     const target = membershipTarget(runtime, preset);
-    if (!target || ![...displayed.values()].some(item => automatic(item) && item.playlistStatusTarget === target &&
+    if (!target || ![...displayed.values()].some(item => playlistLookup(item) !== 'off' && item.playlistStatusTarget === target &&
         sameDestination(item.settings.playlistDestination, preset))) return false;
     const record = records.get(target);
     if (record?.status === 'pending' && record.before === status) return true;
@@ -174,8 +168,8 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     return pending;
   }
 
-  function updateKey(item, runtime, active) {
-    if (!automatic(item)) {
+  function updateKey(item, runtime, active, lookup) {
+    if (lookup === 'off') {
       delete item.playlistStatus;
       delete item.playlistStatusTarget;
       return;
@@ -213,19 +207,20 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const active = new Set(), visible = new Map();
     let next;
     for (const item of displayed.values()) {
-      const record = updateKey(item, runtime, active);
+      const lookup = playlistLookup(item);
+      const record = updateKey(item, runtime, active, lookup);
       if (!record) continue;
       const target = item.playlistStatusTarget;
-      if (!visible.has(target)) visible.set(target, { target, record, keys: [] });
-      visible.get(target).keys.push(item);
+      if (!visible.has(target)) visible.set(target, { target, record, keys: [], temporary: false });
+      const entry = visible.get(target);
+      entry.keys.push(item);
+      // Routine polls of an observed song never open temporary tabs.
+      entry.temporary ||= lookup === 'temporary' && !playlistPolicy.observedMembership(record.status);
     }
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
     for (const entry of visible.values()) {
-      const { record, keys } = entry;
+      const { record } = entry;
       // A newly enabled key can resolve a previous open-tab miss immediately.
-      // Routine polls of an observed song never open temporary tabs.
-      entry.temporary = !playlistPolicy.observedMembership(record.status) &&
-        keys.some(key => key.settings.playlistBackgroundCheck === true);
       if (entry.temporary && record.status === 'unknown' && !record.checkedTemporary) record.nextReadAt = 0;
       if (record.pending || now() < record.nextReadAt) continue;
       if (!next || record.nextReadAt < next.record.nextReadAt) next = entry;
@@ -240,4 +235,4 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   return { refresh, invalidate, applyResult, read, destinations, observe, release };
 }
 
-module.exports = { createPlaylistMonitor, membershipContext, membershipTarget, displayedMembership, displayStatus, automatic, clearFeedback };
+module.exports = { createPlaylistMonitor, membershipContext, membershipTarget, displayedMembership, displayStatus, clearFeedback };

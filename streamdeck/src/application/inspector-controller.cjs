@@ -1,8 +1,8 @@
 'use strict';
-const { automatic, membershipContext } = require('./playlist-membership.cjs');
+const { membershipContext } = require('./playlist-membership.cjs');
 const protocol = require('../../../chrome-extension/protocol.js');
 const { PLUGIN_ID, VOLUME_ACTION_NAMES, actionName } = require('../domain/actions.cjs');
-const { playlistModes } = require('../domain/playlists.cjs');
+const { playlistModes, playlistLookup } = require('../domain/playlists.cjs');
 const { playerFreshness } = require('../domain/player-state.cjs');
 const { validStep, validFeedbackSeconds } = require('../domain/volume-feedback.cjs');
 const { albumGroups, albumSettings, validAlbumGap, keyDisplay } = require('../domain/album-groups.cjs');
@@ -62,7 +62,7 @@ function createInspectorController({ displayed, current, monitor, browsers, port
     item.membership = check;
     const blocked = commands.siteAccessRequired ? 'access' : issue;
     const result = blocked ? { status: 'unknown', issue: blocked } :
-      await monitor.read(target, item.settings.playlistDestination, automatic(item) && item.settings.playlistBackgroundCheck === true);
+      await monitor.read(target, item.settings.playlistDestination, playlistLookup(item) === 'temporary');
     if (displayed.get(context) !== item || item.membership !== check) return;
     Object.assign(check.result, result);
     check.until = now() + 5000;

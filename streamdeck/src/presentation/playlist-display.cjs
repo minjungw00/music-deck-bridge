@@ -1,7 +1,6 @@
 'use strict';
-const { playlistModes, dialSelection } = require('../domain/playlists.cjs');
+const { playlistModes, playlistKeySettings, dialSelection } = require('../domain/playlists.cjs');
 const { ellipsis } = require('./track-text.cjs');
-const { requiresPlaylistIcon } = require('../../io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/key-display.js');
 
 const membershipIcons = {
   waiting: 'working', checking: 'checking', pending: 'pending', present: 'saved',
@@ -25,7 +24,7 @@ function playlistKeyDisplay(kind, item, artwork, tr) {
   const icon = indicator && indicator !== 'choose' ? `imgs/actions/playlist/${indicator}@2x.png` : null;
   // Keep the destination visible unless feedback would have no visible icon.
   const label = settings.playlistDestination?.name;
-  const requiredIcon = requiresPlaylistIcon(kind, settings);
+  const requiredIcon = playlistKeySettings(kind, settings).toggle;
   const textFeedback = feedback && (feedback === 'choose' || (artwork && !settings.keyArtworkShowIcon && !requiredIcon));
   const title = textFeedback ? tr('playlist_' + feedback) : typeof label === 'string' ? ellipsis(label, 9) : '';
   return { icon, title, requiredIcon };
