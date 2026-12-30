@@ -1390,12 +1390,17 @@ test('membership needs explicit support, does not block edits and rejects edit r
   assert.equal(sent.length, 0);
   poll(true);
   const check = send('membership');
+  assert.equal(h.commands.playlistBusy, true);
+  assert.equal(await send('membership'), false);
   poll(true);
   const edit = send('save');
+  assert.equal(await send('membership'), false);
+  assert.equal(await send('save'), false);
   assert.deepEqual(sent.map(item => item.playlist.mode), ['membership', 'save']);
   for (const command of sent) h.commands.acknowledge(command.id, true, undefined, false, undefined, { status: 'saved' });
   assert.equal(await check, false);
   assert.equal(await edit, true);
+  assert.equal(h.commands.playlistBusy, false);
   assert.equal(h.commands.lastError, '');
 });
 

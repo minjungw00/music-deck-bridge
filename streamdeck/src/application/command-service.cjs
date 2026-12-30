@@ -12,6 +12,13 @@ const { trackKey, isPlayerStale } = require('../domain/player-state.cjs');
 const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
 const { createCommandResults } = require('./command-results.cjs');
 
+// Includes time to receive the acknowledgment after browser dispatch.
+function requestTimeout(type, playlist, queueStartup) {
+  if (type === 'playlist') return playlistPolicy.edits(playlist.mode) ? 11000 : 6000;
+  if (isQueueControl(type) && !queueStartup) return 4000;
+  return 45000;
+}
+
 // A channel port supplies reply(data, status) and onClose(callback); no HTTP objects enter this service.
 function createCommandService({ getSession, selectedEntry, savedTrack = () => null, launch, log, history, tracePlayback = false,
   now = monotonicNow, wallNow = now === monotonicNow ? Date.now : now,
@@ -102,6 +109,30 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const available = type === 'repeat' ? Boolean(state?.repeatMode) : typeof state?.shuffleEnabled === 'boolean';
     return supports(type) && (stale(state) ? canRefresh(state) : available) ? '' : `${type}-unavailable`;
   }
+
+  function playlistError(playlist, { popup, session, state, playerStale }) {
+    const mode = playlist?.mode;
+    if (popup || !session.paired || !session.online) return 'player-not-ready';
+    if (!playlistPolicy.validMode(mode) || (mode === 'toggle' && !playlistPolicy.validExpectation(playlist.expected))) {
+      return 'command-failed';
+    }
+    if (!playlistPolicy.supported(mode, browserChannel)) return 'target-update-required';
+    if (playlistPolicy.requiresDestination(mode) &&
+        (playlist.browser !== session.browser || !/^PL./.test(normalizePlaylistId(playlist.id)))) return 'player-changed';
+    if (mode !== 'play' && (!state?.pageId || !state.trackEpoch || !restorableTrackId(state) ||
+        !state.title || (playerStale && !canRefresh(state)))) return 'player-not-ready';
+  }
+
+  // Reads yield to every pending playlist command. A key press may pass
+  // a background read, but never another key press or an open chooser.
+  function playlistBusy(mode) {
+    for (const item of browserRequests.values()) {
+      if (item.type !== 'playlist') continue;
+      if (mode === 'membership' || item.playlist.mode !== 'membership') return true;
+    }
+    return false;
+  }
+
   async function requestPlayerCommand(type, amount = 0, { playerKey, action, dialTicks, playlist, onPlaylist } = {}) {
     if (!isBrowserCommand(type)) return false;
     const session = getSession();
@@ -119,24 +150,10 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     feedback.capture(entry, playerStale);
     if (popup && playerStale && !canRefresh(state)) return feedback.failAction('player-not-ready');
     if (type === 'playlist') {
-      const mode = playlist?.mode;
-      if (popup || !session.paired || !session.online) return feedback.reject('player-not-ready');
-      if (!playlistPolicy.validMode(mode) || (mode === 'toggle' && !playlistPolicy.validExpectation(playlist.expected))) {
-        return feedback.reject('command-failed');
-      }
-      if (!playlistPolicy.supported(mode, browserChannel)) return feedback.reject('target-update-required');
-      if (playlistPolicy.requiresDestination(mode) &&
-          (playlist.browser !== session.browser || !/^PL./.test(normalizePlaylistId(playlist.id)))) {
-        return feedback.reject('player-changed');
-      }
-      if (mode !== 'play') {
-        if (!state?.pageId || !state.trackEpoch || !restorableTrackId(state) ||
-            !state.title || (playerStale && !canRefresh(state))) return feedback.reject('player-not-ready');
-        playerKey = trackKey(state);
-      }
-      // A background read must never block a key press.
-      if ([...browserRequests.values()].some(item => item.type === type &&
-          (mode === 'membership' || item.playlist.mode !== 'membership'))) return false;
+      const error = playlistError(playlist, { popup, session, state, playerStale });
+      if (error) return feedback.reject(error);
+      if (playlistBusy(playlist.mode)) return false;
+      if (playlist.mode !== 'play') playerKey = trackKey(state);
     } else playlist = undefined;
     const isQueue = isQueueControl(type);
     const target = captureTarget(type, entry, { popup, playerKey, savedTrack, stale: playerStale, listening: !!browserWaiter });
@@ -176,8 +193,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const issuedAt = now();
     const restoredTab = pageId && !popup && canRestoreTab(type) && browserChannel?.restoring === state;
     const cold = restoredTab || (!popup && !state?.title && waiting.some(item => item.route !== 'live'));
-    const timeout = type === 'playlist' ? (playlistPolicy.edits(playlist.mode) ? 11000 : 6000) :
-      isQueue && !queueStartup ? 4000 : 45000;
+    const timeout = requestTimeout(type, playlist, queueStartup);
     const request = {
       id: newId(), type, amount, dialTicks, playlist, onPlaylist, promise, resolve, result: feedback.queued(),
       target, issuedAt, duplicateOf, gapUntil,
@@ -217,7 +233,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     get playlistMembershipAvailable() {
       return playlistPolicy.supported('membership', browserChannel) && browserWaiter?.siteAccess !== false;
     },
-    get playlistBusy() { return [...browserRequests.values()].some(item => item.type === 'playlist'); },
+    get playlistBusy() { return playlistBusy('membership'); },
     get siteAccessRequired() { return browserWaiter?.siteAccess === false; },
     refreshBrowserPoll() { browserWaiter?.reply({ commands: [] }); },
     get browserPolling() { return Boolean(browserWaiter); },
