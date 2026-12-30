@@ -18,7 +18,10 @@
     };
   }
 
-  const api = Object.freeze({ keyDisplay, currentTrackKeySettings });
+  function requiresPlaylistIcon(kind, settings) {
+    return kind === 'playlist' && settings.playlistToggle === true && Boolean(settings.playlistDestination?.id);
+  }
+  const api = Object.freeze({ keyDisplay, currentTrackKeySettings, requiresPlaylistIcon });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MusicDeckKeyDisplay = api;
 })(globalThis);

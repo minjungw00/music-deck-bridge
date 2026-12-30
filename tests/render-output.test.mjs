@@ -178,6 +178,28 @@ test('playlist cover badges follow feedback and honor the icon visibility settin
   assert.equal(title, 'Saved');
 });
 
+test('preset toggles always show their direction without overwriting the cover preference', () => {
+  const settings = { playlistToggle: true, playlistDestination: { id: 'PL_one', name: 'Pop' }, keyArtworkShowIcon: false };
+  const item = { action: 'playlist', settings };
+  let title, badge;
+  const renderer = createRenderer({ displayed: new Map([['key', item]]), actionName: name => name,
+    selectedEntry: () => ['player', { image: 'cover' }],
+    keyTextBackground: (cover, lines, tile, icon) => { badge = icon; return cover; },
+    output: { setImage() {}, setTitle: (_, value) => { title = value; } } });
+  for (settings.keyDisplay of ['artwork', 'linked']) {
+    for (const [status, icon] of [['present', 'removable'], ['absent', 'key'], ['unknown', 'requested']]) {
+      item.playlistStatus = status;
+      renderer.paint();
+      assert.equal(badge, `imgs/actions/playlist/${icon}-overlay.png`);
+      assert.equal(title, 'Pop');
+    }
+  }
+  settings.playlistToggle = false;
+  renderer.paint();
+  assert.equal(badge, '');
+  assert.equal(settings.keyArtworkShowIcon, false);
+});
+
 test('playlist dial wraps locally, captures the pressed ID and ignores late results after rotation', async t => {
   const { createDeckController } = await import('../streamdeck/src/application/deck-controller.cjs');
   t.mock.timers.enable({ apis: ['setTimeout'] });

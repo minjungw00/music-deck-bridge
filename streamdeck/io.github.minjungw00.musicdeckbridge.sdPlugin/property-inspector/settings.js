@@ -174,8 +174,9 @@ function updateKeyArtworkOptions(settings = editor.settings) {
   const track = currentTrackKey ? currentTrackKeySettings(settings) : null;
   const mode = track?.mode ?? keyDisplay(settings);
   const artwork = mode !== 'icon';
-  $('keyArtworkIconRow').classList.toggle('hidden', !artwork);
-  $('keyArtworkIconPositionRow').classList.toggle('hidden', !artwork || settings.keyArtworkShowIcon !== true);
+  const required = MusicDeckKeyDisplay.requiresPlaylistIcon(controlKey, settings);
+  $('keyArtworkIconRow').classList.toggle('hidden', !artwork || required);
+  $('keyArtworkIconPositionRow').classList.toggle('hidden', !artwork || (!required && settings.keyArtworkShowIcon !== true));
   $('albumGroupOptions').classList.toggle('hidden', mode !== 'linked');
   $('trackSection').classList.toggle('hidden', !currentTrackKey);
   if (track) {

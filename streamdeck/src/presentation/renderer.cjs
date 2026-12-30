@@ -164,7 +164,9 @@ function createRenderer({ displayed, covers, selectedEntry, actionName, online =
     const hideTitle = ['toggle', 'like', 'dislike', 'open', 'repeat', 'shuffle'].includes(kind);
     if (artwork) {
       const cover = coverFor(track);
-      const composed = keyArtwork(item, cover, 0, tile, overlay(item.settings, icon));
+      // Never hide the direction of a toggle that can remove a track.
+      const badge = playlist?.requiredIcon ? transparentBadge(icon) : overlay(item.settings, icon);
+      const composed = keyArtwork(item, cover, 0, tile, badge);
       writeImage(context, item, composed || EMPTY_KEY_IMAGE);
     } else {
       if (!nativeImage || item.albumMode) writeImage(context, item, value || (nativeImage ? null : icon));
