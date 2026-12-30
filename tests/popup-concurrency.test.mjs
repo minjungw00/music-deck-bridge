@@ -6,7 +6,7 @@ const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve()
 const compatibility = { pluginVersion: '1.1.2-dev', extensionVersion: '1.1.2-dev', negotiatedProtocolVersion: 1 };
 
 function harness({ navigator, location, connect, local = { ok: true, active: false, mode: 'local' } } = {}) {
-  let localState = local;
+  let localState = local, localReads = 0;
   const nodes = new Map(), requests = [];
   const timers = new Map(), timeouts = [], windowHandlers = {};
   let nextTimer = 0;
@@ -22,7 +22,7 @@ function harness({ navigator, location, connect, local = { ok: true, active: fal
   const chrome = {
     i18n: { getUILanguage: () => 'en', getMessage: key => key },
     runtime: { connect, sendMessage(message) {
-      if (message.type === 'player-status') return Promise.resolve(localState);
+      if (message.type === 'player-status') { localReads++; return Promise.resolve(localState); }
       return new Promise((resolve, reject) => requests.push({ ...message, resolve, reject }));
     } },
   };
@@ -38,7 +38,7 @@ function harness({ navigator, location, connect, local = { ok: true, active: fal
     assert.notEqual(index, -1, `missing ${type} request`);
     return requests.splice(index, 1)[0];
   }
-  return { element, take, document, requests, timers, timeouts,
+  return { element, take, document, requests, timers, timeouts, localReads: () => localReads,
     async visible(value) { document.hidden = !value; windowHandlers.visibilitychange?.(); await flush(); },
     setLocal(value) { localState = value; }, close() { windowHandlers.pagehide(); },
     async tick() { for (const run of timers.values()) run(); await flush(); }, async ready() {
@@ -66,6 +66,43 @@ test('the popup shows the saved song and keeps playback and volume controls avai
   assert.equal(request.trackKey, 'aaaaaaaaaaa');
   assert.equal(request.command, 'toggle');
   request.resolve({ ok: true }); await playing;
+});
+
+test('matching bridge players skip scans but check access periodically and fall back to a fresh local player', async () => {
+  const status = { ok: true, active: true, popupControls: true, popupVolume: true, popupQueueControls: true,
+    player: { id: '1', key: 'aaaaaaaaaaa', title: 'First', volume: 60 } };
+  const h = harness({ local: { ...status, mode: 'local' } });
+  h.take('get-port').resolve({ ok: true, port: 17864 });
+  h.take('check').resolve(status);
+  await flush();
+  for (let i = 1; i <= 4; i++) {
+    await h.tick();
+    h.take('check').resolve(status);
+    await flush();
+    assert.equal(h.localReads(), i === 4 ? 2 : 1);
+  }
+  h.setLocal({ ...status, mode: 'local', player: { id: '2', key: 'bbbbbbbbbbb', title: 'Second' } });
+  await h.tick();
+  h.take('check').reject(Error('disconnected'));
+  await flush();
+  assert.equal(h.localReads(), 3);
+  assert.equal(h.element('trackTitle').textContent, 'Second');
+});
+
+test('zero volume, legacy controls and selection changes cause immediate local checks', async () => {
+  const player = { id: '1', key: 'aaaaaaaaaaa', title: 'First', volume: 60 };
+  const status = { ok: true, active: true, popupControls: true, popupVolume: true, popupQueueControls: true, player };
+  for (const change of [{ player: { ...player, volume: 0 } }, { popupQueueControls: false },
+    { player: { ...player, key: 'bbbbbbbbbbb' } }, { playerStale: true }]) {
+    const h = harness({ local: { ...status, mode: 'local' } });
+    h.take('get-port').resolve({ ok: true, port: 17864 });
+    h.take('check').resolve(status);
+    await flush();
+    await h.tick();
+    h.take('check').resolve({ ...status, ...change });
+    await flush();
+    assert.equal(h.localReads(), 2);
+  }
 });
 
 test('a pairing failure keeps its versions and PIN even when an older settings write rejects', async () => {

@@ -25,6 +25,7 @@ let latestControl = 0;
 let localStatus = null;
 let bridgeStatus = null;
 let localRequests = 0;
+let skippedLocalReads = 0;
 // A read started before a track change can finish after the command. Keep
 // polling single-flight and replace such a read as soon as it finishes.
 let selectionRevision = 0;
@@ -161,6 +162,17 @@ function applyPlayback() {
   showPlayer(selectStatus(bridgeStatus, localStatus));
   if (bridgeStatus?.ok) connection.showConnectedStatus(bridgeStatus);
 }
+// Keep the one-second bridge check. A matching, fully supported player
+// only needs a periodic local cross-check for access and route changes.
+function canDeferLocalRead() {
+  const bridge = bridgeStatus?.player;
+  const local = localStatus?.player;
+  return bridgeRevision === selectionRevision && localRevision === selectionRevision &&
+    bridgeStatus?.ok && bridgeStatus.active && !bridgeStatus.playerStale && !bridgeStatus.siteAccessRequired &&
+    bridgeStatus.popupControls === true && bridgeStatus.popupVolume === true && bridgeStatus.popupQueueControls === true &&
+    bridgeStatus.compatibility?.compatible !== false && bridge?.volume > 0 &&
+    localStatus?.ok && localStatus.active && bridge.id && bridge.id === local?.id && bridge.key && bridge.key === local.key;
+}
 async function refreshLocalPlayer() {
   if (closed || localRequests || document.hidden) return;
   const revision = selectionRevision;
@@ -168,12 +180,17 @@ async function refreshLocalPlayer() {
   try {
     const result = await extensionApi.runtime.sendMessage({ type: 'player-status' });
     if (!closed && revision === selectionRevision) {
+      skippedLocalReads = 0;
       localRevision = revision;
       localStatus = result;
       applyPlayback();
     }
   } catch {
-    if (!closed && revision === selectionRevision) { localStatus = null; applyPlayback(); }
+    if (!closed && revision === selectionRevision) {
+      skippedLocalReads = 0;
+      localStatus = null;
+      applyPlayback();
+    }
   } finally {
     localRequests--;
     if (revision !== selectionRevision) void refreshLocalPlayer();
@@ -196,6 +213,12 @@ const connection = MusicDeckPopupConnection.create({
   onStatus({ result, revision, unpaired }) {
     bridgeStatus = result;
     if (revision !== undefined) bridgeRevision = revision;
+    if (skippedLocalReads && !canDeferLocalRead()) {
+      // Never fall back to a tab snapshot retained across skipped polls.
+      skippedLocalReads = 0;
+      localStatus = null;
+      void refreshLocalPlayer();
+    }
     if (unpaired && localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
     applyPlayback();
   },
@@ -216,10 +239,11 @@ function watchPlayer() {
     updates = port;
   } catch { /* The regular status timer also retries after a worker restart. */ }
 }
-function refreshPlayers() {
+function refreshPlayers(periodic = false) {
   watchPlayer();
   void connection.refresh();
-  void refreshLocalPlayer();
+  if (periodic && skippedLocalReads < 3 && canDeferLocalRead()) skippedLocalReads++;
+  else void refreshLocalPlayer();
 }
 async function executeControl(command, player, extra = {}) {
   const request = ++latestControl;
@@ -285,7 +309,7 @@ showPlayer(null);
 watchPlayer();
 $('refresh').click();
 void refreshLocalPlayer();
-const statusTimer = setInterval(refreshPlayers, 1000);
+const statusTimer = setInterval(() => refreshPlayers(true), 1000);
 // A browser may keep the toolbar document alive while it is hidden.
 // Drop the displayed target until a fresh read establishes the selection.
 document.addEventListener?.('visibilitychange', () => {
