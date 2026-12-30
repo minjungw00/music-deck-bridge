@@ -1,4 +1,4 @@
-import { inspectShelf, matchesShelf, model, pendingEdits } from './playlist-inspection.mjs';
+import { inspectShelf, matchesShelf, model, pendingEdits, playlistShape } from './playlist-inspection.mjs';
 import { ticks } from './timing.mjs';
 
 export function atPlaylist(id) {
@@ -82,18 +82,23 @@ const indexLifetime = 30000;
 
 // Only the extension's read-only popup worker receives the bounded ID list.
 // A partial shelf or pending edit cannot establish absence for another song.
-export function popupMembership({ id, videoId }) {
+export function popupMembership({ id, videoId, includeTracks, skipShape }) {
   if (!atPlaylist(id)) return;
+  if (skipShape && playlistShape() === skipShape) return { unchanged: true };
   let status = 'unknown', snapshot;
   const result = inspectShelf(id, videoId, ({ counts, tracks }) => {
     status = membershipStatus(id, videoId, counts.get(videoId) || 0);
-    if (!pendingEdits(id)?.size) snapshot = tracks;
+    if (includeTracks && !pendingEdits(id)?.size) snapshot = tracks;
   });
+  // Keep short lists responsive when rows change in place. Only defer
+  // expensive retries, never use a count as evidence of membership.
+  const expensive = result?.trackRows >= 250 || result?.scanStopped === 'timeout';
+  const shape = expensive && status === 'unknown' ? playlistShape() : undefined;
   if (result?.coverage === 'partial') {
-    return { status: result.partialStatus ?? 'unknown', partial: true,
+    return { status: result.partialStatus ?? 'unknown', partial: true, shape,
       trackRows: result.trackRows, modelTracks: result.modelTracks };
   }
-  return { status, tracks: snapshot };
+  return { status, tracks: snapshot, shape };
 }
 
 export function inspectMembership({ id, videoId, revision }) {

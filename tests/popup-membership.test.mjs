@@ -15,7 +15,7 @@ function harness(t) {
     scripting: { executeScript: async ({ args: [request] }) => {
       assert.equal(request.type, 'popup-membership');
       reads++;
-      return [{ result: typeof state.result === 'function' ? state.result(now) : state.result }];
+      return [{ result: typeof state.result === 'function' ? state.result(now, request) : state.result }];
     } },
   };
   const tabs = {
@@ -108,6 +108,22 @@ test('popup membership never reuses partial evidence or shares snapshots between
   assert.equal(h.panel({ url: 'chrome-extension://test/popup.html', tab: { id: 2 } }), undefined);
 });
 
+test('large lists probe for growth and recheck in-place changes before accepting a partial result', async t => {
+  const h = harness(t);
+  const scans = [];
+  h.state.result = (ms, { skipShape, includeTracks }) => {
+    assert.equal(includeTracks, true);
+    const rows = ms < 500 ? 300 : 400;
+    const shape = '400/400/' + rows;
+    if (skipShape === shape) return { unchanged: true };
+    scans.push(ms);
+    if (ms >= 1250) return { status: 'present', tracks: ['aaaaaaaaaaa'] };
+    return { status: 'unknown', partial: true, trackRows: rows, modelTracks: 400, shape };
+  };
+  assert.equal(await h.panel()(), 'present');
+  assert.deepEqual(scans, [0, 500, 1500]);
+});
+
 test('popup waits through multiple batches and caches only the aligned result', async t => {
   const h = harness(t);
   const check = h.panel();
@@ -164,7 +180,10 @@ test('Deck checks can join a fresh popup read but cannot inherit the closed-list
   const deck = () => h.worker.readDeck(query, execution);
   assert.deepEqual(await Promise.all([check(), deck()]), ['present', 'present']);
   assert.equal(h.reads(), 1);
-  h.state.result = { status: 'absent', tracks: [] };
+  h.state.result = (_, request) => {
+    assert.equal(request.includeTracks, false);
+    return { status: 'absent' };
+  };
   assert.deepEqual(await Promise.all([check(), deck()]), ['present', 'absent']);
   assert.equal(h.reads(), 2);
   const interrupted = deck();

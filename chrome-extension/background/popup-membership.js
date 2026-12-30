@@ -42,15 +42,21 @@
       const clock = execution.budget.current;
       return tabs.withPopupList(id, execution, async ({ tabId, valid, end }) => {
         if (cache) forget(cache, id);
-        let progress;
+        let progress, shape, nextScan = 0;
         while (current() && valid() && clock() < end) {
           if (await tabs.playlistTab(id, execution.reportIssue) !== tabId || !current()) return;
           if (tabs.isRefreshing(tabId)) { await wait(250); continue; }
+          // Even with identical counts, re-read the rows at least once
+          // per grace period and on the final attempt before the deadline.
+          const skipShape = clock() < Math.min(nextScan, progress?.until ?? end, end - 250) ? shape : undefined;
           const [frame] = await chrome.scripting.executeScript({
             target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
-            args: [{ type: 'popup-membership', id, videoId }],
+            args: [{ type: 'popup-membership', id, videoId, includeTracks: !!cache, skipShape }],
           });
           const result = frame?.result;
+          if (result?.unchanged) { await wait(250); continue; }
+          shape = result?.shape;
+          nextScan = clock() + partialGrace;
           // Music can publish the total before the rows. Allow a short
           // pause between batches, bounded by the original tab deadline.
           if (result?.partial && result.status !== 'duplicate') {
