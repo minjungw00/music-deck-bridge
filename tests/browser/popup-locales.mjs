@@ -69,8 +69,8 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
           installPlugin:document.getElementById('installPluginLabel').textContent,
           openStreamDeck:document.getElementById('openStreamDeckLabel').textContent },
         controls:Object.fromEntries(['previous','next','playPause','mute','repeat','shuffle','lists'].map(id=>[id,document.getElementById(id).getAttribute('aria-label')])),
-        rows:['.player-controls','.ratings','.volume-controls'].map(selector=>{
-          const controls=[...document.querySelector(selector).children].filter(control=>!control.classList.contains('sr-only'));
+        rows:['.player-controls','.ratings','.track-controls'].map(selector=>{
+          const controls=[...document.querySelector(selector).querySelectorAll('button')];
           const bounds=controls.map(control=>control.getBoundingClientRect());
           return {ids:controls.map(control=>control.id),left:bounds[0].left,right:bounds.at(-1).right,
             gaps:bounds.slice(1).map((rect,index)=>rect.left-bounds[index].right),
@@ -89,10 +89,11 @@ test('native extension catalogs and toolbar popup render all eight UI languages 
       const controlLabels = { lists: 'playlists', playPause: 'play', repeat: 'repeatLabel', shuffle: 'shuffleLabel' };
       for (const [key, value] of Object.entries(ui.controls)) assert.equal(value, catalog[controlLabels[key] || key]);
       assert.deepEqual(ui.rows.map(row => row.ids), [
-        ['shuffle', 'previous', 'playPause', 'next', 'repeat'], ['like', 'dislike'], ['mute', 'volumeSlider', 'volumeValue'],
+        ['shuffle', 'previous', 'playPause', 'next', 'repeat'], ['like', 'dislike'], ['mute', 'volumeToggle', 'like', 'dislike', 'lists'],
       ]);
       const [transport, ratings, volume] = ui.rows;
       assert.ok(Math.abs(transport.left - volume.left) < 0.5 && Math.abs(transport.right - volume.right) < 0.5);
+      assert.ok(volume.gaps.every(gap => gap >= 0) && volume.sizes.every(([w, h]) => w >= 44 && h >= 44));
       assert.ok([...transport.sizes, ...ratings.sizes].every(([w, h]) => w === h && w >= 44));
       assert.ok(transport.gaps.every(gap => Math.abs(gap - transport.gaps[0]) < 0.5));
       assert.equal(transport.sizes[2][0], 48);

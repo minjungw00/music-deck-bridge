@@ -135,7 +135,9 @@ The files are written to `dist/` with the same names as release packages. Stream
 
 The extension prefers an installed Chrome YouTube Music app if both it and a regular tab are open.
 
-Starting with extension 1.2.0, the popup controls YouTube Music with or without the Stream Deck plugin. Open a Music tab or installed Chrome app and start a track. The popup shows artwork, title/artist, Play/Pause, Previous/Next, Like/Dislike, Mute/Unmute and a 0–100 volume slider. All media buttons use the same circular portion of the existing Stream Deck artwork, including selected states. State refreshes every second; the slider keeps the dragged value and coalesces pending changes into the final absolute target.
+Starting with extension 1.2.0, the popup controls YouTube Music with or without the Stream Deck plugin. Open a Music tab or installed Chrome app and start a track. The popup shows artwork, title/artist, Play/Pause, Previous/Next, Like/Dislike, Mute/Unmute and a 0–100 volume slider. The popup refreshes every second and keeps the dragged value while sending the latest volume adjustment.
+
+In **1.4.2-dev**, select the speaker to mute or unmute. Select the volume percentage to show the slider in place of Like, Dislike and Playlists. Select the arrow on the right or press Esc to restore those buttons. An open playlist stays in place.
 
 **Open YouTube Music** appears below the volume row. It requires site access. It opens a Music tab or focuses the existing tab or app. Expand **Stream Deck connection settings** to pair or change the port. The plugin installation link is hidden after pairing. **Stream Deck connection status** reports only that connection. A healthy paired plugin uses the existing ordered bridge path; otherwise the popup controls the selected Music player through Chrome APIs, without an additional server or pairing token. Failed commands are not automatically retried through another route. After reconnection, normal page-state synchronization supplies the plugin with the current state.
 

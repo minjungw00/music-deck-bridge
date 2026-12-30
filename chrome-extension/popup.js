@@ -39,6 +39,32 @@ function playerFor(command) {
 }
 const volume = MusicDeckPopupVolume.create({ slider: $('volumeSlider'), label: $('volumeValue'),
   execute: executeControl, onChange: updateControls });
+const volumeToggle = $('volumeToggle');
+function volumeExpanded() {
+  return volumeToggle.getAttribute('aria-expanded') === 'true';
+}
+function expandVolume(expanded) {
+  volumeToggle.setAttribute('aria-expanded', String(expanded));
+  $('volumeSlider').inert = !expanded;
+  $('songActions').inert = expanded;
+}
+volumeToggle.addEventListener('click', event => {
+  const open = !volumeExpanded();
+  expandVolume(open);
+  if (open && !event.detail) $('volumeSlider').focus({ preventScroll: true });
+});
+document.addEventListener('click', event => {
+  if (volumeExpanded() && !$('volumeControls').contains(event.target)) expandVolume(false);
+});
+// Let the first Escape return to the song buttons without closing an open playlist.
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !volumeExpanded()) return;
+  event.preventDefault();
+  event.stopPropagation();
+  expandVolume(false);
+  volumeToggle.focus({ preventScroll: true });
+}, true);
+
 const playlists = MusicDeckPopupPlaylists.create({ runtime: extensionApi.runtime, element: $, translate: t,
   onPlay() { selectionRevision++; connection.refreshLatest(); void refreshLocalPlayer(); } });
 function updateControls() {
@@ -57,7 +83,10 @@ function updateControls() {
   }
   const hint = t(issueKey('volume', currentPlayer));
   $('volumeSlider').setAttribute('title', hint || t('volumeLabel'));
+  volumeToggle.setAttribute('title', hint || t('volumeLabel'));
   volume.render(!enabled || !volumeSupported || Boolean(hint) || !Number.isFinite(currentPlayer?.volume));
+  volumeToggle.disabled = $('volumeSlider').disabled;
+  if (volumeToggle.disabled && volumeExpanded()) expandVolume(false);
   $('volumeLabel').textContent = hint ? t('volumeLabel') + ' · ' + hint : t('volumeLabel');
   const navigating = pending.has('prev') || pending.has('next') || pending.has('dislike');
   playlists.observe(currentPlayer, enabled && !navigating && displayedRevision === selectionRevision, connection.busy);
