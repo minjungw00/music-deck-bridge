@@ -69,31 +69,32 @@ To check a preset Add or Remove key, open its playlist in exactly one tab of the
 
 추가·제거 키에 지정한 목록을 연결된 브라우저의 탭 하나에만 열고 끝까지 불러온 뒤 키 설정에서 **등록 상태 확인**을 누르세요. 재생 화면은 별도 탭에 두어도 됩니다. 불러온 화면을 기준으로 확인하므로 다른 곳에서 편집했다면 목록 탭을 새로고침하세요. 곡 수를 확인할 수 없는 빈 목록이나 여러 탭에 열린 같은 목록은 등록 여부를 확인할 수 없습니다. 조회만으로 곡이 추가되거나 제거되지는 않습니다.
 
-On a preset Add key, turn on **Show membership automatically** to check when the song changes and about every 30 seconds. Fresh checks and edits in the popup also update matching visible keys. With the playlist open in one tab, a reload or a change in the track count triggers a new check. If a check cannot read the list, the key keeps the last known result for the same song and preset. A manual check reports its own result. Enable the small icon on artwork keys. A plus means no match, a check means one match, a circled check means multiple matches and a question mark means unknown. With toggle off, the key still requests a save with the usual duplicate checks.
+On a preset Add key, turn on **Show membership automatically** to check when the song changes and about every 30 seconds. Repeated failures extend the interval up to four minutes. Fresh checks and edits in the popup also update matching visible keys. With the playlist open in one tab, a reload or a change in the track count triggers a new check. If a check cannot read the list, the key keeps the last known result for the same song and preset. A manual check reports its own result. Enable the small icon on artwork keys. A plus means no match, a check means one match, a circled check means multiple matches and a question mark means unknown. With toggle off, the key still requests a save with the usual duplicate checks.
 
-목록을 지정한 추가 키에서 **등록 상태 자동 표시**를 켜면 곡이 바뀔 때와 약 30초마다 확인합니다. 팝업에서 새로 확인한 등록 상태와 편집 결과도 같은 목록을 지정한 화면상의 키에 반영됩니다. 목록을 탭 하나에 열어 두면 새로고침하거나 표시된 곡 수가 바뀔 때도 다시 확인합니다. 목록을 읽지 못해도 곡과 지정 목록이 그대로라면 키에는 마지막으로 확인한 상태가 남습니다. 설정의 수동 확인 결과는 별도로 표시됩니다. 앨범 이미지 모드라면 작은 아이콘도 켜세요. 더하기는 미등록, 체크는 한 번 등록, 원 안의 체크는 중복 등록, 물음표는 확인 불가를 뜻합니다. 토글이 꺼져 있으면 버튼을 눌러도 기존 중복 확인을 거쳐 추가만 시도합니다.
+목록을 지정한 추가 키에서 **등록 상태 자동 표시**를 켜면 곡이 바뀔 때와 약 30초마다 확인합니다. 조회에 계속 실패하면 간격이 최대 4분까지 늘어납니다. 팝업에서 새로 확인한 등록 상태와 편집 결과도 같은 목록을 지정한 화면상의 키에 반영됩니다. 목록을 탭 하나에 열어 두면 새로고침하거나 표시된 곡 수가 바뀔 때도 다시 확인합니다. 목록을 읽지 못해도 곡과 지정 목록이 그대로라면 키에는 마지막으로 확인한 상태가 남습니다. 설정의 수동 확인 결과는 별도로 표시됩니다. 앨범 이미지 모드라면 작은 아이콘도 켜세요. 더하기는 미등록, 체크는 한 번 등록, 원 안의 체크는 중복 등록, 물음표는 확인 불가를 뜻합니다. 토글이 꺼져 있으면 버튼을 눌러도 기존 중복 확인을 거쳐 추가만 시도합니다.
 
-**Toggle add and remove** is off by default. Update both components, choose a preset on an Add key and enable the toggle. Load the complete destination in one Music tab. A verified zero count and empty list allow the first song. A press checks the list again. A matching + adds the song and a matching ✓ **removes one entry without confirmation**. If the key is out of date or shows ?, the press only checks membership. Duplicates block edits.
+**Toggle add and remove** is off by default. Update both components, choose a preset on an Add key and enable the toggle. Load the complete destination in one Music tab. A verified zero count and empty list allow the first song. A press checks the list again. A matching + adds the song and a matching check above a minus **removes one entry without confirmation**. If the key is out of date or shows ?, the press only checks membership. Duplicates block edits.
 
-**추가·제거 토글**은 기본적으로 꺼져 있습니다. 플러그인과 확장 프로그램을 모두 업데이트하고 추가 키에 목록을 지정한 뒤 토글을 켜세요. Music 탭 하나에 목록 전체를 불러오세요. 곡 수가 0이고 실제로 비어 있는 것이 확인되면 첫 곡도 추가할 수 있습니다. 버튼을 누르면 다시 조회하며, 표시와 일치할 때만 +는 추가하고 ✓는 **확인 없이 한 곡을 제거합니다**. 표시가 달라졌거나 ?가 보이면 첫 입력은 조회만 합니다. 중복된 곡은 변경하지 않습니다.
+**추가·제거 토글**은 기본적으로 꺼져 있습니다. 플러그인과 확장 프로그램을 모두 업데이트하고 추가 키에 목록을 지정한 뒤 토글을 켜세요. Music 탭 하나에 목록 전체를 불러오세요. 곡 수가 0이고 실제로 비어 있는 것이 확인되면 첫 곡도 추가할 수 있습니다. 버튼을 누르면 다시 조회하며, 표시와 일치할 때만 +는 추가하고 체크 아래에 빼기 표시가 있는 키는 **확인 없이 한 곡을 제거합니다**. 표시가 달라졌거나 ?가 보이면 첫 입력은 조회만 합니다. 중복된 곡은 변경하지 않습니다.
 
 | Optional setting / 선택 설정 | English | 한국어 |
 | --- | --- | --- |
-| Open and refresh playlist in background / 백그라운드에서 목록 열기 및 새로고침 | Only a toggle press can open a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글 키를 눌렀을 때만 없는 목록 탭을 열며, 이때 곡을 편집하지 않습니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
+| Check closed playlists in a temporary tab / 닫힌 목록은 임시 탭에서 확인 | With automatic display or toggle, checks and toggle presses can briefly open a missing list in the background. Visits may appear in browser history. | 자동 표시 또는 토글을 켜면 조회나 토글 입력 시 닫힌 목록을 백그라운드에서 잠시 엽니다. 방문 기록이 남을 수 있습니다. |
+| Keep the list open and refresh it on press / 누르면 목록 탭을 열어 유지하고 새로고침 | Takes priority over temporary tabs on a toggle press. The first press opens a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글을 누르면 임시 탭 옵션보다 우선합니다. 목록이 닫혀 있으면 첫 입력은 탭만 엽니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
 | Temporarily switch tabs if needed for removal / 제거 시 필요하면 목록 탭으로 잠시 전환 | If the removal menu stalls, briefly select the playlist tab. Choosing another tab interrupts the switch back. | 제거 메뉴가 뜨지 않으면 목록 탭으로 잠시 전환합니다. 도중에 다른 탭을 선택하면 원래 탭으로 돌아가지 않습니다. |
 | Restore minimized window for edits / 편집할 때 최소화된 창 복원 | Restore the window needed for the edit once and leave it open. With this off, a Chrome or Edge toggle can remove a verified entry in a minimized playlist. Otherwise restore manually within 9 seconds. | 편집할 창을 한 번 복원하고 열린 상태로 둡니다. 꺼 두어도 Chrome·Edge에서는 최소화된 목록에서 제거할 항목과 명령이 확인되면 토글로 제거할 수 있습니다. 그 외에는 9초 안에 직접 창을 복원하세요. |
 
-All three options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
+All four options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
 
-세 옵션 모두 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
+네 옵션 모두 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
 
 In Firefox, preset edits can run while another window covers the selected Music tab. If Music cannot supply a matching command, uncover the window within the original nine-second limit without pressing again. After a timeout, check the playlist before retrying. Keep the window visible when loading playlists in settings or choosing a playlist manually.
 
 Firefox에서 선택된 YouTube Music 탭이 다른 창에 완전히 가려져 있어도 지정 목록에 곡을 추가하거나 제거할 수 있습니다. Music에서 대상에 맞는 명령을 확인할 수 없으면 기존 명령 기한인 최대 9초 안에 창을 보이게 하세요. 이때 키를 다시 누르지 마세요. 시간이 초과되면 재생목록을 확인한 뒤 다시 시도하세요. 설정에서 목록을 불러오거나 Music에서 직접 선택할 때는 창을 보이게 두세요.
 
-A confirmed edit or an “already added” response updates matching keys. If a toggle cannot read the list, **?** appears for two seconds before the previous icon returns. If a popup edit has no confirmation, matching keys show **?** until a new check establishes the result. If a separate tab still shows the previous count, a toggle press can ask Music to read that list once. Keep the player in front and close playlist menus. If the key shows **?**, the press only checks membership. Wait for **+** or **✓** before pressing to edit. Reload the playlist tab if the count remains wrong.
+A confirmed edit or an “already added” response updates matching keys. If a toggle cannot read the list, **?** appears for two seconds before the previous icon returns. If an edit has no confirmation, a clock marks the pending result. Visible indicators check again after two seconds and, if needed, five seconds after the first check. Only reads are retried. If a separate tab still shows the previous count, a toggle press can ask Music to read that list once. Keep the player in front and close playlist menus. If the key shows **?**, the press only checks membership. Wait for **+** or the check above a minus before pressing to edit. Reload the playlist tab if the count remains wrong.
 
-편집이 완료되거나 이미 등록된 곡이라는 안내가 오면 같은 곡과 목록을 가리키는 키의 표시가 함께 바뀝니다. 토글을 눌렀을 때 목록을 읽지 못하면 2초 동안 **?**가 표시된 뒤 이전 아이콘으로 돌아옵니다. 팝업에서 추가·제거를 요청했지만 완료 여부가 확인되지 않으면 다음에 등록 상태를 확인할 때까지 키에도 **?**가 표시됩니다. 별도 탭에 이전 항목이나 곡 수가 남아 있으면 토글을 눌렀을 때 목록을 한 번 다시 읽을 수 있습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. **?**가 표시된 상태에서는 조회만 합니다. **+** 또는 **✓**가 표시된 뒤 눌러야 편집됩니다. 곡 수가 계속 맞지 않으면 목록 탭을 새로고침하세요.
+편집이 완료되거나 이미 등록된 곡이라는 안내가 오면 같은 곡과 목록을 가리키는 키의 표시가 함께 바뀝니다. 토글을 눌렀을 때 목록을 읽지 못하면 2초 동안 **?**가 표시된 뒤 이전 아이콘으로 돌아옵니다. 추가·제거 요청 후 완료 여부가 확인되지 않으면 시계 표시가 나타납니다. 화면에 보이는 항목은 2초 뒤, 여전히 불확실하면 첫 조회가 끝난 뒤 5초 후에 다시 확인합니다. 편집 요청은 반복하지 않습니다. 별도 탭에 이전 항목이나 곡 수가 남아 있으면 토글을 눌렀을 때 목록을 한 번 다시 읽을 수 있습니다. 목록의 메뉴를 닫고 재생 창을 앞에 두세요. **?**가 표시된 상태에서는 조회만 합니다. **+** 또는 빼기 위의 체크가 표시된 뒤 눌러야 편집됩니다. 곡 수가 계속 맞지 않으면 목록 탭을 새로고침하세요.
 
 **Long playlists.** A check above three dots means the current song was found in the loaded portion. A circled check can identify multiple entries even before loading finishes. A missing song remains **?** until the whole list is verified. These indicators allow a toggle press to check again only. Scroll to the end and select **Check current song**. If the total still exceeds the loaded rows, try reopening the list. A regular Add key can still detect a match among loaded rows.
 
@@ -102,7 +103,10 @@ A confirmed edit or an “already added” response updates matching keys. If a 
 | Icon / 아이콘 | English | 한국어 |
 | --- | --- | --- |
 | + | No match on a checked key, or Music confirmed removal. | 조회 결과 미등록 또는 제거 완료 |
-| … | Waiting for Music | 처리 중 |
+| … | Waiting for a check or command | 조회 대기 또는 명령 처리 중 |
+| Open ring / 열린 원 | Checking membership | 등록 여부 조회 중 |
+| Clock / 시계 | Request sent, result unconfirmed | 편집 요청 전달 후 결과 미확인 |
+| Check above minus / 빼기 위의 체크 | Toggle can remove after rechecking | 토글로 다시 확인한 뒤 제거 가능 |
 | ✓ | Music reported a save or removal, or playback was observed. | Music의 저장·제거 안내 또는 재생 상태를 확인했습니다. |
 | Check above dots / 점 세 개 위의 체크 | Song found in a partial list. Toggle checks only. | 불러온 부분에 현재 곡이 있습니다. 토글은 조회만 합니다. |
 | Circled check / 원 안의 체크 | Already present or Music reported a duplicate. | 이미 등록된 곡을 감지했거나 Music에서 중복을 안내했습니다. |
