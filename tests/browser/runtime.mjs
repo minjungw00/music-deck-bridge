@@ -1568,6 +1568,31 @@ test('toolbar playlists scroll independently after three rows and keep the last 
   } finally { await close(); }
 });
 
+test('a prefixed title on a new song resumes automatic Deck membership checks without an edit', async t => {
+  const { page, list, send, receipt, worker } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await list.evaluate(() => showSong(true));
+  await send('toggle', 'willAppear', { settings: { playlistToggle: true, playlistBackgroundCheck: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' } } });
+  await receipt('present');
+  await page.evaluate(() => {
+    control('next');
+    api.playVideo();
+    history.replaceState(null, '', '/');
+    const videoId = tracks[index], channelId = 'UC' + 'a'.repeat(22), author = 'Fixture artist';
+    const title = 'Collection - New song';
+    playerBar.querySelector('.title').textContent = title;
+    api.getVideoData = () => ({ video_id: videoId, title: 'New song', author });
+    api.getPlayerResponse = () => ({ videoDetails: { videoId, title: 'New song', author, channelId } });
+    playerBar.queue = { getCurrentItemIndex: () => index, getItems: () => [{}, { videoId, title,
+      navigationEndpoint: { watchEndpoint: { videoId } },
+      longBylineText: { runs: [{ text: author, navigationEndpoint: { browseEndpoint: { browseId: channelId } } }] } }] };
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await receipt('absent');
+  assert.equal(await worker.evaluate(() => completedSync.id), 'bbbbbbbbbbb');
+  assert.deepEqual(await page.evaluate(() => presses), []);
+});
+
 test('an opted-in Deck key checks in a temporary tab on a new song and rechecks before a single save', async t => {
   const { page, list, browser, worker, send, receipt } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await list.close();

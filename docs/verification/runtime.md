@@ -65,6 +65,10 @@ The final local build passed 816 Node tests, 16 Python tests and four focused br
 
 ### Playlist synchronization and extension popup
 
+**December 31, 1.5.0-dev.** Both Chrome toggle keys had temporary tabs enabled. At a natural song change, the Windows plugin on `5bc7e30` recorded display-only metadata for 181 seconds until the next song. The selected queue row and bar showed `Prefix - Title`. Both player sources reported `Title`. Video IDs, channel and artist credits agreed. A temporary read-only probe ran the previous and revised title checks back to back on the same live player. The former returned a conflict and the latter returned the full bar title. The probe was removed without changing playback or editing playlists.
+
+The prior Chromium bundle withheld the title and timed out waiting for the next membership receipt. The revised fixture observed a change from present to absent without a press. Chromium and Firefox fixtures rejected a different selected row, watch target, response ID, channel, artist, bar title or conflicting queue title. The live probe verified title resolution only.
+
 **December 31, 1.4.2-dev `4ac78b2`.** Compared with the pre-refactor code, all 1,920 popup state combinations and 4,032 Deck image, title and dial combinations matched. Repeated sample captures in Chromium showed minor pixel variation during a drag even within one build. Both versions showed 50% at the midpoint. Firefox matched across all six captured states. The 226 headless browser tests passed. The subsequent contact deadline fix changed only the packaged plugin script.
 
 **December 31, 1.4.2-dev `0bc8dbb`.** The Chromium toolbar fixture kept song buttons clickable and an open playlist stationary during mouse and keyboard edits. All eight catalogs fit. With sample data in Chromium and Firefox, the slider stayed open during a drag beyond the row. The icon returned on release or 700 ms after keyboard input. Reverse Tab and emulated touch also passed. Headless Windows Edge and Chrome showed the same 6 px and 12 px slider insets, unchanged button positions and an unclipped 100% with simulated input.

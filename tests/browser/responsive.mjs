@@ -778,6 +778,52 @@ test('a featured artist credit needs the same title on the bar and in the curren
   assert.deepEqual(await logs(), []);
 });
 
+test('a prefixed Music title needs matching player, selected queue row, channel and bar', async t => {
+  const { page, state, logs } = await openPlayer(t);
+  const title = 'Collection - Song';
+  const press = () => page.evaluate(title => run({ type: 'like',
+    identity: { trackId: song, apiOnly: true, title, rating: 'LIKE' } }), title);
+  await page.evaluate(title => {
+    const channelId = 'UC' + 'a'.repeat(22);
+    const author = 'Artist';
+    bar.insertAdjacentHTML('beforeend', '<span class="byline">Artist • Album</span>');
+    bar.querySelector('.like').onclick = () => log.push(song);
+    window.resetTitle = () => {
+      bar.querySelector('.title').textContent = title;
+      bar.querySelector('.byline').textContent = 'Artist • Album';
+      window.details = { videoId: song, title: 'Song', channelId, author };
+      bar.playerApi.getVideoData = () => ({ video_id: song, title: 'Song', author });
+      bar.playerApi.getPlayerResponse = () => ({ videoDetails: details });
+      window.row = { videoId: song, title: { runs: [{ text: title }] },
+        navigationEndpoint: { watchEndpoint: { videoId: song } },
+        longBylineText: { runs: [{ text: author, navigationEndpoint: { browseEndpoint: { browseId: channelId } } }] } };
+      bar.queue = { getCurrentItemIndex: () => 1, getItems: () => [{}, { playlistPanelVideoRenderer: row }] };
+    };
+    resetTitle();
+  }, title);
+  assert.equal((await state()).observedTitle, title);
+  assert.equal((await press()).ok, true);
+  assert.deepEqual(await logs(), ['aaaaaaaaaaa']);
+  for (const change of [
+    () => { bar.queue.getCurrentItemIndex = () => 0; },
+    () => { row.navigationEndpoint.watchEndpoint.videoId = 'bbbbbbbbbbb'; },
+    () => { details.videoId = 'bbbbbbbbbbb'; },
+    () => { delete details.title; },
+    () => { details.channelId = 'UC' + 'b'.repeat(22); },
+    () => { row.longBylineText.runs[0].text = 'Other'; },
+    () => { bar.querySelector('.byline').textContent = 'Other'; },
+    () => { bar.querySelector('.title').textContent = 'Song'; },
+    () => { row.title = bar.querySelector('.title').textContent = 'Collection - Other Song'; },
+    () => { bar.queue.getItems = () => [{ videoId: song, title: 'Other' }, row]; },
+  ]) {
+    await page.evaluate(() => resetTitle());
+    await page.evaluate(change);
+    assert.equal((await state()).observedTitle, null, String(change));
+    assert.equal((await press()).reason, 'player-changed');
+  }
+  assert.deepEqual(await logs(), []);
+});
+
 test('conflicting titles for the current ID block a rating', async t => {
   const { page, state, logs } = await openPlayer(t);
   const press = () => page.evaluate(() => run({ type: 'like', identity: { trackId: song, title: 'Song', rating: 'LIKE' } }));
