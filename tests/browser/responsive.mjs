@@ -3034,6 +3034,38 @@ test('playlist play uses a list even with no current song and rejects arbitrary 
   assert.deepEqual(await page.evaluate(() => operations), ['play:PL_second', 'play:PL_first']);
 });
 
+test('a managed refresh protects a confirmed save from stale rows without authorizing another click', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span id="total" class="second-subtitle">0 songs</span></ytmusic-responsive-header-renderer>`);
+    window.original = { row: trackRow, contents: shelf.data.contents };
+    shelf.data.contents = [];
+    shelf.replaceChildren();
+  });
+  const read = change => page.evaluate(change => run({ type: 'playlist-membership', revision: 'reload',
+    id: 'PL_first', videoId: song, change }), change);
+  const inspect = () => page.evaluate(() => run({ type: 'playlist', mode: 'toggle', phase: 'inspect',
+    id: 'PL_first', videoId: song, nonce: 'inspect', dispatchBy: Date.now() + 1000 }));
+  assert.equal(await read({ before: 'absent', confirmedSave: false }), 'absent');
+  assert.equal(await read({ before: 'absent', confirmedSave: true }), 'unknown');
+  assert.equal(await read(), 'unknown');
+  assert.equal(await inspect(), 'unknown');
+  await page.evaluate(() => {
+    shelf.append(original.row);
+    shelf.data.contents = original.contents;
+    total.textContent = '1 song';
+  });
+  assert.equal(await read(), 'present');
+  assert.equal(await inspect(), 'present');
+  assert.equal(await read({ before: 'present', removedEntry: 'set-1' }), 'unknown');
+  assert.equal(await inspect(), 'unknown');
+  assert.deepEqual(await page.evaluate(() => operations), []);
+});
+
 test('playlist membership needs an explicit zero, matching empty shelf and no continuation for the first song', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(() => {

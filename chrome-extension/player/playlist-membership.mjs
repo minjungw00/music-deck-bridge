@@ -1,4 +1,4 @@
-import { inspectShelf, matchesShelf, model, pendingEdits, playlistShape } from './playlist-inspection.mjs';
+import { expectPlaylistChange, inspectShelf, matchesShelf, model, pendingEdits, playlistShape } from './playlist-inspection.mjs';
 import { ticks } from './timing.mjs';
 
 export function atPlaylist(id) {
@@ -101,9 +101,14 @@ export function popupMembership({ id, videoId, includeTracks, skipShape }) {
   return { status, tracks: snapshot, shape };
 }
 
-export function inspectMembership({ id, videoId, revision }) {
+export function inspectMembership({ id, videoId, revision, change }) {
   if (!atPlaylist(id) ||
       !/^PL[\w-]{1,178}$/.test(id) || !/^[\w-]{11}$/.test(videoId) || !revision) return 'unknown';
+  // A worker-owned reload can still return the pre-edit page. Only a
+  // confirmed receipt can outlive that reload. A request proves nothing.
+  if (change && (change.confirmedSave || change.removedEntry) && !pendingEdits(id)?.has(videoId)) {
+    expectPlaylistChange({ ...change, id, videoId });
+  }
   const cached = window[membership];
   if (cached && cached.id === id && cached.revision === revision && cached.valid()) {
     return cached.lookup(videoId);

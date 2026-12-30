@@ -207,9 +207,6 @@
       if (result?.ok === false) return result;
       if (!result?.ok || !playlistPolicy.validResult(edit, result)) return { ok: false, reason: 'delivery-uncertain' };
       await tabs.guardEdit(player, edit, result, budget, deadline, list);
-      if (options.manageTab === true && tabId !== player.tabId) {
-        void tabs.refreshManagedList(tabId, request, status).catch(() => {});
-      }
       return result;
     }
 

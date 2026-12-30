@@ -114,33 +114,38 @@
       }
     }
 
-    // The first load can still reflect the pre-edit server state. Retry
-    // only the read, once, on positive evidence of that exact stale state.
-    async function refreshManagedList(tabId, { id, videoId }, before) {
+    // Reloading replaces the page-local edit guard. Carry the receipt into
+    // each replacement document so stale rows cannot reverse a confirmed edit.
+    async function refreshManagedList(tabId, { id, videoId }, change) {
       const owner = managedLists.get(tabId);
-      if (!owner || owner.url !== MUSIC_URL + 'playlist?list=' + id || owner.refreshing) return;
+      if (!owner || owner.popup || owner.url !== MUSIC_URL + 'playlist?list=' + id || owner.refreshing) return;
       const owned = () => managedLists.get(tabId) === owner;
-      async function reload(bypassCache) {
+      async function reload() {
         if (!owned() || await playlistTab(id) !== tabId) return false;
         const tab = await chrome.tabs.get(tabId);
-        if (!owned() || tab.url !== owner.url || tab.active || tab.audible ||
+        if (!owned() || tab.url !== owner.url || tab.active || tab.highlighted || tab.pinned || tab.audible ||
             tab.discarded || tab.frozen || tab.pendingUrl || tab.status !== 'complete') return false;
-        await chrome.tabs.reload(tabId, { bypassCache });
+        await chrome.tabs.reload(tabId, { bypassCache: true });
         return true;
       }
       owner.refreshing = videoId;
       try {
         await wait(500);
-        if (!await reload(false)) return;
+        if (!await reload()) return;
         let retried = false;
         for (let attempt = 0; attempt < 6; attempt++) {
           await wait(650);
           if (!owned()) return;
-          const status = await Promise.race([readMembership(id, videoId, { refreshing: owner }), wait(1100)]);
-          if (!status) return;
-          if (status === 'unknown') continue;
-          if (status !== before || retried || !await reload(true)) return;
-          retried = true;
+          const status = await Promise.race([
+            readMembership(id, videoId, { refreshing: owner, change }).catch(() => 'unknown'),
+            wait(1100),
+          ]);
+          if (!owned()) return;
+          if (status && status !== 'unknown' && status !== change.before) return;
+          // Never retry the write. Allow slow loads to settle before one
+          // final refresh, and only while this exact tab is still ours.
+          const unsettled = attempt >= 1 && (change.confirmedSave || change.removedEntry);
+          if (!retried && (status === change.before || unsettled)) retried = await reload();
         }
       } finally {
         delete owner.refreshing;
@@ -163,10 +168,11 @@
       return readMembership(id, videoId, { reportIssue });
     }
 
-    async function readMembership(id, videoId, { refreshing, expectedTabId, reportIssue }) {
+    async function readMembership(id, videoId, { refreshing, change, expectedTabId, reportIssue }) {
       // The popup already reads and publishes its own temporary list.
       // A user taking over the tab releases it for normal observation.
-      if (expectedTabId != null && managedLists.get(expectedTabId)?.popup) return;
+      const expected = managedLists.get(expectedTabId);
+      if (expected?.popup || expected?.refreshing === videoId) return;
       const tabId = await playlistTab(id, reportIssue);
       if (tabId == null || (expectedTabId != null && tabId !== expectedTabId)) return 'unknown';
       const owner = managedLists.get(tabId);
@@ -174,7 +180,7 @@
       const revision = membershipRevision ??= crypto.randomUUID();
       const [read] = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
-        args: [{ type: 'playlist-membership', id, videoId, revision }],
+        args: [{ type: 'playlist-membership', id, videoId, revision, ...(change && { change }) }],
       });
       if (await playlistTab(id, reportIssue) !== tabId || revision !== membershipRevision) return 'unknown';
       if (read?.result === 'unknown') reportIssue?.('incomplete');
@@ -323,9 +329,12 @@
     // Mark every loaded copy without activating or refreshing user tabs.
     async function guardEdit(player, request, result, budget, deadline, list) {
       const before = request.mode === 'remove' ? 'present' : 'absent';
-      const mark = page => page.invoke({ ...request, mode: 'toggle', phase: 'edited', before,
-        removedEntry: result.removedEntry,
-        confirmedSave: result.status === 'saved' || result.status === 'exists' });
+      const change = { before, removedEntry: result.removedEntry,
+        confirmedSave: result.status === 'saved' || result.status === 'exists' };
+      const mark = async page => {
+        await page.invoke({ ...request, mode: 'toggle', phase: 'edited', ...change });
+        if (page.tabId !== player.tabId) void refreshManagedList(page.tabId, request, change).catch(() => {});
+      };
       const guard = list ? mark(list) : visitCopies(player, request.id, budget, deadline, mark);
       // Losing a tab after delivery must not change or delay its receipt.
       await Promise.race([guard.catch(() => {}), wait(250)]);
@@ -337,7 +346,7 @@
     }
 
     return {
-      playlistTab, playlistPage, openMissingList, refreshManagedList, displayMembership, withPopupList,
+      playlistTab, playlistPage, openMissingList, displayMembership, withPopupList,
       readOpenList: (tabId, id, videoId) => readMembership(id, videoId, { expectedTabId: tabId }),
       isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),
       invalidateMembership() { membershipRevision = undefined; },

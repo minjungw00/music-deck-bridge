@@ -40,13 +40,13 @@ Use **Control browser** to switch between paired browsers without a PIN. **Setup
 
 ### Playlist controls / 재생목록 제어 (1.5.0-dev)
 
-**Extension popup** · Open a song in YouTube Music and close its menus. Click the list icon next to Dislike. The popup uses the classic player bar’s Korean or English save menu and works without pairing. **+** adds the song, **✓** asks before removing it and **▶** plays the selected playlist.
+**Extension popup** · Open a song in YouTube Music and close its menus. Click the list icon next to Dislike. The popup reads the Music sidebar without opening the save menu and works without pairing. **+** adds the song, **✓** asks before removing it and **▶** plays the selected playlist.
 
 The panel stays open when the song changes and checks up to three visible playlists. Scroll to check more. After a Stream Deck edit, the panel rechecks the affected playlist when visible and resumes interrupted checks. **?** checks one list again. A circled check means multiple entries. A check above three dots means a match in a partially loaded list. All three buttons only check membership.
 
 The popup waits up to six seconds per playlist. It reuses open tabs without selecting or closing them. It can open temporary background tabs one at a time and closes them unless you take over. Indicators for closed playlists may reflect the last five minutes. **+** and confirmed **✓** recheck before editing. If the result is unclear, load the whole playlist in one tab and check again. A separate **Add** after an inconclusive check can save a duplicate.
 
-**확장 프로그램 팝업** · YouTube Music에서 곡을 열고 메뉴를 닫은 뒤 싫어요 옆의 목록 아이콘을 누르세요. 기본 플레이어 바의 한국어·영어 저장 메뉴를 사용하며 플러그인 연결 없이도 작동합니다. **+**는 현재 곡 추가, **✓**는 확인 후 제거, **▶**는 선택한 목록 재생입니다.
+**확장 프로그램 팝업** · YouTube Music에서 곡을 열고 메뉴를 닫은 뒤 싫어요 옆의 목록 아이콘을 누르세요. 저장 메뉴를 열지 않고 Music 사이드바에서 목록을 읽습니다. 플러그인 연결 없이도 작동합니다. **+**는 현재 곡 추가, **✓**는 확인 후 제거, **▶**는 선택한 목록 재생입니다.
 
 곡이 바뀌어도 패널은 열린 상태로 유지되며, 화면에 보이는 목록을 최대 3개까지 자동으로 확인합니다. 스크롤하면 새로 보이는 목록을 확인합니다. Stream Deck에서 곡을 추가하거나 제거하면 해당 목록이 화면에 보일 때 다시 확인하고 중단된 조회도 이어갑니다. **?**를 누르면 해당 목록을 다시 확인합니다. 원 안의 체크는 중복 등록, 체크 아래 점 세 개는 일부만 불러온 목록에서 곡을 찾았다는 뜻입니다. 세 버튼 모두 등록 여부만 확인합니다.
 
@@ -189,13 +189,13 @@ On 1.4.0 or later, reproduce one failed action, then choose **Copy diagnostics**
 
 1.4.0 이상에서 실패하는 버튼을 한 번 누른 뒤 확장 프로그램 팝업의 **진단 정보 복사**를 선택하세요. 자동 복사가 차단되면 표시된 내용을 직접 복사하세요. 해당 버튼 이름과 브라우저 버전을 함께 알려 주세요. `bridge`는 플러그인 경유, `standalone`은 확장 단독 경로의 마지막 실패입니다. `ageSeconds`와 `command`로 방금 발생한 오류인지 확인하세요. 명령이 전달되기 전에 실패했거나 백그라운드가 재시작되면 기록이 없을 수 있습니다.
 
-In development builds, copy once with the current song’s menu open and again with **Save to playlist** open. Leave all playlists untouched. Under `currentPlayer.playlist`, `saveTarget` compares the menu item with the player (English and Korean labels). Compare visible rows (`options`), entries supplied to the chooser (`listedOptions`) and rows matched uniquely by ID (`linkedOptions`). A null count means unavailable. Focus changes may close a menu before capture. Zero `membershipSignals` leaves membership unknown. The report omits names and IDs.
+In development builds, copy with the current song’s menu open. Only inspect **Save to playlist** if its chooser is already open. Invoking Save can change a playlist immediately. Under `currentPlayer.playlist`, `saveTarget` compares the menu item with the player (English and Korean labels). Compare visible rows (`options`), entries supplied to the chooser (`listedOptions`) and rows matched uniquely by ID (`linkedOptions`). A null count means unavailable. Focus changes may close a menu before capture. Zero `membershipSignals` leaves membership unknown. The report omits names and IDs.
 
 On a playlist page, `pageLinked` compares the page ID with the chooser. Scroll to the last loaded row and copy again. Compare the header total (`declaredTracks`), loaded tracks (`modelTracks`) and rendered rows (`trackRows`). Of the rendered rows, `identifiedTracks` have unambiguous IDs. `repeatedTrackIds` counts distinct IDs seen more than once. Under `coverage`, `partial` indicates missing rows or a continuation marker. `aligned` means the counts and ordered video IDs agree locally. `unknown` means the evidence is inconclusive. Compare `modelTrackMatches` and `currentTrackMatches` for the current song. Zero matches cannot rule out an unloaded track.
 
 `pageHidden` records whether the page was hidden. `scanMs` measures inspection of loaded rows only. If `scanStopped` shows `timeout` (500 ms budget) or `size` (5,000-row limit), the probe omits incomplete counts.
 
-개발 빌드에서는 현재 곡 메뉴와 **재생목록에 저장** 선택창을 차례로 열어 각각 **진단 정보 복사**를 누르세요. 저장할 목록은 누르지 마세요. `currentPlayer.playlist`의 `saveTarget`은 저장 메뉴의 대상과 현재 곡을 비교합니다(한국어·영어). 선택창에서는 표시된 행 수(`options`), 선택창이 받은 목록 수(`listedOptions`), ID가 일대일로 일치한 행 수(`linkedOptions`)를 비교하세요. 측정할 수 없는 값은 `null`이며 초점 이동으로 메뉴가 닫히면 감지되지 않을 수 있습니다. `membershipSignals`가 0이면 등록 여부를 알 수 없습니다. 진단 결과에 이름과 ID는 포함되지 않습니다.
+개발 빌드에서는 현재 곡 메뉴를 연 상태에서 **진단 정보 복사**를 누르세요. **재생목록에 저장**은 즉시 저장될 수 있으니 선택창이 이미 열려 있을 때만 확인하세요. `currentPlayer.playlist`의 `saveTarget`은 저장 메뉴의 대상과 현재 곡을 비교합니다(한국어·영어). 선택창에서는 표시된 행 수(`options`), 선택창이 받은 목록 수(`listedOptions`), ID가 일대일로 일치한 행 수(`linkedOptions`)를 비교하세요. 측정할 수 없는 값은 `null`이며 초점 이동으로 메뉴가 닫히면 감지되지 않을 수 있습니다. `membershipSignals`가 0이면 등록 여부를 알 수 없습니다. 진단 결과에 이름과 ID는 포함되지 않습니다.
 
 재생목록 페이지에서 `pageLinked`는 페이지 ID와 선택창을 비교합니다. 마지막 행까지 스크롤한 뒤 다시 복사해 총곡 수(`declaredTracks`), 불러온 곡 수(`modelTracks`), 표시된 행 수(`trackRows`)를 비교하세요. `identifiedTracks`는 ID를 식별한 행 수이고 `repeatedTrackIds`는 두 번 이상 나타난 ID의 종류 수입니다. `coverage`가 `partial`이면 행이 부족하거나 다음 묶음 표시가 있습니다. `aligned`는 페이지에서 곡 수와 동영상 ID 순서가 일치한다는 뜻이고, `unknown`은 판정할 수 없는 경우입니다. 현재 곡과 일치하는 항목이 데이터(`modelTrackMatches`)와 화면(`currentTrackMatches`)에 모두 0개여도 아직 불러오지 않은 행에 같은 곡이 있을 수 있습니다.
 
