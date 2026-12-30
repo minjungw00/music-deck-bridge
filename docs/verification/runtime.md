@@ -7,7 +7,7 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
 | [Playlist synchronization](#playlist-synchronization-and-extension-popup) | On `3b343ac`, closing and reopening the toolbar resumed checks after a delayed save or removal. Each edit was sent once. | Local Chromium with simulated Music and Deck inputs. A separate SDK fixture checked the pending icon and read-only request. |
-| [Extension popup](#playlist-synchronization-and-extension-popup) | On `3b343ac`, Chrome showed test2 as present after closing and reopening the toolbar after Add, then absent after the same sequence with Remove. All three installations matched the packages. | Signed-in Windows Chrome with a Music app. Edge and temporary Firefox verified the restored state with read-only checks. |
+| [Extension popup](#playlist-synchronization-and-extension-popup) | On `27a935b`, Like, Dislike and Playlists became available for a song whose player title omitted a featured artist. Reopening the toolbar also showed Add on both test lists. | Read-only checks in signed-in Windows Chrome with a paused Music app. Rating and save clicks used local fixtures. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
@@ -57,6 +57,12 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### Playlist synchronization and extension popup
+
+**December 31, 1.4.2-dev `27a935b`.** The Chrome Music app showed a trailing `(feat. …)` credit in the bar and the queue row for the current video ID. Both player titles omitted it. On `3b343ac`, playback controls were available while Like, Dislike and Playlists were disabled. After reloading the extension, all three were enabled in a separate Chrome window and again in the original window. Both checks showed Add for test1 and test2. Playback stayed paused. No live rating or playlist edit was requested.
+
+Both new Chromium fixtures failed before the change. Afterward the simulated rating reached the button and the toolbar saved once. A conflicting response ID, inconsistent queue rows, a different bar label and a remix suffix still blocked the exception. Static checks, 814 Node tests, 225 Chromium cases, four focused Firefox cases, 16 Python tests, local Firefox package validation and development package checksums passed.
+
+All 308 Windows files were backed up. Only `background/page-controls.js` changed in Chrome, Edge and temporary Firefox. All three extensions were reloaded and installed files matched the packages. The signed-in song comparison covered Chrome only.
 
 **December 31, 1.4.2-dev `3b343ac`.** Before the fix, reopening the Chromium toolbar dropped the pending state on both save and removal. A simulated change remained invisible for 8.3 seconds until the list was opened again. After the fix, the first read still showed the old count. The second read resolved each change without another edit, including after closing and reopening again during the second wait. The temporary tabs closed.
 
