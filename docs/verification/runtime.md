@@ -6,7 +6,7 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Extension popup](#december-30-extension-popup-playlists) | On `a8f4660`, Chrome and Firefox added and removed a song with the destination already open in an inactive tab. Both reloaded lists and an independent Edge check showed zero tracks. | Signed-in Windows. Firefox used a temporary extension. Edge checked the playlist page only. Delayed rendering was tested locally. |
+| [Extension popup](#december-30-extension-popup-playlists) | On `674b01c`, Chrome and Firefox automatically distinguished a match from an empty playlist and cleaned up their temporary tabs. On `a8f4660`, both edited an inactive playlist. | Signed-in Windows. Firefox used a temporary extension. Edge was reloaded only on the latest build. Scrolling and song changes were tested locally. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
 | [Consecutive playlist toggles](#consecutive-playlist-toggles) | On `fb9720c`, one press recovered a stale count after removal. The next press saved the song. | Signed-in Windows Chrome PWA and Virtual Stream Deck. |
@@ -56,6 +56,12 @@ Evidence through December 30, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### December 30 extension popup playlists
+
+**18:47–18:50 KST, 1.4.2-dev `674b01c`.** Opening the signed-in toolbar panel in Chrome and Firefox identified test1 as present and test2 as absent without pressing either row. Observed tab counts were 6 → 7 → 6 in Chrome and 18 → 19 → 18 in Firefox. Both players stayed paused at their initial positions of 0:19 and 0:06. No account edits were requested. All three extensions were reloaded and all 296 installed files matched the packages.
+
+Local Chromium checked three visible rows, one additional row after scrolling, reuse of complete lists on song change, a fresh read for the partial list and cancellation on popup closure. Both a player change and a separate popup Next check preserved the scroll position and dismissed the previous song's removal prompt. Static checks, 795 Node tests, 207 browser cases and 16 Python tests passed.
+
+The first Firefox fixture run passed 25 of 26 cases. In the covered removal case, the notification confirmed removal but the stale count was still one after 900 ms. The isolated case and a full rerun of all 26 passed without changes. The cause remains undetermined.
 
 **06:20–06:25 KST, 1.4.2-dev `a8f4660`.** In signed-in Chrome and Firefox, a separate window held the private test2 playlist behind a selected blank or new tab. Each toolbar popup recognized the empty list, reported a successful Add and then confirmed removal. The foreground tab in the destination window stayed selected at each check. Reloading test2 after each sequence showed zero tracks. Neither player advanced (Chrome PWA 0:19, Firefox 0:06). Edge independently confirmed zero tracks, with no live player for popup edits. All three extensions were reloaded and all 293 installed files matched the packages.
 
