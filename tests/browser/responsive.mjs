@@ -3137,6 +3137,41 @@ test('playlist partial matches prove a lower bound without authorizing an edit o
   await check('absent');
 });
 
+test('large playlist retries skip unchanged rows and only send a complete index when requested', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_large');
+    document.body.insertAdjacentHTML('beforeend', `
+      <ytmusic-responsive-header-renderer><span class="second-subtitle" id="total">301 songs</span></ytmusic-responsive-header-renderer>
+      <ytmusic-playlist-shelf-renderer id="shelf"></ytmusic-playlist-shelf-renderer>`);
+    const contents = Array.from({ length: 300 }, (_, i) => {
+      const row = document.createElement('ytmusic-responsive-list-item-renderer');
+      row.textContent = 'Song';
+      row.data = { playlistItemData: { videoId: String(i).padStart(11, '0') } };
+      shelf.append(row);
+      return { musicResponsiveListItemRenderer: row.data };
+    });
+    shelf.data = { playlistId: 'PL_large', contents };
+  });
+  const read = (options = {}) => page.evaluate(options => run({
+    type: 'popup-membership', id: 'PL_large', videoId: 'aaaaaaaaaaa', ...options,
+  }), options);
+  const partial = await read({ includeTracks: true });
+  assert.equal(partial.status, 'unknown');
+  assert.equal(partial.tracks, undefined);
+  assert.ok(partial.shape);
+  const probe = { skipShape: partial.shape };
+  assert.deepEqual(await read(probe), { unchanged: true });
+  await page.evaluate(() => { total.textContent = '300 songs'; });
+  const deck = await read(probe);
+  assert.equal(deck.status, 'absent');
+  assert.equal(deck.tracks, undefined);
+  await page.evaluate(() => { shelf.children[0].data.playlistItemData.videoId = 'aaaaaaaaaaa'; });
+  const popup = await read({ includeTracks: true });
+  assert.equal(popup.status, 'present');
+  assert.equal(popup.tracks.length, 300);
+});
+
 test('playlist membership reuses a complete index across songs and discards stale or partial evidence', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(() => {
