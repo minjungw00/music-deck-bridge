@@ -79,11 +79,12 @@
   // A receipt can update a display without establishing a toggle direction.
   // Partial and duplicate matches remain visible. A dispatch alone proves nothing.
   const definiteMembership = status => status === 'present' || status === 'absent';
+  // A partial or duplicate match may update an icon, never the edit direction.
+  const observedMembership = status => definiteMembership(status) || status === 'found' || status === 'duplicate';
   function membershipAfter(status) {
     if (status === 'saved' || status === 'exists') return 'present';
     if (status === 'removed') return 'absent';
-    if (definiteMembership(status) || status === 'found' || status === 'duplicate') return status;
-    return 'unknown';
+    return observedMembership(status) ? status : 'unknown';
   }
   function validPlaylistResult({ mode, expected }, result) {
     const status = result?.status;
@@ -103,7 +104,10 @@
     }
   }
   const playlistPolicy = Object.freeze({
-    definiteMembership, membershipAfter,
+    definiteMembership, observedMembership, membershipAfter,
+    popupMembership: result => result.partialMatch ? 'found' : membershipAfter(result.status),
+    // Queue IDs can be mixes. Preset destinations must be user playlists.
+    validDestination: id => typeof id === 'string' && /^PL[\w-]{1,178}$/.test(id),
     validMode: mode => playlistModes.has(mode),
     validExpectation: expected => expected === 'unknown' || definiteMembership(expected),
     requiresDestination: mode => mode !== 'choose' && mode !== 'list',

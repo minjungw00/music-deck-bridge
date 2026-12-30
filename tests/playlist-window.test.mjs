@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import commandPolicy from '../chrome-extension/command-policy.js';
 
 const source = readFileSync(new URL('../chrome-extension/background/playlist-tabs.js', import.meta.url), 'utf8');
 
@@ -10,7 +11,8 @@ function popupCheck({ existing = 0, loading = false, duringWait } = {}) {
   const url = MUSIC_URL + 'playlist?list=PL_one';
   const tab = { id: 8, url, windowId: 3, active: false, status: loading || !existing ? 'loading' : 'complete' };
   const opened = Array.from({ length: existing }, (_, i) => i ? { ...tab, id: 8 + i } : tab);
-  const context = { URL, crypto, MusicDeckPageControls: { playerPlayback() {} }, location: { protocol: 'moz-extension:' },
+  const context = { MusicDeckCommandPolicy: commandPolicy, URL, crypto, MusicDeckPageControls: { playerPlayback() {} },
+    location: { protocol: 'moz-extension:' },
     MusicDeckTabCommands: { MUSIC_URL, musicTabs: async () => opened.map(t => ({ ...t })) } };
   vm.runInNewContext(source, context);
   const listeners = {}, events = [];
@@ -116,7 +118,7 @@ test('popup abandons a temporary tab after user interaction even when its final 
 });
 
 function windowCheck({ protocol = 'moz-extension:', active = true, minimized = false } = {}) {
-  const context = { location: { protocol }, MusicDeckTabCommands: {} };
+  const context = { MusicDeckCommandPolicy: commandPolicy, location: { protocol }, MusicDeckTabCommands: {} };
   vm.runInNewContext(source, context);
   const tab = { id: 8, active, windowId: 3, status: 'complete' };
   const document = { hidden: true };

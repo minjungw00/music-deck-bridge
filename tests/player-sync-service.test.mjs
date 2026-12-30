@@ -3,6 +3,7 @@ import trackMemory from '../chrome-extension/background/track-memory.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import commandPolicy from '../chrome-extension/command-policy.js';
 import artwork from '../chrome-extension/artwork-policy.js';
 import playerFields from '../chrome-extension/player-fields.js';
 import priority from '../chrome-extension/player-priority.js';
@@ -26,7 +27,8 @@ function localCache(scripting) {
 }
 
 function harness({ runtime, page = {}, lastPlayer, observe = async () => [], paired = true } = {}) {
-  const context = vm.createContext({ performance, MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerFields: playerFields });
+  const context = vm.createContext({ performance, MusicDeckCommandPolicy: commandPolicy,
+    MusicDeckTrackMemory: trackMemory, MusicDeckTrackIdentity: trackIdentity, MusicDeckPlayerFields: playerFields });
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/player-sync-service.js', import.meta.url), 'utf8'), context);
   const requests = [], applied = [], closures = [], updates = [];
   let token = paired ? 'fixture-token' : null;

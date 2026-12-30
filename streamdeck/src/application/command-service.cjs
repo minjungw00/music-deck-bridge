@@ -6,7 +6,7 @@ const { createCommandLifecycle } = require('./command-lifecycle.cjs');
 const crypto = require('node:crypto');
 const { playlistPolicy, dispatchBudget, canRestoreTab, isBrowserCommand, isRatingCommand, isVolumeCommand, isQueueControl } =
   require('../../../chrome-extension/command-policy.js');
-const { restorableTrackId, normalizePlaylistId } = require('../../../chrome-extension/track-identity.js');
+const { restorableTrackId } = require('../../../chrome-extension/track-identity.js');
 const { captureTarget, restoringPlayer, restoreBatch, deliveryPlan } = require('../domain/command-target.cjs');
 const { trackKey, isPlayerStale } = require('../domain/player-state.cjs');
 const { createLegacyCommandChannel } = require('./legacy-command-channel.cjs');
@@ -118,7 +118,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     }
     if (!playlistPolicy.supported(mode, browserChannel)) return 'target-update-required';
     if (playlistPolicy.requiresDestination(mode) &&
-        (playlist.browser !== session.browser || !/^PL./.test(normalizePlaylistId(playlist.id)))) return 'player-changed';
+        (playlist.browser !== session.browser || !playlistPolicy.validDestination(playlist.id))) return 'player-changed';
     if (mode !== 'play' && (!state?.pageId || !state.trackEpoch || !restorableTrackId(state) ||
         !state.title || (playerStale && !canRefresh(state)))) return 'player-not-ready';
   }

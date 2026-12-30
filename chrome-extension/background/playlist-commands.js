@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { playlistPolicy } = root.MusicDeckCommandPolicy;
-  const { normalizeTrackId, normalizePlaylistId } = root.MusicDeckTrackIdentity;
+  const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const { MUSIC_URL, musicTabs } = root.MusicDeckTabCommands;
 
   function listResult({ options: rows, truncated }) {
@@ -9,7 +9,7 @@
     // Bound the UTF-8 payload below the local bridge's request limit.
     let bytes = 0;
     for (const row of rows) {
-      if (!/^PL./.test(normalizePlaylistId(row?.id)) || typeof row.name !== 'string') continue;
+      if (!playlistPolicy.validDestination(row?.id) || typeof row.name !== 'string') continue;
       const item = { id: row.id, name: row.name.slice(0, 120) };
       bytes += new TextEncoder().encode(JSON.stringify(item)).length + 1;
       if (bytes > 13000) break;
@@ -179,7 +179,7 @@
       const { mode, id } = command.playlist || {};
       const videoId = normalizeTrackId(command.playerTrackId || command.playerKey);
       if (!playlistPolicy.validMode(mode)) return false;
-      if (playlistPolicy.requiresDestination(mode) && !/^PL./.test(normalizePlaylistId(id))) return false;
+      if (playlistPolicy.requiresDestination(mode) && !playlistPolicy.validDestination(id)) return false;
       if (mode === 'play' && !tab && command.preferredTabId == null && !command.pageId) {
         if (!await allowed(true)) return false;
         await chrome.tabs.create({ url: MUSIC_URL + 'watch?list=' + id });
@@ -272,7 +272,7 @@
           if (row.membership) publishMembership({ ...player, id: row.id, status: row.membership });
         }
       } else if (playlistPolicy.edits(command.playlist.mode)) {
-        const status = result.partialMatch ? 'found' : playlistPolicy.membershipAfter(result.status);
+        const status = playlistPolicy.popupMembership(result);
         publishMembership({ ...player, id: command.playlist.id, status });
       }
     }

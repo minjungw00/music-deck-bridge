@@ -294,7 +294,7 @@
         confirm(row, 'save');
         return;
       }
-      membership(row, result.partialMatch ? 'found' : playlistPolicy.membershipAfter(status));
+      membership(row, playlistPolicy.popupMembership(result));
       const message = { saved: 'playlistSaved', exists: 'playlistPresent', removed: 'playlistRemoved',
         present: 'playlistPresent', absent: 'playlistAbsent', requested: 'playlistRequested',
         duplicate: 'playlistDuplicate' }[status];

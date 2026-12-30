@@ -1,6 +1,7 @@
 'use strict';
 (function (root) {
-  const { normalizeTrackId, normalizePlaylistId } = root.MusicDeckTrackIdentity;
+  const { playlistPolicy } = root.MusicDeckCommandPolicy;
+  const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const lifetime = 5 * 60 * 1000;
   const maxLists = 8;
   const partialGrace = 1000;
@@ -83,7 +84,7 @@
       port.onMessage.addListener(message => {
         const issued = ++latest, version = generation;
         const { id, videoId, seq, playerId, trackEpoch } = message || {};
-        if (!Number.isSafeInteger(seq) || !/^PL./.test(normalizePlaylistId(id)) || !normalizeTrackId(videoId)) return;
+        if (!Number.isSafeInteger(seq) || !playlistPolicy.validDestination(id) || !normalizeTrackId(videoId)) return;
         const current = () => issued === latest && version === generation && !busy();
         // Serialize even across panel reopenings. A manual command waits only
         // for the cancelled read to release its tab, never for a full scan.
@@ -91,8 +92,7 @@
           const result = await read(cache, id, videoId, current).catch(() => null);
           // A preempted read has no result. Leave its row eligible for resume.
           if (!current()) return;
-          const status = ['present', 'absent', 'duplicate', 'found'].includes(result?.status)
-            ? result.status : 'unknown';
+          const status = playlistPolicy.observedMembership(result?.status) ? result.status : 'unknown';
           if (!result?.cached && status !== 'unknown') publishMembership?.({ playerId, trackEpoch, videoId, id, status });
           try { port.postMessage({ seq, status }); } catch { /* closed */ }
         });
@@ -103,7 +103,7 @@
         generation++;
         for (const cache of panels.values()) {
           if (request.mode === 'choose') clear(cache);
-          else if (['save', 'remove', 'toggle'].includes(request.mode)) forget(cache, request.id);
+          else if (playlistPolicy.edits(request.mode)) forget(cache, request.id);
         }
         return pending;
       },

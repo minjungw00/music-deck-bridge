@@ -64,7 +64,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     for (const item of displayed.values()) {
       if (!automatic(item)) continue;
       const preset = item.settings.playlistDestination;
-      if (preset.browser === runtime.session.access.browser && /^PL[\w-]{1,178}$/.test(preset.id)) ids.add(preset.id);
+      if (preset.browser === runtime.session.access.browser && playlistPolicy.validDestination(preset.id)) ids.add(preset.id);
     }
     return [...ids];
   }
@@ -84,8 +84,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const [tab, state] = runtime.players.selected() || [];
     if (!runtime.commands.playlistMembershipAvailable || tab !== clientId || !state ||
         state.pageId !== pageId || state.trackEpoch !== trackEpoch || restorableTrackId(state) !== videoId ||
-        !['present', 'absent', 'duplicate', 'found'].includes(status) ||
-        typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id)) return false;
+        !playlistPolicy.observedMembership(status) || !playlistPolicy.validDestination(id)) return false;
     const preset = { id, browser: runtime.session.access.browser };
     const target = membershipTarget(runtime, preset);
     if (!target || ![...displayed.values()].some(item => automatic(item) && item.playlistStatusTarget === target &&

@@ -1,5 +1,6 @@
 'use strict';
 (function (root) {
+  const { playlistPolicy } = root.MusicDeckCommandPolicy;
   function createPlayerSyncService({ chrome, client, browserChannel, pageControls, lastPlayer, temporarySelection, readOpenList }) {
     const identities = lastPlayer?.identities ?? root.MusicDeckTrackMemory.create(chrome.scripting, chrome.tabs, chrome.storage?.session);
     const { post, pairedToken } = client;
@@ -13,7 +14,7 @@
       const tab = tabs.get(Number(playerId));
       const watch = tab?.watch;
       if (!watch || selected !== tab || tab.closed || !watch.ids.has(id) || watch.trackEpoch !== trackEpoch ||
-          watch.videoId !== videoId || !['present', 'absent', 'found', 'duplicate'].includes(status)) return;
+          watch.videoId !== videoId || !playlistPolicy.observedMembership(status)) return;
       const { token, pageId } = watch;
       const issued = performance.now();
       // Preserve observation order without delaying the popup or retrying an edit.

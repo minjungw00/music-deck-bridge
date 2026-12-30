@@ -102,7 +102,7 @@
       const { mode, id, expected } = input;
       const { playlistPolicy } = root.MusicDeckCommandPolicy;
       if (!['list', 'play', 'toggle', 'save'].includes(mode) ||
-          (mode !== 'list' && !/^PL./.test(root.MusicDeckTrackIdentity.normalizePlaylistId(id))) ||
+          (mode !== 'list' && !playlistPolicy.validDestination(id)) ||
           (mode === 'toggle' && !playlistPolicy.validExpectation(expected))) {
         return { ok: false, reason: 'invalid-command' };
       }

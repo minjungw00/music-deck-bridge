@@ -1,5 +1,6 @@
 'use strict';
 (function (root) {
+  const { playlistPolicy } = root.MusicDeckCommandPolicy;
   const { musicTabs, MUSIC_URL } = root.MusicDeckTabCommands;
 
   // The Deck can keep a managed list open. A popup owns a missing
@@ -165,7 +166,7 @@
         args: [{ type: 'playlist-membership', id, videoId, revision }],
       });
       if (await playlistTab(id) !== tabId || revision !== membershipRevision) return 'unknown';
-      return ['present', 'absent', 'duplicate', 'found'].includes(read?.result) ? read.result : 'unknown';
+      return playlistPolicy.observedMembership(read?.result) ? read.result : 'unknown';
     }
 
     // Each document needs its own time origin and ticks, with the same

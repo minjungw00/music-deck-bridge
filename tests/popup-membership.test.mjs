@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 function harness(t) {
   const context = vm.createContext({ setTimeout, clearTimeout, MusicDeckPageControls: {} });
-  for (const file of ['track-identity', 'background/popup-membership']) {
+  for (const file of ['command-policy', 'track-identity', 'background/popup-membership']) {
     vm.runInContext(readFileSync(new URL('../chrome-extension/' + file + '.js', import.meta.url), 'utf8'), context);
   }
   let connect, now = 0, seq = 0, reads = 0;
