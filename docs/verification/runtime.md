@@ -57,6 +57,12 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 ### December 30 extension popup playlists
 
+**Local key synchronization, 1.4.2-dev `f524b77`.** In paired Chromium, a popup save or a song appearing in the open destination previously left the next Deck press reporting a match. After the change the popup receipt reached the plugin before the list changed. With the popup closed, the plugin also recognized the song appearing in the open list. Each path produced zero automatic edits and one removal on the next press. A local SDK host received the saved, duplicate, partial-match and absent icons from the bundled plugin.
+
+The managed-tab test initially timed out waiting for a poll after the new observation had already reached the plugin. It now checks that observation, including a reload with the same track count. The original sequence passed with observation delivery disabled. Two temporary popup tabs each reported twice before the ownership check and once afterward.
+
+Static checks, 802 Node tests, 215 Chromium cases, 16 Python tests, 26 focused Firefox player cases, Firefox package validation and development checksums passed. Five affected Chromium cases also passed separately on the final code after the temporary-tab change. Windows installations, signed-in accounts and physical Deck hardware were outside these checks.
+
 **Local Deck and popup checks, 1.4.2-dev `62569e5`.** Before the fix, a Deck Add left the toolbar showing **+** after the list changed, or **?** on both rows when it interrupted the first read. Both Chromium fixtures timed out after ten seconds. After the fix, the popup showed the saved song and finished the interrupted scan. Each case logged one save. A Deck toggle removed one occurrence, dismissed the popup's pending removal prompt and restored **+**. Lookup tabs closed.
 
 Static checks, 798 Node tests, 213 Chromium cases, 16 Python tests, Firefox package validation and local build checksums passed. Firefox 159 with simulated extension messaging resumed visible checks and skipped the fourth row. No Windows installation or signed-in account was changed.
