@@ -54,7 +54,7 @@ test('fresh observations repaint matching keys, supersede late reads and never a
     { id: 'PL_two' }, { status: 'saved' }, { status: 'unknown' }]) assert.equal(observe(wrong), false);
   assert.equal(observe(), true);
   await h.calls[0].finish('absent');
-  assert.deepEqual(h.paint(), { auto: 'saved', toggle: 'saved', ordinary: 'key' });
+  assert.deepEqual(h.paint(), { auto: 'saved', toggle: 'removable', ordinary: 'key' });
   for (const [status, icon] of [['absent', 'key'], ['duplicate', 'exists'], ['found', 'found']]) {
     assert.equal(observe({ status }), true);
     assert.deepEqual(h.paint(), { auto: icon, toggle: icon, ordinary: 'key' });
@@ -81,12 +81,12 @@ test('an unconfirmed popup edit clears only matching icons and supersedes a stal
   h.advance(30000);
   const update = { clientId: '1', pageId: 'doc', trackEpoch: 'first', videoId: 'aaaaaaaaaaa',
     id: 'PL_one', status: 'edit-uncertain' };
-  assert.deepEqual(h.paint(), { a: 'saved', toggle: 'saved', other: 'saved' });
+  assert.deepEqual(h.paint(), { a: 'saved', toggle: 'removable', other: 'saved' });
   assert.equal(h.calls[2].id, 'PL_one');
   assert.equal(h.controller.observeMembership({ ...update, trackEpoch: 'old' }), false);
   assert.equal(h.controller.observeMembership(update), true);
   await h.calls[2].finish('present');
-  assert.deepEqual(h.paint(), { a: 'requested', toggle: 'requested', other: 'saved' });
+  assert.deepEqual(h.paint(), { a: 'pending', toggle: 'pending', other: 'saved' });
   assert.equal(h.calls[3].id, 'PL_two');
   await h.calls[3].finish('unknown');
   h.send('toggle', 'keyDown');
@@ -105,7 +105,7 @@ test('only the last disappearing key retires a shared observation before the nex
   assert.equal(h.paint().b, 'saved');
   h.send('b', 'willDisappear');
   h.show('a', 'PL_one');
-  assert.equal(h.paint().a, 'working');
+  assert.equal(h.paint().a, 'checking');
   assert.equal(h.calls.length, 2);
   await h.calls[1].finish('absent');
   assert.equal(h.paint().a, 'key');
@@ -121,11 +121,11 @@ test('only opted-in visible Add presets read, serially and once per destination 
   h.show('a', 'PL_one');
   h.show('b', 'PL_one');
   h.show('d', 'PL_two');
-  assert.deepEqual(h.paint(), { a: 'working', b: 'working', c: 'key', d: 'working' });
+  assert.deepEqual(h.paint(), { a: 'checking', b: 'checking', c: 'key', d: 'working' });
   h.paint();
   assert.equal(h.calls.length, 1);
   await h.calls[0].finish('present');
-  assert.deepEqual(h.paint(), { a: 'saved', b: 'saved', c: 'key', d: 'working' });
+  assert.deepEqual(h.paint(), { a: 'saved', b: 'saved', c: 'key', d: 'checking' });
   await h.calls[1].finish('absent');
   h.advance(29999);
   assert.equal(h.paint().d, 'key');
@@ -158,7 +158,7 @@ test('closing a popup lookup tab does not erase the last observation on later po
     assert.equal(h.paint().auto, 'saved');
     assert.equal(h.calls[index].mode, 'membership');
     await h.calls[index].finish('unknown', ok);
-    assert.deepEqual(h.paint(), { auto: 'saved', toggle: 'saved' });
+    assert.deepEqual(h.paint(), { auto: 'saved', toggle: 'removable' });
     assert.equal(h.calls.length, index + 1);
   }
   // A live membership mismatch refreshes both keys without reversing the edit.
@@ -195,14 +195,14 @@ test('discard old song and connection results and join manual checks for the sam
   h.state.trackEpoch = 'second';
   h.paint();
   await h.calls[0].finish('present');
-  assert.equal(h.paint().a, 'working');
+  assert.equal(h.paint().a, 'checking');
   h.send('a', 'sendToPlugin', { type: 'playlist-check', id: 'PL_one', browser: 'chrome' });
   assert.equal(h.calls.length, 2);
   await h.calls[1].finish('duplicate');
   assert.equal(h.reply().playlistMembership.status, 'duplicate');
   assert.equal(h.paint().a, 'exists');
   h.session.access.generation++;
-  assert.equal(h.paint().a, 'working');
+  assert.equal(h.paint().a, 'checking');
   h.state.retainedPlayerId = true;
   await h.calls[2].finish('present');
   assert.equal(h.paint().a, 'requested');
@@ -231,7 +231,7 @@ test('a partial match is displayed across keys but cannot request removal when t
     assert.equal(h.calls.at(-1).expected, 'unknown');
     await h.calls.at(-1).finish(result);
     const symbol = result === partial ? 'found' : result === 'duplicate' ? 'exists' : 'saved';
-    assert.deepEqual(h.paint(), { auto: symbol, toggle: symbol });
+    assert.deepEqual(h.paint(), { auto: symbol, toggle: result === 'present' ? 'removable' : symbol });
   }
   h.send('toggle', 'keyDown');
   assert.equal(h.calls.at(-1).expected, 'present');
@@ -253,7 +253,7 @@ test('an ordinary Add finding a match cannot upgrade a partial or duplicate obse
     h.send('toggle', 'keyDown');
     assert.equal(h.calls[2].expected, 'unknown');
     await h.calls[2].finish('present');
-    assert.equal(h.paint().toggle, 'saved');
+    assert.equal(h.paint().toggle, 'removable');
   }
 });
 
@@ -281,7 +281,7 @@ test('a checked Add key still saves, gives temporary feedback and forgets it on 
   await h.calls[3].finish('saved');
   assert.equal(h.paint().a, 'saved');
   h.state.playerTrackId = 'bbbbbbbbbbb';
-  assert.equal(h.paint().a, 'working');
+  assert.equal(h.paint().a, 'checking');
   await h.calls[4].finish('absent');
   assert.equal(h.paint().a, 'key');
 });
@@ -297,21 +297,21 @@ test('already listed updates matching keys and a read-only toggle keeps the last
   await h.calls[0].finish('absent');
   h.send('add', 'keyDown');
   await h.calls[1].finish('exists');
-  assert.deepEqual(h.paint(), { add: 'exists', auto: 'saved', toggle: 'saved' });
+  assert.deepEqual(h.paint(), { add: 'exists', auto: 'saved', toggle: 'removable' });
   t.mock.timers.tick(2000);
-  for (const [expected, icon] of [['present', 'saved'], ['absent', 'key']]) {
+  for (const [expected, icon, toggle] of [['present', 'saved', 'removable'], ['absent', 'key', 'key']]) {
     h.send('toggle', 'keyDown');
     assert.equal(h.calls.at(-1).expected, expected);
     assert.equal(h.paint().auto, icon);
     await h.calls.at(-1).finish('unknown');
     assert.deepEqual(h.paint(), { add: 'key', auto: icon, toggle: 'requested' });
     t.mock.timers.tick(2000);
-    assert.deepEqual(h.paint(), { add: 'key', auto: icon, toggle: icon });
+    assert.deepEqual(h.paint(), { add: 'key', auto: icon, toggle });
     h.advance(30000);
     h.paint();
     assert.equal(h.calls.at(-1).mode, 'membership');
     await h.calls.at(-1).finish('unknown');
-    assert.equal(h.paint().toggle, icon);
+    assert.equal(h.paint().toggle, toggle);
     h.send('toggle', 'keyDown');
     assert.equal(h.calls.at(-1).expected, expected);
     await h.calls.at(-1).finish(expected === 'present' ? 'absent' : 'present');
@@ -327,7 +327,7 @@ test('an already-listed response cannot shorten the read-only feedback on a sibl
   h.send('toggle', 'willAppear', { settings: { playlistToggle: true, playlistDestination: preset } });
   h.paint();
   await h.calls[0].finish('present');
-  assert.equal(h.paint().toggle, 'saved');
+  assert.equal(h.paint().toggle, 'removable');
   h.send('toggle', 'keyDown');
   await h.calls[1].finish('unknown');
   assert.equal(h.paint().toggle, 'requested');
@@ -337,7 +337,7 @@ test('an already-listed response cannot shorten the read-only feedback on a sibl
   t.mock.timers.tick(999);
   assert.equal(h.paint().toggle, 'requested');
   t.mock.timers.tick(1);
-  assert.equal(h.paint().toggle, 'saved');
+  assert.equal(h.paint().toggle, 'removable');
 });
 
 test('ordinary edits synchronize sibling keys only for the same list and live song', async t => {
@@ -361,13 +361,13 @@ test('ordinary edits synchronize sibling keys only for the same list and live so
     await h.calls.at(-1).finish(status);
     return h.paint();
   };
-  assert.equal((await edit('add', 'saved')).toggle, 'saved');
+  assert.equal((await edit('add', 'saved')).toggle, 'removable');
   assert.equal(h.paint().auto, 'saved');
   assert.equal(h.paint().other, 'key');
   assert.equal(h.calls.length, 4);
   assert.equal((await edit('remove', 'removed')).toggle, 'key');
   assert.equal(h.paint().auto, 'key');
-  assert.equal(h.paint().third, 'saved');
+  assert.equal(h.paint().third, 'removable');
   await edit('toggle', 'saved');
   assert.equal(h.calls.at(-1).expected, 'absent');
   // A later Remove supersedes the still-visible two-second toggle feedback.
@@ -378,7 +378,7 @@ test('ordinary edits synchronize sibling keys only for the same list and live so
   h.send('add', 'keyDown');
   h.state.trackEpoch = 'new-song';
   await h.calls.at(-1).finish('saved');
-  assert.equal(h.paint().toggle, 'working');
+  assert.equal(h.paint().toggle, 'checking');
 });
 
 test('confirmed toggle icons survive inconclusive polls but an unconfirmed edit invalidates them', async t => {
@@ -388,7 +388,7 @@ test('confirmed toggle icons survive inconclusive polls but an unconfirmed edit 
   h.send('a', 'willAppear', { settings: { playlistDestination: preset, playlistToggle: true } });
   h.paint();
   await h.calls[0].finish('absent');
-  for (const [result, icon] of [['saved', 'saved'], ['removed', 'key'], ['exists', 'saved']]) {
+  for (const [result, icon] of [['saved', 'removable'], ['removed', 'key'], ['exists', 'removable']]) {
     h.send('a', 'keyDown');
     assert.equal(h.calls.at(-1).mode, 'toggle');
     await h.calls.at(-1).finish(result);
@@ -401,11 +401,12 @@ test('confirmed toggle icons survive inconclusive polls but an unconfirmed edit 
   h.paint();
   assert.equal(h.calls.at(-1).mode, 'membership');
   await h.calls.at(-1).finish('unknown');
-  assert.equal(h.paint().a, 'saved');
+  assert.equal(h.paint().a, 'removable');
   h.send('a', 'keyDown');
   await h.calls.at(-1).finish('requested');
   t.mock.timers.tick(2000);
-  assert.equal(h.paint().a, 'working');
+  h.advance(2000);
+  assert.equal(h.paint().a, 'pending');
   assert.equal(h.calls.at(-1).mode, 'membership');
 });
 
@@ -422,7 +423,7 @@ test('a second press before the saved icon is painted cannot request removal', a
   h.send('a', 'keyDown');
   assert.equal(h.calls[2].expected, 'unknown');
   await h.calls[2].finish('present');
-  assert.equal(h.paint().a, 'saved');
+  assert.equal(h.paint().a, 'removable');
 });
 
 test('toggle binds its direction to the displayed song and refreshes on mismatch', async () => {
@@ -435,7 +436,7 @@ test('toggle binds its direction to the displayed song and refreshes on mismatch
   h.send('a', 'keyDown');
   assert.equal(h.calls[1].expected, 'absent');
   await h.calls[1].finish('present');
-  assert.equal(h.paint().a, 'saved');
+  assert.equal(h.paint().a, 'removable');
   h.send('a', 'keyDown');
   assert.equal(h.calls[2].expected, 'present');
   await h.calls[2].finish('removed');
@@ -454,7 +455,7 @@ test('toggle enables membership, serializes presses and shows the outcome withou
   assert.equal(h.calls[0].mode, 'membership');
   await h.calls[0].finish('absent');
   assert.equal(h.paint().key, 'key');
-  for (const [result, icon] of [['saved', 'saved'], ['removed', 'key'], ['duplicate', 'exists'], ['unknown', 'requested']]) {
+  for (const [result, icon] of [['saved', 'removable'], ['removed', 'key'], ['duplicate', 'exists'], ['unknown', 'requested']]) {
     const index = h.calls.length;
     h.send('key', 'keyDown');
     h.send('key', 'keyDown');
@@ -468,4 +469,59 @@ test('toggle enables membership, serializes presses and shows the outcome withou
   h.send('key', 'keyDown');
   assert.equal(h.calls.at(-1).mode, 'save');
   await h.calls.at(-1).finish('saved');
+});
+
+test('one visible opt-in checks a missing list once and never opens a tab for a routine known poll', async () => {
+  const h = harness();
+  const settings = { playlistToggle: true, playlistBackgroundCheck: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_one', name: 'One' } };
+  h.show('a', 'PL_one');
+  h.paint();
+  assert.equal(h.calls[0].temporaryTab, undefined);
+  await h.calls[0].finish('unknown');
+  h.send('b', 'willAppear', { settings });
+  h.paint();
+  assert.equal(h.calls[1].temporaryTab, true);
+  await h.calls[1].finish('present');
+  assert.deepEqual(h.paint(), { a: 'saved', b: 'removable' });
+  h.advance(30000);
+  h.paint();
+  assert.equal(h.calls[2].temporaryTab, undefined);
+  await h.calls[2].finish('unknown');
+  h.state.trackEpoch = 'next';
+  h.paint();
+  assert.equal(h.calls[3].temporaryTab, true);
+  await h.calls[3].finish('absent');
+  h.send('b', 'willDisappear');
+  h.state.trackEpoch = 'third';
+  h.paint();
+  assert.equal(h.calls[4].temporaryTab, undefined);
+  assert.ok(h.calls.every(call => call.mode === 'membership'));
+});
+
+test('a missing edit receipt schedules two reads and backs off until fresh evidence arrives', async () => {
+  const h = harness();
+  h.show('a', 'PL_one');
+  h.paint();
+  await h.calls[0].finish('absent');
+  const update = status => h.controller.observeMembership({ clientId: '1', pageId: 'doc', trackEpoch: 'first',
+    videoId: 'aaaaaaaaaaa', id: 'PL_one', status });
+  assert.equal(update('edit-uncertain'), true);
+  for (const delay of [2000, 5000, 30000, 30000, 60000, 120000, 240000, 240000]) {
+    const index = h.calls.length;
+    h.advance(delay - 1);
+    assert.equal(h.paint().a, index <= 2 ? 'pending' : 'requested');
+    assert.equal(h.calls.length, index);
+    h.advance(1);
+    h.paint();
+    assert.equal(h.calls[index].mode, 'membership');
+    await h.calls[index].finish('unknown');
+  }
+  assert.equal(update('present'), true);
+  assert.equal(h.paint().a, 'saved');
+  h.advance(30000);
+  h.paint();
+  assert.equal(h.calls.length, 10);
+  await h.calls.at(-1).finish('absent');
+  assert.equal(h.paint().a, 'key');
 });

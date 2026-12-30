@@ -1,5 +1,5 @@
 'use strict';
-const { membershipTarget } = require('./playlist-membership.cjs');
+const { automatic, membershipTarget } = require('./playlist-membership.cjs');
 const protocol = require('../../../chrome-extension/protocol.js');
 const { PLUGIN_ID, VOLUME_ACTION_NAMES, actionName } = require('../domain/actions.cjs');
 const { playlistModes } = require('../domain/playlists.cjs');
@@ -60,7 +60,8 @@ function createInspectorController({ displayed, current, monitor, browsers, port
     const target = membershipTarget(current(), item.settings.playlistDestination);
     const check = { target, commands, result: { id, browser, status: 'checking' }, until: now() + 7000 };
     item.membership = check;
-    const status = target && await monitor.read(target, item.settings.playlistDestination);
+    const status = target && await monitor.read(target, item.settings.playlistDestination,
+      automatic(item) && item.settings.playlistBackgroundCheck === true);
     if (displayed.get(context) !== item || item.membership !== check) return;
     check.result.status = status || 'unknown';
     check.until = now() + 5000;

@@ -18,6 +18,7 @@
       setLabel('playlistSwitchTab', t('playlistSwitchTab'));
       setLabel('playlistRestoreWindow', t('playlistRestoreWindow'));
       setLabel('playlistAutoCheck', t('playlistAutoCheck'));
+      setLabel('playlistBackgroundCheck', t('playlistBackgroundCheck'));
       $('playlistCheck').textContent = t('playlistCheck');
     }
 
@@ -48,7 +49,9 @@
       $('playlistSwitchTabRow').classList.toggle('hidden', !toggle && !remove);
       $('playlistRestoreWindowRow').classList.toggle('hidden', !preset && !remove);
       $('playlistAutoRow').classList.toggle('hidden', !preset || toggle);
+      $('playlistBackgroundRow').classList.toggle('hidden', !preset || (!toggle && $('playlistAutoCheck').value !== true));
     }
+    $('playlistAutoCheck').addEventListener('valuechange', showPlaylistMode);
     $('playlistToggle').addEventListener('valuechange', showPlaylistMode);
 
     function showMembership(status) {

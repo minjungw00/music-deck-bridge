@@ -126,7 +126,7 @@ test('playlist feedback keeps the label, restores the key and never marks a chan
     finish(status);
     await Promise.resolve();
     t.mock.timers.tick(1999);
-    assert.equal(icon(), status + '@2x.png');
+    assert.equal(icon(), (status === 'requested' ? 'pending' : status) + '@2x.png');
     t.mock.timers.tick(1);
     assert.equal(icon(), 'key@2x.png');
   }

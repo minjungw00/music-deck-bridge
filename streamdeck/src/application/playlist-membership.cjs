@@ -5,6 +5,28 @@ const { sameDestination } = require('../domain/playlists.cjs');
 const { actionName } = require('../domain/actions.cjs');
 
 const REFRESH_MS = 30000;
+const RECHECK_MS = [2000, 5000];
+
+function finishRead(record, result, time) {
+  if (playlistPolicy.observedMembership(result)) {
+    record.status = result;
+    record.failures = 0;
+    record.nextReadAt = time + REFRESH_MS;
+    return;
+  }
+  // Only the reads are retried. A missing receipt never authorizes a write.
+  if (record.status === 'pending') {
+    const delay = RECHECK_MS[++record.recheck];
+    if (delay) {
+      record.nextReadAt = time + delay;
+      return;
+    }
+    record.status = 'unknown';
+  }
+  record.status ||= 'unknown';
+  record.failures = Math.min((record.failures || 0) + 1, 5);
+  record.nextReadAt = time + REFRESH_MS * 2 ** Math.max(0, record.failures - 2);
+}
 
 function clearFeedback(item) {
   clearTimeout(item.playlistTimer);
@@ -45,7 +67,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     for (const [target, record] of records) {
       // With no prior observation, retry after feedback (the press may
       // just have opened a managed tab). Never restore a retired record.
-      if (target === keepObservationFor && playlistPolicy.observedMembership(record.status)) continue;
+      if (target === keepObservationFor && (record.status === 'pending' || playlistPolicy.observedMembership(record.status))) continue;
       if (!preset || sameDestination(record, preset)) records.delete(target);
     }
     for (const item of displayed.values()) {
@@ -61,7 +83,10 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const previous = records.get(target)?.status;
     const status = result === 'exists' && (previous === 'duplicate' || previous === 'found')
       ? previous : playlistPolicy.membershipAfter(result);
-    if (status !== 'unknown' || result === 'edit-uncertain') {
+    if (result === 'requested' || result === 'edit-uncertain') {
+      records.set(target, { id, browser, commands: current().commands, status: 'pending',
+        recheck: 0, nextReadAt: now() + RECHECK_MS[0] });
+    } else if (status !== 'unknown') {
       records.set(target, { id, browser, commands: current().commands, status, nextReadAt: now() + REFRESH_MS });
     }
     // A duplicate warning from Add is not a fresh inspection of the list.
@@ -110,21 +135,22 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   }
 
   // Manual checks bypass cached results but can join an outstanding read.
-  function read(target, { id, browser }) {
+  function read(target, { id, browser }, temporaryTab = false) {
     const { commands } = current();
     const record = records.get(target);
     if (record?.pending) return record.pending;
     let status;
     const pending = commands.request('playlist', 0, {
-      playlist: { mode: 'membership', id, browser }, onPlaylist: result => { status = displayStatus(result); },
+      playlist: { mode: 'membership', id, browser, ...(temporaryTab && { temporaryTab: true }) },
+      onPlaylist: result => { status = displayStatus(result); },
     }).then(ok => {
       const result = ok && status ? status : 'unknown';
       if (record && records.get(target) === record) {
         record.pending = null;
         // The popup may have closed its lookup tab. A failed or inconclusive
         // read schedules another check, but supplies no new display evidence.
-        if (!record.status || playlistPolicy.observedMembership(result)) record.status = result;
-        record.nextReadAt = now() + REFRESH_MS;
+        record.checkedTemporary = temporaryTab;
+        finishRead(record, result, now());
         onChange();
       }
       return result;
@@ -161,7 +187,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       record = { id: preset.id, browser: preset.browser, commands: runtime.commands, nextReadAt: 0 };
       records.set(target, record);
     }
-    item.playlistStatus = record.status || 'checking';
+    item.playlistStatus = record.status || 'waiting';
     return record;
   }
 
@@ -169,15 +195,32 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   // each completed read schedules a paint for the next waiting destination.
   function refresh() {
     const runtime = current();
-    const active = new Set();
+    const active = new Set(), visible = new Map();
     let next;
     for (const item of displayed.values()) {
       const record = updateKey(item, runtime, active);
-      if (!record || record.pending || now() < record.nextReadAt) continue;
-      if (!next || record.nextReadAt < next.record.nextReadAt) next = { target: item.playlistStatusTarget, record };
+      if (!record) continue;
+      const target = item.playlistStatusTarget;
+      if (!visible.has(target)) visible.set(target, { target, record, keys: [] });
+      visible.get(target).keys.push(item);
     }
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
-    if (next && !runtime.commands.playlistBusy) void read(next.target, next.record);
+    for (const entry of visible.values()) {
+      const { record, keys } = entry;
+      // A newly enabled key can resolve a previous open-tab miss immediately.
+      // Routine polls of an observed song never open temporary tabs.
+      entry.temporary = !playlistPolicy.observedMembership(record.status) &&
+        keys.some(key => key.settings.playlistBackgroundCheck === true);
+      if (entry.temporary && record.status === 'unknown' && !record.checkedTemporary) record.nextReadAt = 0;
+      if (record.pending || now() < record.nextReadAt) continue;
+      if (!next || record.nextReadAt < next.record.nextReadAt) next = entry;
+    }
+    if (next && !runtime.commands.playlistBusy) void read(next.target, next.record, next.temporary);
+    for (const { record, keys } of visible.values()) {
+      if (record.pending && (!record.status || record.status === 'unknown')) {
+        for (const item of keys) item.playlistStatus = 'checking';
+      }
+    }
   }
   return { refresh, invalidate, applyResult, read, destinations, observe, release };
 }

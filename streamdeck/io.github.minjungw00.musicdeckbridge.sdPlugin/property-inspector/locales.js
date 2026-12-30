@@ -3,7 +3,8 @@
   root.MusicDeckInspectorStrings = {
   "en": {
     "playlistToggle": "Toggle add and remove",
-    "playlistManageTab": "Open and refresh playlist in background",
+    "playlistBackgroundCheck": "Check closed playlists in a temporary tab",
+    "playlistManageTab": "Keep the list open and refresh it on press",
     "playlistSwitchTab": "Temporarily switch tabs if needed for removal",
     "playlistRestoreWindow": "Restore minimized window for edits",
     "playlistToggleHint": "Press ✓ to remove without confirmation.",
@@ -152,7 +153,8 @@
   },
   "ko": {
     "playlistToggle": "추가·제거 토글",
-    "playlistManageTab": "백그라운드에서 목록 열기 및 새로고침",
+    "playlistBackgroundCheck": "닫힌 목록은 임시 탭에서 확인",
+    "playlistManageTab": "누르면 목록 탭을 열어 유지하고 새로고침",
     "playlistSwitchTab": "제거 시 필요하면 목록 탭으로 잠시 전환",
     "playlistRestoreWindow": "편집할 때 최소화된 창 복원",
     "playlistToggleHint": "✓를 누르면 확인 없이 곡이 제거됩니다.",
@@ -301,7 +303,8 @@
   },
   "zh_CN": {
     "playlistToggle": "切换添加和移除",
-    "playlistManageTab": "在后台打开并刷新歌单",
+    "playlistBackgroundCheck": "在临时标签页中检查已关闭的歌单",
+    "playlistManageTab": "按下时保持歌单标签页打开并刷新",
     "playlistSwitchTab": "移除时按需临时切换标签页",
     "playlistRestoreWindow": "编辑时还原最小化的窗口",
     "playlistToggleHint": "按 ✓ 直接移除歌曲，无需确认。",
@@ -450,7 +453,8 @@
   },
   "zh_TW": {
     "playlistToggle": "切換加入與移除",
-    "playlistManageTab": "在背景開啟並重新整理播放清單",
+    "playlistBackgroundCheck": "在暫時分頁中檢查已關閉的播放清單",
+    "playlistManageTab": "按下時保持清單分頁開啟並重新整理",
     "playlistSwitchTab": "移除時視需要暫時切換分頁",
     "playlistRestoreWindow": "編輯時還原最小化的視窗",
     "playlistToggleHint": "按 ✓ 直接移除歌曲，無需確認。",
@@ -599,7 +603,8 @@
   },
   "ja": {
     "playlistToggle": "追加・削除を切り替える",
-    "playlistManageTab": "再生リストをバックグラウンドで開いて更新",
+    "playlistBackgroundCheck": "閉じたリストを一時タブで確認",
+    "playlistManageTab": "押したときにリストのタブを開いたまま更新",
     "playlistSwitchTab": "削除時に必要に応じて一時的にタブを切り替える",
     "playlistRestoreWindow": "編集時に最小化したウィンドウを元に戻す",
     "playlistToggleHint": "✓ を押すと確認なしで曲を削除します。",
@@ -748,7 +753,8 @@
   },
   "es": {
     "playlistToggle": "Alternar añadir y quitar",
-    "playlistManageTab": "Abrir y actualizar la lista en segundo plano",
+    "playlistBackgroundCheck": "Consultar listas cerradas en una pestaña temporal",
+    "playlistManageTab": "Mantener la lista abierta y actualizarla al pulsar",
     "playlistSwitchTab": "Cambiar de pestaña brevemente si hace falta para quitar la canción",
     "playlistRestoreWindow": "Restaurar la ventana minimizada al editar",
     "playlistToggleHint": "Pulsa ✓ para quitar la canción sin confirmación.",
@@ -897,7 +903,8 @@
   },
   "fr": {
     "playlistToggle": "Ajouter ou retirer",
-    "playlistManageTab": "Ouvrir et actualiser la playlist en arrière-plan",
+    "playlistBackgroundCheck": "Vérifier les playlists fermées dans un onglet temporaire",
+    "playlistManageTab": "Garder la playlist ouverte et actualiser à l’appui",
     "playlistSwitchTab": "Changer brièvement d’onglet si nécessaire pour retirer le titre",
     "playlistRestoreWindow": "Restaurer la fenêtre réduite pour modifier",
     "playlistToggleHint": "Appuyez sur ✓ pour retirer le titre sans confirmation.",
@@ -1046,7 +1053,8 @@
   },
   "de": {
     "playlistToggle": "Hinzufügen oder entfernen",
-    "playlistManageTab": "Playlist im Hintergrund öffnen und aktualisieren",
+    "playlistBackgroundCheck": "Geschlossene Listen in einem temporären Tab prüfen",
+    "playlistManageTab": "Liste offen halten und bei Tastendruck aktualisieren",
     "playlistSwitchTab": "Zum Entfernen bei Bedarf kurz den Tab wechseln",
     "playlistRestoreWindow": "Minimiertes Fenster zum Bearbeiten wiederherstellen",
     "playlistToggleHint": "✓ entfernt den Titel ohne Rückfrage.",

@@ -42,7 +42,7 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
   // A final ACK or sync can extend grace only for inputs still within
   // their own live dispatch window when that contact arrived.
   function graceUntil(request, contactUntil) {
-    const latest = request.issuedAt + dispatchBudget(request.type, request.playlist?.mode) + EXTENSION_ONLINE_MS;
+    const latest = request.issuedAt + dispatchBudget(request.type, request.playlist?.mode, request.playlist?.temporaryTab) + EXTENSION_ONLINE_MS;
     return contactUntil <= latest ? Math.max(request.gapUntil, contactUntil) : request.gapUntil;
   }
   function disconnect() {
@@ -80,7 +80,7 @@ function createCommandLifecycle({ getSession, listening, now, setTimeout, clearT
     return firstFresh;
   }
   function watchDeliveryGap(request, cold) {
-    const budget = dispatchBudget(request.type, request.playlist?.mode);
+    const budget = dispatchBudget(request.type, request.playlist?.mode, request.playlist?.temporaryTab);
     const grace = request.gapUntil - request.issuedAt;
     function check() {
       if (!unsent(request)) return;
