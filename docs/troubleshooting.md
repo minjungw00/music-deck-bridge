@@ -54,9 +54,9 @@ The popup waits up to six seconds per playlist. It reuses open tabs without sele
 
 **Stream Deck**
 
-Update both the plugin and extension. Open a song in the paired browser, close any menus and click **Load playlists** in each action's settings. Loading uses the classic player bar's Korean or English save menu. Only ordinary editable playlists identified in the chooser are eligible. Bring Music to the foreground if a list is missing. Reload after changing playlists, accounts or browsers. When switching browsers, select the playlist again for each key. A dial keeps its starting playlist if its ID is in the new list.
+Update both the plugin and extension. Open a song in the paired browser, close any menus and click **Load playlists** in each action's settings. The popup and settings read ordinary playlists from Music’s loaded sidebar. They can omit unloaded lists or show a playlist you cannot edit. If a list is missing, open the sidebar in Music and load the playlists again. Reload after changing playlists, accounts or browsers. When switching browsers, select the playlist again for each key. A dial keeps its starting playlist if its ID is in the new list.
 
-플러그인과 확장 프로그램을 모두 업데이트하세요. 연결한 브라우저에서 곡을 열고 메뉴를 닫은 뒤 각 액션 설정에서 **재생목록 불러오기**를 누르세요. 기본 플레이어 바의 한국어·영어 저장 메뉴에서 ID가 확인되는 편집 가능한 일반 재생목록을 불러옵니다. 목록이 빠지면 Music 창을 앞으로 가져오세요. 목록이나 계정, 브라우저를 변경했다면 다시 불러오세요. 브라우저를 바꿨다면 키마다 사용할 목록을 다시 선택하세요. 다이얼은 같은 ID의 목록이 있으면 시작 목록을 유지합니다.
+플러그인과 확장 프로그램을 모두 업데이트하세요. 연결한 브라우저에서 곡을 열고 메뉴를 닫은 뒤 각 액션 설정에서 **재생목록 불러오기**를 누르세요. 팝업과 설정은 Music의 사이드바에 불러온 일반 재생목록을 읽습니다. 아직 로드되지 않은 목록이 빠지거나 편집 권한이 없는 목록이 표시될 수 있습니다. 목록이 빠지면 Music의 사이드바를 열고 다시 불러오세요. 목록이나 계정, 브라우저를 변경했다면 다시 불러오세요. 브라우저를 바꿨다면 키마다 사용할 목록을 다시 선택하세요. 다이얼은 같은 ID의 목록이 있으면 시작 목록을 유지합니다.
 
 | Action / 액션 | English | 한국어 |
 | --- | --- | --- |

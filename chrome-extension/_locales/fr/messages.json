@@ -288,7 +288,7 @@
     "message": "Seules certaines playlists sont affichées."
   },
   "playlistEmpty": {
-    "message": "Aucune playlist modifiable."
+    "message": "Aucune playlist trouvée. Ouvrez la barre latérale de YouTube Music et réessayez."
   },
   "playlistPlaying": {
     "message": "Lecture lancée."

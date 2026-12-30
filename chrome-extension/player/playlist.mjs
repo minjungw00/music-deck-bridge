@@ -1,8 +1,8 @@
-import { coveredPlaylists, coveredSave } from './playlist-covered.mjs';
+import { coveredSave } from './playlist-covered.mjs';
 import { chooseControl, resolveBar, usable } from './dom.mjs';
 import { containsTrack, inspectToggle } from './playlist-membership.mjs';
 import { currentVideo, expandedPanel, expandedTitle, expectPlaylistChange,
-  menuItems, model, playlistIdCounts, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
+  menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve, takeEditResult } from './playlist-result.mjs';
@@ -57,27 +57,38 @@ function destinations(dialog, videoId) {
   return choices;
 }
 
-// Model-only options are read-only. Never retain a button or an edit command.
-function coveredListResult(playlists, videoId) {
-  const counts = playlistIdCounts(playlists);
-  const options = [];
-  for (const item of playlists) {
-    const data = item?.playlistAddToOptionRenderer;
-    const id = data?.playlistId;
-    if (counts.get(id) !== 1) continue;
-    const name = destinationName(id, data, videoId);
-    if (name) options.push({ id, name });
+// Opening Music's Save menu can immediately edit the last-used list.
+// Read only the library already loaded in the desktop and compact guides.
+function libraryPlaylists() {
+  const names = new Map();
+  let truncated = false;
+  function collect(entry) {
+    const browse = entry?.navigationEndpoint?.browseEndpoint?.browseId;
+    if (typeof browse !== 'string' || !/^VLPL[\w-]{1,178}$/.test(browse) || entry.isEditable === false) return;
+    const id = browse.slice(2);
+    const play = entry.mouseOverButton?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchPlaylistEndpoint;
+    const title = entry.formattedTitle;
+    const text = title?.simpleText ?? (Array.isArray(title?.runs) && title.runs.map(run => run?.text).join(''));
+    const name = typeof text === 'string' && text.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120);
+    // Both guides can be mounted. Reject conflicting copies, even if
+    // another copy later repeats one of the titles.
+    if (!name || (play?.playlistId != null && play.playlistId !== id) ||
+        (names.has(id) && names.get(id) !== name)) {
+      names.set(id, null);
+      truncated = true;
+    } else names.set(id, name);
   }
-  return listResult(playlists, options);
-}
-
-function listResult(playlists, options) {
-  const available = new Set(options.map(row => row.id));
-  const truncated = playlists.some(entry => {
-    const row = entry?.playlistAddToOptionRenderer;
-    return row?.isEditable !== false && /^PL[\w-]{1,178}$/.test(row?.playlistId) && !available.has(row.playlistId);
-  });
-  return { ok: true, status: 'list', truncated, options: options.map(({ id, name }) => ({ id, name })) };
+  for (const section of document.querySelectorAll('ytmusic-guide-section-renderer')) {
+    const data = model(section);
+    if (data?.continuations?.length) truncated = true;
+    if (Array.isArray(data?.items)) {
+      for (const item of data.items) collect(item?.guideEntryRenderer);
+    }
+  }
+  for (const row of document.querySelectorAll('ytmusic-guide-entry-renderer')) collect(model(row));
+  const options = [];
+  for (const [id, name] of names) if (name) options.push({ id, name });
+  return { ok: true, status: 'list', truncated, options };
 }
 
 function alreadyAdded(choice, videoId, layout) {
@@ -132,7 +143,7 @@ export async function playlistAction(request) {
   if (!nonce || !['list', 'choose', 'save', 'remove', 'play', 'membership', 'toggle'].includes(mode)) return failure;
   if (['play', 'remove', 'save', 'toggle'].includes(mode) && (typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id))) return failure;
   const previous = window[pending];
-  if (phase === 'prepare' && mode !== 'membership') cancelPlaylistRefresh();
+  if (phase === 'prepare' && mode !== 'membership' && mode !== 'list') cancelPlaylistRefresh();
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
   if (phase === 'result' && (mode === 'remove' || mode === 'save')) {
@@ -208,6 +219,11 @@ export async function playlistAction(request) {
   if (request.visibleMenu && document.hidden) return changed;
   const { bar, api } = playlistPlayer();
   if ((!bar && !request.remote) || !matches(request, bar)) return changed;
+  if (mode === 'list') {
+    if (!playlistMenu(bar, videoId).button) return failure;
+    const result = libraryPlaylists();
+    return matches(request, bar) ? result : changed;
+  }
   const task = { nonce, bar, api, id, videoId, mode, toggle: request.toggle, remote: request.remote };
   const controller = new AbortController();
   const release = (committing = false) => {
@@ -245,14 +261,6 @@ export async function playlistAction(request) {
     const trigger = playlistMenu(bar, videoId).button;
     if (!trigger) return failure;
     task.layout = trigger.closest('ytmusic-app-layout');
-    if (mode === 'list' && document.hidden) {
-      // Covered windows can defer rendering until after the command expires.
-      // Only return names and IDs. Edits still require a separate preparation.
-      const playlists = await coveredPlaylists(trigger, request, waitFor);
-      if (!valid()) return stopped();
-      if (playlists === null || menus().length || choosers().length) return failure;
-      if (playlists) return coveredListResult(playlists, videoId);
-    }
     if (mode === 'save' && request.covered && document.hidden) {
       task.covered = await coveredSave(trigger, request, waitFor);
       if (!valid()) return stopped();
@@ -298,10 +306,6 @@ export async function playlistAction(request) {
     });
     if (!options || !valid() || choosers()[0] !== dialog || choosers().length !== 1) {
       return stopped();
-    }
-    if (mode === 'list') {
-      // The chooser can expose the full model before all buttons are usable.
-      return listResult(model(dialog).playlists, options);
     }
     const choice = options.find(row => row.id === id);
     if (!choice) return failure;

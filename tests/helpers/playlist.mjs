@@ -11,6 +11,12 @@ export function installPlaylist(playlistIds = ['PL_first', 'PL_second', 'LM']) {
     <ytmusic-add-to-playlist-renderer hidden id="picker">
       <div class="top-bar"><yt-button-shape class="close-icon"><button>Close</button></yt-button-shape></div>
     </ytmusic-add-to-playlist-renderer>`);
+  const section = document.createElement('ytmusic-guide-section-renderer');
+  section.data = { items: playlistIds.map(id => ({ guideEntryRenderer: {
+    navigationEndpoint: { browseEndpoint: { browseId: 'VL' + id } },
+    formattedTitle: { runs: [{ text: 'Same title' }] },
+  } })) };
+  document.body.append(section);
   window.presses = [];
   window.rows = [];
   picker.data = { playlists: [] };

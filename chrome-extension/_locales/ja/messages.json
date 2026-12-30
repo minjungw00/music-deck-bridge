@@ -288,7 +288,7 @@
     "message": "一部のプレイリストのみ表示しています。"
   },
   "playlistEmpty": {
-    "message": "編集できるプレイリストがありません。"
+    "message": "再生リストが見つかりません。YouTube Music のサイドバーを開いて、もう一度お試しください。"
   },
   "playlistPlaying": {
     "message": "再生を開始しました。"

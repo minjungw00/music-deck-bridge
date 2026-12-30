@@ -288,7 +288,7 @@
     "message": "僅顯示部分播放清單。"
   },
   "playlistEmpty": {
-    "message": "沒有可編輯的播放清單。"
+    "message": "找不到播放清單。請開啟 YouTube Music 側欄後再試一次。"
   },
   "playlistPlaying": {
     "message": "已開始播放。"

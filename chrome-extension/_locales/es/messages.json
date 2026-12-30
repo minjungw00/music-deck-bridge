@@ -288,7 +288,7 @@
     "message": "Solo se muestran algunas listas."
   },
   "playlistEmpty": {
-    "message": "No hay listas editables."
+    "message": "No se encontraron listas. Abre la barra lateral de YouTube Music y vuelve a intentarlo."
   },
   "playlistPlaying": {
     "message": "Reproducción iniciada."

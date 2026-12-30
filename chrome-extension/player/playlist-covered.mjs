@@ -68,15 +68,6 @@ async function readChooser(trigger, request, waitFor) {
   return { owner, item, rows };
 }
 
-// undefined means no lookup was issued. Once issued, never click the
-// visible trigger as a retry, even if Music returned an unusable popup.
-export async function coveredPlaylists(trigger, request, waitFor) {
-  const lookup = await readChooser(trigger, request, waitFor);
-  if (!lookup) return;
-  const { owner, item, rows } = lookup;
-  return owner.isConnected && saveMenu(owner, request.videoId) === item && Array.isArray(rows) ? rows : null;
-}
-
 export async function coveredSave(trigger, request, waitFor) {
   if (!customElements.get(option)) return;
   const lookup = await readChooser(trigger, request, waitFor);

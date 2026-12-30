@@ -951,8 +951,10 @@ test('paired playlist key sends one request for a live song through the bundled 
   await postEvent('playlist');
   const saved = await until(() => worker.evaluate(() => acknowledgments[3]), 'save result');
   assert.deepEqual(saved.playlist, { status: 'saved' });
-  // The site's model can contain a destination that hasn't rendered yet.
-  await page.evaluate(() => { rows[1].hidden = true; });
+  // A library item without a title must not inherit a stale chooser label.
+  await page.evaluate(() => {
+    delete document.querySelector('ytmusic-guide-section-renderer').data.items[1].guideEntryRenderer.formattedTitle;
+  });
   await event('sendToPlugin', { type: 'playlist-options' });
   const partial = await until(() => worker.evaluate(() => acknowledgments[4]), 'partial options');
   assert.deepEqual(partial.playlist, { status: 'list', truncated: true,
@@ -1487,7 +1489,7 @@ test('popup rechecks a partially rendered playlist after its remaining rows arri
   } finally { await close(); }
 });
 
-test('toolbar playlists survive the chooser closing before Music unlocks the player', async t => {
+test('toolbar lists never invoke Save and survive a temporary player lock', async t => {
   const { browser, origin, worker, watch } = await createRuntime(t);
   const page = await browser.newPage();
   await page.goto(watch);
@@ -1497,9 +1499,8 @@ test('toolbar playlists survive the chooser closing before Music unlocks the pla
     const layout = document.createElement('ytmusic-app-layout');
     document.body.append(layout);
     layout.append(actionsMenu.closest('ytmusic-player-bar'), api);
-    actionsMenu.addEventListener('click', () => { layout.inert = true; });
-    // Hold the closing animation through the popup's final player check.
-    picker.querySelector('.close-icon button').onclick = () => picker.setAttribute('aria-hidden', 'true');
+    actionsMenu.addEventListener('click', () => presses.push('menu'));
+    saveItem.onclick = () => presses.push('auto-save');
     api.playVideo();
     api.pauseVideo();
     document.dispatchEvent(new Event('yt-navigate-finish'));
@@ -1508,9 +1509,17 @@ test('toolbar playlists survive the chooser closing before Music unlocks the pla
   try {
     await until(() => ui('document.getElementById("lists")?.disabled === false'), 'live song');
     await ui('document.getElementById("lists").click()');
-    await page.waitForSelector('#picker[aria-hidden="true"]', { state: 'attached' });
+    await until(() => ui('document.querySelectorAll(".playlist-row").length === 2'), 'library');
     await until(() => ui('document.getElementById("library").getAttribute("aria-busy") === "false"'), 'list result');
     assert.equal(await ui('document.querySelectorAll(".playlist-row").length'), 2);
+    assert.deepEqual(await page.evaluate(() => [presses, picker.hidden, saveMenu.hidden]), [[], true, true]);
+    await page.evaluate(() => {
+      // Simulate a separate Music chooser finishing its exit animation.
+      picker.hidden = false;
+      picker.setAttribute('aria-hidden', 'true');
+      document.querySelector('ytmusic-app-layout').inert = true;
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
     await until(() => ui('localStatus?.player?.controlIssues?.like === "missing"'), 'inactive controls');
     await page.evaluate(() => {
       picker.hidden = true;

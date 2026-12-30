@@ -288,7 +288,7 @@
     "message": "Nur ein Teil der Playlists wird angezeigt."
   },
   "playlistEmpty": {
-    "message": "Keine bearbeitbaren Playlists."
+    "message": "Keine Playlists gefunden. Öffne die Seitenleiste in YouTube Music und versuche es erneut."
   },
   "playlistPlaying": {
     "message": "Wiedergabe gestartet."

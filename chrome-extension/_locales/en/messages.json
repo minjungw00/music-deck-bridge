@@ -288,7 +288,7 @@
     "message": "Only some playlists are shown."
   },
   "playlistEmpty": {
-    "message": "No editable playlists."
+    "message": "No playlists found. Open the YouTube Music sidebar and try again."
   },
   "playlistPlaying": {
     "message": "Playback started."

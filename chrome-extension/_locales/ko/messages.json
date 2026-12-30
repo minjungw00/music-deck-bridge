@@ -288,7 +288,7 @@
     "message": "일부 재생목록만 표시됩니다."
   },
   "playlistEmpty": {
-    "message": "편집할 수 있는 재생목록이 없습니다."
+    "message": "재생목록을 찾지 못했습니다. YouTube Music 사이드바를 열고 다시 시도하세요."
   },
   "playlistPlaying": {
     "message": "재생을 시작했습니다."
