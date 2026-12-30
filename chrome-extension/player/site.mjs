@@ -27,6 +27,10 @@ export function siteQueue(api, media) {
   return { controller, queue, modes: site.state.queue };
 }
 
+export function queueRow(item) {
+  return item?.playlistPanelVideoRenderer ?? item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
+}
+
 export function queueMode(command, modes) {
   if (command === 'repeat') {
     if (['NONE', 'ALL', 'ONE'].includes(modes?.repeatMode)) return modes.repeatMode;

@@ -1,4 +1,4 @@
-import { queueMode, siteController } from './site.mjs';
+import { queueMode, queueRow, siteController } from './site.mjs';
 import { adShowing, apiFor, compactClassic, disabled, mediaFor, transportButton } from './dom.mjs';
 import { isMini, compactMini, miniQueueGroups } from './miniplayer.mjs';
 
@@ -36,10 +36,6 @@ function responsiveLayout(bar, command, menuRoute) {
         !(group && compactClassic(bar) && getComputedStyle(group).display === 'none')) return;
   }
   return true;
-}
-
-function queueRow(item) {
-  return item?.playlistPanelVideoRenderer ?? item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
 }
 
 function compactPlayer(bar, command, menuRoute) {
