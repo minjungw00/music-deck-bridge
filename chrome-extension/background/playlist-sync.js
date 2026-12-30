@@ -35,6 +35,8 @@
             selected.tab !== tab || selected.pageId !== pageId || performance.now() - issued > 2000) return;
         await client.post('/playlist-membership', {
           token, clientId: String(playerId), pageId, trackEpoch, videoId, id, status,
+          ...(status === 'edit-uncertain' && playlistPolicy.definiteMembership(update.before) && { before: update.before }),
+          ...(status === 'present' && update.alreadyListed && { alreadyListed: true }),
         }, 1200);
       }).catch(() => {});
     }

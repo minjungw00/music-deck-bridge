@@ -39,9 +39,9 @@ function harness(t) {
     });
     if (!receive) return;
     t.after(disconnect);
-    return async (videoId = 'aaaaaaaaaaa', id = 'PL_list') => {
+    return async (videoId = 'aaaaaaaaaaa', id = 'PL_list', before) => {
       const result = new Promise(resolve => { reply = resolve; });
-      receive({ id, videoId, seq: ++seq, playerId: '1', trackEpoch: 'song' });
+      receive({ id, videoId, before, seq: ++seq, playerId: '1', trackEpoch: 'song' });
       const response = await result;
       assert.deepEqual(Object.keys(response).sort(), ['seq', 'status']);
       assert.equal(response.seq, seq);
@@ -160,4 +160,15 @@ test('Deck checks can join a fresh popup read but cannot inherit the closed-list
   await h.worker.pause({ mode: 'toggle', id: 'PL_list' });
   assert.equal(await interrupted, 'unknown');
   assert.equal(h.reads(), 2);
+});
+
+test('a stale removal check neither publishes nor caches the old row', async t => {
+  const h = harness(t);
+  const check = h.panel();
+  assert.equal(await check(undefined, undefined, 'present'), 'unknown');
+  assert.deepEqual(h.updates, []);
+  h.state.result = { status: 'absent', tracks: [] };
+  assert.equal(await check(), 'absent');
+  assert.equal(h.reads(), 2);
+  assert.equal(h.updates[0].status, 'absent');
 });

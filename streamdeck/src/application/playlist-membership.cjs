@@ -77,14 +77,12 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
 
   // Only the display keeps the last known result for this song and preset.
   // A toggle always inspects the live list before committing an edit.
-  function applyResult(target, { id, browser }, result, source) {
-    // An ordinary Add can find a song in just one loaded part of a list.
-    // It cannot resolve a previously observed duplicate or partial match.
-    const previous = records.get(target)?.status;
-    const status = result === 'exists' && (previous === 'duplicate' || previous === 'found')
-      ? previous : playlistPolicy.membershipAfter(result);
+  function applyResult(target, { id, browser }, result, source, before) {
+    const previous = records.get(target);
+    const status = playlistPolicy.membershipAfter(result, previous?.status);
     if (result === 'requested' || result === 'edit-uncertain') {
-      records.set(target, { id, browser, commands: current().commands, status: 'pending',
+      if (previous?.status === 'pending' && previous.before === before) return;
+      records.set(target, { id, browser, commands: current().commands, status: 'pending', before,
         recheck: 0, nextReadAt: now() + RECHECK_MS[0] });
     } else if (status !== 'unknown') {
       records.set(target, { id, browser, commands: current().commands, status, nextReadAt: now() + REFRESH_MS });
@@ -118,7 +116,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
 
   // A browser observation replaces only the matching display record. It
   // never sends a command or changes the direction of an unpainted key.
-  function observe({ clientId, pageId, trackEpoch, videoId, id, status }) {
+  function observe({ clientId, pageId, trackEpoch, videoId, id, status, before, alreadyListed }) {
     const runtime = current();
     const [tab, state] = runtime.players.selected() || [];
     if (!runtime.commands.playlistMembershipAvailable || tab !== clientId || !state ||
@@ -128,8 +126,11 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const target = membershipTarget(runtime, preset);
     if (!target || ![...displayed.values()].some(item => automatic(item) && item.playlistStatusTarget === target &&
         sameDestination(item.settings.playlistDestination, preset))) return false;
-    invalidate(preset);
-    applyResult(target, preset, status);
+    const record = records.get(target);
+    if (record?.status === 'pending' && record.before === status) return true;
+    const result = alreadyListed === true && status === 'present' ? 'exists' : status;
+    invalidate(preset, target);
+    applyResult(target, preset, result, undefined, playlistPolicy.definiteMembership(before) ? before : undefined);
     onChange();
     return true;
   }
@@ -144,7 +145,9 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       playlist: { mode: 'membership', id, browser, ...(temporaryTab && { temporaryTab: true }) },
       onPlaylist: result => { status = displayStatus(result); },
     }).then(ok => {
-      const result = ok && status ? status : 'unknown';
+      // A fresh tab can still show the state from before the click.
+      const stale = record?.status === 'pending' && status === record.before;
+      const result = ok && status && !stale ? status : 'unknown';
       if (record && records.get(target) === record) {
         record.pending = null;
         // The popup may have closed its lookup tab. A failed or inconclusive

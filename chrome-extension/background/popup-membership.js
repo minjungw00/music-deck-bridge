@@ -110,10 +110,13 @@
         const current = () => issued === latest && version === generation && !busy();
         // Serialize even across panel reopenings. A manual command waits only
         // for the cancelled read to release its tab, never for a full scan.
-        void enqueue(cache, message, current).then(result => {
+        // Never reuse or cache the pre-edit rows between verification attempts.
+        const retry = playlistPolicy.definiteMembership(message.before);
+        void enqueue(retry ? null : cache, message, current).then(result => {
           // A preempted read has no result. Leave its row eligible for resume.
           if (!current()) return;
-          const status = playlistPolicy.observedMembership(result?.status) ? result.status : 'unknown';
+          const stale = retry && result?.status === message.before;
+          const status = !stale && playlistPolicy.observedMembership(result?.status) ? result.status : 'unknown';
           if (!result?.cached && status !== 'unknown') publishMembership?.({ playerId, trackEpoch, videoId, id, status });
           try { port.postMessage({ seq, status }); } catch { /* closed */ }
         });

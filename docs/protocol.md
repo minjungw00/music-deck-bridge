@@ -94,6 +94,8 @@ A browser advertising `playlistMembership: true`, `playlist: true` and `strictTa
 
 For membership and toggle reads, `unknown` with `playlist.partialMatch: true` means one verified occurrence in the loaded portion. Two or more distinct verified occurrences yield `duplicate`. Neither result permits a toggle edit. The key sends `expected: "unknown"` for both, so the next press only reads even if loading has finished. Older plugins ignore the optional hint. Occurrence IDs stay in the extension.
 
+For subscribed keys, `/playlist-membership` may include `before` with `edit-uncertain` (`absent` for a save, `present` for a removal). A matching pre-edit observation cannot settle the pending check. With `present`, the optional `alreadyListed: true` marks an Add warning that cannot resolve a partial or duplicate match. Older peers may omit both hints.
+
 ### Optional playlist toggle
 
 A Deck `playlist` command with `mode: "toggle"` requires `guardedPlaylistToggle: true`, `playlist: true`, strict targets and a live song. The former `playlistToggle` capability is insufficient. The key supplies `expected` from the displayed state for the captured song and destination. Only `absent` permits adding and only `present` permits removal. An `unknown` expectation permits a read only. The worker scans the single matching playlist document independently of the display cache and requires agreement before preparing one operation. It verifies the list, pairing and source player again before committing. It never redirects a toggle to a different document or retries the edit.

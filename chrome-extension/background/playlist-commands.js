@@ -1,6 +1,6 @@
 'use strict';
 (function (root) {
-  const { playlistPolicy } = root.MusicDeckCommandPolicy;
+  const { playlistPolicy, ticks } = root.MusicDeckCommandPolicy;
   const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const { MUSIC_URL, musicTabs } = root.MusicDeckTabCommands;
 
@@ -26,6 +26,19 @@
   function create(chrome, publishMembership) {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
+
+    // A newly opened destination has no page-local edit guard. Share a
+    // short window across keys and panels, even when no key polls the list.
+    const pendingEdits = new Map();
+    function editKey(command) {
+      const { playerId, trackEpoch, videoId } = playerIdentity(command);
+      return JSON.stringify([playerId, command.pageId, trackEpoch, videoId, command.playlist.id]);
+    }
+    function pendingBefore(command) {
+      const now = ticks();
+      for (const [key, edit] of pendingEdits) if (edit.until <= now) pendingEdits.delete(key);
+      return pendingEdits.get(editKey(command))?.before;
+    }
 
     async function editPlaylist(page, request, options, execution, verify, inactivePopup = false) {
       const { allowed, onAccepted, budget, deadline } = execution;
@@ -126,6 +139,10 @@
       // Never invert the action shown on the Deck. An unknown or stale
       // indication makes this press a read, even if the list is now complete.
       if (status !== request.expected) return { ok: true, status };
+      if (execution.pendingBefore === status) {
+        execution.repeated = true;
+        return { ok: true, status: 'requested' };
+      }
       const remove = status === 'present';
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
@@ -199,6 +216,7 @@
       if (!await allowed(true)) return false;
       const request = { type: 'playlist', mode, id, videoId, nonce: crypto.randomUUID() };
       const invoke = phase => player.invoke({ ...request, phase });
+      if (playlistPolicy.edits(mode)) execution.pendingBefore = pendingBefore(command);
       if (mode === 'toggle') {
         if (!playlistPolicy.validExpectation(command.playlist.expected)) return false;
         request.expected = command.playlist.expected;
@@ -211,7 +229,7 @@
             ? result.reason : budget.current() >= deadline ? 'command-timeout' : 'player-changed';
           return false;
         }
-        diagnostic.playlist = membershipResult(result.status);
+        diagnostic.playlist = membershipResult(result.status === execution.pendingBefore ? 'unknown' : result.status);
         return true;
       }
       if (mode === 'membership') {
@@ -234,6 +252,12 @@
         return true;
       }
       const editing = mode === 'save' || mode === 'remove';
+      if (editing && execution.pendingBefore === playlistPolicy.beforeEdit(command.playlist)) {
+        if (!(await player.invoke({ ...request, mode: 'membership', phase: 'verify' }))?.ok || !await allowed(true)) return false;
+        execution.repeated = true;
+        diagnostic.playlist = { status: 'requested' };
+        return true;
+      }
       if (editing && !await tabs.waitForWindow(tab.id, allowed, command.playlist.restoreWindow, request)) {
         diagnostic.reason ||= budget.current() >= deadline ? 'command-timeout' : 'player-changed';
         return false;
@@ -275,7 +299,9 @@
     }
     function editUpdate(command, result) {
       const status = result.status === 'requested' ? 'edit-uncertain' : playlistPolicy.popupMembership(result);
-      return { ...playerIdentity(command), id: command.playlist.id, status };
+      return { ...playerIdentity(command), id: command.playlist.id, status,
+        ...(status === 'edit-uncertain' && { before: playlistPolicy.beforeEdit(command.playlist) }),
+        ...(result.status === 'exists' && { alreadyListed: true }) };
     }
     function sharePopupResult(command, result) {
       if (!publishMembership || !result) return;
@@ -297,14 +323,23 @@
         try {
           if (exclusive && previews) await previews.pause(command.playlist);
           const ok = await dispatch(tab, command, diagnostic, execution);
-          if (ok && source === 'popup') sharePopupResult(command, diagnostic.playlist);
+          if (ok && !execution.repeated) {
+            const status = diagnostic.playlist?.status;
+            if (playlistPolicy.edits(command.playlist.mode) && status === 'requested') {
+              pendingEdits.set(editKey(command), { before: playlistPolicy.beforeEdit(command.playlist),
+                until: ticks() + 10000 });
+            } else if (['saved', 'exists', 'removed'].includes(status)) {
+              pendingEdits.delete(editKey(command));
+            }
+            if (source === 'popup') sharePopupResult(command, diagnostic.playlist);
+          }
           return ok;
         } finally {
           if (exclusive) {
             active = false;
             // Resume even on failure. Only a Deck operation can invalidate
             // an already displayed row independently of the popup's own result.
-            const edit = source === 'deck' && playlistPolicy.edits(command.playlist?.mode);
+            const edit = !execution.repeated && source === 'deck' && playlistPolicy.edits(command.playlist?.mode);
             const update = edit && diagnostic.playlist && editUpdate(command, diagnostic.playlist);
             const refresh = edit && (execution.stage === 'commit' || playlistPolicy.validMembershipUpdate(update?.status));
             previews?.resume(refresh ? command.playlist.id : undefined, refresh && update);

@@ -81,7 +81,14 @@
   const definiteMembership = status => status === 'present' || status === 'absent';
   // A partial or duplicate match may update an icon, never the edit direction.
   const observedMembership = status => definiteMembership(status) || status === 'found' || status === 'duplicate';
-  function membershipAfter(status) {
+  function beforeEdit({ mode, expected }) {
+    if (mode === 'save') return 'absent';
+    if (mode === 'remove') return 'present';
+    if (mode === 'toggle' && definiteMembership(expected)) return expected;
+  }
+  function membershipAfter(status, previous) {
+    // A warning from Add says nothing about how many matches are present.
+    if (status === 'exists' && (previous === 'found' || previous === 'duplicate')) return previous;
     if (status === 'saved' || status === 'exists') return 'present';
     if (status === 'removed') return 'absent';
     return observedMembership(status) ? status : 'unknown';
@@ -104,11 +111,11 @@
     }
   }
   const playlistPolicy = Object.freeze({
-    definiteMembership, observedMembership, membershipAfter,
+    definiteMembership, observedMembership, beforeEdit, membershipAfter,
     // Only a dispatched edit can invalidate a prior observation. A failed
     // lookup or a request to play a list carries no membership update.
     validMembershipUpdate: status => observedMembership(status) || status === 'edit-uncertain',
-    popupMembership: result => result.partialMatch ? 'found' : membershipAfter(result.status),
+    popupMembership: (result, previous) => result.partialMatch ? 'found' : membershipAfter(result.status, previous),
     // Queue IDs can be mixes. Preset destinations must be user playlists.
     validDestination: id => typeof id === 'string' && /^PL[\w-]{1,178}$/.test(id),
     validMode: mode => playlistModes.has(mode),

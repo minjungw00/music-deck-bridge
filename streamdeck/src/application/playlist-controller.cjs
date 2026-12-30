@@ -49,7 +49,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     const sameTrack = !editing || target === membershipTarget(current(), selected);
     if (target && sameTrack && commands === current().commands) {
       // The inspection can stop before an edit or find an existing song.
-      const retain = ok && (status === 'unknown' || status === 'exists');
+      const retain = ok && ['unknown', 'exists', 'requested'].includes(status);
       monitor.invalidate(selected, retain ? target : undefined);
     }
     if (displayed.get(context) !== item) return;
@@ -60,7 +60,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
       return;
     }
     if (ok && target && sameTrack && status !== 'unknown') {
-      monitor.applyResult(target, selected, status, item);
+      monitor.applyResult(target, selected, status, item, playlistPolicy.beforeEdit(playlist));
       if (playlistPolicy.definiteMembership(status)) {
         // A mismatch refreshed the key without editing the list.
         clearFeedback(item);

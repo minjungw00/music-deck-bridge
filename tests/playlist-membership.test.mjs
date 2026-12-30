@@ -525,3 +525,27 @@ test('a missing edit receipt schedules two reads and backs off until fresh evide
   await h.calls.at(-1).finish('absent');
   assert.equal(h.paint().a, 'key');
 });
+
+test('pre-edit reads and pushes do not resolve an unconfirmed save or removal', async () => {
+  for (const [before, after, icon] of [['present', 'absent', 'key'], ['absent', 'present', 'saved']]) {
+    const h = harness();
+    h.show('auto', 'PL_one');
+    h.paint();
+    await h.calls[0].finish(before);
+    const observe = status => h.controller.observeMembership({ clientId: '1', pageId: 'doc', trackEpoch: 'first',
+      videoId: 'aaaaaaaaaaa', id: 'PL_one', status, before });
+    assert.equal(observe('edit-uncertain'), true);
+    assert.equal(observe(before), true);
+    h.advance(2000);
+    h.paint();
+    await h.calls[1].finish(before);
+    h.advance(4999);
+    assert.equal(h.paint().auto, 'pending');
+    assert.equal(h.calls.length, 2);
+    h.advance(1);
+    h.paint();
+    await h.calls[2].finish(after);
+    assert.equal(h.paint().auto, icon);
+    assert.ok(h.calls.every(call => call.mode === 'membership'));
+  }
+});

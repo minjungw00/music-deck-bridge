@@ -53,7 +53,7 @@
           const target = player();
           if (!sameSong(target, update) || !playlistPolicy.observedMembership(update.status)) return;
           const row = entries.find(item => item.id === update.id);
-          if (!row) return;
+          if (!row || row.before === update.status) return;
           if (checking?.row === row) stop();
           receive(row, update.status);
           schedule();
@@ -94,7 +94,7 @@
         phase(row, 'checking');
         checking = { row, seq: ++sequence };
         port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target),
-          playerId: target.id, trackEpoch: target.trackEpoch });
+          playerId: target.id, trackEpoch: target.trackEpoch, ...(row.before && { before: row.before }) });
       } catch {
         checking = undefined;
         row.checked = true;
@@ -131,10 +131,13 @@
       invalidateRow(row, receipt) {
         if (confirmation === row) cancel(row, false);
         if (resultId === row.id) notify();
+        const previous = row.action.dataset.state;
         resetRow(row);
         if (!sameSong(target, receipt)) return;
-        if (receipt.status === 'edit-uncertain') recheck(row, 1);
-        else if (playlistPolicy.observedMembership(receipt.status)) receive(row, receipt.status);
+        if (receipt.status === 'edit-uncertain') recheck(row, 1, receipt.before);
+        else if (playlistPolicy.observedMembership(receipt.status)) {
+          receive(row, receipt.alreadyListed ? playlistPolicy.membershipAfter('exists', previous) : receipt.status);
+        }
       },
     });
     rows.addEventListener('scroll', checks.schedule, { passive: true });
@@ -258,7 +261,8 @@
       membership(row, 'unknown');
     }
     // Retries only enter the visible-row reader. They cannot replay a click.
-    function recheck(row, attempt) {
+    function recheck(row, attempt, before = row.before) {
+      row.before = before;
       row.checked = true;
       row.retry = attempt;
       phase(row, 'pending');
@@ -268,6 +272,7 @@
       }, attempt === 1 ? 2000 : 5000);
     }
     function receive(row, status) {
+      if (row.retry && status === row.before) status = 'unknown';
       if (row.retry === 1 && status === 'unknown') return recheck(row, 2);
       if (row.retry && resultId === row.id && status !== 'unknown') notify();
       row.checked = true;
@@ -276,6 +281,7 @@
     function membership(row, status) {
       clearTimeout(row.retryTimer);
       row.retry = 0;
+      row.before = undefined;
       phase(row, '');
       const known = playlistPolicy.definiteMembership(status);
       const partial = status === 'found' || status === 'duplicate';
@@ -359,8 +365,9 @@
         confirm(row, 'save');
         return;
       }
-      membership(row, playlistPolicy.popupMembership(result));
-      if (status === 'requested' && runtime.connect) recheck(row, 1);
+      const before = playlistPolicy.beforeEdit({ mode, expected: row.state });
+      membership(row, playlistPolicy.popupMembership(result, row.action.dataset.state));
+      if (status === 'requested' && runtime.connect) recheck(row, 1, before);
       const message = { saved: 'playlistSaved', exists: 'playlistPresent', removed: 'playlistRemoved',
         present: 'playlistPresent', absent: 'playlistAbsent', requested: 'playlistRequested',
         duplicate: 'playlistDuplicate' }[status];

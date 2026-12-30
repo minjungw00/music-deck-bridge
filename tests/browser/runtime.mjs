@@ -942,12 +942,19 @@ test('paired playlist key sends one request for a live song through the bundled 
     }, { once: true });
   });
   await postEvent('playlist');
-  const saved = await until(() => worker.evaluate(() => acknowledgments[2]), 'save result');
+  const repeat = await until(() => worker.evaluate(() => acknowledgments[2]), 'pending edit');
+  assert.deepEqual(repeat.playlist, { status: 'requested' });
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
+  // A later manual attempt is allowed after the unconfirmed edit guard expires.
+  await page.waitForTimeout(10100);
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
+  await postEvent('playlist');
+  const saved = await until(() => worker.evaluate(() => acknowledgments[3]), 'save result');
   assert.deepEqual(saved.playlist, { status: 'saved' });
   // The site's model can contain a destination that hasn't rendered yet.
   await page.evaluate(() => { rows[1].hidden = true; });
   await event('sendToPlugin', { type: 'playlist-options' });
-  const partial = await until(() => worker.evaluate(() => acknowledgments[3]), 'partial options');
+  const partial = await until(() => worker.evaluate(() => acknowledgments[4]), 'partial options');
   assert.deepEqual(partial.playlist, { status: 'list', truncated: true,
     options: [{ id: 'PL_first', name: 'Same title' }] });
   await event('didReceiveSettings', { settings: {} });
@@ -1156,6 +1163,85 @@ test('a change in an open Music playlist updates the Deck without a popup or an 
   assert.deepEqual(await page.evaluate(() => presses), []);
 });
 
+test('unconfirmed Add suppresses a second key for the same destination only', async t => {
+  const { page, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first', 'PL_second'], { confirmSave: false });
+  await page.bringToFront();
+  await show('another');
+  await send('add', 'keyDown');
+  await receipt('requested');
+  await send('another', 'keyDown');
+  await receipt('requested');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  await send('another', 'didReceiveSettings', { settings: {
+    playlistDestination: { browser: 'chrome', id: 'PL_second', name: 'Same title' },
+  } });
+  await send('another', 'keyDown');
+  await receipt('requested');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first', 'PL_second']);
+});
+
+test('a Deck Add warning preserves partial and duplicate popup matches', async t => {
+  const { browser, origin, page, list, worker, send, receipt } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await list.evaluate(() => { showSong(true); total.textContent = '80 songs'; });
+  await page.bringToFront();
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    for (const state of ['found', 'duplicate']) {
+      if (state === 'duplicate') {
+        await list.evaluate(() => {
+          const copy = trackRow.cloneNode(true);
+          copy.data = structuredClone(trackRow.data);
+          copy.data.playlistItemData.playlistSetVideoId = 'set-2';
+          shelf.data.contents.push({ musicResponsiveListItemRenderer: copy.data });
+          shelf.append(copy);
+          total.textContent = '2 songs';
+        });
+      }
+      await ui('document.getElementById("lists").click()');
+      await until(() => ui('document.querySelector(".membership")?.dataset.state === "' + state + '"'), state);
+      await send('add', 'keyDown');
+      await receipt('exists');
+      assert.equal(await ui('document.querySelector(".membership").dataset.state'), state);
+      await ui('document.getElementById("lists").click()');
+    }
+    assert.deepEqual(await page.evaluate(() => presses), []);
+  } finally { await close(); }
+});
+
+test('a closed list can still show the old count on the first read after a popup save', async t => {
+  const { page, list, browser, worker, origin } = await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave: false });
+  await list.close();
+  await page.bringToFront();
+  await browser.addInitScript(`if (location.pathname === '/playlist') document.addEventListener('DOMContentLoaded', () => {
+    (${installPlaylistControls})();
+    shelf.hidden = false;
+    const present = localStorage.getItem('fixtureAdded');
+    if (!present) {
+      shelf.data.contents = [];
+      shelf.replaceChildren();
+    }
+    document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+      '<span class="second-subtitle">' + (present ? '1 song' : '0 songs') + '</span></ytmusic-responsive-header-renderer>');
+  })`);
+  const tabs = [];
+  browser.on('page', tab => tabs.push(tab));
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'initial absence');
+    await ui('document.querySelector(".membership").click()');
+    await until(() => ui('document.querySelector(".membership").dataset.phase === "pending"'), 'unconfirmed save');
+    await until(() => tabs.length === 3 && tabs.every(tab => tab.isClosed()), 'first read after clicking');
+    assert.equal(await ui('document.querySelector(".membership").dataset.state'), 'unknown');
+    await page.evaluate(() => localStorage.setItem('fixtureAdded', '1'));
+    await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'second read');
+    assert.equal(tabs.length, 4);
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  } finally { await close(); }
+});
+
 test('a popup save updates the Deck toggle before its next periodic check', async t => {
   const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await page.bringToFront();
@@ -1198,6 +1284,9 @@ test('a popup save without a notification invalidates the paired key without ret
       'unconfirmed popup update');
     assert.equal(await ui('document.querySelector(".membership").dataset.phase'), 'pending');
     await ui('document.querySelector(".membership").click()');
+    await send('add', 'keyDown');
+    await receipt('requested');
+    assert.equal(await ui('document.querySelector(".membership").dataset.phase'), 'pending');
     assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
     await send('toggle', 'keyDown');
     await receipt('unknown');
