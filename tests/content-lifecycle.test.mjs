@@ -35,7 +35,7 @@ function harness({ observe = true, reply = type => type === 'listen' ? new Promi
   return { intervals, timeouts, snapshots, observers,
     get listens() { return listens; }, get bar() { return bar; },
     replaceBar() { bar = createBar(); },
-    mutate() { for (const observer of observers) if (observer.target === bar) observer.callback([]); },
+    mutate(records = []) { for (const observer of observers) if (observer.target === bar) observer.callback(records); },
     event(type, persisted = false) {
       const event = new Event(type); Object.defineProperty(event, 'persisted', { value: persisted });
       events.dispatchEvent(event);
@@ -117,5 +117,22 @@ test('resize coalesces observations and follows a replacement player', async () 
   assert.equal(h.observers[0].target, h.bar);
   h.mutate(); await h.runTimeouts();
   assert.equal(h.snapshots.length, 3);
+  h.event('pagehide');
+});
+
+test('style animations do not republish identical metadata or mask real changes and heartbeats', async () => {
+  const h = harness(); await flush();
+  const animate = () => h.mutate([{ type: 'attributes', attributeName: 'style' }]);
+  animate(); await h.runTimeouts();
+  assert.equal(h.snapshots.length, 1);
+  animate(); h.event('focus'); await h.runTimeouts();
+  assert.equal(h.snapshots.length, 2);
+  animate();
+  for (const run of h.intervals.values()) run();
+  await flush(); await h.runTimeouts();
+  assert.equal(h.snapshots.length, 3);
+  h.bar.querySelector = selector => selector.startsWith('.title') ? { textContent: 'Next song' } : null;
+  animate(); await h.runTimeouts();
+  assert.equal(h.snapshots.at(-1).title, 'Next song');
   h.event('pagehide');
 });

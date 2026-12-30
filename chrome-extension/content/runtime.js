@@ -82,19 +82,27 @@
     let inFlight = false;
     let resync = false;
     let syncTimer = null;
+    let styleOnly = false;
+    let lastSnapshot;
     const { ticks } = root.MusicDeckCommandPolicy;
-    let lastSynced = -Infinity;
+    let lastRead = -Infinity;
     let submittedTrack = '';
     const selection = state => state.trackConfirmed ? JSON.stringify([state.trackId, state.title, state.artist]) : '';
-    async function synchronize() {
+    const metadataKey = state => JSON.stringify({ ...state, positionSeconds: null });
+    async function synchronize(fromStyle = false) {
       if (!active || inFlight) return;
+      // A heartbeat can satisfy an already queued DOM read. It must still
+      // collect MAIN-only evidence even if the visible labels haven't moved.
+      if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
       inFlight = true;
-      lastSynced = ticks();
+      lastRead = ticks();
       try {
         if (observer) observePlayerBar(activeBar());
         const state = current();
+        if (fromStyle && lastSnapshot && metadataKey(state) === metadataKey(lastSnapshot)) return;
         submittedTrack = selection(state);
         const result = await chrome.runtime.sendMessage({ type: 'sync', state });
+        lastSnapshot = state;
         // The regular heartbeat detects a replacement worker or an older
         // plugin. A running legacy poll is never duplicated or cancelled.
         if (active && parked && !result?.browserCommands) void listen();
@@ -107,13 +115,18 @@
         if (resync) { resync = false; scheduleSync(0); }
       }
     }
-    function scheduleSync(delay=80) {
-      if (!active || syncTimer) return;
-      const elapsed = ticks() - lastSynced;
+    function scheduleSync(delay=80, fromStyle = false) {
+      if (!active) return;
+      if (syncTimer) {
+        if (!fromStyle) styleOnly = false;
+        return;
+      }
+      styleOnly = fromStyle;
+      const elapsed = ticks() - lastRead;
       syncTimer = setTimeout(() => {
         syncTimer = null;
         if (inFlight) resync = true;
-        else void synchronize();
+        else void synchronize(styleOnly);
       }, Math.max(delay, 90 - elapsed));
     }
     // Independent one-shot long-poll. A command wakes this immediately instead
@@ -143,8 +156,9 @@
     // authority and need no mutation history or label reconstruction.
     // A missing player resolves to undefined. Use null for a disconnected observer.
     let observedBar = null;
-    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
-      if (observedBar || activeBar()) scheduleSync(40);
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
+      if (observedBar || activeBar()) scheduleSync(40, records.length > 0 &&
+        records.every(record => record.type === 'attributes' && record.attributeName === 'style'));
     });
     function observePlayerBar(bar) {
       if (bar === observedBar) return;
@@ -158,7 +172,7 @@
       observedBar = bar;
     }
     function startSynchronization() {
-      clock = setInterval(synchronize, 800); // status fallback; browsers throttle idle tabs
+      clock = setInterval(synchronize, 800);
       void synchronize();
       void listen();
     }
