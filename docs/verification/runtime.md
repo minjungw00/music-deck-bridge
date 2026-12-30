@@ -6,7 +6,7 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
-| [Playlist synchronization](#playlist-synchronization-and-extension-popup) | On `ced51da`, an inconclusive toggle retained the previous icon after feedback. An unconfirmed popup edit cleared the matching key. | Local Chromium, worker fixtures and a simulated Deck host. The last recorded Windows installation was `f524b77`. |
+| [Playlist synchronization](#playlist-synchronization-and-extension-popup) | On `8af32bd`, a visible key checked a closed list on song change, and an unconfirmed popup save resolved without a second click. | Local Chromium, worker fixtures and a simulated Deck host. The last recorded Windows installation was `f524b77`. |
 | [Extension popup](#playlist-synchronization-and-extension-popup) | On `2fd8f5c`, a press that started on **?** and ended on **+** did not save the song. Automatic checks recognized a match in a second batch of rows. | Local Chromium toolbar. Signed-in Windows Chrome and temporary Firefox verified automatic reads and tab cleanup. Edge was reloaded only. |
 | [Long playlists](#long-playlists) | On `d638161`, a list with 1,079 of 1,131 tracks loaded distinguished a match, a duplicate and an unresolved lookup even when fully covered. | Read-only checks in signed-in Firefox. Automated tests covered the key display and toggle safeguards. |
 | [Cross-browser playlist keys](#cross-browser-playlist-keys) | On `fb9720c`, all three browsers played, paused, toggled and completed Add → repeat Add → Remove with counts of 1 → 1 → 0. One additional Edge toggle failed the track check. Three later attempts did not reproduce the failure. | Signed-in Windows Chrome PWA, Edge and temporary Firefox extension with Virtual Stream Deck. [Field comparisons](#edge-track-check) were tested locally on `50e576f`. |
@@ -57,6 +57,12 @@ Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases
 The dated sections below describe earlier builds and test conditions. See [Marketplace DRM](marketplace-drm.md) for work on store-processed installers.
 
 ### Playlist synchronization and extension popup
+
+**December 31, 1.4.2-dev `8af32bd`.** In local Chromium, the opt-in Deck key checked a closed playlist, saved once on press and checked the next song. Each operation released its temporary tab. Separate simulated visible-menu and hidden-menu removals each targeted the sole matching entry once. An unconfirmed popup save resolved after the row appeared without another press. A confirmed Deck removal reached the popup before the simulated list changed.
+
+The SDK fixture received the removable, inconclusive, restored and pending icons followed by a read-only membership command. The settings fixture covered 67 locale, action and settings combinations. Controller fixtures checked shared lookups, the two retry delays and backoff up to four minutes.
+
+The initial Chromium run stopped early and the inspector assertion still counted 14 checkboxes. After including the new default-off checkbox, all 218 Chromium tests passed. Static checks, 812 Node tests, 16 Python tests, Firefox package validation and development checksums passed. No Windows installation, physical Deck, signed-in account or live Firefox check was performed on this build.
 
 **December 31, 1.4.2-dev `ced51da`.** Two temporary lists closed after the popup reported one match and one absence. Only the second list received a save request without confirmation. After the next 30-second poll and two presses per key, the first key still expected a match and the second expected unknown. The simulated Music page recorded one save click. A separate unconfirmed removal with stale rows recorded one removal even after a toggle press.
 
