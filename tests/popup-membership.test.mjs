@@ -144,3 +144,20 @@ test('only eight complete playlist indexes are retained per panel', async t => {
   await check('aaaaaaaaaaa', 'PL_0');
   assert.equal(h.reads(), 10);
 });
+
+test('Deck checks can join a fresh popup read but cannot inherit the closed-list cache', async t => {
+  const h = harness(t);
+  const check = h.panel();
+  const query = { id: 'PL_list', videoId: 'aaaaaaaaaaa', playerId: 1, trackEpoch: 'song' };
+  const execution = { budget: { current: h.elapsed }, deadline: 8000, allowed: async () => true };
+  const deck = () => h.worker.readDeck(query, execution);
+  assert.deepEqual(await Promise.all([check(), deck()]), ['present', 'present']);
+  assert.equal(h.reads(), 1);
+  h.state.result = { status: 'absent', tracks: [] };
+  assert.deepEqual(await Promise.all([check(), deck()]), ['present', 'absent']);
+  assert.equal(h.reads(), 2);
+  const interrupted = deck();
+  await h.worker.pause({ mode: 'toggle', id: 'PL_list' });
+  assert.equal(await interrupted, 'unknown');
+  assert.equal(h.reads(), 2);
+});

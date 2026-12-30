@@ -28,19 +28,22 @@
       cache.set(id, { counts, timer, expires: now() + lifetime });
     }
 
-    async function read(cache, id, videoId, current) {
+    async function read(cache, id, videoId, current, command) {
       if (!current()) return;
       const cached = () => {
-        const item = cache.get(id);
+        const item = cache?.get(id);
         if (!item || now() >= item.expires) return;
         const count = item.counts.get(videoId) || 0;
         return { cached: true, status: !count ? 'absent' : count === 1 ? 'present' : 'duplicate' };
       };
-      const execution = { allowed: current, budget: { current: now }, deadline: now() + 8000, cached };
+      const execution = command
+        ? { ...command, cached, allowed: confirm => current() && command.allowed(confirm) }
+        : { allowed: current, budget: { current: now }, deadline: now() + 8000, cached };
+      const clock = execution.budget.current;
       return tabs.withPopupList(id, execution, async ({ tabId, valid, end }) => {
-        forget(cache, id);
+        if (cache) forget(cache, id);
         let progress;
-        while (current() && valid() && now() < end) {
+        while (current() && valid() && clock() < end) {
           if (await tabs.playlistTab(id) !== tabId || !current()) return;
           if (tabs.isRefreshing(tabId)) { await wait(250); continue; }
           const [frame] = await chrome.scripting.executeScript({
@@ -51,7 +54,7 @@
           // Music can publish the total before the rows. Allow a short
           // pause between batches, bounded by the original tab deadline.
           if (result?.partial && result.status !== 'duplicate') {
-            const time = now();
+            const time = clock();
             if (!progress || result.trackRows > progress.rows || result.modelTracks > progress.model) {
               progress = { rows: result.trackRows, model: result.modelTracks, until: time + partialGrace };
             }
@@ -62,12 +65,31 @@
           }
           if (result?.partial || (result && result.status !== 'unknown')) {
             if (await tabs.playlistTab(id) !== tabId || !valid() || !current()) return;
-            if (!result.partial) remember(cache, id, result.tracks);
+            if (cache && !result.partial) remember(cache, id, result.tracks);
             return { status: result.status };
           }
           await wait(250);
         }
       });
+    }
+
+    // One temporary list at a time. A simultaneous Deck and popup check
+    // may share a fresh result for the exact player, song and destination.
+    let queued;
+    function enqueue(cache, { id, playerId, trackEpoch, videoId }, current, command) {
+      const key = trackEpoch && JSON.stringify([String(playerId), trackEpoch, videoId, id]);
+      const previous = queued;
+      const job = { key, deck: Boolean(command) };
+      queued = job;
+      pending = pending.then(async result => {
+        if (!current()) return;
+        if (key && previous?.key === key && previous.deck !== job.deck &&
+            !result?.cached && playlistPolicy.observedMembership(result?.status)) return result;
+        if (command && !await command.allowed(true)) return;
+        const fresh = await read(cache, id, videoId, current, command);
+        return current() ? fresh : undefined;
+      }).catch(() => null).finally(() => { if (queued === job) queued = undefined; });
+      return pending;
     }
 
     chrome.runtime.onConnect.addListener(port => {
@@ -88,8 +110,7 @@
         const current = () => issued === latest && version === generation && !busy();
         // Serialize even across panel reopenings. A manual command waits only
         // for the cancelled read to release its tab, never for a full scan.
-        pending = pending.then(async () => {
-          const result = await read(cache, id, videoId, current).catch(() => null);
+        void enqueue(cache, message, current).then(result => {
           // A preempted read has no result. Leave its row eligible for resume.
           if (!current()) return;
           const status = playlistPolicy.observedMembership(result?.status) ? result.status : 'unknown';
@@ -99,6 +120,19 @@
       });
     });
     return {
+      async readDeck(query, execution) {
+        const version = generation;
+        const current = () => version === generation && !busy() && execution.budget.current() < execution.deadline;
+        const result = await enqueue(null, query, current, execution);
+        return current() && playlistPolicy.observedMembership(result?.status) ? result.status : 'unknown';
+      },
+      observe(update) {
+        if (!playlistPolicy.observedMembership(update.status)) return;
+        for (const [port, cache] of panels) {
+          forget(cache, update.id);
+          try { port.postMessage({ update }); } catch { /* closed */ }
+        }
+      },
       pause(request) {
         generation++;
         for (const cache of panels.values()) {
@@ -107,9 +141,9 @@
         }
         return pending;
       },
-      resume(id) {
+      resume(id, receipt) {
         for (const port of panels.keys()) {
-          try { port.postMessage({ resume: true, id }); } catch { /* closed */ }
+          try { port.postMessage({ resume: true, id, ...(receipt && { receipt }) }); } catch { /* closed */ }
         }
       },
     };

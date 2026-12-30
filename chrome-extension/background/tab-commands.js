@@ -270,7 +270,7 @@
       if (decision.error === 'player-changed') return changedDocument();
       if (decision.error) return reportFailure(decision.error);
       if (command.type === 'playlist') {
-        deadline = Math.min(expiresAt, issued + dispatchBudget(command.type, command.playlist?.mode));
+        deadline = Math.min(expiresAt, issued + dispatchBudget(command.type, command.playlist?.mode, command.playlist?.temporaryTab));
         slot.delivering = true;
         // Each channel supplies its own source-checked playlist handler.
         if (!runPlaylist) return false;

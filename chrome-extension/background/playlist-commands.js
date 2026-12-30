@@ -202,8 +202,10 @@
       if (mode === 'toggle') {
         if (!playlistPolicy.validExpectation(command.playlist.expected)) return false;
         request.expected = command.playlist.expected;
-        const toggle = popup => togglePlaylist(player, request, command.playlist, execution, popup);
-        const result = command.source === 'popup' ? await tabs.withPopupList(id, execution, toggle) : await toggle();
+        const toggle = scope => togglePlaylist(player, request, command.playlist, execution, scope);
+        const temporary = command.source === 'popup' || command.playlist.temporaryTab === true;
+        const result = temporary ? await tabs.withPopupList(id, execution, scope =>
+          toggle(scope.temporary || command.source === 'popup' ? scope : undefined)) : await toggle();
         if (!result?.ok) {
           diagnostic.reason = ['player-rejected', 'delivery-uncertain', 'command-timeout'].includes(result?.reason)
             ? result.reason : budget.current() >= deadline ? 'command-timeout' : 'player-changed';
@@ -215,8 +217,12 @@
       if (mode === 'membership') {
         onAccepted();
         if (!(await invoke('prepare'))?.ok) return false;
-        const status = await tabs.displayMembership(id, videoId, budget, deadline);
+        const query = { id, playerId: tab.id, trackEpoch: command.trackEpoch, videoId };
+        const status = command.playlist.temporaryTab === true && previews
+          ? await previews.readDeck(query, execution)
+          : await tabs.displayMembership(id, videoId, budget, deadline);
         if (!await allowed(true) || !(await invoke('verify'))?.ok) return false;
+        if (!active) previews?.observe({ ...query, status });
         diagnostic.playlist = membershipResult(status);
         return true;
       }
@@ -263,17 +269,23 @@
     const previews = chrome.runtime?.onConnect && root.MusicDeckPopupMembership.create({
       chrome, tabs, wait, busy: () => active, publishMembership,
     });
+    function playerIdentity(command) {
+      return { playerId: command.preferredTabId, trackEpoch: command.trackEpoch,
+        videoId: normalizeTrackId(command.playerTrackId || command.playerKey) };
+    }
+    function editUpdate(command, result) {
+      const status = result.status === 'requested' ? 'edit-uncertain' : playlistPolicy.popupMembership(result);
+      return { ...playerIdentity(command), id: command.playlist.id, status };
+    }
     function sharePopupResult(command, result) {
       if (!publishMembership || !result) return;
-      const player = { playerId: command.preferredTabId, trackEpoch: command.trackEpoch,
-        videoId: normalizeTrackId(command.playerTrackId || command.playerKey) };
+      const player = playerIdentity(command);
       if (result.status === 'list') {
         for (const row of result.options) {
           if (row.membership) publishMembership({ ...player, id: row.id, status: row.membership });
         }
       } else if (playlistPolicy.edits(command.playlist.mode)) {
-        const status = result.status === 'requested' ? 'edit-uncertain' : playlistPolicy.popupMembership(result);
-        publishMembership({ ...player, id: command.playlist.id, status });
+        publishMembership(editUpdate(command, result));
       }
     }
     function handler(source) {
@@ -292,9 +304,10 @@
             active = false;
             // Resume even on failure. Only a Deck operation can invalidate
             // an already displayed row independently of the popup's own result.
-            const refresh = source === 'deck' && playlistPolicy.edits(command.playlist?.mode) &&
-              (diagnostic.playlist || execution.stage === 'commit');
-            previews?.resume(refresh ? command.playlist.id : undefined);
+            const edit = source === 'deck' && playlistPolicy.edits(command.playlist?.mode);
+            const update = edit && diagnostic.playlist && editUpdate(command, diagnostic.playlist);
+            const refresh = edit && (execution.stage === 'commit' || playlistPolicy.validMembershipUpdate(update?.status));
+            previews?.resume(refresh ? command.playlist.id : undefined, refresh && update);
           }
         }
       };
@@ -304,7 +317,8 @@
       const status = await tabs.readOpenList(tabId, id, videoId);
       if (!active) return status;
     }
-    return { execute: handler('deck'), executePopup: handler('popup'), temporarySelection: tabs.temporarySelection, readOpenList };
+    return { execute: handler('deck'), executePopup: handler('popup'), temporarySelection: tabs.temporarySelection,
+      readOpenList, observe: previews?.observe };
   }
   root.MusicDeckPlaylistCommands = Object.freeze({ create });
 })(globalThis);

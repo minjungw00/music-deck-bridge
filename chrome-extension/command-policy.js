@@ -125,7 +125,8 @@
   // Limits apply to dispatch on an existing player. Confirmation and cold
   // startup have independent deadlines.
   // Opening the playlist chooser also waits for Music to load the account's lists.
-  function dispatchBudget(type, mode) {
+  function dispatchBudget(type, mode, temporaryTab = false) {
+    if (type === 'playlist' && mode === 'membership' && temporaryTab === true) return 8000;
     if (type === 'playlist') return playlistPolicy.edits(mode) ? 9000 : 4500;
     return isVolumeCommand(type) ? 1000 : 2000;
   }

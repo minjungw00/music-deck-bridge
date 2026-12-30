@@ -3,8 +3,8 @@
   const { playlistPolicy } = root.MusicDeckCommandPolicy;
   const { musicTabs, MUSIC_URL } = root.MusicDeckTabCommands;
 
-  // The Deck can keep a managed list open. A popup owns a missing
-  // destination only for the duration of one explicitly requested check.
+  // A managed Deck tab can stay open. Temporary tabs belong to one
+  // lookup or guarded toggle, until the user takes over.
   function create({ chrome, wait }) {
     async function playlistTabs(id) {
       const tabs = await musicTabs(chrome);
@@ -93,7 +93,7 @@
             if (owner && !untouched(current)) return;
             if (owner) owner.loaded = true;
             if (!await allowed(true) || !valid()) return;
-            return await run({ tabId: tab.id, inactive: !current.active, valid, end });
+            return await run({ tabId: tab.id, inactive: !current.active, temporary: Boolean(owner), valid, end });
           }
           await wait(250);
         }

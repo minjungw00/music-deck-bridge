@@ -5,7 +5,7 @@
 
   // Only the selected player can subscribe to visible Deck destinations.
   // Keep the selection and the list IDs inside the worker.
-  function create(client) {
+  function create(client, notifyPanel) {
     let selected;
     function release(tab) {
       if (selected?.tab === tab) selected = undefined;
@@ -63,7 +63,11 @@
         if (!status || tab.closed || tab.latest.page !== page || selected?.token !== watch.token ||
             selected.trackEpoch !== watch.trackEpoch) return;
         tab.playlistShape = signature;
-        publish({ ...watch, id, status });
+        const update = { playerId: watch.playerId, trackEpoch: watch.trackEpoch, videoId: watch.videoId, id, status };
+        if (matches(update) && selected.tab === watch.tab && selected.pageId === watch.pageId) {
+          notifyPanel?.(update);
+          publish(update);
+        }
       } finally { tab.inspectingList = false; }
     }
     return { select, release, publish, watchedList, inspect };

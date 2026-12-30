@@ -15,7 +15,7 @@ const contentScripts = extensionApi.runtime.getManifest().content_scripts[0].js;
 const lastPlayer = MusicDeckLastPlayer.create({ storage: privateStorage || extensionApi.storage.local,
   scripting: extensionApi.scripting, tabs: extensionApi.tabs, session: extensionApi.storage.session,
   ready: bridgeClient.storageReady });
-const playlistSync = MusicDeckPlaylistSync.create(bridgeClient);
+const playlistSync = MusicDeckPlaylistSync.create(bridgeClient, update => playlistCommands.observe?.(update));
 const playlistCommands = MusicDeckPlaylistCommands.create(extensionApi, playlistSync.publish);
 const tabCommands = MusicDeckTabCommands.create({ chrome: extensionApi, contentScripts, lastPlayer,
   runPlaylist: playlistCommands.execute, blocked: bridgeClient.blocked });
