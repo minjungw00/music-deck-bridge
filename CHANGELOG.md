@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.4.2-dev — Unreleased
+## v1.5.0-dev — Unreleased
 
 - Add a Stream Deck **Add to Playlist** key. Choose one playlist per key or open the YouTube Music chooser. The key skips known matches and requests one save when membership is unknown, so duplicates remain possible. Both components need the development update.
 - Enable **Toggle add and remove** on a preset Add key to add missing songs and remove a single match without confirmation. Each press checks the fully loaded playlist in one existing Music tab. Duplicates and unknown results leave the playlist unchanged. Toggle requires both updated components and is off by default.
