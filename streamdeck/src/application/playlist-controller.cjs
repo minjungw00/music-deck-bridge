@@ -35,8 +35,8 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     const target = editing && selected ? membershipTarget(current(), selected) : undefined;
     const expected = toggle && displayedMembership(item, target);
     const playlist = playlistRequest(mode, selected, item.settings, expected);
-    // A toggle inspects first and can finish without sending an edit.
-    if (editing && !toggle) monitor.invalidate(selected);
+    // A manual chooser has no bound destination or membership receipt.
+    if (editing && !target) monitor.invalidate(selected);
     clearFeedback(item);
     item.playlistFeedbackTarget = target;
     item.playlistBusy = true;
@@ -47,8 +47,10 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
       { action: item, playlist, onPlaylist: result => { status = displayStatus(result); } }) : false;
     item.playlistBusy = false;
     const sameTrack = !editing || target === membershipTarget(current(), selected);
-    if (toggle && sameTrack && commands === current().commands) {
-      monitor.invalidate(selected, ok && status === 'unknown' ? target : undefined);
+    if (target && sameTrack && commands === current().commands) {
+      // The inspection can stop before an edit or find an existing song.
+      const retain = ok && (status === 'unknown' || status === 'exists');
+      monitor.invalidate(selected, retain ? target : undefined);
     }
     if (displayed.get(context) !== item) return;
     if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected) ||

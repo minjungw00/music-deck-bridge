@@ -238,6 +238,25 @@ test('a partial match is displayed across keys but cannot request removal when t
   await h.calls.at(-1).finish('removed');
 });
 
+test('an ordinary Add finding a match cannot upgrade a partial or duplicate observation to a single row', async () => {
+  for (const [status, icon] of [[{ status: 'unknown', partialMatch: true }, 'found'], ['duplicate', 'exists']]) {
+    const h = harness();
+    const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };
+    h.show('add', preset.id, false);
+    h.send('toggle', 'willAppear', { settings: { playlistToggle: true, playlistDestination: preset } });
+    h.paint();
+    await h.calls[0].finish(status);
+    assert.equal(h.paint().toggle, icon);
+    h.send('add', 'keyDown');
+    await h.calls[1].finish('exists');
+    assert.equal(h.paint().toggle, icon);
+    h.send('toggle', 'keyDown');
+    assert.equal(h.calls[2].expected, 'unknown');
+    await h.calls[2].finish('present');
+    assert.equal(h.paint().toggle, 'saved');
+  }
+});
+
 test('a checked Add key still saves, gives temporary feedback and forgets it on a song change', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();

@@ -56,7 +56,11 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   // Only the display keeps the last known result for this song and preset.
   // A toggle always inspects the live list before committing an edit.
   function applyResult(target, { id, browser }, result, source) {
-    const status = playlistPolicy.membershipAfter(result);
+    // An ordinary Add can find a song in just one loaded part of a list.
+    // It cannot resolve a previously observed duplicate or partial match.
+    const previous = records.get(target)?.status;
+    const status = result === 'exists' && (previous === 'duplicate' || previous === 'found')
+      ? previous : playlistPolicy.membershipAfter(result);
     if (status !== 'unknown' || result === 'edit-uncertain') {
       records.set(target, { id, browser, commands: current().commands, status, nextReadAt: now() + REFRESH_MS });
     }
