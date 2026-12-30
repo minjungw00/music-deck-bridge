@@ -73,7 +73,9 @@ The dated sections below describe earlier builds and test conditions. See [Marke
 
 An idle browser still polled per tab until its first browser-level reply. Neither build made legacy HTTP polls in that sample. The unrecognized total still took about six seconds. Lightweight probes continued during that wait. A count alone never established membership. The volume comparison used a simulated clock and counted writes of the track record with embedded artwork. Live changes remained immediate.
 
-The browser counts above repeated on `ce761df`. Static checks, 829 Node tests, 16 Python tests, 229 Chromium suite cases, a separate Chromium large-list case and nine focused Firefox cases passed. Firefox package validation and development checksums passed. The changed runtime files in both extension packages and the plugin bundle matched the tested files. No Windows installation or account was changed.
+The browser counts above repeated on `ce761df`. Static checks, 829 Node tests, 16 Python tests, 229 Chromium suite cases, a separate Chromium large-list case and nine focused Firefox cases passed. Firefox package validation and development checksums passed. The changed runtime files in both extension packages and the plugin bundle matched the tested files. These tests ran without changing the Windows installation or account.
+
+**December 31, Windows installation.** A later update backed up all 308 package files from the `5bc7e30` plugin and `d250b30` extensions. All 309 installed files matched `ce761df` after restart. Developer mode was off, so Stream Deck rejected a plugin-only restart. Restarting the host normally produced a new plugin listener. Chrome, Edge and temporary Firefox each opened a new local connection after invoking Reload on Music Deck Bridge. Edge showed the extension enabled. Its accessibility tree contained an empty load-error dialog with no visible content. No playback, playlist edits or physical inputs were tested during installation.
 
 ### Contact deadline during command recovery
 
