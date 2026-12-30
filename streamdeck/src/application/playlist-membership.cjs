@@ -59,8 +59,8 @@ function membershipTarget(runtime, preset) {
 }
 
 function displayedMembership(item, target) {
-  return target && item.playlistStatusTarget === target && playlistPolicy.definiteMembership(item.playlistStatus)
-    ? item.playlistStatus : 'unknown';
+  return target && item.playlistStatusTarget === target
+    ? playlistPolicy.toggleExpectation(item.playlistStatus) : 'unknown';
 }
 
 function displayStatus(result) {

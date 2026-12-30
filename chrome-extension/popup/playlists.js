@@ -25,6 +25,12 @@
   function createChecks({ runtime, rows, entries, player, membership, invalidateRow, phase, receive }) {
     let port, timer, checking, sequence = 0;
 
+    function unavailable(row) {
+      checking = undefined;
+      row.checked = true;
+      membership(row, 'unknown');
+    }
+
     function stop() {
       if (timer) clearTimeout(timer);
       timer = undefined;
@@ -39,12 +45,7 @@
       channel.onDisconnect.addListener(() => {
         if (channel === port) {
           port = undefined;
-          if (checking) {
-            const { row } = checking;
-            checking = undefined;
-            row.checked = true;
-            membership(row, 'unknown');
-          }
+          if (checking) unavailable(checking.row);
         }
       });
       channel.onMessage.addListener(({ seq, status, resume, id, update, receipt }) => {
@@ -85,11 +86,7 @@
       const row = visible.find(item => !item.checked);
       if (!row) return;
       listen();
-      if (!port) {
-        row.checked = true;
-        membership(row, 'unknown');
-        return;
-      }
+      if (!port) return unavailable(row);
       try {
         phase(row, 'checking');
         checking = { row, seq: ++sequence };
@@ -97,9 +94,7 @@
           playerId: target.id, trackEpoch: target.trackEpoch,
           ...(row.before && { before: row.before, attempt: row.retry }) });
       } catch {
-        checking = undefined;
-        row.checked = true;
-        membership(row, 'unknown');
+        unavailable(row);
       }
     }
 
@@ -132,7 +127,7 @@
       invalidateRow(row, receipt) {
         if (confirmation === row) cancel(row, false);
         if (resultId === row.id) notify();
-        const previous = row.action.dataset.state;
+        const previous = row.status;
         resetRow(row);
         if (!sameSong(target, receipt)) return;
         if (receipt.status === 'edit-uncertain') recheck(row, receipt.before);
@@ -285,16 +280,14 @@
       row.retry = 0;
       row.before = undefined;
       phase(row, '');
-      const known = playlistPolicy.definiteMembership(status);
-      const partial = status === 'found' || status === 'duplicate';
+      row.status = playlistPolicy.observedMembership(status) ? status : 'unknown';
+      const partial = row.status === 'found' || row.status === 'duplicate';
       // A partial or duplicate match must never become permission to add
       // just because a later read lost the destination tab.
-      if (known) row.matched = status === 'present';
-      if (partial) row.matched = true;
-      row.state = known ? status : 'unknown';
-      row.action.dataset.state = partial ? status : row.state;
+      if (row.status !== 'unknown') row.matched = row.status !== 'absent';
+      row.action.dataset.state = row.status;
       const key = { present: 'playlistConfirm', absent: 'playlistAdd', duplicate: 'playlistDuplicate',
-        found: 'playlistPresent' }[status] || 'playlistCheck';
+        found: 'playlistPresent' }[row.status] || 'playlistCheck';
       label(row.action, row.name + ' · ' + t(key) + (partial ? ' · ' + t('playlistCheck') : ''));
       if (!row.checked && !partial && runtime.connect) phase(row, 'waiting');
     }
@@ -302,7 +295,7 @@
       // A native click fires on release. A check that becomes Add while the
       // button is held must never inherit permission to save the song.
       let pressed;
-      const begin = () => { pressed = { revision, state: row.action.dataset.state }; };
+      const begin = () => { pressed = { revision, status: row.status }; };
       row.action.addEventListener('pointerdown', event => {
         if (event.button === 0) begin();
       });
@@ -315,9 +308,9 @@
       row.action.addEventListener('click', () => {
         const start = pressed;
         pressed = undefined;
-        if (start && (start.revision !== revision || start.state !== row.action.dataset.state)) return;
+        if (start && (start.revision !== revision || start.status !== row.status)) return;
         if (row.retry) return notify('playlistRequested', row);
-        if (row.state === 'present') confirm(row, 'toggle');
+        if (row.status === 'present') confirm(row, 'toggle');
         else void run('toggle', row);
       });
     }
@@ -365,14 +358,14 @@
         return;
       }
       row.checked = true;
-      if (mode === 'toggle' && status === 'unknown' && row.state === 'unknown' && !result.partialMatch && !row.matched) {
+      if (mode === 'toggle' && status === 'unknown' && row.status === 'unknown' && !result.partialMatch && !row.matched) {
         // A question mark never writes. A separate explicit press can
         // request one ordinary Add even if the destination is not open.
         confirm(row, 'save');
         return;
       }
-      const before = playlistPolicy.beforeEdit({ mode, expected: row.state });
-      membership(row, playlistPolicy.popupMembership(result, row.action.dataset.state));
+      const before = playlistPolicy.beforeEdit({ mode, expected: row.status });
+      membership(row, playlistPolicy.popupMembership(result, row.status));
       if (status === 'requested' && runtime.connect) recheck(row, before);
       const message = { saved: 'playlistSaved', exists: 'playlistPresent', removed: 'playlistRemoved',
         present: 'playlistPresent', absent: 'playlistAbsent', requested: 'playlistRequested',
@@ -392,7 +385,7 @@
       notify('playlistWorking');
       try {
         const result = await runtime.sendMessage({ type: 'popup-playlist', mode, id: row?.id,
-          ...(mode === 'toggle' && { expected: row.state }),
+          ...(mode === 'toggle' && { expected: playlistPolicy.toggleExpectation(row.status) }),
           playerId: target.id, trackKey: target.key, trackEpoch: target.trackEpoch, playerTrackId: target.playerTrackId });
         if (issued !== revision) return;
         rows.inert = false;

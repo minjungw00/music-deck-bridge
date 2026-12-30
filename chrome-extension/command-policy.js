@@ -112,6 +112,8 @@
   }
   const playlistPolicy = Object.freeze({
     definiteMembership, observedMembership, beforeEdit, membershipAfter,
+    // Only a definite observation can give a toggle an edit direction.
+    toggleExpectation: status => definiteMembership(status) ? status : 'unknown',
     // Index by completed reads. The wire format numbers attempts from one.
     // These delays apply only to reads after an unconfirmed edit.
     rechecks: Object.freeze([2000, 5000].map((delay, index) => Object.freeze({ attempt: index + 1, delay }))),
