@@ -145,6 +145,17 @@ test('only eight complete playlist indexes are retained per panel', async t => {
   assert.equal(h.reads(), 10);
 });
 
+test('an incomplete temporary list explains a Deck miss without reporting absence', async t => {
+  const h = harness(t);
+  const issues = [];
+  h.state.result = { status: 'unknown', partial: true, modelTracks: 1, trackRows: 1 };
+  const status = await h.worker.readDeck({ id: 'PL_list', videoId: 'aaaaaaaaaaa', playerId: 1, trackEpoch: 'song' },
+    { budget: { current: h.elapsed }, deadline: 8000, allowed: async () => true, reportIssue: value => issues.push(value) });
+  assert.equal(status, 'unknown');
+  assert.deepEqual(issues, ['incomplete']);
+  assert.deepEqual(h.updates, []);
+});
+
 test('Deck checks can join a fresh popup read but cannot inherit the closed-list cache', async t => {
   const h = harness(t);
   const check = h.panel();

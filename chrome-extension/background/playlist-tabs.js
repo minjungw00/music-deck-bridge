@@ -19,10 +19,12 @@
     const loaded = tab => !tab.discarded && !tab.frozen && tab.status === 'complete';
 
     // A read or toggle needs one existing, unambiguous playlist document.
-    async function playlistTab(id) {
+    async function playlistTab(id, reportIssue) {
       const matches = await playlistTabs(id);
       const tab = matches?.length === 1 && matches[0];
-      return tab && loaded(tab) ? tab.id : null;
+      if (tab && loaded(tab)) return tab.id;
+      if (matches) reportIssue?.(!matches.length ? 'closed' : matches.length > 1 ? 'multiple' : 'incomplete');
+      return null;
     }
 
     // Forget ownership when the user takes over, navigates or closes it.
@@ -56,10 +58,13 @@
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
 
-    async function withPopupList(id, { allowed, budget, deadline, cached }, run) {
+    async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue }, run) {
       const matches = await playlistTabs(id);
       if (!matches) return;
-      if (matches.length > 1) return { ok: true, status: 'unknown' };
+      if (matches.length > 1) {
+        reportIssue?.('multiple');
+        return { ok: true, status: 'unknown' };
+      }
       let [tab] = matches;
       const url = MUSIC_URL + 'playlist?list=' + id;
       let owner;
@@ -97,7 +102,10 @@
           }
           await wait(250);
         }
-        if (valid() && await allowed(true)) return { ok: true, status: 'unknown' };
+        if (valid() && await allowed(true)) {
+          reportIssue?.('incomplete');
+          return { ok: true, status: 'unknown' };
+        }
       } finally {
         // Losing a tab during cleanup must not change an edit receipt.
         const current = owned() && await chrome.tabs.get(tab.id).catch(() => null);
@@ -128,7 +136,7 @@
         for (let attempt = 0; attempt < 6; attempt++) {
           await wait(650);
           if (!owned()) return;
-          const status = await Promise.race([readMembership(id, videoId, owner), wait(1100)]);
+          const status = await Promise.race([readMembership(id, videoId, { refreshing: owner }), wait(1100)]);
           if (!status) return;
           if (status === 'unknown') continue;
           if (status !== before || retried || !await reload(true)) return;
@@ -142,21 +150,24 @@
     let membershipRevision;
     // Avoid caching an unknown key for 30 seconds just because its first
     // automatic check coincided with our own reload. Only reads wait here.
-    async function displayMembership(id, videoId, budget, deadline) {
+    async function displayMembership(id, videoId, budget, deadline, reportIssue) {
       const url = MUSIC_URL + 'playlist?list=' + id;
       const end = Math.min(deadline - 1000, budget.current() + 2400);
       while ([...managedLists.values()].some(owner => owner.url === url && owner.refreshing === videoId)) {
-        if (budget.current() >= end) return 'unknown';
+        if (budget.current() >= end) {
+          reportIssue?.('incomplete');
+          return 'unknown';
+        }
         await wait(120);
       }
-      return readMembership(id, videoId);
+      return readMembership(id, videoId, { reportIssue });
     }
 
-    async function readMembership(id, videoId, refreshing, expectedTabId) {
+    async function readMembership(id, videoId, { refreshing, expectedTabId, reportIssue }) {
       // The popup already reads and publishes its own temporary list.
       // A user taking over the tab releases it for normal observation.
       if (expectedTabId != null && managedLists.get(expectedTabId)?.popup) return;
-      const tabId = await playlistTab(id);
+      const tabId = await playlistTab(id, reportIssue);
       if (tabId == null || (expectedTabId != null && tabId !== expectedTabId)) return 'unknown';
       const owner = managedLists.get(tabId);
       if (refreshing ? owner !== refreshing : owner?.refreshing === videoId) return 'unknown';
@@ -165,7 +176,8 @@
         target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
         args: [{ type: 'playlist-membership', id, videoId, revision }],
       });
-      if (await playlistTab(id) !== tabId || revision !== membershipRevision) return 'unknown';
+      if (await playlistTab(id, reportIssue) !== tabId || revision !== membershipRevision) return 'unknown';
+      if (read?.result === 'unknown') reportIssue?.('incomplete');
       return playlistPolicy.observedMembership(read?.result) ? read.result : 'unknown';
     }
 
@@ -326,7 +338,7 @@
 
     return {
       playlistTab, playlistPage, openMissingList, refreshManagedList, displayMembership, withPopupList,
-      readOpenList: (tabId, id, videoId) => readMembership(id, videoId, undefined, tabId),
+      readOpenList: (tabId, id, videoId) => readMembership(id, videoId, { expectedTabId: tabId }),
       isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),
       invalidateMembership() { membershipRevision = undefined; },
       waitForWindow, watchSelection, revealMenu, restoreSelection, temporarySelection,

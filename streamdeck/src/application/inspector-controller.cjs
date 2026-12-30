@@ -1,5 +1,5 @@
 'use strict';
-const { automatic, membershipTarget } = require('./playlist-membership.cjs');
+const { automatic, membershipContext } = require('./playlist-membership.cjs');
 const protocol = require('../../../chrome-extension/protocol.js');
 const { PLUGIN_ID, VOLUME_ACTION_NAMES, actionName } = require('../domain/actions.cjs');
 const { playlistModes } = require('../domain/playlists.cjs');
@@ -57,13 +57,14 @@ function createInspectorController({ displayed, current, monitor, browsers, port
   async function checkMembership(context, item) {
     const { commands } = current();
     const { id, browser } = item.settings.playlistDestination;
-    const target = membershipTarget(current(), item.settings.playlistDestination);
-    const check = { target, commands, result: { id, browser, status: 'checking' }, until: now() + 7000 };
+    const { target, issue } = membershipContext(current(), item.settings.playlistDestination);
+    const check = { target, issue, commands, result: { id, browser, status: 'checking' }, until: now() + 11000 };
     item.membership = check;
-    const status = target && await monitor.read(target, item.settings.playlistDestination,
-      automatic(item) && item.settings.playlistBackgroundCheck === true);
+    const blocked = commands.siteAccessRequired ? 'access' : issue;
+    const result = blocked ? { status: 'unknown', issue: blocked } :
+      await monitor.read(target, item.settings.playlistDestination, automatic(item) && item.settings.playlistBackgroundCheck === true);
     if (displayed.get(context) !== item || item.membership !== check) return;
-    check.result.status = status || 'unknown';
+    Object.assign(check.result, result);
     check.until = now() + 5000;
     handleConnectionRequest(context, {});
   }
@@ -76,8 +77,10 @@ function createInspectorController({ displayed, current, monitor, browsers, port
     const access = session.access;
     const failure = browsers?.recentDeckFailure;
     const check = item?.membership;
-    if (check && (check.commands !== commands || now() >= check.until ||
-        check.target !== membershipTarget(current(), item.settings.playlistDestination))) delete item.membership;
+    if (check) {
+      const { target, issue } = membershipContext(current(), item.settings.playlistDestination);
+      if (check.commands !== commands || now() >= check.until || check.target !== target || check.issue !== issue) delete item.membership;
+    }
     const { playerStale, playerIdle } = playerFreshness(chosen?.[1], commands.canRefreshPlayer, now());
     output.send({ event: 'sendToPropertyInspector', context,
       payload: { type: 'connection', paired: session.paired,

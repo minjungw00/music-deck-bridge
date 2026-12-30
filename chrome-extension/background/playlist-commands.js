@@ -280,12 +280,15 @@
         onAccepted();
         if (!(await invoke('prepare'))?.ok) return false;
         const query = { id, playerId: tab.id, trackEpoch: command.trackEpoch, videoId };
+        let issue;
+        const reportIssue = cause => { issue = cause; };
         const status = command.playlist.temporaryTab === true && previews
-          ? await previews.readDeck(query, execution)
-          : await tabs.displayMembership(id, videoId, budget, deadline);
+          ? await previews.readDeck(query, { ...execution, reportIssue })
+          : await tabs.displayMembership(id, videoId, budget, deadline, reportIssue);
         if (!await allowed(true) || !(await invoke('verify'))?.ok) return false;
         if (!active) previews?.observe({ ...query, status });
         diagnostic.playlist = membershipResult(status);
+        if (status === 'unknown' && issue) diagnostic.playlist.issue = issue;
         return true;
       }
       if (mode === 'play' || mode === 'remove') onAccepted();

@@ -172,6 +172,34 @@ test('closing a popup lookup tab does not erase the last observation on later po
   assert.deepEqual(h.paint(), { auto: 'requested', toggle: 'requested' });
 });
 
+test('manual checks explain blocked reads, share in-flight issues and never use diagnostics as membership', async () => {
+  const h = harness();
+  h.show('a', 'PL_one');
+  const check = () => h.send('a', 'sendToPlugin', { type: 'playlist-check', id: 'PL_one', browser: 'chrome' });
+  h.state.displayOnly = true;
+  check();
+  assert.equal(h.reply().playlistMembership.issue, 'track');
+  h.state.displayOnly = false;
+  h.session.access.browser = 'edge';
+  check();
+  assert.equal(h.reply().playlistMembership.issue, 'browser');
+  h.session.access.browser = 'chrome';
+  h.session.extensionOnline = () => false;
+  check();
+  assert.equal(h.reply().playlistMembership.issue, 'connection');
+  assert.equal(h.calls.length, 0);
+  h.session.extensionOnline = () => true;
+  h.paint();
+  check();
+  assert.equal(h.calls.length, 1);
+  await h.calls[0].finish({ status: 'unknown', issue: 'closed' });
+  assert.equal(h.reply().playlistMembership.issue, 'closed');
+  assert.equal(h.paint().a, 'requested');
+  check();
+  await h.calls[1].finish({ status: 'unknown', issue: 'present' });
+  assert.deepEqual(h.reply().playlistMembership, { id: 'PL_one', browser: 'chrome', status: 'unknown' });
+});
+
 test('manual checks report an inconclusive read while the icon retains the last matching result', async () => {
   const h = harness();
   h.show('auto', 'PL_one');

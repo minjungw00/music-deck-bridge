@@ -35,10 +35,10 @@ test('reading a playlist in an inactive tab preserves the Deck target and distin
     const index = next++;
     return until(() => worker.evaluate(i => acknowledgments[i], index), 'command receipt');
   };
-  const check = async status => {
+  const check = async (status, issue) => {
     await event('sendToPlugin', { type: 'playlist-check', ...preset });
     const result = await ack();
-    assert.deepEqual(result.playlist, { status }, JSON.stringify(result));
+    assert.deepEqual(result.playlist, { status, ...(issue && { issue }) }, JSON.stringify(result));
   };
   await list.evaluate(() => {
     document.body.insertAdjacentHTML('beforeend', `
@@ -63,7 +63,7 @@ test('reading a playlist in an inactive tab preserves the Deck target and distin
     [[other, other, videoId], 'present'], [[videoId, other, videoId], 'duplicate'],
   ]) {
     await list.evaluate(ids => populate(ids), ids);
-    await check(expected);
+    await check(expected, expected === 'unknown' ? 'incomplete' : undefined);
   }
   assert.equal(await worker.evaluate(async id => (await chrome.tabs.get(id)).active, tabId), false);
   const after = await selected();
@@ -77,7 +77,7 @@ test('reading a playlist in an inactive tab preserves the Deck target and distin
   await worker.evaluate(url => chrome.tabs.create({ url, active: false }), url);
   const copy = await another;
   await copy.waitForURL(url);
-  await check('unknown');
+  await check('unknown', 'multiple');
   await copy.close();
   await check('duplicate');
   const auto = playlistAutoCheck => event('didReceiveSettings', {
@@ -105,7 +105,7 @@ test('reading a playlist in an inactive tab preserves the Deck target and distin
   assert.equal(await worker.evaluate(async id => (await chrome.tabs.get(id)).active, tabId), false);
   await list.close();
   await until(async () => (await selected())?.id === original.id, 'original player restored');
-  await check('unknown');
+  await check('unknown', 'closed');
   assert.equal(browser.pages().some(page => page.url() === url), false);
 });
 

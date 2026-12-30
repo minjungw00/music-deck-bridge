@@ -40,15 +40,22 @@ function automatic(item) {
 }
 
 // A result belongs to an uninterrupted song in one document and pairing.
-function membershipTarget({ session, players }, preset) {
-  if (!preset || !session?.paired || !session.extensionOnline()) return;
+function membershipContext({ session, players }, preset) {
+  if (!preset || !session?.paired) return { issue: 'unpaired' };
   const access = session.access;
+  if (preset.browser !== access.browser) return { issue: 'browser' };
+  if (access.blocked || !session.extensionOnline()) return { issue: 'connection' };
   const [tab, state] = players.selected() || [];
-  const video = state && restorableTrackId(state);
-  if (preset.browser !== access.browser || access.blocked || !state?.pageId || !state.trackEpoch ||
-      !video || !state.title || players.playlistConflict?.(tab, state)) return;
-  return JSON.stringify([access.generation, access.contactEpoch, preset.browser, preset.id,
-    tab, state.pageId, state.trackEpoch, video]);
+  if (!state) return { issue: 'player' };
+  if (players.playlistConflict?.(tab, state)) return { issue: 'conflict' };
+  const video = restorableTrackId(state);
+  if (!state.pageId || !state.trackEpoch || !video || !state.title) return { issue: 'track' };
+  return { target: JSON.stringify([access.generation, access.contactEpoch, preset.browser, preset.id,
+    tab, state.pageId, state.trackEpoch, video]) };
+}
+
+function membershipTarget(runtime, preset) {
+  return membershipContext(runtime, preset).target;
 }
 
 function displayedMembership(item, target) {
@@ -141,10 +148,14 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const { commands } = current();
     const record = records.get(target);
     if (record?.pending) return record.pending;
-    let status;
+    if (commands.playlistBusy) return { status: 'unknown', issue: 'busy' };
+    let status, issue;
     const pending = commands.request('playlist', 0, {
       playlist: { mode: 'membership', id, browser, ...(temporaryTab && { temporaryTab: true }) },
-      onPlaylist: result => { status = displayStatus(result); },
+      onPlaylist: result => {
+        status = displayStatus(result);
+        if (status === 'unknown' && ['closed', 'multiple', 'incomplete'].includes(result.issue)) issue = result.issue;
+      },
     }).then(ok => {
       // A fresh tab can still show the state from before the click.
       const stale = record?.status === 'pending' && status === record.before;
@@ -157,7 +168,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         finishRead(record, result, now());
         onChange();
       }
-      return result;
+      return { status: result, ...(ok && issue && { issue }) };
     });
     if (record) record.pending = pending;
     return pending;
@@ -229,4 +240,4 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   return { refresh, invalidate, applyResult, read, destinations, observe, release };
 }
 
-module.exports = { createPlaylistMonitor, membershipTarget, displayedMembership, displayStatus, automatic, clearFeedback };
+module.exports = { createPlaylistMonitor, membershipContext, membershipTarget, displayedMembership, displayStatus, automatic, clearFeedback };

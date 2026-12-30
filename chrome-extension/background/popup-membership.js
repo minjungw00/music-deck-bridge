@@ -44,7 +44,7 @@
         if (cache) forget(cache, id);
         let progress;
         while (current() && valid() && clock() < end) {
-          if (await tabs.playlistTab(id) !== tabId || !current()) return;
+          if (await tabs.playlistTab(id, execution.reportIssue) !== tabId || !current()) return;
           if (tabs.isRefreshing(tabId)) { await wait(250); continue; }
           const [frame] = await chrome.scripting.executeScript({
             target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
@@ -64,12 +64,14 @@
             }
           }
           if (result?.partial || (result && result.status !== 'unknown')) {
-            if (await tabs.playlistTab(id) !== tabId || !valid() || !current()) return;
+            if (await tabs.playlistTab(id, execution.reportIssue) !== tabId || !valid() || !current()) return;
+            if (result.status === 'unknown') execution.reportIssue?.('incomplete');
             if (cache && !result.partial) remember(cache, id, result.tracks);
             return { status: result.status };
           }
           await wait(250);
         }
+        if (current() && valid()) execution.reportIssue?.('incomplete');
       });
     }
 

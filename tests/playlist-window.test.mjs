@@ -39,14 +39,17 @@ function popupCheck({ existing = 0, loading = false, duringWait } = {}) {
   };
   const tabs = context.MusicDeckPlaylistTabs.create({ chrome, wait });
   const execution = { allowed: async () => allowed, budget: { current: () => time }, deadline: 9000 };
-  const check = (run = () => events.push('run')) => tabs.withPopupList('PL_one', execution, run);
-  return { check, events, tabs, listeners };
+  const issues = [];
+  const check = (run = () => events.push('run')) => tabs.withPopupList('PL_one',
+    { ...execution, reportIssue: issue => issues.push(issue) }, run);
+  return { check, events, tabs, listeners, issues };
 }
 
 test('popup leaves existing playlists alone, including ambiguous destinations', async () => {
   for (const existing of [1, 2]) {
-    const { check, events } = popupCheck({ existing });
+    const { check, events, issues } = popupCheck({ existing });
     const result = await check();
+    assert.deepEqual(issues, existing === 1 ? [] : ['multiple']);
     assert.deepEqual(events, existing === 1 ? ['run'] : []);
     if (existing > 1) assert.equal(result.status, 'unknown');
   }
