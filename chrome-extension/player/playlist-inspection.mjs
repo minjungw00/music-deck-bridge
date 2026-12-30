@@ -383,7 +383,11 @@ export function popupMembership({ id, videoId }) {
     const pending = window[unsettled];
     if (pending?.id !== id || !pending.songs.size) snapshot = tracks;
   });
-  return { status: result?.partialStatus ?? status, tracks: snapshot, partial: result?.coverage === 'partial' };
+  if (result?.coverage === 'partial') {
+    return { status: result.partialStatus ?? 'unknown', partial: true,
+      trackRows: result.trackRows, modelTracks: result.modelTracks };
+  }
+  return { status, tracks: snapshot };
 }
 
 export function inspectMembership({ id, videoId, revision }) {

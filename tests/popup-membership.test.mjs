@@ -15,7 +15,7 @@ function harness(t) {
     scripting: { executeScript: async ({ args: [request] }) => {
       assert.equal(request.type, 'popup-membership');
       reads++;
-      return [{ result: state.result }];
+      return [{ result: typeof state.result === 'function' ? state.result(now) : state.result }];
     } },
   };
   const tabs = {
@@ -46,7 +46,7 @@ function harness(t) {
       return response.status;
     };
   }
-  return { panel, worker, state, reads: () => reads, advance(ms) { now += ms; } };
+  return { panel, worker, state, reads: () => reads, elapsed: () => now, advance(ms) { now += ms; } };
 }
 
 test('popup membership cache expires, counts duplicates and defers to open tabs and edits', async t => {
@@ -73,14 +73,43 @@ test('popup membership cache expires, counts duplicates and defers to open tabs 
 test('popup membership never reuses partial evidence or shares snapshots between panels', async t => {
   const h = harness(t);
   const check = h.panel();
-  h.state.result = { status: 'found', partial: true };
+  h.state.result = { status: 'found', partial: true, trackRows: 1, modelTracks: 1 };
   assert.equal(await check(), 'found');
+  assert.equal(h.elapsed(), 1000);
+  const reads = h.reads();
   h.state.result = { status: 'present', tracks: ['bbbbbbbbbbb'] };
   assert.equal(await check('bbbbbbbbbbb'), 'present');
   assert.equal(await h.panel()('bbbbbbbbbbb'), 'present');
-  assert.equal(h.reads(), 3);
+  assert.equal(h.reads(), reads + 2);
   assert.equal(h.panel({ url: 'https://music.youtube.com/' }), undefined);
   assert.equal(h.panel({ url: 'chrome-extension://test/popup.html', tab: { id: 2 } }), undefined);
+});
+
+test('popup waits through multiple batches and caches only the aligned result', async t => {
+  const h = harness(t);
+  const check = h.panel();
+  h.state.result = ms => {
+    if (ms < 750) return { status: 'unknown', partial: true, modelTracks: 0, trackRows: 0 };
+    if (ms < 1500) return { status: 'unknown', partial: true, modelTracks: 2, trackRows: 0 };
+    if (ms < 2250) return { status: 'found', partial: true, modelTracks: 2, trackRows: 1 };
+    return { status: 'present', tracks: ['aaaaaaaaaaa', 'bbbbbbbbbbb'] };
+  };
+  assert.equal(await check(), 'present');
+  const reads = h.reads();
+  assert.equal(await check('bbbbbbbbbbb'), 'present');
+  assert.equal(h.reads(), reads);
+});
+
+test('a partial list cannot imply absence, extend the deadline or delay a proven duplicate', async t => {
+  const h = harness(t);
+  const check = h.panel();
+  h.state.result = ms => ({ status: 'unknown', partial: true, modelTracks: 100, trackRows: ms / 250 });
+  assert.equal(await check(), 'unknown');
+  assert.ok(h.elapsed() > 1000 && h.elapsed() <= 6000);
+  const reads = h.reads();
+  h.state.result = { status: 'duplicate', partial: true, modelTracks: 100, trackRows: 2 };
+  assert.equal(await check(), 'duplicate');
+  assert.equal(h.reads(), reads + 1);
 });
 
 test('only eight complete playlist indexes are retained per panel', async t => {

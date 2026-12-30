@@ -1094,6 +1094,23 @@ for (const input of ['pointer', 'space']) {
   });
 }
 
+test('popup rechecks a partially rendered playlist after its remaining rows arrive', async t => {
+  const { browser, origin, page, list, worker } = await ordinaryPlaylistKeys(t);
+  await list.evaluate(() => { total.textContent = '1 song'; });
+  await page.bringToFront();
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "unknown"'), 'partial list');
+    await page.waitForTimeout(450);
+    await list.evaluate(() => showSong(true));
+    await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'complete list');
+    assert.deepEqual(await page.evaluate(() => presses), []);
+    assert.deepEqual(await list.evaluate(() => operations), []);
+  } finally { await close(); }
+});
+
 test('toolbar playlists survive the chooser closing before Music unlocks the player', async t => {
   const { browser, origin, worker, watch } = await createRuntime(t);
   const page = await browser.newPage();

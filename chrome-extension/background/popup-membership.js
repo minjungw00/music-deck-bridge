@@ -3,6 +3,7 @@
   const { normalizeTrackId, normalizePlaylistId } = root.MusicDeckTrackIdentity;
   const lifetime = 5 * 60 * 1000;
   const maxLists = 8;
+  const partialGrace = 1000;
 
   // One panel owns one in-memory index. Only status codes go to the popup.
   // Open tabs always take precedence over a snapshot of a closed list.
@@ -37,6 +38,7 @@
       const execution = { allowed: current, budget: { current: now }, deadline: now() + 8000, cached };
       return tabs.withPopupList(id, execution, async ({ tabId, valid, end }) => {
         forget(cache, id);
+        let progress;
         while (current() && valid() && now() < end) {
           if (await tabs.playlistTab(id) !== tabId || !current()) return;
           if (tabs.isRefreshing(tabId)) { await wait(250); continue; }
@@ -45,6 +47,18 @@
             args: [{ type: 'popup-membership', id, videoId }],
           });
           const result = frame?.result;
+          // Music can publish the total before the rows. Allow a short
+          // pause between batches, bounded by the original tab deadline.
+          if (result?.partial && result.status !== 'duplicate') {
+            const time = now();
+            if (!progress || result.trackRows > progress.rows || result.modelTracks > progress.model) {
+              progress = { rows: result.trackRows, model: result.modelTracks, until: time + partialGrace };
+            }
+            if (time < progress.until && time + 250 < end) {
+              await wait(250);
+              continue;
+            }
+          }
           if (result?.partial || (result && result.status !== 'unknown')) {
             if (await tabs.playlistTab(id) !== tabId || !valid() || !current()) return;
             if (!result.partial) remember(cache, id, result.tracks);
