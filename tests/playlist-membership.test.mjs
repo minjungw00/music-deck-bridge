@@ -15,10 +15,10 @@ function harness() {
     get playlistBusy() { return calls.some(call => !call.done); },
     request(type, amount, { playlist, onPlaylist }) {
       assert.equal(type, 'playlist');
-      return new Promise(resolve => calls.push({ ...playlist, async finish(status) {
+      return new Promise(resolve => calls.push({ ...playlist, async finish(status, ok = true) {
         this.done = true;
-        onPlaylist(typeof status === 'string' ? { status } : status);
-        resolve(true);
+        if (ok) onPlaylist(typeof status === 'string' ? { status } : status);
+        resolve(ok);
         await Promise.resolve();
       } }));
     },
@@ -84,7 +84,7 @@ test('only the last disappearing key retires a shared observation before the nex
   assert.equal(h.paint().a, 'key');
 });
 
-test('only opted-in visible Add presets read, serially and once per destination until expiry', async () => {
+test('only opted-in visible Add presets read, serially and once per destination per interval', async () => {
   const h = harness();
   h.show('a', 'PL_one', false);
   h.show('b', null);
@@ -109,10 +109,56 @@ test('only opted-in visible Add presets read, serially and once per destination 
   assert.equal(h.paint().a, 'key');
   assert.equal(h.calls[2].id, 'PL_two');
   await h.calls[2].finish('unknown');
-  assert.equal(h.paint().d, 'requested');
+  assert.equal(h.paint().d, 'key');
   h.advance(2000);
   h.paint();
   assert.equal(h.calls.length, 3);
+});
+
+test('closing a popup lookup tab does not erase the last observation on later polls', async () => {
+  const h = harness();
+  h.show('auto', 'PL_one');
+  h.send('toggle', 'willAppear', { settings: { playlistToggle: true,
+    playlistDestination: { id: 'PL_one', browser: 'chrome', name: 'One' } } });
+  h.paint();
+  await h.calls[0].finish('unknown');
+  assert.deepEqual(h.paint(), { auto: 'requested', toggle: 'requested' });
+  assert.equal(h.controller.observeMembership({ clientId: '1', pageId: 'doc', trackEpoch: 'first',
+    videoId: 'aaaaaaaaaaa', id: 'PL_one', status: 'present' }), true);
+  for (const ok of [true, false, true]) {
+    h.advance(30000);
+    const index = h.calls.length;
+    assert.equal(h.paint().auto, 'saved');
+    assert.equal(h.calls[index].mode, 'membership');
+    await h.calls[index].finish('unknown', ok);
+    assert.deepEqual(h.paint(), { auto: 'saved', toggle: 'saved' });
+    assert.equal(h.calls.length, index + 1);
+  }
+  // A live membership mismatch refreshes both keys without reversing the edit.
+  h.send('toggle', 'keyDown');
+  assert.equal(h.calls.at(-1).expected, 'present');
+  await h.calls.at(-1).finish('absent');
+  assert.deepEqual(h.paint(), { auto: 'key', toggle: 'key' });
+  h.state.trackEpoch = 'second';
+  h.paint();
+  await h.calls.at(-1).finish('unknown');
+  assert.deepEqual(h.paint(), { auto: 'requested', toggle: 'requested' });
+});
+
+test('manual checks report an inconclusive read while the icon retains the last matching result', async () => {
+  const h = harness();
+  h.show('auto', 'PL_one');
+  h.paint();
+  await h.calls[0].finish('duplicate');
+  assert.equal(h.paint().auto, 'exists');
+  h.send('auto', 'sendToPlugin', { type: 'playlist-check', id: 'PL_one', browser: 'chrome' });
+  await h.calls[1].finish('unknown');
+  assert.equal(h.reply().playlistMembership.status, 'unknown');
+  assert.equal(h.paint().auto, 'exists');
+  h.advance(30000);
+  h.paint();
+  await h.calls[2].finish('absent');
+  assert.equal(h.paint().auto, 'key');
 });
 
 test('discard old song and connection results and join manual checks for the same destination', async () => {
@@ -231,7 +277,7 @@ test('ordinary edits synchronize sibling keys only for the same list and live so
   assert.equal(h.paint().toggle, 'working');
 });
 
-test('confirmed toggle icons survive transient feedback for one interval, without authorizing another edit', async t => {
+test('confirmed toggle icons survive inconclusive polls but an unconfirmed edit invalidates them', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();
   const preset = { id: 'PL_one', browser: 'chrome', name: 'One' };
@@ -251,7 +297,7 @@ test('confirmed toggle icons survive transient feedback for one interval, withou
   h.paint();
   assert.equal(h.calls.at(-1).mode, 'membership');
   await h.calls.at(-1).finish('unknown');
-  assert.equal(h.paint().a, 'requested');
+  assert.equal(h.paint().a, 'saved');
   h.send('a', 'keyDown');
   await h.calls.at(-1).finish('requested');
   t.mock.timers.tick(2000);

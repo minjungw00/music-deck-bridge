@@ -50,12 +50,12 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     }
   }
 
-  // The open playlist may still show the pre-edit rows. Keep a confirmed
-  // receipt for one display interval only. Presses always scan the site.
+  // Only the display keeps the last known result for this song and preset.
+  // A toggle always inspects the live list before committing an edit.
   function applyResult(target, { id, browser }, result, source) {
     const status = playlistPolicy.membershipAfter(result);
     if (status !== 'unknown') {
-      records.set(target, { id, browser, commands: current().commands, status, until: now() + REFRESH_MS });
+      records.set(target, { id, browser, commands: current().commands, status, nextReadAt: now() + REFRESH_MS });
     }
     // A later result supersedes temporary feedback on matching idle keys.
     // Only a key that issued the command keeps its own feedback.
@@ -113,8 +113,10 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       const result = ok && status ? status : 'unknown';
       if (record && records.get(target) === record) {
         record.pending = null;
-        record.status = result;
-        record.until = now() + REFRESH_MS;
+        // The popup may have closed its lookup tab. A failed or inconclusive
+        // read schedules another check, but supplies no new display evidence.
+        if (!record.status || playlistPolicy.observedMembership(result)) record.status = result;
+        record.nextReadAt = now() + REFRESH_MS;
         onChange();
       }
       return result;
@@ -148,7 +150,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     }
     let record = records.get(target);
     if (!record || record.commands !== runtime.commands) {
-      record = { id: preset.id, browser: preset.browser, commands: runtime.commands, until: 0 };
+      record = { id: preset.id, browser: preset.browser, commands: runtime.commands, nextReadAt: 0 };
       records.set(target, record);
     }
     item.playlistStatus = record.status || 'checking';
@@ -163,8 +165,8 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     let next;
     for (const item of displayed.values()) {
       const record = updateKey(item, runtime, active);
-      if (!record || record.pending || now() < record.until) continue;
-      if (!next || record.until < next.record.until) next = { target: item.playlistStatusTarget, record };
+      if (!record || record.pending || now() < record.nextReadAt) continue;
+      if (!next || record.nextReadAt < next.record.nextReadAt) next = { target: item.playlistStatusTarget, record };
     }
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
     if (next && !runtime.commands.playlistBusy) void read(next.target, next.record);
