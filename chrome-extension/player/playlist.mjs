@@ -125,7 +125,7 @@ export async function playlistAction(request) {
     if (phase === 'contains') return containsTrack(id, videoId);
     if (phase === 'inspect') {
       const recover = !previous && request.recoverEdit ? () => readEditedPlaylist(request) : undefined;
-      return inspectToggle(id, videoId, previous?.nonce === nonce ? previous.layout : undefined, recover);
+      return inspectToggle(id, videoId, previous?.nonce === nonce ? previous.layout : undefined, recover, request.expected);
     }
     if (phase !== 'edited' || !['present', 'absent'].includes(request.before)) return failure;
     expectPlaylistChange(request);

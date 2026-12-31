@@ -2971,15 +2971,17 @@ test('playlist toggle recovers a lagging saved count only for a single verified 
       const change = { before: 'absent', confirmedSave: variant !== 'unconfirmed' };
       await run({ ...target, phase: 'edited', ...change });
       const display = await run({ ...target, type: 'playlist-membership', revision: variant, change });
+      const preview = await run({ ...target, type: 'popup-membership' });
       const automatic = operations.length;
       if (variant === 'caught up') musicApp.addEventListener('yt-navigate', () => {
         total.textContent = '트랙 2개';
       }, { once: true });
       const status = await run({ ...target, phase: 'inspect', recoverEdit: variant !== 'verify' });
-      return { display, automatic, status, operations };
+      return { display, automatic, status, operations, staleSave: !!preview.staleSave };
     }, variant);
     const display = variant === 'pagination' ? 'found' : 'unknown';
     assert.deepEqual(result, { display, automatic: 0,
+      staleSave: ['unconfirmed', 'verify', 'unchanged', 'caught up'].includes(variant),
       status: variant === 'caught up' ? 'present' : display,
       operations: ['unchanged', 'caught up'].includes(variant) ? ['browse:VLPL_first'] : [] }, variant);
   }

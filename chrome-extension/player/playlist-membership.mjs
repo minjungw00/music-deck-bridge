@@ -26,20 +26,25 @@ function membershipStatus(id, videoId, count) {
   return status;
 }
 
-export function inspectToggle(id, videoId, backdrop, recoverEdit) {
+function staleSave(pending, shelf) {
+  return pending?.before === 'absent' && shelf && !shelf.hasContinuation && !shelf.scanStopped &&
+    (shelf.staleSaveCount || (shelf.trackRows === shelf.modelTracks && shelf.currentTrackMatches === 0 &&
+      shelf.modelTrackMatches === 0 && (shelf.coverage === 'aligned' || shelf.declaredTracks === shelf.trackRows + 1)));
+}
+
+export function inspectToggle(id, videoId, backdrop, recoverEdit, expected) {
   if (!atPlaylist(id)) return 'unknown';
   const pending = pendingEdits(id)?.get(videoId);
   const { shelf, stale, staleCount } = inspectAfterRemoval(id, videoId, pending?.removedEntry, backdrop);
   // Only the initial inspection of a separate tab may request a fresh read.
-  if (recoverEdit && (shelf?.staleSaveCount || (pending?.removedEntry && (stale || staleCount)))) {
+  if (recoverEdit && pending?.removedEntry && (stale || staleCount)) return recoverEdit();
+  // A separate read may have verified an Add whose toast never arrived.
+  // Only an explicit Remove indication merits a new browse in this case.
+  if (recoverEdit && (pending?.confirmedSave || expected === 'present') && staleSave(pending, shelf)) {
     return recoverEdit();
   }
   if (shelf?.coverage !== 'aligned') return shelf?.partialStatus ?? 'unknown';
-  const status = membershipStatus(id, videoId, shelf.currentTrackMatches);
-  if (recoverEdit && status === 'unknown' && !shelf.currentTrackMatches && pending?.confirmedSave) {
-    return recoverEdit();
-  }
-  return status;
+  return membershipStatus(id, videoId, shelf.currentTrackMatches);
 }
 
 // Only the exact occurrence Music confirmed removing can be stale.
@@ -91,6 +96,9 @@ export function popupMembership({ id, videoId, includeTracks, skipShape }) {
     status = membershipStatus(id, videoId, counts.get(videoId) || 0);
     if (includeTracks && !pendingEdits(id)?.size) snapshot = tracks;
   });
+  if (status === 'unknown' && staleSave(pendingEdits(id)?.get(videoId), result)) {
+    return { status, staleSave: true };
+  }
   // Keep short lists responsive when rows change in place. Only defer
   // expensive retries, never use a count as evidence of membership.
   const expensive = result?.trackRows >= 250 || result?.scanStopped === 'timeout';

@@ -1395,6 +1395,58 @@ for (const remove of [false, true]) {
   });
 }
 
+for (const confirmSave of [true, false]) {
+  test('a stale open list after a Deck save resolves in ' + (confirmSave ? 'the popup' : 'a temporary key check'), async t => {
+    const { browser, origin, page, list, worker, send, receipt } =
+      await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave });
+    await page.bringToFront();
+    // Only a new document shows the saved row. The original is a user tab.
+    await browser.addInitScript(`if (location.search === '?list=PL_first') {
+      document.addEventListener('DOMContentLoaded', () => {
+        (${installPlaylistControls})();
+        shelf.hidden = false;
+        document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+          '<span class="second-subtitle">1 song</span></ytmusic-responsive-header-renderer>');
+      });
+    }`);
+    const opened = [];
+    browser.on('page', tab => opened.push(tab));
+    await send('toggle', 'willAppear', { settings: {
+      playlistToggle: true, playlistBackgroundCheck: !confirmSave, playlistManageTab: true,
+      playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' },
+    } });
+    await receipt('absent');
+    await send('toggle', 'keyDown');
+    await receipt(confirmSave ? 'saved' : 'requested');
+    assert.equal(opened.length, 0);
+    if (confirmSave) {
+      const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+      try {
+        await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+        await ui('document.getElementById("lists").click()');
+        await until(() => ui('document.querySelector(".membership")?.dataset.state === "present"'), 'verified save');
+        await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'present')),
+          'fresh membership sent to Deck');
+      } finally { await close(); }
+    } else {
+      await receipt('present');
+    }
+    assert.equal(opened.length, 1);
+    assert.ok(opened[0].isClosed());
+    assert.deepEqual(await list.evaluate(() => [total.textContent, operations]), ['0 songs', []]);
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+    // A fresh observation cannot itself authorize a removal on the old tab.
+    await list.evaluate(() => {
+      document.hasFocus = () => false;
+      musicApp.addEventListener('yt-navigate', () => showSong(true), { once: true });
+    });
+    await send('toggle', 'keyDown');
+    await receipt('removed');
+    assert.deepEqual(await list.evaluate(() => operations), ['browse:VLPL_first', 'remove:set-1']);
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  });
+}
+
 test('a popup save updates the Deck toggle before its next periodic check', async t => {
   const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await page.bringToFront();

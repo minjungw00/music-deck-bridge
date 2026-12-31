@@ -58,7 +58,7 @@
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
 
-    async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue }, run) {
+    async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue }, run, stale) {
       const matches = await playlistTabs(id);
       if (!matches) return;
       if (matches.length > 1) {
@@ -66,10 +66,17 @@
         return { ok: true, status: 'unknown' };
       }
       let [tab] = matches;
+      // Only a read can request a second document. Keep the original tab
+      // intact and reject any other copy, including during the final scan.
+      if (stale) {
+        if (tab?.id !== stale.tabId || !loaded(tab) || tab.pendingUrl || managedLists.has(tab.id) ||
+            budget.current() >= stale.end) return;
+        tab = undefined;
+      }
       const url = MUSIC_URL + 'playlist?list=' + id;
       let owner;
       if (!tab) {
-        const hit = cached?.();
+        const hit = !stale && cached?.();
         if (hit) return hit;
         if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove) return { ok: true, status: 'unknown' };
         if (!await allowed(true)) return;
@@ -80,6 +87,12 @@
       }
       const owned = () => owner && managedLists.get(tab.id) === owner;
       const valid = () => !owner || owned();
+      async function matchesPair() {
+        const copies = await playlistTabs(id);
+        return owned() && copies?.length === 2 &&
+          copies.some(t => t.id === stale.tabId && loaded(t) && !t.pendingUrl) &&
+          copies.some(t => t.id === tab.id && loaded(t) && untouched(t));
+      }
       const untouched = current => owned() && current?.id === tab.id && current.windowId === tab.windowId &&
         !current.active && !current.highlighted && !current.pinned && !current.audible &&
         (!current.pendingUrl || current.pendingUrl === url) &&
@@ -87,7 +100,7 @@
       try {
         // Share a single wait budget between document load and shelf rendering.
         // Keep the original tab binding even if another copy appears.
-        const end = Math.min(deadline - 2000, budget.current() + 6000);
+        const end = stale?.end ?? Math.min(deadline - 2000, budget.current() + 6000);
         const destination = owner ? url : tab.url;
         while (valid() && budget.current() < end && await allowed()) {
           const current = await chrome.tabs.get(tab.id).catch(() => null);
@@ -98,7 +111,9 @@
             if (owner && !untouched(current)) return;
             if (owner) owner.loaded = true;
             if (!await allowed(true) || !valid()) return;
-            return await run({ tabId: tab.id, inactive: !current.active, temporary: Boolean(owner), valid, end });
+            return await run({ tabId: tab.id, inactive: !current.active, temporary: Boolean(owner), valid, end,
+              managed: managedLists.has(tab.id),
+              ...(stale && { matchesPair }) });
           }
           await wait(250);
         }

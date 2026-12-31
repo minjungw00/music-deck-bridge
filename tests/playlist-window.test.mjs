@@ -25,8 +25,9 @@ function popupCheck({ existing = 0, loading = false, duringWait } = {}) {
       create: async options => {
         assert.deepEqual({ ...options }, { url, active: false });
         events.push('create');
-        opened.push(tab);
-        return { ...tab };
+        const created = { ...tab, id: 8 + opened.length };
+        opened.push(existing ? created : tab);
+        return created;
       },
       get: async id => opened.find(t => t.id === id),
       query: async () => [{ id: 9, active: true, windowId: 3 }],
@@ -40,10 +41,26 @@ function popupCheck({ existing = 0, loading = false, duringWait } = {}) {
   const tabs = context.MusicDeckPlaylistTabs.create({ chrome, wait });
   const execution = { allowed: async () => allowed, budget: { current: () => time }, deadline: 9000 };
   const issues = [];
-  const check = (run = () => events.push('run')) => tabs.withPopupList('PL_one',
-    { ...execution, reportIssue: issue => issues.push(issue) }, run);
-  return { check, events, tabs, listeners, issues };
+  const check = (run = () => events.push('run'), stale) => tabs.withPopupList('PL_one',
+    { ...execution, reportIssue: issue => issues.push(issue) }, run, stale);
+  return { check, events, tabs, listeners, issues, opened };
 }
+
+test('a save check requires the original tab and its untouched temporary copy throughout', async () => {
+  for (const change of ['third copy', 'replacement', 'activation', 'navigation']) {
+    const { check, events, opened, listeners } = popupCheck({ existing: 1 });
+    await check(async ({ tabId, matchesPair, end }) => {
+      assert.equal(end, 2300);
+      assert.equal(await matchesPair(), true);
+      if (change === 'third copy') opened.push({ ...opened[0], id: 10 });
+      if (change === 'replacement') opened[0].id = 11;
+      if (change === 'activation') listeners.onActivated({ tabId, windowId: 3 });
+      if (change === 'navigation') opened[1].pendingUrl = 'https://example.org/';
+      assert.equal(await matchesPair(), false, change);
+    }, { tabId: 8, end: 2300 });
+    assert.deepEqual(events, ['activation', 'navigation'].includes(change) ? ['create'] : ['create', 'close 9']);
+  }
+});
 
 test('popup leaves existing playlists alone, including ambiguous destinations', async () => {
   for (const existing of [1, 2]) {

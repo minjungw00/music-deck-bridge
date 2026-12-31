@@ -40,20 +40,28 @@
         ? { ...command, cached, allowed: confirm => current() && command.allowed(confirm) }
         : { allowed: current, budget: { current: now }, deadline: now() + 8000, cached };
       const clock = execution.budget.current;
-      return tabs.withPopupList(id, execution, async ({ tabId, valid, end }) => {
+      async function scan({ tabId, valid, end, managed, matchesPair }) {
         if (cache) forget(cache, id);
+        const matches = matchesPair || (async () => await tabs.playlistTab(id, execution.reportIssue) === tabId);
+        const includeTracks = !!cache && !matchesPair;
         let progress, shape, nextScan = 0;
         while (current() && valid() && clock() < end) {
-          if (await tabs.playlistTab(id, execution.reportIssue) !== tabId || !current()) return;
+          if (!await matches() || !current()) return;
           if (tabs.isRefreshing(tabId)) { await wait(250); continue; }
           // Even with identical counts, re-read the rows at least once
           // per grace period and on the final attempt before the deadline.
           const skipShape = clock() < Math.min(nextScan, progress?.until ?? end, end - 250) ? shape : undefined;
           const [frame] = await chrome.scripting.executeScript({
             target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
-            args: [{ type: 'popup-membership', id, videoId, includeTracks: !!cache, skipShape }],
+            args: [{ type: 'popup-membership', id, videoId, includeTracks, skipShape }],
           });
           const result = frame?.result;
+          // An open user tab can keep its pre-save rows indefinitely.
+          // Check one fresh copy within this read's budget. A second
+          // absence cannot confirm the save or grant permission to Add.
+          if (!managed && result?.staleSave && current() && clock() < end) {
+            return tabs.withPopupList(id, execution, scan, { tabId, end });
+          }
           if (result?.unchanged) { await wait(250); continue; }
           shape = result?.shape;
           nextScan = clock() + partialGrace;
@@ -70,15 +78,17 @@
             }
           }
           if (result?.partial || (result && result.status !== 'unknown')) {
-            if (await tabs.playlistTab(id, execution.reportIssue) !== tabId || !valid() || !current()) return;
-            if (result.status === 'unknown') execution.reportIssue?.('incomplete');
-            if (cache && !result.partial) remember(cache, id, result.tracks);
-            return { status: result.status };
+            if (!await matches() || !valid() || !current()) return;
+            const status = playlistPolicy.readStatus(result.status, matchesPair ? 'absent' : undefined);
+            if (status === 'unknown') execution.reportIssue?.('incomplete');
+            if (includeTracks && !result.partial) remember(cache, id, result.tracks);
+            return { status };
           }
           await wait(250);
         }
         if (current() && valid()) execution.reportIssue?.('incomplete');
-      });
+      }
+      return tabs.withPopupList(id, execution, scan);
     }
 
     // One temporary list at a time. A simultaneous Deck and popup check

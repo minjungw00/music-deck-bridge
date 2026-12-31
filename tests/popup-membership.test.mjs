@@ -20,7 +20,9 @@ function harness(t) {
   };
   const tabs = {
     playlistTab: async () => 7, isRefreshing: () => false,
-    withPopupList: async (id, execution, run) => {
+    withPopupList: async (id, execution, run, stale) => {
+      if (stale) return run({ tabId: 8, valid: () => true, end: stale.end, managed: true,
+        matchesPair: async () => true });
       const cached = !state.open && execution.cached();
       return cached || run({ tabId: 7, valid: () => true, end: now + 6000 });
     },
@@ -203,6 +205,20 @@ test('concurrent Deck and popup reads stay independent across players, song epoc
       ['present', 'absent'], JSON.stringify(change));
     assert.equal(h.reads(), 2);
   }
+});
+
+test('a second pre-save result never publishes absence or seeds the closed-list cache', async t => {
+  const h = harness(t);
+  const check = h.panel();
+  h.state.open = true;
+  h.state.result = () => h.reads() === 1 ? { status: 'unknown', staleSave: true } : { status: 'absent', tracks: [] };
+  assert.equal(await check(), 'unknown');
+  assert.equal(h.reads(), 2);
+  assert.deepEqual(h.updates, []);
+  h.state.open = false;
+  h.state.result = { status: 'present', tracks: ['aaaaaaaaaaa'] };
+  assert.equal(await check(), 'present');
+  assert.equal(h.reads(), 3);
 });
 
 test('a stale removal check neither publishes nor caches the old row', async t => {

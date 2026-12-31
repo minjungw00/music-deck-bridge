@@ -264,9 +264,9 @@ export function inspectShelf(pageId, videoId, onAligned, backdrop) {
     coverage.partialStatus = rowMembership(pageId, videoId, shelf, tracks, rendered);
   } else if (coverage.coverage === 'unknown' && !coverage.hasContinuation &&
       coverage.declaredTracks === tracks.length - 1 && counts.get(videoId) === 1 &&
-      model(shelf)?.contents?.length === tracks.length && pendingEdits(pageId)?.get(videoId)?.confirmedSave) {
+      model(shelf)?.contents?.length === tracks.length && pendingEdits(pageId)?.get(videoId)?.before === 'absent') {
     // Music can insert the saved row before updating the header. This
-    // permits one read on a toggle press, never a membership decision.
+    // permits a fresh read, never a membership decision.
     coverage.staleSaveCount = rowMembership(pageId, videoId, shelf, tracks, rendered) === 'found';
   }
   const elapsed = ticks() - start;
