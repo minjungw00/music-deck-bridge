@@ -2094,14 +2094,7 @@ test('a mismatched hidden removal waits for manual restoration before using the 
   assert.deepEqual(await list.evaluate(() => operations), ['menu', 'remove:set-1']);
 });
 
-test('a second playlist toggle reads the saved row once before removing it without a tab reload', async t => {
-  const { page, list, show, send, receipt } = await ordinaryPlaylistKeys(t);
-  await page.bringToFront();
-  await show('toggle');
-  await receipt('absent');
-  await send('toggle', 'keyDown');
-  await receipt('saved');
-  assert.deepEqual(await list.evaluate(() => [total.textContent, operations]), ['0 songs', []]);
+async function revealSavedRowOnBrowse(list) {
   await list.evaluate(() => {
     // Headless Chromium can report both documents as focused.
     document.hasFocus = () => false;
@@ -2112,10 +2105,50 @@ test('a second playlist toggle reads the saved row once before removing it witho
       edit.actions[0].setVideoId = 'new-entry';
     }, 120), { once: true });
   });
+}
+
+test('a second playlist toggle reads the saved row once before removing it without a tab reload', async t => {
+  const { page, list, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  assert.deepEqual(await list.evaluate(() => [total.textContent, operations]), ['0 songs', []]);
+  await revealSavedRowOnBrowse(list);
   await send('toggle', 'keyDown');
   await receipt('removed');
   assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
   assert.deepEqual(await list.evaluate(() => operations), ['browse:VLPL_first', 'remove:new-entry']);
+});
+
+test('a Deck toggle removes a newly saved row from an inactive hidden list without opening its menu', async t => {
+  const { page, list, worker, send, receipt } = await ordinaryPlaylistKeys(t);
+  await installHiddenRemoval(list);
+  await list.evaluate(() => {
+    showSong(false);
+    Object.defineProperty(document, 'hidden', { value: true });
+  });
+  await page.bringToFront();
+  await send('toggle', 'willAppear', { settings: {
+    playlistToggle: true, playlistSwitchTab: true, playlistManageTab: true, playlistBackgroundCheck: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' },
+  } });
+  await receipt('absent');
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  await worker.evaluate(async url => {
+    const [tab] = await chrome.tabs.query({ url });
+    if (tab.active) throw Error('expected an inactive playlist');
+    globalThis.activations = [];
+    chrome.tabs.onActivated.addListener(event => activations.push(event.tabId));
+  }, list.url());
+  await revealSavedRowOnBrowse(list);
+  await send('toggle', 'keyDown');
+  await receipt('removed');
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  assert.deepEqual(await list.evaluate(() => operations), ['browse:VLPL_first', 'new-entry']);
+  assert.deepEqual(await worker.evaluate(() => activations), []);
 });
 
 test('a toggle recovers a saved row ahead of the playlist header before one removal', async t => {

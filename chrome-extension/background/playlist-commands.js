@@ -93,7 +93,9 @@
       async function prepare() {
         execution.stage = 'prepare';
         const pending = invoke('prepare');
-        if (change?.prior && !request.covered && options.switchTab === true) {
+        // An inactive document can still be visible. Only a page actually
+        // waiting for the ordinary row menu can request a tab switch.
+        if (change?.prior && options.switchTab === true) {
           await tabs.revealMenu(change, request.id, pending, invoke, allowed);
         }
         return pending;
@@ -192,10 +194,10 @@
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
         remote: remove && tabId !== player.tabId };
-      // Firefox can defer painting even after selecting a tab in a covered
-      // window. Prefer the inspected row command while the list is inactive.
+      // Selecting a tab in a covered window may not make its menu paint.
+      // Prefer the inspected row command while the list is inactive.
       const inactiveDestination = remove && (popup ? popup.inactive :
-        edit.remote && root.location?.protocol === 'moz-extension:' && (await chrome.tabs.get(tabId)).active === false);
+        edit.remote && (await chrome.tabs.get(tabId)).active === false);
       if (inactiveDestination) edit.covered = true;
       const sameList = async () => {
         execution.stage = 'destination';

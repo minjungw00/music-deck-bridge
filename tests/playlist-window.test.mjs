@@ -228,13 +228,13 @@ test('a minimized Firefox window only allows the preselected menu-free inactive 
   }
 });
 
-async function coveredEdit({ switchAt, fallback = true, remote = false, switchTab = false }) {
+async function coveredEdit({ switchAt, protocol = 'moz-extension:', fallback = true, remote = false, switchTab = false }) {
   const tab = { id: 8, active: true, windowId: 3, status: 'complete' };
   const list = { ...tab, id: 9, active: false, url: 'https://music.youtube.com/playlist?list=PL_one' };
   const context = vm.createContext({
-    location: { protocol: 'moz-extension:' }, URL, crypto, TextEncoder,
+    location: { protocol }, URL, crypto, TextEncoder,
     MusicDeckTabCommands: { musicTabs: async () => remote ? [list] : [] }, MusicDeckPageControls: {},
-    setTimeout: fn => queueMicrotask(fn),
+    setTimeout: setImmediate,
   });
   for (const path of ['command-policy', 'track-identity', 'background/playlist-tabs', 'background/playlist-commands']) {
     vm.runInContext(readFileSync(new URL('../chrome-extension/' + path + '.js', import.meta.url), 'utf8'), context);
@@ -301,15 +301,17 @@ async function coveredEdit({ switchAt, fallback = true, remote = false, switchTa
   return { calls, reason: diagnostic.reason };
 }
 
-test('Firefox Deck toggle removes from an inactive list without waiting for a menu or selecting the tab', async () => {
-  for (const switchTab of [false, true]) {
-    const options = { remote: true, switchTab, fallback: false };
-    assert.deepEqual(await coveredEdit(options), { calls: ['covered', 'direct'], reason: undefined });
-    assert.deepEqual(await coveredEdit({ ...options, switchAt: 'return' }),
-      { calls: ['covered', 'cancel'], reason: 'player-changed' });
-  }
-  assert.deepEqual(await coveredEdit({ remote: true }), { calls: ['covered', 'prepare', 'menu'], reason: undefined });
-});
+for (const protocol of ['moz-extension:', 'chrome-extension:']) {
+  test(`${protocol} Deck toggle removes from an inactive list without waiting for a menu or selecting the tab`, async () => {
+    for (const switchTab of [false, true]) {
+      const options = { protocol, remote: true, switchTab, fallback: false };
+      assert.deepEqual(await coveredEdit(options), { calls: ['covered', 'direct'], reason: undefined });
+      assert.deepEqual(await coveredEdit({ ...options, switchAt: 'return' }),
+        { calls: ['covered', 'cancel'], reason: 'player-changed' });
+    }
+    assert.deepEqual(await coveredEdit({ protocol, remote: true }), { calls: ['covered', 'prepare', 'menu'], reason: undefined });
+  });
+}
 
 test('a tab change during covered preparation prevents fallback and commit even after switching back', async () => {
   for (const switchAt of ['prepare', 'return', 'verify']) {
