@@ -52,26 +52,70 @@
       chrome.tabs.onDetached?.addListener(tabId => managedLists.delete(tabId));
     }
 
-    async function openBackgroundList(url, allowed) {
+    async function appOnly(windowId) {
+      if (!chromium || !Number.isInteger(windowId)) return false;
+      const windows = await chrome.windows.getAll();
+      return !windows.some(w => w.type === 'normal') &&
+        windows.some(w => w.id === windowId && w.type === 'app' && !w.incognito);
+    }
+
+    // A PWA has no tab strip. A dedicated popup owns just its initial tab.
+    // Chromium can undo the initial minimization while showing the window,
+    // so finish staging on an extension page before loading any playlist.
+    async function openWindowList(url, appWindowId, allowed) {
+      if (!await appOnly(appWindowId) || !await allowed(true)) return;
+      const staging = chrome.runtime.getURL('background/playlist-window.html');
+      const win = await chrome.windows.create({ type: 'popup', focused: false, state: 'minimized', url: staging });
+      const id = win.tabs?.[0]?.id;
+      if (id == null) return;
+      const current = async () => {
+        const w = await chrome.windows.get(win.id, { populate: true }).catch(() => null);
+        if (w?.type !== 'popup' || w.tabs?.length !== 1 || w.tabs[0].id !== id) return;
+        const tab = w.tabs[0];
+        if (!tab.pinned && !tab.audible && (tab.pendingUrl || tab.url) === staging) return w;
+      };
+      let navigated = false;
+      try {
+        await wait(80);
+        const initial = await current();
+        if (!initial) return;
+        if (initial.state !== 'minimized') await chrome.windows.update(win.id, { state: 'minimized' });
+        if (!await allowed(true)) return;
+        const ready = await current();
+        if (ready?.state !== 'minimized' || ready.focused) return;
+        const tab = await chrome.tabs.update(id, { url });
+        navigated = true;
+        return { tab, windowId: win.id, staging };
+      } finally {
+        if (!navigated && await current()) await chrome.tabs.remove(id).catch(() => {});
+      }
+    }
+
+    async function openBackgroundList(url, allowed, appWindowId) {
       const options = { url, active: false };
       // With a PWA focused, Chrome can select the new tab despite active:false
       // if it has to choose the destination window itself.
       if (chromium) {
         const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+        if (!win && Number.isInteger(appWindowId)) {
+          return await openWindowList(url, appWindowId, allowed).catch(() => null) || null;
+        }
         if (win?.type !== 'normal' || win.incognito || !Number.isInteger(win.id) || win.id < 0) return null;
         options.windowId = win.id;
       }
-      if (await allowed(true)) return chrome.tabs.create(options).catch(() => null);
+      if (!await allowed(true)) return;
+      const tab = await chrome.tabs.create(options).catch(() => null);
+      return tab && { tab };
     }
 
     async function openMissingList(id, allowed) {
       if ((await playlistTabs(id))?.length !== 0) return;
       const url = MUSIC_URL + 'playlist?list=' + id;
-      const tab = await openBackgroundList(url, allowed);
+      const { tab } = await openBackgroundList(url, allowed) || {};
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
 
-    async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue }, run, stale) {
+    async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue, appWindowId }, run, stale) {
       const matches = await playlistTabs(id);
       if (!matches) return;
       if (matches.length > 1) {
@@ -93,17 +137,32 @@
         const hit = !stale && cached?.();
         if (hit) return hit;
         if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove) return { ok: true, status: 'unknown' };
-        tab = await openBackgroundList(url, allowed);
-        if (tab === null) {
+        const opened = await openBackgroundList(url, allowed, appWindowId);
+        if (opened === null) {
           reportIssue?.(stale ? 'incomplete' : 'closed');
           return { ok: true, status: 'unknown' };
         }
-        if (tab?.id == null || tab.active) return;
-        owner = { url, popup: true };
+        tab = opened?.tab;
+        if (tab?.id == null || (tab.active && opened.windowId == null)) return;
+        owner = { url, popup: true, windowId: opened.windowId, staging: opened.staging };
         managedLists.set(tab.id, owner);
       }
       const owned = () => owner && managedLists.get(tab.id) === owner;
       const valid = () => !owner || owned();
+      const temporaryWindow = owner?.windowId != null;
+      const stillMinimized = async () => {
+        if (!temporaryWindow) return true;
+        const win = await chrome.windows.get(owner.windowId, { populate: true }).catch(() => null);
+        return win?.state === 'minimized' && !win.focused && win.tabs?.length === 1 && win.tabs[0].id === tab.id;
+      };
+      const releaseWindow = windowId => {
+        if (windowId === owner.windowId && owned()) managedLists.delete(tab.id);
+      };
+      const resized = win => { if (win.state !== 'minimized') releaseWindow(win.id); };
+      if (temporaryWindow) {
+        chrome.windows.onFocusChanged.addListener(releaseWindow);
+        chrome.windows.onBoundsChanged.addListener(resized);
+      }
       async function matchesPair() {
         const copies = await playlistTabs(id);
         return owned() && copies?.length === 2 &&
@@ -111,9 +170,10 @@
           copies.some(t => t.id === tab.id && loaded(t) && untouched(t));
       }
       const untouched = current => owned() && current?.id === tab.id && current.windowId === tab.windowId &&
-        !current.active && !current.highlighted && !current.pinned && !current.audible &&
+        (temporaryWindow || (!current.active && !current.highlighted)) && !current.pinned && !current.audible &&
         (!current.pendingUrl || current.pendingUrl === url) &&
-        (current.url === url || (!owner.loaded && current.pendingUrl === url && (!current.url || current.url === 'about:blank')));
+        (current.url === url || (!owner.loaded && current.pendingUrl === url &&
+          (!current.url || current.url === 'about:blank' || current.url === owner.staging)));
       try {
         // Share a single wait budget between document load and shelf rendering.
         // Keep the original tab binding even if another copy appears.
@@ -127,8 +187,9 @@
           if (loaded(current) && !current.pendingUrl && current.url === destination) {
             if (owner && !untouched(current)) return;
             if (owner) owner.loaded = true;
-            if (!await allowed(true) || !valid()) return;
-            return await run({ tabId: tab.id, inactive: !current.active, temporary: Boolean(owner), valid, end,
+            if (!await allowed(true) || !await stillMinimized() || !valid()) return;
+            return await run({ tabId: tab.id, inactive: !current.active,
+              temporary: Boolean(owner), temporaryWindow, valid, end,
               ...(stale && { matchesPair }) });
           }
           await wait(250);
@@ -139,7 +200,11 @@
         }
       } finally {
         // Losing a tab during cleanup must not change an edit receipt.
-        const current = owned() && await chrome.tabs.get(tab.id).catch(() => null);
+        const current = owned() && await stillMinimized() && await chrome.tabs.get(tab.id).catch(() => null);
+        if (temporaryWindow) {
+          chrome.windows.onFocusChanged.removeListener(releaseWindow);
+          chrome.windows.onBoundsChanged.removeListener(resized);
+        }
         if (untouched(current)) await chrome.tabs.remove(tab.id).catch(() => {});
         if (owned()) managedLists.delete(tab.id);
       }
@@ -257,6 +322,14 @@
         const tab = await chrome.tabs.get(tabId);
         if (covered && !tab.active) return false;
         if (Number.isInteger(tab.windowId) && (await chrome.windows.get(tab.windowId)).state === 'minimized') {
+          // The only tab in our minimized popup is active. The window
+          // state and ownership, not document.hidden, establish coverage.
+          if (edit?.mode === 'remove' && edit.toggle && managedLists.get(tabId)?.windowId === tab.windowId &&
+              loaded(tab) && !tab.pendingUrl) {
+            edit.minimizedList = true;
+            edit.covered = true;
+            return allowed(true);
+          }
           if (restore === true) {
             if (!await allowed(true)) return false;
             restore = false;
@@ -376,7 +449,7 @@
     }
 
     return {
-      playlistTab, playlistPage, openMissingList, displayMembership, withPopupList,
+      playlistTab, playlistPage, openMissingList, displayMembership, withPopupList, appOnly,
       readOpenList: (tabId, id, videoId) => readMembership(id, videoId, { expectedTabId: tabId }),
       isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),
       invalidateMembership() { membershipRevision = undefined; },

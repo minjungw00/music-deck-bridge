@@ -697,6 +697,8 @@ test('existing toggle settings select the effective lookup mode without saving o
     pi.subscribers.settings({ payload: { settings } });
     assert.equal(playlistMode.value, 'toggle');
     assert.equal(playlistLookup.value, 'temporary');
+    assert.equal(pi.elems.playlistTemporaryWindowRow.classList.hidden, false);
+    assert.notEqual(pi.elems.playlistTemporaryWindow.value, true);
     assert.equal(playlistOff.disabled, true);
     assert.equal(keyArtworkIconRow.classList.hidden, true);
     assert.equal(keyArtworkIconPositionRow.classList.hidden, false);
@@ -713,8 +715,11 @@ test('existing toggle settings select the effective lookup mode without saving o
     pi.subscribers.settings({ payload: { settings: { ...settings, playlistToggle: false } } });
     assert.equal(playlistMode.value, 'add');
     assert.equal(playlistLookup.value, 'off');
+    assert.equal(pi.elems.playlistTemporaryWindowRow.classList.hidden, true);
     assert.equal(keyArtworkIconRow.classList.hidden, false);
     assert.equal(keyArtworkIconPositionRow.classList.hidden, true);
+    pi.subscribers.settings({ payload: { settings: { ...settings, playlistDestination: { ...preset, browser: 'firefox' } } } });
+    assert.equal(pi.elems.playlistTemporaryWindowRow.classList.hidden, true);
     assert.equal(pi.calls.some(call => call.event === 'setSettings'), false);
   }
 });

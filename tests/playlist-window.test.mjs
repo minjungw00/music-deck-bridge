@@ -49,8 +49,57 @@ function popupCheck({ existing = 0, loading = false, duringWait, windows, window
   const issues = [];
   const check = (run = () => events.push('run'), stale) => tabs.withPopupList('PL_one',
     { ...execution, reportIssue: issue => issues.push(issue) }, run, stale);
-  return { check, events, tabs, listeners, issues, opened };
+  return { check, events, tabs, listeners, issues, opened, chrome, execution };
 }
+
+test('an opted-in app-only check loads a minimized window and preserves user takeovers', async () => {
+  for (const action of ['complete', 'cancel', 'restore', 'move', 'navigate', 'extra tab']) {
+    const handlers = new Map();
+    const event = name => ({ addListener: fn => handlers.set(name, fn), removeListener: () => handlers.delete(name) });
+    const win = { id: 4, type: 'popup', state: 'normal', tabs: [] };
+    const windows = {
+      onFocusChanged: event('focus'), onBoundsChanged: event('resize'),
+      getLastFocused: async () => null, getAll: async () => [{ type: 'app', id: 7 }],
+      async create(options) {
+        events.push(options.state, options.focused);
+        win.tabs.push({ id: 12, windowId: 4, url: options.url, active: true, highlighted: true, status: 'complete' });
+        return win;
+      },
+      get: async () => win,
+      update: async (_, change) => Object.assign(win, change),
+    };
+    const { tabs, events, chrome, execution, opened, listeners } = popupCheck({ windows });
+    chrome.runtime = { getURL: path => 'chrome-extension://fixture/' + path };
+    chrome.tabs.update = async (id, change) => {
+      assert.equal(win.state, 'minimized');
+      const tab = Object.assign(win.tabs[0], change);
+      opened.push(tab);
+      return tab;
+    };
+    execution.appWindowId = 7;
+    execution.allowed = async () => action !== 'cancel' || !win.tabs.length;
+    await tabs.withPopupList('PL_one', execution, async ({ temporaryWindow, valid, inactive, tabId }) => {
+      assert.equal(temporaryWindow, true);
+      assert.equal(inactive, false);
+      if (action === 'complete') {
+        const edit = { toggle: true, mode: 'remove' };
+        assert.equal(await tabs.waitForWindow(tabId, execution.allowed, true, edit), true);
+        assert.equal(edit.minimizedList, true);
+        assert.equal(edit.covered, true);
+        assert.equal(win.state, 'minimized');
+      }
+      events.push('read');
+      if (action === 'restore') handlers.get('focus')(4);
+      if (action === 'move') listeners.onDetached(12);
+      if (action === 'navigate') opened[0].pendingUrl = 'https://example.org/';
+      if (action === 'extra tab') win.tabs.push({ id: 13 });
+      if (['restore', 'move'].includes(action)) assert.equal(valid(), false);
+    });
+    assert.deepEqual(events, ['minimized', false, ...(action === 'cancel' ? [] : ['read']),
+      ...(['complete', 'cancel'].includes(action) ? ['close 12'] : [])], action);
+    assert.equal(handlers.size, 0);
+  }
+});
 
 test('a focused Chrome PWA keeps fresh playlist checks in a normal window', async () => {
   const windows = { async getLastFocused(filter) {

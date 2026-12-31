@@ -107,6 +107,7 @@
         // No edit was dispatched. Fall back to the visible menu only if the
         // window is uncovered in time and the original target still matches.
         if (covered && prepared?.status === 'needs-window') {
+          if (request.minimizedList) return changed;
           delete request.covered;
           const selected = async confirm => !change.interrupted && await allowed(confirm) && !change.interrupted;
           if (!await tabs.waitForWindow(page.tabId, selected, false)) {
@@ -205,7 +206,7 @@
           (!popup || popup.valid());
       };
       execution.stage = 'window';
-      if (!await tabs.waitForWindow(page.tabId, allowed, options.restoreWindow, edit) ||
+      if (!await tabs.waitForWindow(page.tabId, allowed, options.restoreWindow && !popup?.temporaryWindow, edit) ||
           !await sameSong() || !await sameList()) return;
       const verify = async () => await sameList() && await allowed(true) && await sameSong() &&
         (!popup || popup.valid());
@@ -251,6 +252,10 @@
         return true;
       }
       if (!tab || tab.discarded || tab.frozen || tab.status === 'loading') return false;
+      if (command.source === 'deck' && command.playlist.temporaryWindow === true &&
+          (command.playlist.temporaryTab === true || command.playlist.manageTab === true)) {
+        execution.appWindowId = tab.windowId;
+      }
       if (mode !== 'play' && (!command.pageId || !command.trackEpoch || !videoId ||
           tab.id !== command.preferredTabId)) return false;
       const player = await tabs.playlistPage(tab.id, budget, deadline);
@@ -268,7 +273,8 @@
         if (!playlistPolicy.validExpectation(command.playlist.expected)) return false;
         request.expected = command.playlist.expected;
         const toggle = scope => togglePlaylist(player, request, command.playlist, execution, scope);
-        const temporary = command.source === 'popup' || command.playlist.temporaryTab === true;
+        const temporary = command.source === 'popup' || command.playlist.temporaryTab === true ||
+          (command.playlist.manageTab === true && await tabs.appOnly(execution.appWindowId));
         const result = temporary ? await tabs.withPopupList(id, execution, scope =>
           toggle(scope.temporary || command.source === 'popup' ? scope : undefined)) : await toggle();
         if (!result?.ok) {

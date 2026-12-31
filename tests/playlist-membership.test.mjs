@@ -550,6 +550,33 @@ test('one visible opt-in checks a missing list once and never opens a tab for a 
   assert.ok(h.calls.every(call => call.mode === 'membership'));
 });
 
+test('a temporary window requires opt-in on the requesting key and an effective temporary lookup', async () => {
+  const h = harness();
+  const playlistDestination = { id: 'PL_one', browser: 'chrome', name: 'One' };
+  const settings = { playlistDestination, playlistToggle: true, playlistBackgroundCheck: true };
+  h.send('a', 'willAppear', { settings });
+  h.paint();
+  assert.equal(h.calls[0].temporaryWindow, undefined);
+  await h.calls[0].finish('unknown');
+  h.send('b', 'willAppear', { settings: { ...settings, playlistTemporaryWindow: true } });
+  h.paint();
+  assert.equal(h.calls[1].temporaryWindow, true);
+  await h.calls[1].finish('absent');
+  h.paint();
+  for (const key of ['a', 'b']) {
+    h.send(key, 'sendToPlugin', { type: 'playlist-check', ...playlistDestination });
+    assert.equal(h.calls.at(-1).temporaryWindow, key === 'b' ? true : undefined);
+    await h.calls.at(-1).finish('absent');
+    h.send(key, 'keyDown');
+    assert.equal(h.calls.at(-1).mode, 'toggle');
+    assert.equal(h.calls.at(-1).temporaryWindow, key === 'b' ? true : undefined);
+    await h.calls.at(-1).finish('absent');
+  }
+  h.send('b', 'didReceiveSettings', { settings: { ...settings, playlistBackgroundCheck: false, playlistTemporaryWindow: true } });
+  h.send('b', 'sendToPlugin', { type: 'playlist-check', ...playlistDestination });
+  assert.equal(h.calls.at(-1).temporaryWindow, undefined);
+});
+
 test('a missing edit receipt schedules two reads and backs off until fresh evidence arrives', async () => {
   const h = harness();
   h.show('a', 'PL_one');

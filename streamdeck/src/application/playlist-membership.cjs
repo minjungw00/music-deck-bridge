@@ -138,14 +138,15 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   }
 
   // Manual checks bypass cached results but can join an outstanding read.
-  function read(target, { id, browser }, temporaryTab = false) {
+  function read(target, { id, browser }, temporaryTab = false, temporaryWindow = false) {
     const { commands } = current();
     const record = records.get(target);
     if (record?.pending) return record.pending;
     if (commands.playlistBusy) return { status: 'unknown', issue: 'busy' };
     let status, issue;
     const pending = commands.request('playlist', 0, {
-      playlist: { mode: 'membership', id, browser, ...(temporaryTab && { temporaryTab: true }) },
+      playlist: { mode: 'membership', id, browser, ...(temporaryTab && { temporaryTab: true }),
+        ...(temporaryTab && temporaryWindow && { temporaryWindow: true }) },
       onPlaylist: result => {
         status = displayStatus(result);
         if (status === 'unknown' && ['closed', 'multiple', 'incomplete'].includes(result.issue)) issue = result.issue;
@@ -158,6 +159,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         // The popup may have closed its lookup tab. A failed or inconclusive
         // read schedules another check, but supplies no new display evidence.
         record.checkedTemporary = temporaryTab;
+        record.checkedWindow = temporaryTab && temporaryWindow;
         finishRead(record, result, now());
         onChange();
       }
@@ -214,17 +216,21 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       const entry = visible.get(target);
       entry.keys.push(item);
       // Routine polls of an observed song never open temporary tabs.
-      entry.temporary ||= lookup === 'temporary' && !playlistPolicy.observedMembership(record.status);
+      if (lookup === 'temporary' && !playlistPolicy.observedMembership(record.status)) {
+        entry.temporary = true;
+        entry.window ||= item.settings.playlistTemporaryWindow === true;
+      }
     }
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
     for (const entry of visible.values()) {
       const { record } = entry;
       // A newly enabled key can resolve a previous open-tab miss immediately.
-      if (entry.temporary && record.status === 'unknown' && !record.checkedTemporary) record.nextReadAt = 0;
+      if (entry.temporary && record.status === 'unknown' &&
+          (!record.checkedTemporary || (entry.window && !record.checkedWindow))) record.nextReadAt = 0;
       if (record.pending || now() < record.nextReadAt) continue;
       if (!next || record.nextReadAt < next.record.nextReadAt) next = entry;
     }
-    if (next && !runtime.commands.playlistBusy) void read(next.target, next.record, next.temporary);
+    if (next && !runtime.commands.playlistBusy) void read(next.target, next.record, next.temporary, next.window);
     for (const { record, keys } of visible.values()) {
       if (record.pending && (!record.status || record.status === 'unknown')) {
         for (const item of keys) item.playlistStatus = 'checking';

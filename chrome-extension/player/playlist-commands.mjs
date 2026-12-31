@@ -189,7 +189,7 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
     .filter(button => !button.closest('#top-level-buttons'))).button;
   if (!trigger) return false;
   task.layout = trigger.closest('ytmusic-app-layout');
-  if (request.covered && document.hidden) {
+  if (request.covered && (document.hidden || request.minimizedList)) {
     task.covered = coveredRemoval(trigger, endpoint => matchesRemoval(endpoint, request, target.setId));
     Object.assign(task, target);
     return !!task.covered;

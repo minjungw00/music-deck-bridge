@@ -42,6 +42,7 @@ function playlistRequest(mode, selected, settings, expected) {
     request.expected = expected;
     if (settings.playlistManageTab === true) request.manageTab = true;
     else if (settings.playlistBackgroundCheck === true) request.temporaryTab = true;
+    if (settings.playlistBackgroundCheck === true && settings.playlistTemporaryWindow === true) request.temporaryWindow = true;
   }
   const removing = mode === 'remove' || (mode === 'toggle' && expected === 'present');
   if (removing && settings.playlistSwitchTab === true) request.switchTab = true;

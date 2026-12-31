@@ -69,9 +69,9 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 | Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
 | Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
 
-When using the YouTube Music app in a Chromium browser, keep a regular, non-private browser window open for background playlist tabs.
+For background playlist checks in the YouTube Music app, keep a regular browser window open or enable the temporary window option on the key.
 
-Chrome 등 Chromium 기반 브라우저에서 YouTube Music 앱을 사용한다면 재생목록을 백그라운드 탭에서 확인할 수 있도록 일반 브라우저 창을 하나 열어 두세요.
+Chrome 등 Chromium 기반 브라우저에서 YouTube Music 앱을 사용한다면 일반 창을 하나 열어 두거나 해당 키에서 임시 창을 허용하세요.
 
 **Check now** on a preset Add or Remove key reads the list without editing. If you see **?**, use this check to find out why. Wait for Music to identify the song, or follow the message about the playlist. Keep just one copy open and load the full list. Reload it after edits elsewhere.
 
@@ -91,13 +91,14 @@ Automatic checks run on song changes and about every 30 seconds. Routine checks 
 
 | Advanced settings / 고급 설정 | English | 한국어 |
 | --- | --- | --- |
+| Allow a minimized temporary window for PWA checks / PWA에서 최소화된 임시 창 허용 | With temporary tabs enabled, a Chromium app can use a temporary window when no regular window is open, even with Keep playlist tab open enabled. It may briefly appear on the taskbar. Restoring it leaves it open. | **임시 탭 사용**을 선택한 키에서만 설정할 수 있습니다. 일반 창이 없는 Chromium 앱에서는 **목록 탭 유지**를 켜도 임시 창으로 확인합니다. 작업 표시줄에 잠시 나타날 수 있으며 직접 복원한 창은 닫지 않습니다. |
 | Keep playlist tab open / 목록 탭 유지 | Takes priority over temporary tabs on a toggle press. The first press opens a missing list. Wait for the icon before pressing again. After confirmed edits the extension can refresh its own untouched background tab. Selecting the tab stops automatic refresh. | 토글을 누르면 임시 탭 옵션보다 우선합니다. 목록이 닫혀 있으면 첫 입력은 탭만 엽니다. 아이콘을 확인한 뒤 다시 누르세요. 편집이 확인되면 확장이 직접 열어 둔 백그라운드 목록 탭만 새로고침합니다. 탭을 직접 선택하면 자동 새로고침이 중단됩니다. |
 | Allow tab switch for removal / 제거 시 탭 전환 허용 | If the removal menu stalls, briefly select the playlist tab. Choosing another tab interrupts the switch back. | 제거 메뉴가 뜨지 않으면 목록 탭으로 잠시 전환합니다. 도중에 다른 탭을 선택하면 원래 탭으로 돌아가지 않습니다. |
 | Allow restoring minimized windows / 최소화된 창 복원 허용 | Restore the window needed for the edit once and leave it open. With this off, a Chrome or Edge toggle can remove a verified entry in a minimized playlist. Otherwise restore manually within 9 seconds. | 편집할 창을 한 번 복원하고 열린 상태로 둡니다. 꺼 두어도 Chrome·Edge에서는 최소화된 목록에서 제거할 항목과 명령이 확인되면 토글로 제거할 수 있습니다. 그 외에는 9초 안에 직접 창을 복원하세요. |
 
-All three advanced options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
+All advanced options default to off. If the selected PWA is paused while a different song plays in a tab, pause that tab or close the PWA before editing.
 
-고급 설정 세 가지는 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
+고급 설정은 기본적으로 꺼져 있습니다. 선택된 PWA가 일시정지된 상태에서 다른 탭이 다른 곡을 재생하면 편집이 차단됩니다. 해당 탭을 일시정지하거나 PWA를 닫은 후 사용하세요.
 
 In Firefox, preset edits can run while another window covers the selected Music tab. If Music cannot supply a matching command, uncover the window within the original nine-second limit without pressing again. After a timeout, check the playlist before retrying. Keep the window visible when loading playlists in settings or choosing a playlist manually.
 

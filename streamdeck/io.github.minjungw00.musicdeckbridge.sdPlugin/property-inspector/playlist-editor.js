@@ -20,6 +20,7 @@
       for (const id of ['playlistAdd', 'playlistToggle', 'playlistOff', 'playlistOpen',
         'playlistAdvancedLabel', 'playlistManageHint']) $(id).textContent = t(id);
       setLabel('playlistManageTab', t('playlistManageTab'));
+      setLabel('playlistTemporaryWindow', t('playlistTemporaryWindow'));
       setLabel('playlistSwitchTab', t('playlistSwitchTab'));
       setLabel('playlistRestoreWindow', t('playlistRestoreWindow'));
       $('playlistCheck').textContent = t('playlistCheck');
@@ -54,6 +55,8 @@
       $('playlistLookup').value = lookup;
       $('playlistAdvanced').classList.toggle('hidden', !preset && !remove);
       $('playlistManageTabRow').classList.toggle('hidden', !toggle);
+      $('playlistTemporaryWindowRow').classList.toggle('hidden',
+        lookup !== 'temporary' || editor.settings.playlistDestination?.browser === 'firefox');
       $('playlistSwitchTabRow').classList.toggle('hidden', !toggle && !remove);
       $('playlistRestoreWindowRow').classList.toggle('hidden', !preset && !remove);
       showTabPriority();
