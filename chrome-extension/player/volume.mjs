@@ -1,4 +1,5 @@
-import { activeBar, mediaFor, isVolumeSlider } from './dom.mjs';
+import { activeBar, mediaFor } from './dom.mjs';
+import { muteMemory, sameMute, canRestore } from './mute-memory.mjs';
 import { isMini } from './miniplayer.mjs';
 import { ticks, deadlineGuard } from './timing.mjs';
 import { mediaMuteState, muteSnapshot, consistentMuteSnapshot, volumeRoutes } from './volume-routes.mjs';
@@ -16,9 +17,8 @@ export async function controlPlayerVolume(player, request) {
   const mini = isMini(bar);
   const routes = volumeRoutes(bar);
   const { controller, control, level } = routes;
-  const slot = Symbol.for('music-deck-bridge.volume');
-  const owner = routes.before?.media || bar;
-  const saved = owner[slot];
+  const memory = muteMemory(bar, routes);
+  const { saved } = memory;
   const trace = request.trace ? {
     before: control?.displayed, beforeMuted: mediaFor(bar)?.muted, writes: 0, action: 'blocked',
   } : null;
@@ -44,11 +44,11 @@ export async function controlPlayerVolume(player, request) {
     let entry = !muting && saved && sameMute(saved, before) ? saved : null;
     if (!entry) saved?.cancel();
     if (!muting) {
-      entry ??= watch(before, null);
+      entry ??= memory.watch(null);
       entry.restoring = true;
     } else if (status === 'enabled' && before.complete && control?.displayed > 0 && control.displayed <= 100 &&
         (!mini || confirmed(control, control.displayed))) {
-      entry = watch(before, control.displayed);
+      entry = memory.watch(control.displayed);
     }
     const restore = !muting && canRestore(entry, before);
     // Keep the site percentage and the mute flag separate. On a known
@@ -92,7 +92,7 @@ export async function controlPlayerVolume(player, request) {
       else if (button) button.click();
       else if (muting) before.api.mute();
       else before.api.unMute();
-      while ((!entry || owner[slot] === entry) && inTime(until)) {
+      while ((!entry || memory.owns(entry)) && inTime(until)) {
         if (entry?.sawUnmute && before.media.muted) break;
         const after = before.media.muted === muting && consistentMuteSnapshot(bar);
         if (after) {
@@ -116,7 +116,7 @@ export async function controlPlayerVolume(player, request) {
       const final = consistentMuteSnapshot(bar);
       if (!samePlayer(final) || final.muted !== muting) return false;
       if (muting) return !direct || sameMute(before, final);
-      if (restore && owner[slot] === entry) {
+      if (restore && memory.owns(entry)) {
         if (canRestore(entry, final)) return confirmed(volumeControl(), entry.value);
         if (mini || direct) return false;
       }
@@ -124,7 +124,7 @@ export async function controlPlayerVolume(player, request) {
     } finally {
       // Both ignored and rolled-back clicks leave the player muted. Only an
       // uninterrupted mute may retain its exact level for an explicit retry.
-      if (!muting && owner[slot] === entry && before.media.muted && samePlayer(mediaMuteState(bar))) {
+      if (!muting && memory.owns(entry) && before.media.muted && samePlayer(mediaMuteState(bar))) {
         entry.restoring = false;
         entry.unmuteFailed = true;
         if (entry.sawUnmute || !sameMute(entry, muteSnapshot(bar))) entry.value = null;
@@ -162,9 +162,7 @@ export async function controlPlayerVolume(player, request) {
     slider.value = next;
     // Only input updates the native range's accessible value and gradient.
     const event = new Event(mini ? 'input' : 'change', { bubbles: true });
-    if (saved) saved.ownInput = event;
-    try { slider.dispatchEvent(event); }
-    finally { if (saved) delete saved.ownInput; }
+    memory.dispatchInput(slider, event);
   }
 
   async function adjustVolume() {
@@ -213,7 +211,7 @@ export async function controlPlayerVolume(player, request) {
     } finally {
       // Keep the original percentage only for an ignored write during
       // the same mute. Never re-arm a snapshot cancelled by user input.
-      if (saved && owner[slot] === saved) {
+      if (saved && memory.owns(saved)) {
         const current = consistentMuteSnapshot(bar);
         if (accepted || activeBar() !== bar || !current?.muted || !sameMute(saved, current) ||
             volumeControl()?.displayed !== base) saved.cancel();
@@ -266,45 +264,6 @@ export async function controlPlayerVolume(player, request) {
       await wait();
     } while (inTime(until));
     return false;
-  }
-
-  function canRestore(entry, state) {
-    return entry?.value > 0 && state?.complete && sameMute(entry, state);
-  }
-  function sameMute(a, b) {
-    return a.media === b?.media && a.api === b.api && a.track === b.track &&
-      a.source === b.source && a.gain === b.gain && a.volume === b.volume;
-  }
-
-  function watch(before, value) {
-    const observer = new AbortController();
-    const entry = owner[slot] = { ...before, value, controller, cancel() {
-      observer.abort();
-      if (owner[slot] === entry) delete owner[slot];
-    } };
-    const options = { signal: observer.signal };
-    // The compact menu can replace the slider while muted.
-    const cancelOnInput = event => {
-      if (event !== entry.ownInput && event.composedPath().some(isVolumeSlider)) {
-        entry.cancel();
-      }
-    };
-    for (const name of ['input', 'pointerdown', 'keydown']) {
-      (bar.ownerDocument || bar).addEventListener(name, cancelOnInput, { ...options, capture: true });
-    }
-    before.media.addEventListener('emptied', entry.cancel, options);
-    before.media.addEventListener('volumechange', () => {
-      const { muted, volume } = before.media;
-      if (!entry.restoring) {
-        if (!muted || volume !== before.volume) entry.cancel();
-        return;
-      }
-      // Revoke permission to write the old level without dropping the
-      // in-flight guard before we know whether the site stayed unmuted.
-      if (volume !== before.volume || (entry.sawUnmute && muted)) entry.value = null;
-      if (!muted) entry.sawUnmute = true;
-    }, options);
-    return entry;
   }
 
   function sliderConfirmation(value, button, until) {
