@@ -21,7 +21,7 @@ function harness(t) {
   const tabs = {
     playlistTab: async () => 7, isRefreshing: () => false,
     withPopupList: async (id, execution, run, stale) => {
-      if (stale) return run({ tabId: 8, valid: () => true, end: stale.end, managed: true,
+      if (stale) return run({ tabId: 8, valid: () => true, end: stale.end, temporary: true,
         matchesPair: async () => true });
       const cached = !state.open && execution.cached();
       return cached || run({ tabId: 7, valid: () => true, end: now + 6000 });

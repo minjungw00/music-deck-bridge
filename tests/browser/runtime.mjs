@@ -2457,6 +2457,84 @@ test('a playing tab blocks a playlist edit on a differently cued paused PWA', as
   if (playbackTracing) assert.equal(await worker.evaluate(() => browserChannel.lastFailure?.playlistStage), 'conflict');
 });
 
+test('returning to a song after two stale managed reloads cannot offer a second save', async t => {
+  const { browser, worker, origin, page, list: initial, send, receipt } =
+    await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave: false });
+  await initial.close();
+  await page.bringToFront();
+  // Music accepts the click without a toast. Only a separate, fresh document
+  // shows the saved song. The extension-owned tab keeps returning old rows.
+  await browser.addInitScript(`if (location.search === '?list=PL_first') {
+    document.addEventListener('DOMContentLoaded', () => {
+      (${installPlaylistControls})();
+      shelf.hidden = false;
+      const present = localStorage.saved && !sessionStorage.original;
+      if (!present) { shelf.replaceChildren(); shelf.data.contents = []; }
+      document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+        '<span class="second-subtitle">' + (present ? '1 song' : '0 songs') + '</span></ytmusic-responsive-header-renderer>');
+    });
+  }`);
+  await page.evaluate(() => rows[0].querySelector('button').addEventListener('click', () => { localStorage.saved = '1'; }));
+  const settings = { playlistToggle: true, playlistManageTab: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' } };
+  await send('toggle', 'willAppear', { settings });
+  await receipt('unknown');
+  await send('toggle', 'keyDown');
+  await receipt('unknown');
+  const list = await until(() => browser.pages().find(tab => tab.url() === musicURL + 'playlist?list=PL_first'), 'managed tab');
+  await list.waitForFunction(() => ready && cued);
+  await list.evaluate(() => {
+    sessionStorage.original = '1';
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await until(() => worker.evaluate(() => playlistUpdates.some(u => u.status === 'absent')), 'initial absence');
+  await page.waitForTimeout(250);
+  const change = async (direction, id) => {
+    await page.evaluate(direction => {
+      control(direction);
+      api.playVideo();
+      history.replaceState(null, '', '/watch?v=' + tracks[index]);
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    }, direction);
+    await until(() => worker.evaluate(id => completedSync.id === id, id), 'song changed');
+  };
+  let reloads = 0;
+  list.on('domcontentloaded', () => reloads++);
+  await send('toggle', 'keyDown');
+  await until(() => page.evaluate(() => !!localStorage.saved), 'save dispatched');
+  await change('next', 'bbbbbbbbbbb');
+  await receipt('requested');
+  await until(() => reloads >= 2, 'both managed reloads');
+  await list.waitForFunction(() => ready && cued);
+  const copies = [];
+  browser.on('page', tab => copies.push(tab));
+  const beforeReturn = await worker.evaluate(() => acknowledgments.length);
+  await change('prev', 'aaaaaaaaaaa');
+  // This key only permits open-tab checks. Neither the automatic read nor
+  // a second press may infer absence from the reloaded rows.
+  const nextResult = index => until(() => worker.evaluate(i => acknowledgments[i], index), 'toggle result');
+  assert.equal((await nextResult(beforeReturn)).playlist?.status, 'unknown');
+  await send('toggle', 'keyDown');
+  assert.equal((await nextResult(beforeReturn + 1)).playlist?.status, 'unknown');
+  assert.equal(copies.length, 0);
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    const status = await until(() => ui('document.querySelector(".membership")?.dataset.state')
+      .then(s => ['present', 'absent'].includes(s) && s), 'verified membership');
+    assert.equal(status, 'present');
+    await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'present')),
+      'fresh result sent to Deck');
+  } finally { await close(); }
+  assert.equal(reloads, 2);
+  assert.equal(copies.length, 1);
+  assert.ok(copies[0].isClosed());
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  assert.deepEqual(await list.evaluate(() => [shelf.children.length, operations]), [0, []]);
+  assert.equal(browser.pages().filter(tab => tab.url() === list.url()).length, 1);
+});
+
 test('opted-in playlist key opens only on press, restores once, and refreshes only its untouched list tab', async t => {
   const { browser, bridge, worker, token, watch, origin, settings } = await createRuntime(t);
   const source = await browser.newPage();

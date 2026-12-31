@@ -127,9 +127,10 @@ export function popupMembership({ id, videoId, includeTracks, skipShape, verifyA
 export function inspectMembership({ id, videoId, revision, change }) {
   if (!atPlaylist(id) ||
       !/^PL[\w-]{1,178}$/.test(id) || !/^[\w-]{11}$/.test(videoId) || !revision) return 'unknown';
-  // A worker-owned reload can still return the pre-edit page. Only a
-  // confirmed receipt can outlive that reload. A request proves nothing.
-  if (change && (change.confirmedSave || change.removedEntry) && !pendingEdits(id)?.has(videoId)) {
+  // Reloads can return pre-save rows even without a notification. Preserve
+  // uncertainty for this specific request without treating it as a match.
+  const pendingSave = change?.before === 'absent' && change.nonce;
+  if (change && (pendingSave || change.confirmedSave || change.removedEntry) && !pendingEdits(id)?.has(videoId)) {
     expectPlaylistChange({ ...change, id, videoId });
   }
   const cached = window[membership];

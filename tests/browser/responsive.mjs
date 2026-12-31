@@ -3147,7 +3147,7 @@ test('external removal evidence cannot retire a later save or a list still loadi
   assert.deepEqual(result, [undefined, 'unknown', 'unknown', 'unknown', true, true, []]);
 });
 
-test('a managed refresh protects a confirmed save from stale rows without authorizing another click', async t => {
+test('a managed refresh protects pending and confirmed saves without authorizing another toggle', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylistControls);
   await page.evaluate(() => {
@@ -3164,16 +3164,27 @@ test('a managed refresh protects a confirmed save from stale rows without author
   const inspect = () => page.evaluate(() => run({ type: 'playlist', mode: 'toggle', phase: 'inspect',
     id: 'PL_first', videoId: song, nonce: 'inspect', dispatchBy: Date.now() + 1000 }));
   assert.equal(await read({ before: 'absent', confirmedSave: false }), 'absent');
-  assert.equal(await read({ before: 'absent', confirmedSave: true }), 'unknown');
-  assert.equal(await read(), 'unknown');
-  assert.equal(await inspect(), 'unknown');
-  await page.evaluate(() => {
-    shelf.append(original.row);
-    shelf.data.contents = original.contents;
-    total.textContent = '1 song';
-  });
-  assert.equal(await read(), 'present');
-  assert.equal(await inspect(), 'present');
+  for (const confirmedSave of [false, true]) {
+    await page.evaluate(() => {
+      shelf.replaceChildren();
+      shelf.data.contents = [];
+      total.textContent = '0 songs';
+    });
+    const change = { before: 'absent', confirmedSave, nonce: confirmedSave ? 'confirmed' : 'pending' };
+    assert.equal(await read(change), 'unknown');
+    assert.equal(await read(), 'unknown');
+    assert.equal(await inspect(), 'unknown');
+    // A pending click does not prove membership to an ordinary Add key.
+    assert.equal(await page.evaluate(() => run({ type: 'playlist', mode: 'toggle', phase: 'contains',
+      id: 'PL_first', videoId: song, nonce: 'check' })), confirmedSave);
+    await page.evaluate(() => {
+      shelf.append(original.row);
+      shelf.data.contents = original.contents;
+      total.textContent = '1 song';
+    });
+    assert.equal(await read(), 'present');
+    assert.equal(await inspect(), 'present');
+  }
   assert.equal(await read({ before: 'present', removedEntry: 'set-1' }), 'unknown');
   assert.equal(await inspect(), 'unknown');
   assert.deepEqual(await page.evaluate(() => operations), []);

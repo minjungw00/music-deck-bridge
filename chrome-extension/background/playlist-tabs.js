@@ -69,7 +69,8 @@
       // Only a read can request a second document. Keep the original tab
       // intact and reject any other copy, including during the final scan.
       if (stale) {
-        if (tab?.id !== stale.tabId || !loaded(tab) || tab.pendingUrl || managedLists.has(tab.id) ||
+        const original = managedLists.get(stale.tabId);
+        if (tab?.id !== stale.tabId || !loaded(tab) || tab.pendingUrl || original?.popup || original?.refreshing ||
             budget.current() >= stale.end) return;
         tab = undefined;
       }
@@ -112,7 +113,6 @@
             if (owner) owner.loaded = true;
             if (!await allowed(true) || !valid()) return;
             return await run({ tabId: tab.id, inactive: !current.active, temporary: Boolean(owner), valid, end,
-              managed: managedLists.has(tab.id),
               ...(stale && { matchesPair }) });
           }
           await wait(250);
@@ -159,7 +159,7 @@
           if (status && status !== 'unknown' && status !== change.before) return;
           // Never retry the write. Allow slow loads to settle before one
           // final refresh, and only while this exact tab is still ours.
-          const unsettled = attempt >= 1 && (change.confirmedSave || change.removedEntry);
+          const unsettled = attempt >= 1 && (change.before === 'absent' || change.removedEntry);
           if (!retried && (status === change.before || unsettled)) retried = await reload();
         }
       } finally {
@@ -344,7 +344,7 @@
     // Mark every loaded copy without activating or refreshing user tabs.
     async function guardEdit(player, request, result, budget, deadline, list) {
       const before = request.mode === 'remove' ? 'present' : 'absent';
-      const change = { before, removedEntry: result.removedEntry,
+      const change = { before, nonce: request.nonce, removedEntry: result.removedEntry,
         confirmedSave: result.status === 'saved' || result.status === 'exists' };
       const mark = async page => {
         await page.invoke({ ...request, mode: 'toggle', phase: 'edited', ...change });

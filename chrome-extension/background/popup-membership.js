@@ -69,7 +69,7 @@
         if (await stillOpen()) return { status: playlistPolicy.readStatus(final?.status) };
       }
 
-      async function scan({ tabId, valid, end, managed, matchesPair }) {
+      async function scan({ tabId, valid, end, temporary, matchesPair }) {
         if (cache) forget(cache, id);
         const matches = matchesPair || (async () => await tabs.playlistTab(id, execution.reportIssue) === tabId);
         const includeTracks = !!cache && !matchesPair;
@@ -81,7 +81,9 @@
           // per grace period and on the final attempt before the deadline.
           const skipShape = clock() < Math.min(nextScan, progress?.until ?? end, end - 250) ? shape : undefined;
           const result = await inspect(tabId, { includeTracks, skipShape });
-          if (!managed && result?.staleSave && current() && clock() < end) {
+          // A persistent Deck tab can still have stale rows after both
+          // automatic reloads. Never open another copy from a temporary read.
+          if (!temporary && !matchesPair && result?.staleSave && current() && clock() < end) {
             return verifySave(tabId, end, result);
           }
           if (result?.unchanged) { await wait(250); continue; }
