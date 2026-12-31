@@ -53,10 +53,19 @@ function popupCheck({ existing = 0, loading = false, duringWait, windows, window
 }
 
 test('an opted-in app-only check loads a minimized window and preserves user takeovers', async () => {
-  for (const action of ['complete', 'cancel', 'restore', 'move', 'navigate', 'extra tab']) {
+  for (const action of ['complete', 'cancel', 'restore', 'move', 'navigate', 'extra tab',
+    'late startup', 'restore during staging', 'navigate during staging']) {
     const handlers = new Map();
     const event = name => ({ addListener: fn => handlers.set(name, fn), removeListener: () => handlers.delete(name) });
-    const win = { id: 4, type: 'popup', state: 'normal', tabs: [] };
+    const win = { id: 4, type: 'popup', state: 'minimized', tabs: [] };
+    const corrections = [];
+    function duringWait() {
+      const elapsed = execution.budget.current();
+      if (action === 'navigate during staging') win.tabs[0].pendingUrl = 'https://example.org/';
+      if (action !== 'late startup' || elapsed >= 70) {
+        if (!corrections.length || action === 'restore during staging') win.state = 'normal';
+      }
+    }
     const windows = {
       onFocusChanged: event('focus'), onBoundsChanged: event('resize'),
       getLastFocused: async () => null, getAll: async () => [{ type: 'app', id: 7 }],
@@ -66,11 +75,15 @@ test('an opted-in app-only check loads a minimized window and preserves user tak
         return win;
       },
       get: async () => win,
-      update: async (_, change) => Object.assign(win, change),
+      update: async (_, change) => {
+        corrections.push(execution.budget.current());
+        return Object.assign(win, change);
+      },
     };
-    const { tabs, events, chrome, execution, opened, listeners } = popupCheck({ windows });
+    const { tabs, events, chrome, execution, opened, listeners } = popupCheck({ windows, duringWait });
     chrome.runtime = { getURL: path => 'chrome-extension://fixture/' + path };
     chrome.tabs.update = async (id, change) => {
+      assert.ok(execution.budget.current() >= 80);
       assert.equal(win.state, 'minimized');
       const tab = Object.assign(win.tabs[0], change);
       opened.push(tab);
@@ -95,8 +108,14 @@ test('an opted-in app-only check loads a minimized window and preserves user tak
       if (action === 'extra tab') win.tabs.push({ id: 13 });
       if (['restore', 'move'].includes(action)) assert.equal(valid(), false);
     });
-    assert.deepEqual(events, ['minimized', false, ...(action === 'cancel' ? [] : ['read']),
-      ...(['complete', 'cancel'].includes(action) ? ['close 12'] : [])], action);
+    if (action.endsWith('during staging')) {
+      assert.deepEqual(events, ['minimized', false], action);
+    } else {
+      assert.deepEqual(events, ['minimized', false, ...(action === 'cancel' ? [] : ['read']),
+        ...(['complete', 'cancel', 'late startup'].includes(action) ? ['close 12'] : [])], action);
+    }
+    assert.equal(corrections.length, action === 'navigate during staging' ? 0 : 1, action);
+    if (action === 'complete') assert.ok(corrections[0] < 20, 'correct within the first frame or two');
     assert.equal(handlers.size, 0);
   }
 });

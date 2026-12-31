@@ -74,12 +74,24 @@
         const tab = w.tabs[0];
         if (!tab.pinned && !tab.audible && (tab.pendingUrl || tab.url) === staging) return w;
       };
-      let navigated = false;
+      let navigated = false, corrected = false;
+      async function minimizeStagingWindow() {
+        const w = await current();
+        if (!w) return false;
+        if (w.state === 'minimized') return true;
+        // A second restore may be intentional. Leave that window alone.
+        if (corrected) return false;
+        await chrome.windows.update(win.id, { state: 'minimized' });
+        corrected = true;
+        return true;
+      }
       try {
-        await wait(80);
-        const initial = await current();
-        if (!initial) return;
-        if (initial.state !== 'minimized') await chrome.windows.update(win.id, { state: 'minimized' });
+        // Creation can report minimized just before Chromium shows the popup.
+        // Correct it early, retaining the full staging delay for late startups.
+        await wait(8);
+        await minimizeStagingWindow();
+        await wait(72);
+        if (!await minimizeStagingWindow()) return;
         if (!await allowed(true)) return;
         const ready = await current();
         if (ready?.state !== 'minimized' || ready.focused) return;
@@ -87,7 +99,12 @@
         navigated = true;
         return { tab, windowId: win.id, staging };
       } finally {
-        if (!navigated && await current()) await chrome.tabs.remove(id).catch(() => {});
+        if (!navigated) {
+          const w = await current();
+          if (w && (!corrected || (w.state === 'minimized' && !w.focused))) {
+            await chrome.tabs.remove(id).catch(() => {});
+          }
+        }
       }
     }
 
