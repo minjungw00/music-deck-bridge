@@ -254,19 +254,19 @@
 
     // Track user tab changes from the start of preparation, including
     // the interval before we know whether the menu needs help.
-    async function watchSelection(target, covered, inactivePopup) {
+    async function watchSelection(target, covered, inactiveDestination) {
       if (!canTrack) return;
       const { active, windowId } = await chrome.tabs.get(target);
       if (!Number.isInteger(windowId) || switches.has(windowId)) return;
-      // Remember even an away-and-back switch. Inactive popup lists and
-      // minimized Chromium lists may already be inactive when we start.
+      // Remember even an away-and-back switch. A list observed inactive
+      // must still be inactive when we start watching its window.
       if (active) {
-        if (!covered || inactivePopup) return;
+        if (!covered || inactiveDestination) return;
         const change = { windowId, target };
         switches.set(windowId, change);
         return change;
       }
-      if (covered && !chromium && !inactivePopup) return;
+      if (covered && !chromium && !inactiveDestination) return;
       const [prior] = await chrome.tabs.query({ windowId, active: true });
       if (!prior?.id || prior.id === target || switches.has(windowId)) return;
       const change = { windowId, target, prior: prior.id };

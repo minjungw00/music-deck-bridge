@@ -82,12 +82,12 @@
     const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
     const edits = createEditGuard();
 
-    async function editPlaylist(page, request, options, execution, verify, inactivePopup = false) {
+    async function editPlaylist(page, request, options, execution, verify, inactiveDestination = false) {
       const { allowed, onAccepted, budget, deadline } = execution;
       const invoke = phase => page.invoke({ ...request, phase });
       const covered = request.covered === true;
       const change = covered || (request.mode === 'remove' && options.switchTab === true)
-        ? await tabs.watchSelection(page.tabId, covered, inactivePopup) : undefined;
+        ? await tabs.watchSelection(page.tabId, covered, inactiveDestination) : undefined;
       const changed = { ok: false, reason: 'player-changed' };
       if (covered && !change) return changed;
       async function prepare() {
@@ -189,10 +189,11 @@
       const page = remove ? list : player;
       const edit = { ...request, mode: remove ? 'remove' : 'save', toggle: true,
         remote: remove && tabId !== player.tabId };
-      // Music may never draw a menu in an inactive tab, including a list
-      // the user opened. Use the exact row command without selecting it.
-      const inactivePopup = remove && popup?.inactive;
-      if (inactivePopup) edit.covered = true;
+      // Firefox can defer painting even after selecting a tab in a covered
+      // window. Prefer the inspected row command while the list is inactive.
+      const inactiveDestination = remove && (popup ? popup.inactive :
+        edit.remote && root.location?.protocol === 'moz-extension:' && (await chrome.tabs.get(tabId)).active === false);
+      if (inactiveDestination) edit.covered = true;
       const sameList = async () => {
         execution.stage = 'destination';
         return await tabs.playlistTab(id) === tabId && await inspect() === status &&
@@ -203,7 +204,7 @@
           !await sameSong() || !await sameList()) return;
       const verify = async () => await sameList() && await allowed(true) && await sameSong() &&
         (!popup || popup.valid());
-      const result = await editPlaylist(page, edit, options, execution, verify, inactivePopup);
+      const result = await editPlaylist(page, edit, options, execution, verify, inactiveDestination);
       if (result?.ok === false) return result;
       if (!result?.ok || !playlistPolicy.validResult(edit, result)) return { ok: false, reason: 'delivery-uncertain' };
       await tabs.guardEdit(player, edit, result, budget, deadline, list);

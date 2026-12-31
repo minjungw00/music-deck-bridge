@@ -77,7 +77,7 @@ test('popup waits for a loading user tab and stops on navigation or timeout with
   }
 });
 
-test('only a known inactive popup destination can start a covered Firefox edit in another tab', async () => {
+test('only a known inactive destination can start a covered Firefox edit in another tab', async () => {
   const { check, tabs, listeners, events } = popupCheck({ existing: 1 });
   await check(async ({ tabId, inactive }) => {
     assert.equal(await tabs.watchSelection(tabId, true), undefined);
@@ -211,36 +211,49 @@ test('a minimized Firefox window only allows the preselected menu-free inactive 
   }
 });
 
-async function coveredEdit({ switchAt, fallback = true }) {
+async function coveredEdit({ switchAt, fallback = true, remote = false, switchTab = false }) {
+  const tab = { id: 8, active: true, windowId: 3, status: 'complete' };
+  const list = { ...tab, id: 9, active: false, url: 'https://music.youtube.com/playlist?list=PL_one' };
   const context = vm.createContext({
     location: { protocol: 'moz-extension:' }, URL, crypto, TextEncoder,
-    MusicDeckTabCommands: { musicTabs: async () => [] }, MusicDeckPageControls: {},
+    MusicDeckTabCommands: { musicTabs: async () => remote ? [list] : [] }, MusicDeckPageControls: {},
     setTimeout: fn => queueMicrotask(fn),
   });
   for (const path of ['command-policy', 'track-identity', 'background/playlist-tabs', 'background/playlist-commands']) {
     vm.runInContext(readFileSync(new URL('../chrome-extension/' + path + '.js', import.meta.url), 'utf8'), context);
   }
-  const tab = { id: 8, active: true, windowId: 3, status: 'complete' };
   const document = { hidden: true };
   const calls = [];
   let activate, callsToAllowed = 0;
   function select(id) {
     tab.active = id === tab.id;
+    list.active = id === list.id;
     activate({ windowId: tab.windowId, tabId: id });
   }
   const chrome = {
     tabs: {
-      get: async () => ({ ...tab }), onActivated: { addListener(fn) { activate = fn; } },
+      get: async id => ({ ...(id === tab.id ? tab : list) }), query: async () => [tab],
+      update: async () => assert.fail('unexpected tab switch'),
+      onActivated: { addListener(fn) { activate = fn; } },
       onUpdated: { addListener() {} }, onRemoved: { addListener() {} },
     },
     windows: { get: async () => ({ state: 'normal' }) },
-    scripting: { executeScript: async ({ func, world, args }) => {
+    scripting: { executeScript: async ({ func, world, args, target }) => {
       if (world === 'ISOLATED') {
         const window = { __MUSIC_DECK_BRIDGE_BIND__: () => ({ pageId: 'page' }) };
         return [{ result: vm.runInNewContext('(' + func + ')()', { document, window, performance }) }];
       }
       const [request] = args;
       const phase = request.phase;
+      if (remote) {
+        assert.equal(target.tabId, phase === 'verify' ? tab.id : list.id);
+        if (phase === 'inspect') return [{ result: 'present' }];
+        if (phase === 'verify' || phase === 'edited') return [{ result: { ok: true } }];
+        if (phase === 'commit') {
+          calls.push(request.covered ? 'direct' : 'menu');
+          return [{ result: { ok: true, status: 'removed' } }];
+        }
+      }
       calls.push(phase === 'prepare' && request.covered ? 'covered' : phase);
       if (phase === 'prepare') {
         if (request.covered) {
@@ -259,7 +272,8 @@ async function coveredEdit({ switchAt, fallback = true }) {
   const diagnostic = {};
   await context.MusicDeckPlaylistCommands.create(chrome).execute(tab, {
     source: 'deck', preferredTabId: 8, pageId: 'page', trackEpoch: 'aa', playerKey: 'aaaaaaaaaaa',
-    playlist: { mode: 'save', id: 'PL_one', reportResult: true },
+    playlist: remote ? { mode: 'toggle', expected: 'present', id: 'PL_one', switchTab } :
+      { mode: 'save', id: 'PL_one', reportResult: true },
   }, diagnostic, {
     allowed: async () => {
       if (switchAt === 'verify' && calls.length && !document.hidden && tab.active) select(9);
@@ -269,6 +283,16 @@ async function coveredEdit({ switchAt, fallback = true }) {
   });
   return { calls, reason: diagnostic.reason };
 }
+
+test('Firefox Deck toggle removes from an inactive list without waiting for a menu or selecting the tab', async () => {
+  for (const switchTab of [false, true]) {
+    const options = { remote: true, switchTab, fallback: false };
+    assert.deepEqual(await coveredEdit(options), { calls: ['covered', 'direct'], reason: undefined });
+    assert.deepEqual(await coveredEdit({ ...options, switchAt: 'return' }),
+      { calls: ['covered', 'cancel'], reason: 'player-changed' });
+  }
+  assert.deepEqual(await coveredEdit({ remote: true }), { calls: ['covered', 'prepare', 'menu'], reason: undefined });
+});
 
 test('a tab change during covered preparation prevents fallback and commit even after switching back', async () => {
   for (const switchAt of ['prepare', 'return', 'verify']) {
