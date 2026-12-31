@@ -171,6 +171,20 @@
       if (replacements.size > 64) replacements.delete(replacements.keys().next().value);
     }
 
+    // Reuse the installed reader for a known document. Only inject the
+    // full module list if it did not supply a binding.
+    async function readBinding(tabId, slot) {
+      const frame = { target: { tabId, frameIds: [0] }, world: 'ISOLATED' };
+      if (slot.target.pageId) {
+        const injected = await chrome.scripting.executeScript({ ...frame,
+          func: () => window.__MUSIC_DECK_BRIDGE_BIND__?.() ?? null });
+        if (injected?.[0]?.result) return injected[0].result;
+      }
+      if (slot.canceled) return;
+      const injected = await chrome.scripting.executeScript({ ...frame, files: contentScripts });
+      return injected?.[0]?.result;
+    }
+
     // A hidden tab can batch even 16 ms timers on whole seconds. While one
     // volume operation is outstanding, let the worker wake its elapsed-time
     // check. No wake can issue an input or confirm a value.
@@ -350,24 +364,9 @@
       }
       const input = createTabInput(command, slot.target, decision, { queueStartup, restoringRating, savedArtist, traceId });
       while (await allowed()) {
-        // Injection can fail harmlessly while a tab is loading. Do not retry an
-        // ambiguously delivered input. Missing receivers and explicit not-ready
-        // replies are safe to retry because neither has performed the input.
         let timing;
         try {
-          const frame = { target: { tabId: tab.id, frameIds: [0] }, world: 'ISOLATED' };
-          // A live command already has a document ID. Ask the installed reader
-          // for a fresh binding before falling back to the full module list.
-          let binding;
-          if (slot.target.pageId) {
-            const injected = await chrome.scripting.executeScript({ ...frame,
-              func: () => window.__MUSIC_DECK_BRIDGE_BIND__?.() ?? null });
-            binding = injected?.[0]?.result;
-          }
-          if (!binding && !slot.canceled) {
-            const injected = await chrome.scripting.executeScript({ ...frame, files: contentScripts });
-            binding = injected?.[0]?.result;
-          }
+          const binding = await readBinding(tab.id, slot);
           if (slot.canceled) return false;
           if (!input.bind(binding)) return changedDocument();
           timing = deadlines(deadline, slot.target.pageId && binding?.pageTicks);
@@ -389,34 +388,35 @@
         const payload = input.payload(opened, slot.moreVolume);
         const { type } = payload;
         let result;
-        let accepted = false;
+        slot.delivering = true;
         try {
-          slot.delivering = true;
           result = await deliver(tab.id, pageId, payload, timing, slot, command.id);
+        } catch (error) {
           if (slot.canceled) return false;
-          if (result?.pending) {
-            // Receipt starts an ordered MAIN-world dispatch operation. Keep its
-            // final ACK separate so the listener can receive later controls.
-            accepted = true;
+          // Only a missing receiver on the initial send proves non-delivery.
+          if (!String(error?.message).includes('Receiving end does not exist')) {
+            return failWithoutTrace('delivery-uncertain');
+          }
+          slot.delivering = false;
+          if (!await retryUndelivered('receiver-unavailable')) return false;
+          continue;
+        }
+        if (slot.canceled) return false;
+        const accepted = result?.pending;
+        if (accepted) {
+          // Release the listener for later controls. A missing receiver
+          // while collecting this result can never replay the input.
+          try {
             diagnostics.recordTrace(traceId, 'player-received', { type });
             onAccepted();
             result = await chrome.tabs.sendMessage(tab.id, { type: 'bridge-command-result', pageId,
               id: command.id, ...timing }, { frameId: 0 });
+          } catch {
+            if (slot.canceled) return false;
+            return reportFailure('delivery-uncertain', { phase: 'result', source: 'result-transport' });
           }
-        } catch (error) {
           if (slot.canceled) return false;
-          // A new tab can navigate between injection and messaging. Chrome's
-          // missing-receiver error guarantees that this input was not delivered.
-          // A closed/lost reply after delivery remains ambiguous and is not retried.
-          if (!accepted && String(error?.message).includes('Receiving end does not exist')) {
-            slot.delivering = false;
-            if (!await retryUndelivered('receiver-unavailable')) return false;
-            continue;
-          }
-          if (accepted) return reportFailure('delivery-uncertain', { phase: 'result', source: 'result-transport' });
-          return failWithoutTrace('delivery-uncertain');
         }
-        if (slot.canceled) return false;
         slot.delivering = false;
         diagnostics.recordResult(traceId, type, result);
         if (result?.ok) {
