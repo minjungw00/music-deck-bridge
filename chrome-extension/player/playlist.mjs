@@ -241,7 +241,18 @@ export async function playlistAction(request) {
   }
   const active = () => !task.interrupted && window[pending] === task && pageNow(request.pageClock) < request.dispatchBy;
   const valid = () => active() && matches(request, task.bar);
-  const stopped = () => pageNow(request.pageClock) >= request.dispatchBy ? timeout : changed;
+  let chooserRequested = false;
+  function openChooser(link) {
+    chooserRequested = true;
+    link.click();
+  }
+  function stopped() {
+    if (pageNow(request.pageClock) < request.dispatchBy) return changed;
+    // Music can save immediately instead of returning a chooser. Only an
+    // explicit save that reached that action needs the uncertain-edit guard.
+    if (mode === 'save' && chooserRequested && !task.interrupted) return { ok: true, status: 'requested' };
+    return timeout;
+  }
   async function waitFor(find, { navigating = false } = {}) {
     while (navigating ? active() : valid()) {
       const result = find();
@@ -262,7 +273,7 @@ export async function playlistAction(request) {
     if (!trigger) return failure;
     task.layout = trigger.closest('ytmusic-app-layout');
     if (mode === 'save' && request.covered && document.hidden) {
-      task.covered = await coveredSave(trigger, request, waitFor);
+      task.covered = await coveredSave(trigger, request, { waitFor, openChooser });
       if (!valid()) return stopped();
       if (!task.covered) return needsWindow;
       ready = true;
@@ -287,7 +298,7 @@ export async function playlistAction(request) {
     });
     if (!item || !valid()) return stopped();
     delete task.dismiss;
-    (item.querySelector('#navigation-endpoint') || item).click();
+    openChooser(item.querySelector('#navigation-endpoint') || item);
     const dialog = await waitFor(() => choosers()[0]);
     if (!dialog || choosers().length !== 1 || !valid()) return stopped();
     if (mode === 'choose') return { ok: true, status: 'choose' };

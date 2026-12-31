@@ -2487,6 +2487,40 @@ test('visible and covered playlist lookups never invoke Music save, including wi
     [[], true, true, 1]);
 });
 
+test('a save timeout is uncertain only after invoking Music’s chooser and cannot commit later', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist);
+  const result = await page.evaluate(async () => {
+    const send = (covered, phase = 'prepare') => run({ type: 'playlist', phase, mode: 'save',
+      id: 'PL_first', videoId: song, nonce: 'timeout', covered, dispatchBy: Date.now() + 250 });
+    const open = actionsMenu.onclick;
+    actionsMenu.onclick = () => {};
+    const before = await send(false);
+    actionsMenu.onclick = open;
+    saveItem.onclick = () => { saveMenu.hidden = true; presses.push('visible'); };
+    const visible = await send(false);
+    Object.defineProperty(document, 'hidden', { value: true });
+    actionsMenu.parentNode.data = { items: [{ menuNavigationItemRenderer: saveItem.data }] };
+    customElements.define('ytmusic-playlist-add-to-option-renderer', class extends HTMLElement {});
+    customElements.define('ytmusic-menu-navigation-item-renderer', class extends HTMLElement {
+      connectedCallback() {
+        if (this.id) return;
+        this.innerHTML = '<a id="navigation-endpoint">Save</a>';
+        this.onclick = () => presses.push('hidden');
+      }
+    });
+    const hidden = await send(true);
+    picker.hidden = false;
+    const late = await send(true, 'commit');
+    return { before, visible, hidden, late, presses };
+  });
+  assert.equal(result.before.reason, 'command-timeout');
+  assert.deepEqual(result.visible, { ok: true, status: 'requested' });
+  assert.deepEqual(result.hidden, result.visible);
+  assert.equal(result.late.ok, false);
+  assert.deepEqual(result.presses, ['visible', 'hidden']);
+});
+
 test('playlist edits in a covered window use only the current Music command and never open a menu', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);

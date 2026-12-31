@@ -1247,6 +1247,26 @@ test('a change in an open Music playlist updates the Deck without a popup or an 
   assert.deepEqual(await page.evaluate(() => presses), []);
 });
 
+test('a missing chooser after Save starts read-only Deck checks and blocks a second Add', async t => {
+  const { page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await page.evaluate(() => {
+    saveItem.onclick = () => { saveMenu.hidden = true; presses.push('chooser'); };
+  });
+  await send('toggle', 'keyDown');
+  await receipt('requested');
+  await send('add', 'keyDown');
+  await receipt('requested');
+  await receipt('unknown');
+  await list.evaluate(() => showSong(true));
+  await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'present')),
+    'late membership after chooser timeout');
+  assert.deepEqual(await page.evaluate(() => presses), ['chooser']);
+  assert.deepEqual(await list.evaluate(() => operations), []);
+});
+
 test('unconfirmed Add suppresses a second key for the same destination only', async t => {
   const { page, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first', 'PL_second'], { confirmSave: false });
   await page.bringToFront();

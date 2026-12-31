@@ -116,6 +116,9 @@
           request.visibleMenu = !change.prior;
           prepared = await prepare();
         }
+        // The chooser itself may have changed membership. Reuse the normal
+        // pending receipt and read-only checks, without sending a commit.
+        if (prepared?.ok && prepared.status === 'requested') tabs.invalidateMembership();
         if (!prepared?.ok || prepared.status !== 'ready') return prepared;
         const verdict = await verify();
         if (verdict === 'exists') return { ok: true, status: 'exists' };
