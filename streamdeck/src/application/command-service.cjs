@@ -14,7 +14,7 @@ const { createCommandResults } = require('./command-results.cjs');
 
 // Includes time to receive the acknowledgment after browser dispatch.
 function requestTimeout(type, playlist, queueStartup) {
-  if (type === 'playlist') return playlistPolicy.timing(playlist.mode, playlist.temporaryTab).requestMs;
+  if (type === 'playlist') return playlistPolicy.timing(playlist).requestMs;
   if (isQueueControl(type) && !queueStartup) return 4000;
   return 45000;
 }
@@ -63,10 +63,7 @@ function createCommandService({ getSession, selectedEntry, savedTrack = () => nu
     const plan = deliveryPlan(request, browserWaiter, selectedEntry);
     if (plan.error) return request.finish(false, plan.error);
     if (browserWaiter.concurrent && pending.filter(item => item.state === 'delivered').length >= 8) return;
-    if (plan.live &&
-        now() - request.issuedAt >= dispatchBudget(request.type, request.playlist?.mode, request.playlist?.temporaryTab)) {
-      return request.finish(false, 'command-timeout');
-    }
+    if (plan.live && now() - request.issuedAt >= dispatchBudget(request)) return request.finish(false, 'command-timeout');
     const at = now(), sent = wallNow();
     const remainingMs = request.expiresAt - at;
     if (!lifecycle.deliver(request)) return;

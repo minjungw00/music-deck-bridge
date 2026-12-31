@@ -5,6 +5,7 @@
   const lifetime = 5 * 60 * 1000;
   const maxLists = 8;
   const partialGrace = 1000;
+  const lookupMs = playlistPolicy.timing({ mode: 'membership', temporaryTab: true }).dispatchMs;
 
   // Each panel owns its indexes. Track lists never go to the popup.
   // Open tabs always take precedence over a snapshot of a closed list.
@@ -38,7 +39,7 @@
       };
       const execution = command
         ? { ...command, cached, allowed: confirm => current() && command.allowed(confirm) }
-        : { allowed: current, budget: { current: now }, deadline: now() + 8000, cached };
+        : { allowed: current, budget: { current: now }, deadline: now() + lookupMs, cached };
       const clock = execution.budget.current;
       async function inspect(tabId, options) {
         const [frame] = await chrome.scripting.executeScript({

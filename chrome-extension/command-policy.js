@@ -82,9 +82,9 @@
   const ordinaryTiming = Object.freeze({ dispatchMs: 4500, requestMs: 6000 });
   const temporaryReadTiming = Object.freeze({ dispatchMs: 8000, requestMs: 10000 });
   const editTiming = Object.freeze({ dispatchMs: 9000, requestMs: 11000 });
-  function playlistTiming(mode, temporaryTab) {
-    if (mode === 'membership' && temporaryTab === true) return temporaryReadTiming;
-    return edits(mode) ? editTiming : ordinaryTiming;
+  function playlistTiming(playlist) {
+    if (playlist?.mode === 'membership' && playlist.temporaryTab === true) return temporaryReadTiming;
+    return edits(playlist?.mode) ? editTiming : ordinaryTiming;
   }
   // A receipt can update a display without establishing a toggle direction.
   // Partial and duplicate matches remain visible. A dispatch alone proves nothing.
@@ -163,8 +163,8 @@
   // Limits apply to dispatch on an existing player. Confirmation and cold
   // startup have independent deadlines.
   // Opening the playlist chooser also waits for Music to load the account's lists.
-  function dispatchBudget(type, mode, temporaryTab = false) {
-    if (type === 'playlist') return playlistTiming(mode, temporaryTab).dispatchMs;
+  function dispatchBudget({ type, playlist }) {
+    if (type === 'playlist') return playlistTiming(playlist).dispatchMs;
     return isVolumeCommand(type) ? 1000 : 2000;
   }
   const canRestoreTab = type => transport.includes(type) || isVolumeCommand(type);

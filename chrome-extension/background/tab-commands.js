@@ -284,7 +284,7 @@
       if (decision.error === 'player-changed') return changedDocument();
       if (decision.error) return reportFailure(decision.error);
       if (command.type === 'playlist') {
-        deadline = Math.min(expiresAt, issued + dispatchBudget(command.type, command.playlist?.mode, command.playlist?.temporaryTab));
+        deadline = Math.min(expiresAt, issued + dispatchBudget(command));
         slot.delivering = true;
         // Each channel supplies its own source-checked playlist handler.
         if (!runPlaylist) return false;
@@ -343,7 +343,7 @@
         }
       }
       if (!opened && !resuming && !queueStartup && !command.startup) {
-        deadline = Math.min(expiresAt, issued + dispatchBudget(command.type));
+        deadline = Math.min(expiresAt, issued + dispatchBudget(command));
         if (slot.ordered) onAccepted();
       }
       async function retryUndelivered(reason) {
