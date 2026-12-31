@@ -1,11 +1,12 @@
 # Runtime verification
 
-Evidence through December 31, 2026 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through January 1, 2027 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Evidence | Observed result | Scope |
 | --- | --- | --- |
+| [External playlist removal](#windows-playlist-and-control-checks) | On `bfa347f`, reopening the popup after a simulated removal restored Add on the popup and sent the matching observation to the Deck. | Chromium fixture with one stale user tab. Separate checks covered incomplete lists, superseding saves and a returning song. |
 | [Playlist lookup and editing](#windows-playlist-and-control-checks) | On `9217d2d`, the Chrome popup and virtual key recognized both saves automatically. Removal through either control restored Add on both. | Signed-in Windows Chrome PWA with one inactive playlist tab. Edge independently verified both cycles. The covered Firefox and minimized Edge edit checks used `a570e28`. |
 | [Background work](#background-work-during-playback) | With 20 style changes per second, an eight-second sample went from 99 syncs to 10. Unchanged rows in a partial playlist needed two full scans instead of five. | Local Chromium fixtures and simulated players. |
 | [Waiting Deck inputs](#contact-deadline-during-command-recovery) | On `2fa2395`, crossing the contact deadline during a session read preserved one waiting Toggle without replaying the previous input. | Simulated clock and local bridge tests. No Windows installation change. |
@@ -135,6 +136,8 @@ The tester restored the foreground window, Deck target, device, profile and hotk
 - **Installation and baseline.** The tester backed up all three extension directories, changed three files per browser and compared both sets of 146 files to their packages. Chrome reloaded. The plugin stayed at `a570e28`. Before any new save, Chrome showed unknown although both browsers showed one unrelated track after the previous cross-browser cleanup. Refreshing the existing Chrome test2 once restored Add. During foreground contention, two screen-coordinate attempts produced no observed addition. Delivery of those inputs was unconfirmed.
 - **Signed-in Chrome PWA.** Windows UI Automation invoked the Chrome Virtual Stream Deck button directly. Twice, a refreshed Edge window showed one new row matching the song ID and title. Both times the virtual key reached a check and the reopened toolbar offered removal without a manual lookup. On the second save the clock changed to a check before the popup opened. The first removal used the popup, the second the key with the popup open. Both restored Add on both surfaces and the original single track in Edge. The Chrome destination stayed unselected at the checks and the tester did not refresh it during either cycle. No worker trace established which read resolved each save.
 - **Cleanup and scope.** The tester removed temporary windows, the virtual profile, shortcut and test files. Chrome targeting, Stream Deck +, the default profile, the paused PWA at 0:04 and the foreground game were verified. Test visits can remain in history. This run did not exercise physical keys or the updated Edge and Firefox extensions as edit clients.
+
+**January 1, 2027, external removal on `bfa347f`.** In local Chromium the original tab never displayed a song saved through the paired key. A fresh document confirmed the save. The fixture then removed the song from newly loaded documents. Before the fix the popup timed out waiting for absence. After the ten-second guard interval, the updated reader compared two fresh copies and rechecked the original. The popup and Deck observation returned to absent. Reopening required no further temporary tab. The player received one save and the original list received no navigation or edit. Separate tests checked early absence, a late match, partial rows, expiry and replacement of the original guard. The run passed 834 Node tests, 27 focused Chromium cases, 40 Firefox cases, static checks and development package checksums. The fixture models another client changing the list. It does not establish propagation times on a signed-in account.
 
 ### Contact deadline during command recovery
 
