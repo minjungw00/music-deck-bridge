@@ -2,6 +2,7 @@
 (function (root) {
   const { playlistPolicy } = root.MusicDeckCommandPolicy;
   const { musicTabs, MUSIC_URL } = root.MusicDeckTabCommands;
+  const chromium = root.location?.protocol === 'chrome-extension:';
 
   // A managed Deck tab can stay open. Temporary tabs belong to one
   // lookup or guarded toggle, until the user takes over.
@@ -51,10 +52,22 @@
       chrome.tabs.onDetached?.addListener(tabId => managedLists.delete(tabId));
     }
 
+    async function openBackgroundList(url, allowed) {
+      const options = { url, active: false };
+      // With a PWA focused, Chrome can select the new tab despite active:false
+      // if it has to choose the destination window itself.
+      if (chromium) {
+        const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+        if (win?.type !== 'normal' || win.incognito || !Number.isInteger(win.id) || win.id < 0) return null;
+        options.windowId = win.id;
+      }
+      if (await allowed(true)) return chrome.tabs.create(options).catch(() => null);
+    }
+
     async function openMissingList(id, allowed) {
-      if ((await playlistTabs(id))?.length !== 0 || !await allowed(true)) return;
+      if ((await playlistTabs(id))?.length !== 0) return;
       const url = MUSIC_URL + 'playlist?list=' + id;
-      const tab = await chrome.tabs.create({ url, active: false });
+      const tab = await openBackgroundList(url, allowed);
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
 
@@ -80,8 +93,11 @@
         const hit = !stale && cached?.();
         if (hit) return hit;
         if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove) return { ok: true, status: 'unknown' };
-        if (!await allowed(true)) return;
-        tab = await chrome.tabs.create({ url, active: false });
+        tab = await openBackgroundList(url, allowed);
+        if (tab === null) {
+          reportIssue?.(stale ? 'incomplete' : 'closed');
+          return { ok: true, status: 'unknown' };
+        }
         if (tab?.id == null || tab.active) return;
         owner = { url, popup: true };
         managedLists.set(tab.id, owner);
@@ -228,7 +244,6 @@
     // Firefox can defer menus until a covered window is exposed. Chromium
     // can also put an automatically opened playlist in a minimized window.
     // Only a toggle removal already has an inspected destination there.
-    const chromium = root.location?.protocol === 'chrome-extension:';
     async function hidden(tabId) {
       const [frame] = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] }, world: 'ISOLATED', func: () => document.hidden,

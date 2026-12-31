@@ -6,27 +6,33 @@ import commandPolicy from '../chrome-extension/command-policy.js';
 
 const source = readFileSync(new URL('../chrome-extension/background/playlist-tabs.js', import.meta.url), 'utf8');
 
-function popupCheck({ existing = 0, loading = false, duringWait } = {}) {
+function popupCheck({ existing = 0, loading = false, duringWait, windows, windowClosed = false } = {}) {
   const MUSIC_URL = 'https://music.youtube.com/';
   const url = MUSIC_URL + 'playlist?list=PL_one';
   const tab = { id: 8, url, windowId: 3, active: false, status: loading || !existing ? 'loading' : 'complete' };
   const opened = Array.from({ length: existing }, (_, i) => i ? { ...tab, id: 8 + i } : tab);
   const context = { MusicDeckCommandPolicy: commandPolicy, URL, crypto, MusicDeckPageControls: { playerPlayback() {} },
-    location: { protocol: 'moz-extension:' },
+    location: { protocol: windows ? 'chrome-extension:' : 'moz-extension:' },
     MusicDeckTabCommands: { MUSIC_URL, musicTabs: async () => opened.map(t => ({ ...t })) } };
   vm.runInNewContext(source, context);
   const listeners = {}, events = [];
   let time = 0, allowed = true;
   const chrome = {
+    windows,
     scripting: { executeScript: async () => { events.push('read'); return [{ result: 'present' }]; } },
     tabs: {
       ...Object.fromEntries(['onActivated', 'onRemoved', 'onUpdated', 'onMoved', 'onDetached'].map(name =>
         [name, { addListener(fn) { listeners[name] = fn; } }])),
       create: async options => {
-        assert.deepEqual({ ...options }, { url, active: false });
+        assert.equal(options.url, url);
+        assert.equal(options.active, false);
+        if (!windows) assert.equal(options.windowId, undefined);
         events.push('create');
-        const created = { ...tab, id: 8 + opened.length };
-        opened.push(existing ? created : tab);
+        if (windowClosed) throw Error('Window closed');
+        // With a PWA focused, Chrome can select an implicitly placed tab.
+        const created = existing ? { ...tab, id: 8 + opened.length } : tab;
+        if (windows && options.windowId !== tab.windowId) created.active = true;
+        opened.push(created);
         return created;
       },
       get: async id => opened.find(t => t.id === id),
@@ -45,6 +51,49 @@ function popupCheck({ existing = 0, loading = false, duringWait } = {}) {
     { ...execution, reportIssue: issue => issues.push(issue) }, run, stale);
   return { check, events, tabs, listeners, issues, opened };
 }
+
+test('a focused Chrome PWA keeps fresh playlist checks in a normal window', async () => {
+  const windows = { async getLastFocused(filter) {
+    return filter?.windowTypes?.join() === 'normal' ? { id: 3, type: 'normal' } : { id: 7, type: 'app' };
+  } };
+  const { check, events } = popupCheck({ existing: 1, windows });
+  await check(async ({ matchesPair }) => {
+    assert.equal(await matchesPair(), true);
+    events.push('read');
+  }, { tabId: 8, end: 2300 });
+  assert.deepEqual(events, ['create', 'read', 'close 9']);
+
+  const closed = popupCheck({ windows, duringWait: (_, tab) => { tab.status = 'complete'; } });
+  await closed.check();
+  assert.deepEqual(closed.events, ['create', 'run', 'close 8']);
+  const managed = popupCheck({ windows });
+  await managed.tabs.openMissingList('PL_one', async () => true);
+  assert.equal(managed.opened[0].active, false);
+  assert.deepEqual(managed.events, ['create']);
+});
+
+test('background checks never fall back to an implicit Chrome tab without a suitable window', async () => {
+  for (const target of [undefined, { id: 7, type: 'app' }, { id: 3, type: 'normal', incognito: true }]) {
+    const windows = { async getLastFocused() {
+      if (!target) throw Error('No normal window');
+      return target;
+    } };
+    const { check, tabs, events, issues } = popupCheck({ windows });
+    assert.equal((await check()).status, 'unknown');
+    assert.deepEqual(issues, ['closed']);
+    await tabs.openMissingList('PL_one', async () => true);
+    assert.deepEqual(events, []);
+  }
+});
+
+test('losing the destination window cancels the fresh read without retrying in the PWA', async () => {
+  const windows = { getLastFocused: async () => ({ id: 3, type: 'normal' }) };
+  const { check, events, issues } = popupCheck({ existing: 1, windows, windowClosed: true });
+  const result = await check(undefined, { tabId: 8, end: 2300 });
+  assert.equal(result.status, 'unknown');
+  assert.deepEqual(issues, ['incomplete']);
+  assert.deepEqual(events, ['create']);
+});
 
 test('a save check requires the original tab and its untouched temporary copy throughout', async () => {
   for (const change of ['third copy', 'replacement', 'activation', 'navigation']) {

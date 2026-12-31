@@ -69,6 +69,10 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 | Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
 | Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
 
+When using the YouTube Music app in a Chromium browser, keep a regular, non-private browser window open for background playlist tabs.
+
+Chrome 등 Chromium 기반 브라우저에서 YouTube Music 앱을 사용한다면 재생목록을 백그라운드 탭에서 확인할 수 있도록 일반 브라우저 창을 하나 열어 두세요.
+
 **Check now** on a preset Add or Remove key reads the list without editing. If you see **?**, use this check to find out why. Wait for Music to identify the song, or follow the message about the playlist. Keep just one copy open and load the full list. Reload it after edits elsewhere.
 
 추가·제거 키에 **?**가 보이면 설정에서 **지금 확인**을 누르세요. 조회만 하므로 곡이 추가되거나 제거되지 않습니다. 곡을 식별할 수 없다면 잠시 기다리세요. 목록을 확인할 수 없다면 탭 하나에만 열고 끝까지 불러오세요. 다른 곳에서 편집했다면 목록을 새로고침하세요.
