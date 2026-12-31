@@ -2002,6 +2002,31 @@ test('a second playlist toggle reads the saved row once before removing it witho
   assert.deepEqual(await list.evaluate(() => operations), ['browse:VLPL_first', 'remove:new-entry']);
 });
 
+test('a toggle recovers a saved row ahead of the playlist header before one removal', async t => {
+  const { page, list, show, send, receipt } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  await list.evaluate(() => {
+    document.hasFocus = () => false;
+    showSong(true);
+    total.textContent = '0 songs';
+    musicApp.addEventListener('yt-navigate', () => {
+      // The replacement occurrence is the only valid removal target.
+      trackRow.data.playlistItemData.playlistSetVideoId = 'replacement';
+      shelf.data.contents[0].musicResponsiveListItemRenderer.playlistItemData.playlistSetVideoId = 'replacement';
+      edit.actions[0].setVideoId = 'replacement';
+      setTimeout(() => { total.textContent = '1 song'; }, 100);
+    }, { once: true });
+  });
+  await send('toggle', 'keyDown');
+  await receipt('removed');
+  assert.deepEqual(await list.evaluate(() => operations), ['browse:VLPL_first', 'remove:replacement']);
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+});
+
 test('an unknown playlist toggle can recover a save but the press only updates the indicator', async t => {
   const { page, list, show, send, receipt } = await ordinaryPlaylistKeys(t);
   await show('toggle');

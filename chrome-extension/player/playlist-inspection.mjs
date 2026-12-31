@@ -261,7 +261,13 @@ export function inspectShelf(pageId, videoId, onAligned, backdrop) {
   const counts = frequencies(tracks);
   const coverage = inspectCoverage(shelf, tracks, videoId, backdrop);
   if (coverage.coverage === 'partial' && counts.has(videoId)) {
-    coverage.partialStatus = partialMembership(pageId, videoId, shelf, tracks, rendered);
+    coverage.partialStatus = rowMembership(pageId, videoId, shelf, tracks, rendered);
+  } else if (coverage.coverage === 'unknown' && !coverage.hasContinuation &&
+      coverage.declaredTracks === tracks.length - 1 && counts.get(videoId) === 1 &&
+      model(shelf)?.contents?.length === tracks.length && pendingEdits(pageId)?.get(videoId)?.confirmedSave) {
+    // Music can insert the saved row before updating the header. This
+    // permits one read on a toggle press, never a membership decision.
+    coverage.staleSaveCount = rowMembership(pageId, videoId, shelf, tracks, rendered) === 'found';
   }
   const elapsed = ticks() - start;
   if (elapsed >= scanBudgetMs) return stopped('timeout');
@@ -300,7 +306,7 @@ export function pendingEdits(id) {
 
 // A partial list proves only a lower bound. Require the same ordered rows
 // and distinct occurrence IDs so a redraw cannot look like a duplicate.
-function partialMembership(id, videoId, shelf, tracks, rendered) {
+function rowMembership(id, videoId, shelf, tracks, rendered) {
   if (pendingEdits(id)?.get(videoId)?.before === 'present') return 'unknown';
   const data = model(shelf);
   if (data?.playlistId !== id || !Array.isArray(data.contents)) return 'unknown';

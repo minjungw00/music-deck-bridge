@@ -2903,6 +2903,54 @@ test('playlist toggle recovery leaves focused, busy, incomplete and unconfirmed 
   }
 });
 
+test('playlist toggle recovers a lagging saved count only for a single verified row', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  await page.evaluate(() => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    document.hasFocus = () => false;
+    Object.defineProperty(document, 'hidden', { value: true });
+    shelf.hidden = false;
+    document.body.insertAdjacentHTML('beforeend', `<ytmusic-responsive-header-renderer>
+      <span class="second-subtitle" id="total">트랙 1개</span></ytmusic-responsive-header-renderer>`);
+    const other = document.createElement('ytmusic-responsive-list-item-renderer');
+    other.innerHTML = '<a href="/watch?v=bbbbbbbbbbb">Other</a>';
+    other.data = { playlistItemData: { videoId: 'bbbbbbbbbbb', playlistSetVideoId: 'set-2' } };
+    shelf.prepend(other);
+    shelf.data.contents.unshift({ musicResponsiveListItemRenderer: structuredClone(other.data) });
+  });
+  for (const variant of ['unconfirmed', 'verify', 'gap', 'missing', 'pagination', 'duplicate',
+    'conflict', 'reordered', 'unchanged', 'caught up']) {
+    const result = await page.evaluate(async variant => {
+      operations.length = 0;
+      total.textContent = variant === 'gap' ? '0 songs' : variant === 'missing' ? '' : '트랙 1개';
+      const other = shelf.firstElementChild;
+      const id = variant === 'duplicate' ? song : 'bbbbbbbbbbb';
+      other.data.playlistItemData.videoId = id;
+      other.querySelector('a').href = '/watch?v=' + id;
+      shelf.data.contents = [other, trackRow].map(row => ({ musicResponsiveListItemRenderer: structuredClone(row.data) }));
+      if (variant === 'reordered') shelf.data.contents.reverse();
+      if (variant === 'conflict') shelf.data.contents[1].musicResponsiveListItemRenderer.playlistItemData.playlistSetVideoId = 'wrong';
+      shelf.data.continuations = variant === 'pagination' ? [{}] : [];
+      const target = { type: 'playlist', id: 'PL_first', videoId: song, nonce: variant,
+        mode: 'toggle', dispatchBy: Date.now() + 1100 };
+      const change = { before: 'absent', confirmedSave: variant !== 'unconfirmed' };
+      await run({ ...target, phase: 'edited', ...change });
+      const display = await run({ ...target, type: 'playlist-membership', revision: variant, change });
+      const automatic = operations.length;
+      if (variant === 'caught up') musicApp.addEventListener('yt-navigate', () => {
+        total.textContent = '트랙 2개';
+      }, { once: true });
+      const status = await run({ ...target, phase: 'inspect', recoverEdit: variant !== 'verify' });
+      return { display, automatic, status, operations };
+    }, variant);
+    const display = variant === 'pagination' ? 'found' : 'unknown';
+    assert.deepEqual(result, { display, automatic: 0,
+      status: variant === 'caught up' ? 'present' : display,
+      operations: ['unchanged', 'caught up'].includes(variant) ? ['browse:VLPL_first'] : [] }, variant);
+  }
+});
+
 test('playlist toggle retries a stale post-removal read only for the confirmed occurrence or count', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylistControls);

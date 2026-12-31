@@ -30,9 +30,10 @@ export function inspectToggle(id, videoId, backdrop, recoverEdit) {
   if (!atPlaylist(id)) return 'unknown';
   const pending = pendingEdits(id)?.get(videoId);
   const { shelf, stale, staleCount } = inspectAfterRemoval(id, videoId, pending?.removedEntry, backdrop);
-  // A hidden list can retain a removed row or just its header count.
   // Only the initial inspection of a separate tab may request a fresh read.
-  if (recoverEdit && pending?.removedEntry && (stale || staleCount)) return recoverEdit();
+  if (recoverEdit && (shelf?.staleSaveCount || (pending?.removedEntry && (stale || staleCount)))) {
+    return recoverEdit();
+  }
   if (shelf?.coverage !== 'aligned') return shelf?.partialStatus ?? 'unknown';
   const status = membershipStatus(id, videoId, shelf.currentTrackMatches);
   if (recoverEdit && status === 'unknown' && !shelf.currentTrackMatches && pending?.confirmedSave) {
