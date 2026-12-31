@@ -115,6 +115,49 @@
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
 
+    // Keep the takeover listeners and cleanup together. Ownership is tied
+    // to this operation, even if another check later sees the same tab ID.
+    function trackTemporaryList({ tab, windowId, staging }, url) {
+      const owner = { url, popup: true, windowId, loaded: false };
+      managedLists.set(tab.id, owner);
+      const owned = () => managedLists.get(tab.id) === owner;
+      const temporaryWindow = windowId != null;
+      const stillMinimized = async () => {
+        if (!temporaryWindow) return true;
+        const win = await chrome.windows.get(windowId, { populate: true }).catch(() => null);
+        return win?.state === 'minimized' && !win.focused && win.tabs?.length === 1 && win.tabs[0].id === tab.id;
+      };
+      const releaseWindow = id => {
+        if (id === windowId && owned()) managedLists.delete(tab.id);
+      };
+      const resized = win => { if (win.state !== 'minimized') releaseWindow(win.id); };
+      if (temporaryWindow) {
+        chrome.windows.onFocusChanged.addListener(releaseWindow);
+        chrome.windows.onBoundsChanged.addListener(resized);
+      }
+      const untouched = current => owned() && current?.id === tab.id && current.windowId === tab.windowId &&
+        (temporaryWindow || (!current.active && !current.highlighted)) && !current.pinned && !current.audible &&
+        (!current.pendingUrl || current.pendingUrl === url) &&
+        (current.url === url || (!owner.loaded && current.pendingUrl === url &&
+          (!current.url || current.url === 'about:blank' || current.url === staging)));
+      function markLoaded(current) {
+        if (!untouched(current)) return false;
+        owner.loaded = true;
+        return true;
+      }
+      async function release() {
+        // Losing a tab during cleanup must not change an edit receipt.
+        const current = owned() && await stillMinimized() && await chrome.tabs.get(tab.id).catch(() => null);
+        if (temporaryWindow) {
+          chrome.windows.onFocusChanged.removeListener(releaseWindow);
+          chrome.windows.onBoundsChanged.removeListener(resized);
+        }
+        if (untouched(current)) await chrome.tabs.remove(tab.id).catch(() => {});
+        if (owned()) managedLists.delete(tab.id);
+      }
+      return { valid: owned, isWindow: temporaryWindow, stillMinimized, untouched, markLoaded, release };
+    }
+
     async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue, appWindowId }, run, stale) {
       const matches = await playlistTabs(id);
       if (!matches) return;
@@ -132,7 +175,7 @@
         tab = undefined;
       }
       const url = MUSIC_URL + 'playlist?list=' + id;
-      let owner;
+      let temporary;
       if (!tab) {
         const hit = !stale && cached?.();
         if (hit) return hit;
@@ -144,52 +187,31 @@
         }
         tab = opened?.tab;
         if (tab?.id == null || (tab.active && opened.windowId == null)) return;
-        owner = { url, popup: true, windowId: opened.windowId, staging: opened.staging };
-        managedLists.set(tab.id, owner);
+        temporary = trackTemporaryList(opened, url);
       }
-      const owned = () => owner && managedLists.get(tab.id) === owner;
-      const valid = () => !owner || owned();
-      const temporaryWindow = owner?.windowId != null;
-      const stillMinimized = async () => {
-        if (!temporaryWindow) return true;
-        const win = await chrome.windows.get(owner.windowId, { populate: true }).catch(() => null);
-        return win?.state === 'minimized' && !win.focused && win.tabs?.length === 1 && win.tabs[0].id === tab.id;
-      };
-      const releaseWindow = windowId => {
-        if (windowId === owner.windowId && owned()) managedLists.delete(tab.id);
-      };
-      const resized = win => { if (win.state !== 'minimized') releaseWindow(win.id); };
-      if (temporaryWindow) {
-        chrome.windows.onFocusChanged.addListener(releaseWindow);
-        chrome.windows.onBoundsChanged.addListener(resized);
-      }
+      const valid = temporary?.valid ?? (() => true);
       async function matchesPair() {
         const copies = await playlistTabs(id);
-        return owned() && copies?.length === 2 &&
+        return valid() && copies?.length === 2 &&
           copies.some(t => t.id === stale.tabId && loaded(t) && !t.pendingUrl) &&
-          copies.some(t => t.id === tab.id && loaded(t) && untouched(t));
+          copies.some(t => t.id === tab.id && loaded(t) && temporary.untouched(t));
       }
-      const untouched = current => owned() && current?.id === tab.id && current.windowId === tab.windowId &&
-        (temporaryWindow || (!current.active && !current.highlighted)) && !current.pinned && !current.audible &&
-        (!current.pendingUrl || current.pendingUrl === url) &&
-        (current.url === url || (!owner.loaded && current.pendingUrl === url &&
-          (!current.url || current.url === 'about:blank' || current.url === owner.staging)));
       try {
         // Share a single wait budget between document load and shelf rendering.
         // Keep the original tab binding even if another copy appears.
         const end = stale?.end ?? Math.min(deadline - 2000, budget.current() + 6000);
-        const destination = owner ? url : tab.url;
+        const destination = temporary ? url : tab.url;
         while (valid() && budget.current() < end && await allowed()) {
           const current = await chrome.tabs.get(tab.id).catch(() => null);
           if (!current || !valid() || (current.pendingUrl && current.pendingUrl !== destination)) return;
-          if (!owner && current.url !== destination) return;
+          if (!temporary && current.url !== destination) return;
           if (current.discarded || current.frozen) break;
           if (loaded(current) && !current.pendingUrl && current.url === destination) {
-            if (owner && !untouched(current)) return;
-            if (owner) owner.loaded = true;
-            if (!await allowed(true) || !await stillMinimized() || !valid()) return;
+            if (temporary && !temporary.markLoaded(current)) return;
+            if (!await allowed(true)) return;
+            if (temporary && (!await temporary.stillMinimized() || !valid())) return;
             return await run({ tabId: tab.id, inactive: !current.active,
-              temporary: Boolean(owner), temporaryWindow, valid, end,
+              temporary: Boolean(temporary), temporaryWindow: !!temporary?.isWindow, valid, end,
               ...(stale && { matchesPair }) });
           }
           await wait(250);
@@ -199,14 +221,7 @@
           return { ok: true, status: 'unknown' };
         }
       } finally {
-        // Losing a tab during cleanup must not change an edit receipt.
-        const current = owned() && await stillMinimized() && await chrome.tabs.get(tab.id).catch(() => null);
-        if (temporaryWindow) {
-          chrome.windows.onFocusChanged.removeListener(releaseWindow);
-          chrome.windows.onBoundsChanged.removeListener(resized);
-        }
-        if (untouched(current)) await chrome.tabs.remove(tab.id).catch(() => {});
-        if (owned()) managedLists.delete(tab.id);
+        if (temporary) await temporary.release();
       }
     }
 
