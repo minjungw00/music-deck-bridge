@@ -76,11 +76,26 @@
   const membershipResults = ['present', 'absent', 'duplicate', 'unknown'];
   const saveResults = ['saved', 'exists', 'requested'];
   const removeResults = ['removed', 'requested'];
+  const edits = mode => mode === 'save' || mode === 'remove' || mode === 'toggle';
+  // The Deck waits longer than the browser's dispatch deadline so that a
+  // receipt can still arrive after the last permitted page interaction.
+  const ordinaryTiming = Object.freeze({ dispatchMs: 4500, requestMs: 6000 });
+  const temporaryReadTiming = Object.freeze({ dispatchMs: 8000, requestMs: 10000 });
+  const editTiming = Object.freeze({ dispatchMs: 9000, requestMs: 11000 });
+  function playlistTiming(mode, temporaryTab) {
+    if (mode === 'membership' && temporaryTab === true) return temporaryReadTiming;
+    return edits(mode) ? editTiming : ordinaryTiming;
+  }
   // A receipt can update a display without establishing a toggle direction.
   // Partial and duplicate matches remain visible. A dispatch alone proves nothing.
   const definiteMembership = status => status === 'present' || status === 'absent';
   // A partial or duplicate match may update an icon, never the edit direction.
   const observedMembership = status => definiteMembership(status) || status === 'found' || status === 'duplicate';
+  // A freshly loaded page can still contain the rows from before an
+  // unconfirmed edit. Only a different observation can resolve that edit.
+  function readStatus(status, before) {
+    return observedMembership(status) && status !== before ? status : 'unknown';
+  }
   function beforeEdit({ mode, expected }) {
     if (mode === 'save') return 'absent';
     if (mode === 'remove') return 'present';
@@ -110,13 +125,21 @@
       default: return false;
     }
   }
+  // The wire format numbers attempts from one. A completed attempt is
+  // the index of the next delay. Never advance on interruption or reopen.
+  const schedule = [2000, 5000].map((delay, index) => Object.freeze({ attempt: index + 1, delay }));
+  const rechecks = Object.freeze({
+    first: schedule[0],
+    lastAttempt: schedule.length,
+    next(completed, status) {
+      if (completed && status === 'unknown') return schedule[completed];
+    },
+  });
   const playlistPolicy = Object.freeze({
-    definiteMembership, observedMembership, beforeEdit, membershipAfter,
+    definiteMembership, observedMembership, readStatus, beforeEdit, membershipAfter,
     // Only a definite observation can give a toggle an edit direction.
     toggleExpectation: status => definiteMembership(status) ? status : 'unknown',
-    // Index by completed reads. The wire format numbers attempts from one.
-    // These delays apply only to reads after an unconfirmed edit.
-    rechecks: Object.freeze([2000, 5000].map((delay, index) => Object.freeze({ attempt: index + 1, delay }))),
+    rechecks,
     membershipKey({ playerId, trackEpoch, videoId, id }) {
       return JSON.stringify([String(playerId), trackEpoch, videoId, id]);
     },
@@ -129,7 +152,7 @@
     validMode: mode => playlistModes.has(mode),
     validExpectation: expected => expected === 'unknown' || definiteMembership(expected),
     requiresDestination: mode => mode !== 'choose' && mode !== 'list',
-    edits: mode => mode === 'save' || mode === 'remove' || mode === 'toggle',
+    edits, timing: playlistTiming,
     supported(mode, channel) {
       const capability = playlistModes.get(mode);
       return Boolean(channel?.playlist && (capability === null || (capability && channel[capability])));
@@ -141,8 +164,7 @@
   // startup have independent deadlines.
   // Opening the playlist chooser also waits for Music to load the account's lists.
   function dispatchBudget(type, mode, temporaryTab = false) {
-    if (type === 'playlist' && mode === 'membership' && temporaryTab === true) return 8000;
-    if (type === 'playlist') return playlistPolicy.edits(mode) ? 9000 : 4500;
+    if (type === 'playlist') return playlistTiming(mode, temporaryTab).dispatchMs;
     return isVolumeCommand(type) ? 1000 : 2000;
   }
   const canRestoreTab = type => transport.includes(type) || isVolumeCommand(type);

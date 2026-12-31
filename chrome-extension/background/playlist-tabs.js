@@ -184,7 +184,7 @@
       });
       if (await playlistTab(id, reportIssue) !== tabId || revision !== membershipRevision) return 'unknown';
       if (read?.result === 'unknown') reportIssue?.('incomplete');
-      return playlistPolicy.observedMembership(read?.result) ? read.result : 'unknown';
+      return playlistPolicy.readStatus(read?.result);
     }
 
     // Each document needs its own time origin and ticks, with the same

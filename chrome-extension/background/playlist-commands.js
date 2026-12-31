@@ -45,7 +45,7 @@
       if (status === 'requested') {
         const now = ticks();
         for (const [key, edit] of pending) if (edit.until <= now) pending.delete(key);
-        const { attempt, delay } = rechecks[0];
+        const { attempt, delay } = rechecks.first;
         pending.set(keyFor(command), { pageId: command.pageId, before: playlistPolicy.beforeEdit(command.playlist),
           attempt, due: now + delay, until: now + 10000 });
       } else if (['saved', 'exists', 'removed'].includes(status)) {
@@ -58,17 +58,17 @@
     function onRecheck(message, status) {
       const edit = pending.get(membershipKey(message));
       if (!edit || edit.before !== message.before || edit.attempt !== message.attempt) return;
-      const next = status === 'unknown' && rechecks[edit.attempt];
+      const next = rechecks.next(edit.attempt, status);
       // A conclusive or final read allows an immediate check on reopen,
       // without starting another retry sequence.
-      edit.attempt = next ? next.attempt : rechecks.length;
+      edit.attempt = next?.attempt ?? rechecks.lastAttempt;
       edit.due = next ? ticks() + next.delay : 0;
     }
     function resumeChecks(command, rows) {
       for (const row of rows) {
         const edit = lookup(command, row.id);
         if (!edit) continue;
-        if (playlistPolicy.observedMembership(row.membership) && row.membership !== edit.before) continue;
+        if (playlistPolicy.readStatus(row.membership, edit.before) !== 'unknown') continue;
         // Never publish the state from before an unconfirmed edit.
         delete row.membership;
         row.recheck = { before: edit.before, attempt: edit.attempt, delay: Math.max(0, edit.due - ticks()) };

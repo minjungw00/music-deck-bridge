@@ -14,8 +14,7 @@ const { createCommandResults } = require('./command-results.cjs');
 
 // Includes time to receive the acknowledgment after browser dispatch.
 function requestTimeout(type, playlist, queueStartup) {
-  if (type === 'playlist' && playlist.mode === 'membership' && playlist.temporaryTab === true) return 10000;
-  if (type === 'playlist') return playlistPolicy.edits(playlist.mode) ? 11000 : 6000;
+  if (type === 'playlist') return playlistPolicy.timing(playlist.mode, playlist.temporaryTab).requestMs;
   if (isQueueControl(type) && !queueStartup) return 4000;
   return 45000;
 }

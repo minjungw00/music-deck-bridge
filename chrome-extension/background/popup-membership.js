@@ -124,8 +124,7 @@
         void enqueue(retry ? null : cache, message, current).then(result => {
           // A preempted read has no result. Leave its row eligible for resume.
           if (!current()) return;
-          const stale = retry && result?.status === message.before;
-          const status = !stale && playlistPolicy.observedMembership(result?.status) ? result.status : 'unknown';
+          const status = playlistPolicy.readStatus(result?.status, retry ? message.before : undefined);
           if (retry) onRecheck?.(message, status);
           if (!result?.cached && status !== 'unknown') publishMembership?.({ playerId, trackEpoch, videoId, id, status });
           try { port.postMessage({ seq, status }); } catch { /* closed */ }
@@ -137,7 +136,7 @@
         const version = generation;
         const current = () => version === generation && !busy() && execution.budget.current() < execution.deadline;
         const result = await enqueue(null, query, current, execution);
-        return current() && playlistPolicy.observedMembership(result?.status) ? result.status : 'unknown';
+        return current() ? playlistPolicy.readStatus(result?.status) : 'unknown';
       },
       observe(update) {
         if (!playlistPolicy.observedMembership(update.status)) return;

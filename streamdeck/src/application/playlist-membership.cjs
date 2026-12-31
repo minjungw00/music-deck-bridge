@@ -14,7 +14,7 @@ function finishRead(record, result, time) {
   }
   // Only the reads are retried. A missing receipt never authorizes a write.
   if (record.status === 'pending') {
-    const next = playlistPolicy.rechecks[record.attempt];
+    const next = playlistPolicy.rechecks.next(record.attempt, result);
     if (next) {
       record.attempt = next.attempt;
       record.nextReadAt = time + next.delay;
@@ -83,7 +83,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const status = playlistPolicy.membershipAfter(result, previous?.status);
     if (result === 'requested' || result === 'edit-uncertain') {
       if (previous?.status === 'pending' && previous.before === before) return;
-      const { attempt, delay } = playlistPolicy.rechecks[0];
+      const { attempt, delay } = playlistPolicy.rechecks.first;
       records.set(target, { id, browser, commands: current().commands, status: 'pending', before,
         attempt, nextReadAt: now() + delay });
     } else if (status !== 'unknown') {
@@ -151,9 +151,8 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         if (status === 'unknown' && ['closed', 'multiple', 'incomplete'].includes(result.issue)) issue = result.issue;
       },
     }).then(ok => {
-      // A fresh tab can still show the state from before the click.
-      const stale = record?.status === 'pending' && status === record.before;
-      const result = ok && status && !stale ? status : 'unknown';
+      const before = record?.status === 'pending' ? record.before : undefined;
+      const result = ok ? playlistPolicy.readStatus(status, before) : 'unknown';
       if (record && records.get(target) === record) {
         record.pending = null;
         // The popup may have closed its lookup tab. A failed or inconclusive

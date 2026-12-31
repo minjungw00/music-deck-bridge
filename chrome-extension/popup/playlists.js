@@ -257,7 +257,7 @@
       membership(row, 'unknown');
     }
     // Retries only enter the visible-row reader. They cannot replay a click.
-    function recheck(row, before, { attempt, delay } = playlistPolicy.rechecks[0]) {
+    function recheck(row, before, { attempt, delay } = playlistPolicy.rechecks.first) {
       row.before = before;
       row.checked = true;
       row.retry = attempt;
@@ -268,9 +268,9 @@
       }, delay);
     }
     function receive(row, status) {
-      if (row.retry && status === row.before) status = 'unknown';
-      const next = row.retry && playlistPolicy.rechecks[row.retry];
-      if (next && status === 'unknown') return recheck(row, row.before, next);
+      if (row.retry) status = playlistPolicy.readStatus(status, row.before);
+      const next = playlistPolicy.rechecks.next(row.retry, status);
+      if (next) return recheck(row, row.before, next);
       if (row.retry && resultId === row.id && status !== 'unknown') notify();
       row.checked = true;
       membership(row, status);
@@ -280,7 +280,7 @@
       row.retry = 0;
       row.before = undefined;
       phase(row, '');
-      row.status = playlistPolicy.observedMembership(status) ? status : 'unknown';
+      row.status = playlistPolicy.readStatus(status);
       const partial = row.status === 'found' || row.status === 'duplicate';
       // A partial or duplicate match must never become permission to add
       // just because a later read lost the destination tab.
