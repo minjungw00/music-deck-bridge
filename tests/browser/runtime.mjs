@@ -1247,6 +1247,38 @@ test('a change in an open Music playlist updates the Deck without a popup or an 
   assert.deepEqual(await page.evaluate(() => presses), []);
 });
 
+test('Next after invoking Save keeps the pending edit on the departing song', async t => {
+  const { page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await page.evaluate(() => {
+    saveItem.onclick = () => { saveMenu.hidden = true; presses.push('chooser'); };
+  });
+  await send('toggle', 'keyDown');
+  await until(() => page.evaluate(() => presses.length === 1), 'site save invoked');
+  await page.locator('.next-button').first().click();
+  await page.evaluate(() => {
+    api.playVideo();
+    history.replaceState(null, '', '/watch?v=' + tracks[index]);
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await receipt('requested');
+  await until(() => worker.evaluate(() => completedSync.id === 'bbbbbbbbbbb'), 'next song');
+  await receipt('absent');
+  await page.evaluate(() => {
+    control('prev');
+    api.playVideo();
+    history.replaceState(null, '', '/watch?v=' + tracks[index]);
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await receipt('unknown');
+  await send('toggle', 'keyDown');
+  await receipt('unknown');
+  assert.deepEqual(await page.evaluate(() => presses), ['chooser']);
+  assert.deepEqual(await list.evaluate(() => operations), []);
+});
+
 test('a missing chooser after Save starts read-only Deck checks and blocks a second Add', async t => {
   const { page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t);
   await page.bringToFront();

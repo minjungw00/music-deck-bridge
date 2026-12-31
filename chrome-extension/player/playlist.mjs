@@ -219,11 +219,11 @@ function beginTask(task, request) {
     link.click();
   }
   function stopped() {
-    if (pageNow(request.pageClock) < request.dispatchBy) return changed;
-    // Music can save immediately instead of returning a chooser. Only an
-    // explicit save that reached that action needs the uncertain-edit guard.
-    if (mode === 'save' && chooserRequested && !task.interrupted) return { ok: true, status: 'requested' };
-    return timeout;
+    // Music may save as soon as the chooser is requested. Even a trusted
+    // Next click can interrupt the wait after that side effect. Guard the
+    // original song without committing a choice or claiming success.
+    if (mode === 'save' && chooserRequested) return { ok: true, status: 'requested' };
+    return pageNow(request.pageClock) < request.dispatchBy ? changed : timeout;
   }
   async function waitFor(find, { navigating = false } = {}) {
     while (navigating ? active() : valid()) {
