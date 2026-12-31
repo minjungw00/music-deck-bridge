@@ -3118,6 +3118,35 @@ test('playlist play uses a list even with no current song and rejects arbitrary 
   assert.deepEqual(await page.evaluate(() => operations), ['play:PL_second', 'play:PL_first']);
 });
 
+test('external removal evidence cannot retire a later save or a list still loading', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylistControls);
+  const result = await page.evaluate(async () => {
+    history.replaceState(null, '', '/playlist?list=PL_first');
+    shelf.hidden = false;
+    shelf.replaceChildren();
+    shelf.data.contents = [];
+    document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+      '<span class="second-subtitle" id="total">0 songs</span></ytmusic-responsive-header-renderer>');
+    const target = { id: 'PL_first', videoId: song };
+    const mark = nonce => run({ ...target, type: 'playlist', phase: 'edited', mode: 'toggle',
+      before: 'absent', nonce, dispatchBy: Date.now() + 1000 });
+    const check = verifyAbsentFor => run({ ...target, type: 'popup-membership', verifyAbsentFor });
+    await mark('old');
+    const first = await check();
+    await mark('new');
+    const replaced = await check(first.saveId);
+    const second = await check();
+    total.textContent = '1 song';
+    const partial = await check(second.saveId);
+    total.textContent = '0 songs';
+    const after = await check();
+    return [replaced?.status, second.status, partial.status, after.status,
+      first.saveId !== second.saveId, after.saveId === second.saveId, operations];
+  });
+  assert.deepEqual(result, [undefined, 'unknown', 'unknown', 'unknown', true, true, []]);
+});
+
 test('a managed refresh protects a confirmed save from stale rows without authorizing another click', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylistControls);

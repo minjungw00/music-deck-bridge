@@ -1447,6 +1447,50 @@ for (const confirmSave of [true, false]) {
   });
 }
 
+test('a later external removal clears a stale save on the popup and Deck without another edit', async t => {
+  const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  // The user tab never saw the addition. A fresh document shows it until
+  // another client removes it. Leave the old tab and its guard intact.
+  await browser.addInitScript(`if (location.search === '?list=PL_first') {
+    document.addEventListener('DOMContentLoaded', () => {
+      (${installPlaylistControls})();
+      shelf.hidden = false;
+      const removed = localStorage.getItem('externalRemoval');
+      if (removed) { shelf.replaceChildren(); shelf.data.contents = []; }
+      document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+        '<span class="second-subtitle">' + (removed ? '0 songs' : '1 song') + '</span></ytmusic-responsive-header-renderer>');
+    });
+  }`);
+  const copies = [];
+  browser.on('page', tab => copies.push(tab));
+  async function check(status) {
+    await worker.evaluate(() => { playlistUpdates.length = 0; });
+    const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+    try {
+      await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+      await ui('document.getElementById("lists").click()');
+      await until(() => ui(`document.querySelector(".membership")?.dataset.state === "${status}"`), 'popup ' + status);
+      await until(() => worker.evaluate(status =>
+        playlistUpdates.some(u => u.id === 'PL_first' && u.status === status), status), 'Deck ' + status);
+    } finally { await close(); }
+  }
+  await check('present');
+  await page.evaluate(() => localStorage.setItem('externalRemoval', '1'));
+  await page.waitForTimeout(10100);
+  await check('absent');
+  assert.equal(copies.length, 3);
+  assert.ok(copies.every(tab => tab.isClosed()));
+  await check('absent');
+  assert.equal(copies.length, 3, 'the old guard was retired');
+  assert.deepEqual(await list.evaluate(() => operations), []);
+  assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+});
+
 test('a popup save updates the Deck toggle before its next periodic check', async t => {
   const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await page.bringToFront();

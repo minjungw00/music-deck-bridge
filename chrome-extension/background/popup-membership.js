@@ -40,6 +40,35 @@
         ? { ...command, cached, allowed: confirm => current() && command.allowed(confirm) }
         : { allowed: current, budget: { current: now }, deadline: now() + 8000, cached };
       const clock = execution.budget.current;
+      async function inspect(tabId, options) {
+        const [frame] = await chrome.scripting.executeScript({
+          target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
+          args: [{ type: 'popup-membership', id, videoId, ...options }],
+        });
+        return frame?.result;
+      }
+
+      async function verifySave(tabId, end, { saveId, ageMs }) {
+        const fresh = () => tabs.withPopupList(id, execution, scan, { tabId, end });
+        const first = await fresh();
+        if (first?.status !== 'absent') return first;
+        // A single negative can still be the pre-save list. Only after
+        // the guard interval can two independently loaded copies and the
+        // same original document agree that the song is now absent.
+        if (!current() || clock() >= end) return;
+        if (!saveId || !Number.isFinite(ageMs) || ageMs < playlistPolicy.editGuardMs) {
+          execution.reportIssue?.('incomplete');
+          return;
+        }
+        const second = await fresh();
+        if (second?.status !== 'absent') return second;
+        const stillOpen = async () => current() && clock() < end && await tabs.playlistTab(id) === tabId &&
+          await execution.allowed(true) && current() && clock() < end;
+        if (!await stillOpen()) return;
+        const final = await inspect(tabId, { verifyAbsentFor: saveId });
+        if (await stillOpen()) return { status: playlistPolicy.readStatus(final?.status) };
+      }
+
       async function scan({ tabId, valid, end, managed, matchesPair }) {
         if (cache) forget(cache, id);
         const matches = matchesPair || (async () => await tabs.playlistTab(id, execution.reportIssue) === tabId);
@@ -51,16 +80,9 @@
           // Even with identical counts, re-read the rows at least once
           // per grace period and on the final attempt before the deadline.
           const skipShape = clock() < Math.min(nextScan, progress?.until ?? end, end - 250) ? shape : undefined;
-          const [frame] = await chrome.scripting.executeScript({
-            target: { tabId, frameIds: [0] }, world: 'MAIN', func: root.MusicDeckPageControls.playerPlayback,
-            args: [{ type: 'popup-membership', id, videoId, includeTracks, skipShape }],
-          });
-          const result = frame?.result;
-          // An open user tab can keep its pre-save rows indefinitely.
-          // Check one fresh copy within this read's budget. A second
-          // absence cannot confirm the save or grant permission to Add.
+          const result = await inspect(tabId, { includeTracks, skipShape });
           if (!managed && result?.staleSave && current() && clock() < end) {
-            return tabs.withPopupList(id, execution, scan, { tabId, end });
+            return verifySave(tabId, end, result);
           }
           if (result?.unchanged) { await wait(250); continue; }
           shape = result?.shape;
@@ -79,7 +101,7 @@
           }
           if (result?.partial || (result && result.status !== 'unknown')) {
             if (!await matches() || !valid() || !current()) return;
-            const status = playlistPolicy.readStatus(result.status, matchesPair ? 'absent' : undefined);
+            const status = playlistPolicy.readStatus(result.status, result.partial ? 'absent' : undefined);
             if (status === 'unknown') execution.reportIssue?.('incomplete');
             if (includeTracks && !result.partial) remember(cache, id, result.tracks);
             return { status };

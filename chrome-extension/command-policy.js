@@ -139,7 +139,7 @@
     definiteMembership, observedMembership, readStatus, beforeEdit, membershipAfter,
     // Only a definite observation can give a toggle an edit direction.
     toggleExpectation: status => definiteMembership(status) ? status : 'unknown',
-    rechecks,
+    rechecks, editGuardMs: 10000,
     membershipKey({ playerId, trackEpoch, videoId, id }) {
       return JSON.stringify([String(playerId), trackEpoch, videoId, id]);
     },

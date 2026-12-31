@@ -326,10 +326,10 @@ function rowMembership(id, videoId, shelf, tracks, rendered) {
   return entries.size > 1 ? 'duplicate' : 'found';
 }
 
-export function expectPlaylistChange({ id, videoId, before, confirmedSave, removedEntry }) {
+export function expectPlaylistChange({ id, videoId, before, confirmedSave, removedEntry, nonce }) {
   if (location.pathname !== '/playlist' || new URLSearchParams(location.search).get('list') !== id) return;
   if (window[unsettled]?.id !== id) window[unsettled] = { id, songs: new Map() };
-  window[unsettled].songs.set(videoId, { before, confirmedSave, removedEntry });
+  window[unsettled].songs.set(videoId, { before, confirmedSave, removedEntry, nonce, since: ticks() });
 }
 
 export function inspectPlaylist(scope, state) {

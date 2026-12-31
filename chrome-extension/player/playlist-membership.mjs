@@ -88,15 +88,29 @@ const indexLifetime = 30000;
 
 // Only the extension's read-only popup worker receives the bounded ID list.
 // A partial shelf or pending edit cannot establish absence for another song.
-export function popupMembership({ id, videoId, includeTracks, skipShape }) {
+export function popupMembership({ id, videoId, includeTracks, skipShape, verifyAbsentFor }) {
   if (!atPlaylist(id)) return;
+  const pending = pendingEdits(id)?.get(videoId);
+  if (verifyAbsentFor && (pending?.before !== 'absent' || pending.nonce !== verifyAbsentFor)) return;
   if (skipShape && playlistShape() === skipShape) return { unchanged: true };
   let status = 'unknown', snapshot;
   const result = inspectShelf(id, videoId, ({ counts, tracks }) => {
     status = membershipStatus(id, videoId, counts.get(videoId) || 0);
     if (includeTracks && !pendingEdits(id)?.size) snapshot = tracks;
   });
-  if (status === 'unknown' && staleSave(pendingEdits(id)?.get(videoId), result)) {
+  if (status === 'unknown' && staleSave(pending, result)) {
+    if (result.coverage === 'aligned') {
+      // Never release a replacement guard, or use a partial list to
+      // infer absence. A subsequent press still scans the live rows.
+      if (verifyAbsentFor) {
+        pendingEdits(id).delete(videoId);
+        return { status: 'absent' };
+      }
+      // An already open Music tab may predate the extension update.
+      pending.nonce ??= crypto.randomUUID();
+      pending.since ??= ticks();
+      return { status, staleSave: true, saveId: pending.nonce, ageMs: ticks() - pending.since };
+    }
     return { status, staleSave: true };
   }
   // Keep short lists responsive when rows change in place. Only defer

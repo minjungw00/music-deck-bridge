@@ -221,6 +221,35 @@ test('a second pre-save result never publishes absence or seeds the closed-list 
   assert.equal(h.reads(), 3);
 });
 
+test('only complete, independent late absences can retire a stale save', async t => {
+  for (const [scenario, expected, count] of [
+    ['early', 'unknown', 2], ['partial', 'unknown', 7], ['returned', 'present', 3],
+    ['deadline', 'unknown', 3], ['changed', 'unknown', 4], ['removed', 'absent', 4],
+  ]) {
+    const h = harness(t);
+    const requests = [];
+    h.state.open = true;
+    h.state.result = (_, request) => {
+      requests.push(request);
+      if (h.reads() === 1) return { status: 'unknown', staleSave: true, saveId: 'save1',
+        ageMs: scenario === 'early' ? 9999 : 10000 };
+      if (scenario === 'partial' && h.reads() >= 3) {
+        return { status: 'unknown', partial: true, trackRows: 1, modelTracks: 2 };
+      }
+      if (h.reads() === 3) {
+        if (scenario === 'returned') return { status: 'present' };
+        if (scenario === 'deadline') h.advance(6000);
+      }
+      if (h.reads() === 4 && scenario === 'changed') return;
+      return { status: 'absent' };
+    };
+    assert.equal(await h.panel()(), expected, scenario);
+    assert.equal(h.reads(), count, scenario);
+    assert.deepEqual(h.updates.map(update => update.status), expected === 'unknown' ? [] : [expected]);
+    assert.deepEqual(requests.map(r => r.verifyAbsentFor).filter(Boolean), count === 4 ? ['save1'] : []);
+  }
+});
+
 test('a stale removal check neither publishes nor caches the old row', async t => {
   const h = harness(t);
   const check = h.panel();

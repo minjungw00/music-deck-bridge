@@ -52,6 +52,10 @@ The popup waits up to six seconds per playlist. It reuses open tabs without sele
 
 목록마다 최대 6초간 기다립니다. 이미 열린 탭은 전환하거나 닫지 않습니다. 임시 탭은 한 번에 하나씩 열고 작업 후 닫습니다. 직접 선택하거나 이동한 탭은 유지합니다. 닫힌 목록의 아이콘에는 최대 5분 전 정보가 표시될 수 있습니다. **+**를 누르거나 **✓**에서 제거를 확인하면 편집 직전에 다시 조회합니다. 확인이 어려우면 목록을 한 탭에서만 열고 끝까지 불러온 뒤 다시 확인하세요. 확인하지 못한 상태에서 별도로 **추가**를 누르면 중복될 수 있습니다.
 
+If a song you saved here was removed on another device and **?** persists, reopen the playlist panel at least ten seconds after saving. The extension may check two temporary copies in sequence before showing **+**.
+
+여기서 저장한 곡을 다른 기기에서 제거했는데 **?**가 계속 표시되면 저장 후 10초가 지난 뒤 재생목록 패널을 다시 열어 보세요. 확장이 **+**를 표시하기 전에 임시 탭을 한 번에 하나씩 최대 두 번 열어 확인할 수 있습니다.
+
 **Stream Deck**
 
 Update both the plugin and extension. Open a song in the paired browser, close any menus and click **Load playlists** in each action's settings. The popup and settings read ordinary playlists from Music’s loaded sidebar. They can omit unloaded lists or show a playlist you cannot edit. If a list is missing, open the sidebar in Music and load the playlists again. Reload after changing playlists, accounts or browsers. When switching browsers, select the playlist again for each key. A dial keeps its starting playlist if its ID is in the new list.
