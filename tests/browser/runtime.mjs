@@ -1262,8 +1262,16 @@ test('Next after invoking Save keeps the pending edit on the departing song', as
     api.playVideo();
     history.replaceState(null, '', '/watch?v=' + tracks[index]);
     document.dispatchEvent(new Event('yt-navigate-finish'));
+    rows[0].data.addToPlaylistServiceEndpoint = {
+      playlistEditEndpoint: { actions: [{ addedVideoId: 'aaaaaaaaaaa' }] },
+    };
+    const options = picker.data;
+    picker.data = null;
+    setTimeout(() => { picker.hidden = false; window.lateChooser = true; }, 120);
+    setTimeout(() => { picker.data = options; }, 230);
   });
   await receipt('requested');
+  await until(() => page.evaluate(() => window.lateChooser && picker.hidden), 'departing song chooser dismissed');
   await until(() => worker.evaluate(() => completedSync.id === 'bbbbbbbbbbb'), 'next song');
   await receipt('absent');
   await page.evaluate(() => {

@@ -2750,6 +2750,47 @@ test('playlist preparation follows staged rendering despite throttled timers and
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
 });
 
+test('interrupted Save leaves unrelated, ambiguous and user-controlled choosers alone', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist);
+  for (const scenario of ['other', 'conflicting', 'unidentified', 'takeover', 'automatic', 'rendering', 'prepared']) {
+    await page.evaluate(scenario => {
+      song = 'aaaaaaaaaaa';
+      picker.hidden = true;
+      const target = addedVideoId => ({ playlistEditEndpoint: { actions: [{ addedVideoId }] } });
+      rows[0].data.addToPlaylistServiceEndpoint = scenario === 'unidentified' ? undefined :
+        target(scenario === 'other' ? 'bbbbbbbbbbb' : song);
+      rows[1].data.addToPlaylistServiceEndpoint = scenario === 'conflicting' ? target('bbbbbbbbbbb') : undefined;
+      saveItem.onclick = () => {
+        saveMenu.hidden = true;
+        picker.hidden = !['prepared', 'rendering'].includes(scenario);
+        if (scenario === 'rendering') {
+          window.options = picker.data;
+          picker.data = null;
+        }
+        window.invoked = scenario;
+      };
+      window.request = { type: 'playlist', phase: 'prepare', mode: 'save', nonce: scenario,
+        videoId: song, id: 'PL_first', dispatchBy: Date.now() + 3000 };
+      window.prepared = run(request);
+    }, scenario);
+    await page.waitForFunction(s => window.invoked === s, scenario);
+    if (scenario === 'prepared') assert.equal((await page.evaluate(() => prepared)).status, 'ready');
+    if (scenario === 'automatic') await page.evaluate(() => { song = 'bbbbbbbbbbb'; });
+    else await page.locator('.previous-button').click();
+    if (scenario === 'takeover') await page.keyboard.press('Tab');
+    if (scenario === 'prepared') {
+      assert.equal((await page.evaluate(() => run({ ...request, phase: 'commit' }))).ok, false);
+    } else {
+      if (scenario === 'rendering') await page.evaluate(() => { picker.data = options; });
+      else await page.evaluate(() => { picker.hidden = false; });
+      assert.equal((await page.evaluate(() => prepared)).status, 'requested');
+    }
+    assert.equal(await page.evaluate(() => picker.hidden), ['automatic', 'rendering', 'prepared'].includes(scenario), scenario);
+    assert.deepEqual(await page.evaluate(() => presses), []);
+  }
+});
+
 test('playlist saves use a unique destination, reject stale selections and never retry', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);

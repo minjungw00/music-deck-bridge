@@ -1,11 +1,11 @@
 import { coveredSave } from './playlist-covered.mjs';
-import { menus, choosers, onlyChooser, openSaveMenu, waitForChoices, selectedChoice, closeChooser } from './playlist-chooser.mjs';
-import { resolveBar, usable } from './dom.mjs';
+import { menus, choosers, onlyChooser, chooserForSong, openSaveMenu, waitForChoices, selectedChoice, closeChooser } from './playlist-chooser.mjs';
+import { resolveBar, transportButton, usable } from './dom.mjs';
 import { containsTrack, inspectToggle } from './playlist-membership.mjs';
 import { currentVideo, expandedPanel, expandedTitle, expectPlaylistChange,
   model, playlistMenu, readable } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
-import { pageNow } from './timing.mjs';
+import { pageNow, ticks } from './timing.mjs';
 import { editAndObserve, takeEditResult } from './playlist-result.mjs';
 import { cancelPlaylistRefresh, playPlaylist, prepareRemoval, readEditedPlaylist, refreshCoveredPlaylist,
   removalEvidence, sameRemoval } from './playlist-commands.mjs';
@@ -165,7 +165,7 @@ async function finishEdit(request, previous) {
     if (status === 'sent') return { ok: true, status, entry: previous.setId };
     return status === 'failed' ? failure : { ok: true, status };
   }
-  previous.release(true);
+  previous.release(!previous.interrupted);
   if (!unchanged) return changed;
   if (previous.covered) {
     const covered = previous.covered;
@@ -207,9 +207,18 @@ function beginTask(task, request) {
   const timer = setTimeout(release, ['remove', 'save'].includes(mode) ? 10000 : 5500);
   task.release = release;
   window[pending] = task;
+  function interrupt(event) {
+    if (!event.isTrusted) return;
+    task.interrupted = true;
+    // Navigation cancels the edit too, but doesn't take over the chooser.
+    if (mode !== 'save' || task.takenOver) return;
+    const path = event.composedPath();
+    const activation = event.type !== 'keydown' || ['Enter', ' '].includes(event.key);
+    task.takenOver = !activation || !['next', 'prev'].some(type =>
+      path.includes(transportButton(type, task).button));
+  }
   for (const event of ['pointerdown', 'keydown', 'click']) {
-    window.addEventListener(event, e => { if (e.isTrusted) task.interrupted = true; },
-      { capture: true, signal: controller.signal });
+    window.addEventListener(event, interrupt, { capture: true, signal: controller.signal });
   }
   const active = () => !task.interrupted && window[pending] === task && pageNow(request.pageClock) < request.dispatchBy;
   const valid = () => active() && matches(request, task.bar);
@@ -233,6 +242,28 @@ function beginTask(task, request) {
     }
   }
   return { valid, waitFor, stopped, openChooser };
+}
+
+async function dismissLateChooser(task, request) {
+  if (task.takenOver) return;
+  if (!task.interrupted) {
+    const video = currentVideo(playlistObservation(task) || playlistPlayer());
+    if (!video || video === task.videoId) return;
+  }
+  // Keep the original input listeners and deadline. Never resume selection.
+  const end = ticks() + 1500;
+  let dialog;
+  while (window[pending] === task && !task.takenOver && ticks() < end &&
+         pageNow(request.pageClock) < request.dispatchBy) {
+    const open = choosers();
+    if (open.length > 1 || menus().length || (dialog && dialog !== open[0])) return;
+    dialog = open[0];
+    if (dialog && model(dialog)?.playlists?.length) {
+      if (chooserForSong(dialog, task.videoId)) closeChooser(dialog);
+      return;
+    }
+    await waitForRender();
+  }
 }
 
 async function prepareEdit(request, bar, api) {
@@ -263,10 +294,19 @@ async function prepareEdit(request, bar, api) {
     delete task.dismiss;
     openChooser(item.querySelector('#navigation-endpoint') || item);
     const dialog = await waitFor(() => choosers()[0]);
-    if (!dialog || choosers().length !== 1 || !valid()) return stopped();
+    if (!dialog || choosers().length !== 1 || !valid()) {
+      if (mode === 'save' && (!dialog || onlyChooser(dialog))) await dismissLateChooser(task, request);
+      return stopped();
+    }
     if (mode === 'choose') return { ok: true, status: 'choose' };
     const options = await waitForChoices(task, dialog, waitFor);
-    if (!options || !valid() || !onlyChooser(dialog)) return stopped();
+    if (!options || !valid() || !onlyChooser(dialog)) {
+      if (task.interrupted && onlyChooser(dialog)) {
+        delete task.dismiss;
+        await dismissLateChooser(task, request);
+      }
+      return stopped();
+    }
     const choice = options.find(row => row.id === id);
     if (!choice) return failure;
     Object.assign(task, { dialog, button: choice.button });

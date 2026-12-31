@@ -10,6 +10,25 @@ export function onlyChooser(dialog) {
   return open.length === 1 && open[0] === dialog;
 }
 
+// A dialog first seen after a track change needs independent evidence
+// that Music opened it for the departing song.
+export function chooserForSong(dialog, videoId) {
+  const playlists = model(dialog)?.playlists;
+  if (!Array.isArray(playlists)) return false;
+  let matched = false;
+  for (const item of playlists) {
+    const endpoint = item?.playlistAddToOptionRenderer?.addToPlaylistServiceEndpoint;
+    const actions = endpoint?.playlistEditEndpoint?.actions;
+    if (!Array.isArray(actions)) continue;
+    for (const action of actions) {
+      if (action?.addedVideoId == null) continue;
+      if (action.addedVideoId !== videoId) return false;
+      matched = true;
+    }
+  }
+  return matched;
+}
+
 function destinationName(id, data, videoId, label) {
   if (!/^PL[\w-]{1,178}$/.test(id) || id !== data?.playlistId || data.isEditable === false) return;
   // Reject a stale destination or a different song even if the label matches.
@@ -74,7 +93,8 @@ export function openSaveMenu(task, trigger, waitFor) {
 export function waitForChoices(task, dialog, waitFor) {
   const { id, videoId } = task;
   task.dismiss = () => {
-    if (!task.interrupted && onlyChooser(dialog)) closeChooser(dialog);
+    if (!task.takenOver && onlyChooser(dialog) &&
+        (!task.interrupted || chooserForSong(dialog, videoId))) closeChooser(dialog);
   };
   return waitFor(() => {
     if (!onlyChooser(dialog)) return [];
