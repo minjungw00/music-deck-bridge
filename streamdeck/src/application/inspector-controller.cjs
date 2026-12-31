@@ -62,8 +62,7 @@ function createInspectorController({ displayed, current, monitor, browsers, port
     item.membership = check;
     const blocked = commands.siteAccessRequired ? 'access' : issue;
     const result = blocked ? { status: 'unknown', issue: blocked } :
-      await monitor.read(target, item.settings.playlistDestination, playlistLookup(item) === 'temporary',
-        item.settings.playlistTemporaryWindow === true);
+      await monitor.read(target, item.settings.playlistDestination, playlistLookup(item));
     if (displayed.get(context) !== item || item.membership !== check) return;
     Object.assign(check.result, result);
     check.until = now() + 5000;

@@ -577,6 +577,34 @@ test('a temporary window requires opt-in on the requesting key and an effective 
   assert.equal(h.calls.at(-1).temporaryWindow, undefined);
 });
 
+test('a managed toggle keeps the temporary window fallback separate from automatic reads', async () => {
+  const h = harness();
+  const settings = { playlistDestination: { id: 'PL_one', browser: 'chrome' }, playlistToggle: true,
+    playlistBackgroundCheck: true, playlistTemporaryWindow: true, playlistManageTab: true };
+  h.send('managed', 'willAppear', { settings });
+  h.show('open', 'PL_one');
+  h.paint();
+  assert.equal(h.calls.length, 1);
+  const read = h.calls[0];
+  assert.equal(read.temporaryTab, true);
+  assert.equal(read.temporaryWindow, true);
+  assert.equal(read.manageTab, undefined);
+  await read.finish('absent');
+  h.paint();
+  h.advance(30000);
+  h.paint();
+  const poll = h.calls[1];
+  assert.equal(poll.temporaryTab, undefined);
+  assert.equal(poll.temporaryWindow, undefined);
+  await poll.finish('absent');
+  h.send('managed', 'keyDown');
+  const toggle = h.calls[2];
+  assert.equal(toggle.manageTab, true);
+  assert.equal(toggle.temporaryTab, undefined);
+  assert.equal(toggle.temporaryWindow, true);
+  await toggle.finish('saved');
+});
+
 test('a missing edit receipt schedules two reads and backs off until fresh evidence arrives', async () => {
   const h = harness();
   h.show('a', 'PL_one');

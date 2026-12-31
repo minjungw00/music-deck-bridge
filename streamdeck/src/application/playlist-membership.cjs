@@ -5,6 +5,11 @@ const { sameDestination, playlistLookup } = require('../domain/playlists.cjs');
 
 const REFRESH_MS = 30000;
 
+function allowsMore(lookup, previous) {
+  return (lookup?.temporaryTab && !previous?.temporaryTab) ||
+    (lookup?.temporaryWindow && !previous?.temporaryWindow);
+}
+
 function finishRead(record, result, time) {
   if (playlistPolicy.observedMembership(result)) {
     record.status = result;
@@ -101,7 +106,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const runtime = current();
     const ids = new Set();
     for (const item of displayed.values()) {
-      if (playlistLookup(item) === 'off') continue;
+      if (!playlistLookup(item)) continue;
       const preset = item.settings.playlistDestination;
       if (preset.browser === runtime.session.access.browser && playlistPolicy.validDestination(preset.id)) ids.add(preset.id);
     }
@@ -126,7 +131,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         !playlistPolicy.validMembershipUpdate(status) || !playlistPolicy.validDestination(id)) return false;
     const preset = { id, browser: runtime.session.access.browser };
     const target = membershipTarget(runtime, preset);
-    if (!target || ![...displayed.values()].some(item => playlistLookup(item) !== 'off' && item.playlistStatusTarget === target &&
+    if (!target || ![...displayed.values()].some(item => playlistLookup(item) && item.playlistStatusTarget === target &&
         sameDestination(item.settings.playlistDestination, preset))) return false;
     const record = records.get(target);
     if (record?.status === 'pending' && record.before === status) return true;
@@ -138,15 +143,14 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   }
 
   // Manual checks bypass cached results but can join an outstanding read.
-  function read(target, { id, browser }, temporaryTab = false, temporaryWindow = false) {
+  function read(target, { id, browser }, lookup) {
     const { commands } = current();
     const record = records.get(target);
     if (record?.pending) return record.pending;
     if (commands.playlistBusy) return { status: 'unknown', issue: 'busy' };
     let status, issue;
     const pending = commands.request('playlist', 0, {
-      playlist: { mode: 'membership', id, browser, ...(temporaryTab && { temporaryTab: true }),
-        ...(temporaryTab && temporaryWindow && { temporaryWindow: true }) },
+      playlist: { mode: 'membership', id, browser, ...lookup },
       onPlaylist: result => {
         status = displayStatus(result);
         if (status === 'unknown' && ['closed', 'multiple', 'incomplete'].includes(result.issue)) issue = result.issue;
@@ -158,8 +162,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         record.pending = null;
         // The popup may have closed its lookup tab. A failed or inconclusive
         // read schedules another check, but supplies no new display evidence.
-        record.checkedTemporary = temporaryTab;
-        record.checkedWindow = temporaryTab && temporaryWindow;
+        record.lastLookup = lookup;
         finishRead(record, result, now());
         onChange();
       }
@@ -170,7 +173,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
   }
 
   function updateKey(item, runtime, active, lookup) {
-    if (lookup === 'off') {
+    if (!lookup) {
       delete item.playlistStatus;
       delete item.playlistStatusTarget;
       return;
@@ -212,25 +215,23 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       const record = updateKey(item, runtime, active, lookup);
       if (!record) continue;
       const target = item.playlistStatusTarget;
-      if (!visible.has(target)) visible.set(target, { target, record, keys: [], temporary: false });
+      if (!visible.has(target)) visible.set(target, { target, record, keys: [] });
       const entry = visible.get(target);
       entry.keys.push(item);
       // Routine polls of an observed song never open temporary tabs.
-      if (lookup === 'temporary' && !playlistPolicy.observedMembership(record.status)) {
-        entry.temporary = true;
-        entry.window ||= item.settings.playlistTemporaryWindow === true;
+      if (!playlistPolicy.observedMembership(record.status) && allowsMore(lookup, entry.lookup)) {
+        entry.lookup = lookup;
       }
     }
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
     for (const entry of visible.values()) {
       const { record } = entry;
       // A newly enabled key can resolve a previous open-tab miss immediately.
-      if (entry.temporary && record.status === 'unknown' &&
-          (!record.checkedTemporary || (entry.window && !record.checkedWindow))) record.nextReadAt = 0;
+      if (record.status === 'unknown' && allowsMore(entry.lookup, record.lastLookup)) record.nextReadAt = 0;
       if (record.pending || now() < record.nextReadAt) continue;
       if (!next || record.nextReadAt < next.record.nextReadAt) next = entry;
     }
-    if (next && !runtime.commands.playlistBusy) void read(next.target, next.record, next.temporary, next.window);
+    if (next && !runtime.commands.playlistBusy) void read(next.target, next.record, next.lookup);
     for (const { record, keys } of visible.values()) {
       if (record.pending && (!record.status || record.status === 'unknown')) {
         for (const item of keys) item.playlistStatus = 'checking';

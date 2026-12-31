@@ -35,7 +35,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     const editing = playlistPolicy.edits(mode);
     const target = editing && selected ? membershipTarget(current(), selected) : undefined;
     const expected = toggle && displayedMembership(item, target);
-    const playlist = playlistRequest(mode, selected, item.settings, expected);
+    const playlist = playlistRequest(mode, selected, item, expected);
     // A manual chooser has no bound destination or membership receipt.
     if (editing && !target) monitor.invalidate(selected);
     clearFeedback(item);
@@ -55,7 +55,7 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     }
     if (displayed.get(context) !== item) return;
     if (commands !== current().commands || ok === null || !sameDestination(destination(item), selected) ||
-        (!sameTrack && playlistLookup(item) !== 'off')) {
+        (!sameTrack && playlistLookup(item))) {
       clearFeedback(item);
       onChange();
       return;
