@@ -1,8 +1,9 @@
 import { coveredSave } from './playlist-covered.mjs';
-import { chooseControl, resolveBar, usable } from './dom.mjs';
+import { menus, choosers, onlyChooser, openSaveMenu, waitForChoices, selectedChoice, closeChooser } from './playlist-chooser.mjs';
+import { resolveBar, usable } from './dom.mjs';
 import { containsTrack, inspectToggle } from './playlist-membership.mjs';
 import { currentVideo, expandedPanel, expandedTitle, expectPlaylistChange,
-  menuItems, model, playlistMenu, playlistRows, readable, visible } from './playlist-inspection.mjs';
+  model, playlistMenu, readable } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow } from './timing.mjs';
 import { editAndObserve, takeEditResult } from './playlist-result.mjs';
@@ -10,8 +11,6 @@ import { cancelPlaylistRefresh, playPlaylist, prepareRemoval, readEditedPlaylist
   removalEvidence, sameRemoval } from './playlist-commands.mjs';
 
 const pending = Symbol.for('music-deck-bridge.playlist');
-const menus = () => visible(document, 'ytmusic-menu-popup-renderer');
-const choosers = () => visible(document, 'ytmusic-add-to-playlist-renderer');
 const failure = { ok: false, reason: 'player-rejected' };
 const needsWindow = { ok: false, status: 'needs-window' };
 const changed = { ok: false, reason: 'player-changed' };
@@ -31,30 +30,6 @@ function waitForRender() {
     observer.observe(document.body, { subtree: true, childList: true, characterData: true,
       attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'disabled', 'aria-disabled', 'class', 'style'] });
   });
-}
-
-function destinationName(id, data, videoId, label) {
-  if (!/^PL[\w-]{1,178}$/.test(id) || id !== data?.playlistId || data.isEditable === false) return;
-  // Reject a stale destination or a different song even if the label matches.
-  const edit = data.addToPlaylistServiceEndpoint?.playlistEditEndpoint;
-  if (edit?.playlistId != null && edit.playlistId !== id) return;
-  if (Array.isArray(edit?.actions) && edit.actions.some(action =>
-    action?.removedVideoId != null || (action?.addedVideoId != null && action.addedVideoId !== videoId))) return;
-  const name = label || data.title?.simpleText || data.title?.runs?.map(run => run.text).join('');
-  if (typeof name === 'string' && name.trim()) return name.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120);
-}
-
-function destinations(dialog, videoId) {
-  const { rows, linked } = playlistRows(dialog);
-  const choices = [];
-  for (const { option, id, data } of rows) {
-    if (!linked(id)) continue;
-    const name = destinationName(id, data, videoId, option.querySelector('#title')?.textContent);
-    if (!name) continue;
-    const button = chooseControl([...option.querySelectorAll('button')]).button;
-    if (button) choices.push({ id, option, button, data, name });
-  }
-  return choices;
 }
 
 // Opening Music's Save menu can immediately edit the last-used list.
@@ -89,18 +64,6 @@ function libraryPlaylists() {
   const options = [];
   for (const [id, name] of names) if (name) options.push({ id, name });
   return { ok: true, status: 'list', truncated, options };
-}
-
-function alreadyAdded(choice, videoId, layout) {
-  if (choice.data.containsSelectedVideos === 'ALL' || [choice.option, choice.button].some(node =>
-    node.matches('[aria-checked="true"], [aria-pressed="true"]'))) return true;
-  return containsTrack(choice.id, videoId, layout);
-}
-
-function closeChooser(dialog) {
-  const close = chooseControl([...dialog.querySelectorAll('.top-bar .close-icon button, #close-button button, button#close-button')]).button;
-  if (close) close.click();
-  else dialog.closest('tp-yt-paper-dialog')?.close?.();
 }
 
 // Read through Music's own modal backdrop only while observing the
@@ -172,49 +135,7 @@ export async function playlistAction(request) {
     const bar = previous?.nonce === nonce ? previous.bar : playlistPlayer().bar;
     return bar && matches(request, bar) ? { ok: true } : changed;
   }
-  if (phase === 'commit' || phase === 'cancel') {
-    if (!previous || previous.nonce !== nonce || previous.mode !== mode) return changed;
-    const { dialog, bar, button } = previous;
-    const unchanged = !previous.interrupted && previous.id === id && previous.videoId === videoId &&
-      previous.toggle === request.toggle && previous.remote === request.remote;
-    if (mode === 'remove') {
-      const commit = unchanged && phase === 'commit' && !choosers().length &&
-        (!request.toggle || inspectToggle(id, videoId, previous.layout) === 'present') &&
-        sameRemoval(previous, request, menus()) && matches(request, bar);
-      previous.release(commit);
-      if (!commit) return changed;
-      const status = await editAndObserve({ button, covered: previous.covered, entry: previous.setId,
-        removed: removalEvidence(previous, request) }, request);
-      if (status === 'sent') return { ok: true, status, entry: previous.setId };
-      return status === 'failed' ? failure : { ok: true, status };
-    }
-    previous.release(true);
-    if (!unchanged) return changed;
-    if (previous.covered) {
-      const covered = previous.covered;
-      if (phase !== 'commit' || mode !== 'save' || menus().length || choosers().length ||
-          !matches(request, bar, previous) || !covered.valid()) return changed;
-      if (covered.data.containsSelectedVideos === 'ALL' || containsTrack(id, videoId)) return { ok: true, status: 'exists' };
-      const status = await editAndObserve({ covered, name: covered.name }, request);
-      return status === 'failed' ? failure : { ok: true, status };
-    }
-    if (choosers().length !== 1 || choosers()[0] !== dialog) return changed;
-    if (phase !== 'commit' || mode !== 'save' || !matches(request, bar, previous)) {
-      closeChooser(dialog);
-      return changed;
-    }
-    const choice = destinations(dialog, videoId).find(row => row.id === id && row.button === button);
-    if (!choice) return changed;
-    if (alreadyAdded(choice, videoId, previous.layout)) {
-      closeChooser(dialog);
-      return { ok: true, status: 'exists' };
-    }
-    if (!matches(request, bar, previous) || !usable(button)) return changed;
-    // Missing membership evidence is common. Send exactly one request and
-    // never accept an override prompt or retry an uncertain delivery.
-    const status = await editAndObserve(choice, request);
-    return status === 'failed' ? failure : { ok: true, status };
-  }
+  if (phase === 'commit' || phase === 'cancel') return finishEdit(request, previous);
   if (phase !== 'prepare' || previous || menus().length || choosers().length) return failure;
   if (request.visibleMenu && document.hidden) return changed;
   const { bar, api } = playlistPlayer();
@@ -224,7 +145,58 @@ export async function playlistAction(request) {
     const result = libraryPlaylists();
     return matches(request, bar) ? result : changed;
   }
-  const task = { nonce, bar, api, id, videoId, mode, toggle: request.toggle, remote: request.remote };
+  return prepareEdit(request, bar, api);
+}
+
+async function finishEdit(request, previous) {
+  const { mode, id, videoId, nonce, phase } = request;
+  if (!previous || previous.nonce !== nonce || previous.mode !== mode) return changed;
+  const { dialog, bar, button } = previous;
+  const unchanged = !previous.interrupted && previous.id === id && previous.videoId === videoId &&
+    previous.toggle === request.toggle && previous.remote === request.remote;
+  if (mode === 'remove') {
+    const commit = unchanged && phase === 'commit' && !choosers().length &&
+      (!request.toggle || inspectToggle(id, videoId, previous.layout) === 'present') &&
+      sameRemoval(previous, request, menus()) && matches(request, bar);
+    previous.release(commit);
+    if (!commit) return changed;
+    const status = await editAndObserve({ button, covered: previous.covered, entry: previous.setId,
+      removed: removalEvidence(previous, request) }, request);
+    if (status === 'sent') return { ok: true, status, entry: previous.setId };
+    return status === 'failed' ? failure : { ok: true, status };
+  }
+  previous.release(true);
+  if (!unchanged) return changed;
+  if (previous.covered) {
+    const covered = previous.covered;
+    if (phase !== 'commit' || mode !== 'save' || menus().length || choosers().length ||
+        !matches(request, bar, previous) || !covered.valid()) return changed;
+    if (covered.data.containsSelectedVideos === 'ALL' || containsTrack(id, videoId)) return { ok: true, status: 'exists' };
+    const status = await editAndObserve({ covered, name: covered.name }, request);
+    return status === 'failed' ? failure : { ok: true, status };
+  }
+  if (!onlyChooser(dialog)) return changed;
+  if (phase !== 'commit' || mode !== 'save' || !matches(request, bar, previous)) {
+    closeChooser(dialog);
+    return changed;
+  }
+  const { choice, exists } = selectedChoice(previous) || {};
+  if (!choice) return changed;
+  if (exists) {
+    closeChooser(dialog);
+    return { ok: true, status: 'exists' };
+  }
+  if (!matches(request, bar, previous) || !usable(button)) return changed;
+  // Missing membership evidence is common. Send exactly one request and
+  // never accept an override prompt or retry an uncertain delivery.
+  const status = await editAndObserve(choice, request);
+  return status === 'failed' ? failure : { ok: true, status };
+}
+
+// A prepared task outlives a single injection. Release it on cancellation,
+// timeout or commit, and dismiss only the UI this task still owns.
+function beginTask(task, request) {
+  const { mode } = task;
   const controller = new AbortController();
   const release = (committing = false) => {
     controller.abort();
@@ -260,6 +232,13 @@ export async function playlistAction(request) {
       await waitForRender();
     }
   }
+  return { valid, waitFor, stopped, openChooser };
+}
+
+async function prepareEdit(request, bar, api) {
+  const { mode, id, videoId, nonce } = request;
+  const task = { nonce, bar, api, id, videoId, mode, toggle: request.toggle, remote: request.remote };
+  const { valid, waitFor, stopped, openChooser } = beginTask(task, request);
   let ready = false;
   try {
     if (mode === 'remove') {
@@ -279,51 +258,21 @@ export async function playlistAction(request) {
       ready = true;
       return { ok: true, status: 'ready' };
     }
-    trigger.click();
-    let menu;
-    task.dismiss = () => {
-      if (menu && !task.interrupted && menus().length === 1 && menus()[0] === menu &&
-          trigger.getAttribute('aria-expanded') === 'true' && usable(trigger)) trigger.click();
-    };
-    const item = await waitFor(() => {
-      const open = menus();
-      if (open.length > 1 || choosers().length || (menu && open[0] !== menu)) return null;
-      if (!open.length) return;
-      menu = open[0];
-      const { save } = menuItems(menu);
-      if (!save.length) return;
-      if (save.length !== 1) return null;
-      const target = model(save[0])?.navigationEndpoint?.addToPlaylistEndpoint?.videoId;
-      if (target != null) return target === videoId ? save[0] : null;
-    });
+    const item = await openSaveMenu(task, trigger, waitFor);
     if (!item || !valid()) return stopped();
     delete task.dismiss;
     openChooser(item.querySelector('#navigation-endpoint') || item);
     const dialog = await waitFor(() => choosers()[0]);
     if (!dialog || choosers().length !== 1 || !valid()) return stopped();
     if (mode === 'choose') return { ok: true, status: 'choose' };
-    task.dismiss = () => {
-      if (!task.interrupted && choosers().length === 1 && choosers()[0] === dialog) closeChooser(dialog);
-    };
-    const options = await waitFor(() => {
-      if (choosers()[0] !== dialog || choosers().length !== 1) return [];
-      if (!Array.isArray(model(dialog)?.playlists)) return;
-      const listed = model(dialog).playlists;
-      const rendered = visible(dialog, 'ytmusic-playlist-add-to-option-renderer');
-      if (listed.length && !rendered.length) return;
-      if (id && listed.some(entry => entry?.playlistAddToOptionRenderer?.playlistId === id) &&
-          !rendered.some(row => model(row)?.playlistId === id)) return;
-      return destinations(dialog, videoId);
-    });
-    if (!options || !valid() || choosers()[0] !== dialog || choosers().length !== 1) {
-      return stopped();
-    }
+    const options = await waitForChoices(task, dialog, waitFor);
+    if (!options || !valid() || !onlyChooser(dialog)) return stopped();
     const choice = options.find(row => row.id === id);
     if (!choice) return failure;
     Object.assign(task, { dialog, button: choice.button });
     ready = true;
     return { ok: true, status: 'ready' };
   } finally {
-    if (!ready) release();
+    if (!ready) task.release();
   }
 }
