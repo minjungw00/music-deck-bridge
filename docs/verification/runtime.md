@@ -1,12 +1,12 @@
 # Runtime verification
 
-Evidence through January 1, 2027 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
+Evidence through January 2, 2027 (Asia/Seoul). [Release verification](releases.md) holds published source, CI and package hashes. This record separates local models, maintainer reports and independently observed operation.
 
 ## Current evidence
 
 | Question | Result and scope |
 | --- | --- |
-| Which build was installed? | [January 1 Windows checks](#january-1-standalone-playlist-edits-and-extended-playback) used `44db4e3`. The later `6a18f36` package passed the automated suites, two-hour Chromium fixture and a temporary signed-in Firefox popup check. It did not replace the installed files. |
+| Which build was installed? | [January 2 Windows update](#january-2-consecutive-pwa-checks-and-memory) verified `b32d36a` on disk and a live Chrome connection. Edge and Firefox were closed. |
 | Can an app work without a regular browser window? | With the per-key option enabled, [Chrome and Edge](#january-1-standalone-playlist-edits-and-extended-playback) added and removed the original player’s song. No temporary window remained. A brief flash is possible. |
 | Does the key follow song changes? | In two signed-in Edge sessions, 22 of 2,606 samples showed Checking and all 22 resolved by the next sample. The songs in these sessions were absent from the test list. [Timing and resource measurements](#january-1-standalone-playlist-edits-and-extended-playback) |
 | What happens on duplicate or interrupted input? | [Signed-in Windows tests](#windows-playlist-and-control-checks) cover repeated edits and rapid Next. [Earlier saves](#december-28-playlist-saving) include a duplicate. Live trials did not establish the exact timing of delayed chooser cleanup. |
@@ -212,6 +212,30 @@ For the common 40–50 minute interval, each median uses 25 samples. The control
 | `6a18f36` | 80.0 MiB | 904 MiB |
 
 The revised build’s medians exceeded the control by 1.2 MiB for the plugin and 14 MiB for Chromium. Browser totals include shared pages. Single runs with a shorter control cannot establish a leak or attribute a difference to the code change.
+
+### January 2 consecutive PWA checks and memory
+
+**Windows Chrome and Edge, isolated app windows.** Each browser loaded the packaged `b32d36a` window and tab modules with local HTML and a simulated list search. With the option off, the read returned unknown and opened nothing. For two three-list batches per mode in each browser, independent reads opened six windows and grouped reads opened two. All 12 navigations per browser were minimized and unfocused. Only the app remained after each batch. Windows samples detected non-minimized spans up to 21 ms in Chrome and 32 ms in Edge. None had sampled focus or a hit on the 5 × 5 grid. This does not rule out a visible flash. The temporary profiles were removed. These checks did not edit a signed-in account.
+
+**Two-hour comparison.** Five concurrent isolated Chromium 159.0.8154.6 profiles ran the same local player as a standalone PWA with a packaged plugin and extension, a Now Playing key and 144 alternating track intervals of 50 seconds. The four-key cases shared three playlists. The off case disabled automatic checks and toggling. Both active cases returned all 432 expected results and made all 432 list navigations minimized and unfocused. Each had at most one temporary window and none left. Routine refreshes opened no additional windows. Median time to all three results was 2.82 seconds on `44db4e3` and 2.62 seconds on `b32d36a`.
+
+Each memory value is the median of the last 12 end-of-interval samples in MiB. PSS apportions shared pages. Total PSS is the median of per-sample sums. Summed browser RSS can count shared pages more than once.
+
+| Packages and simulated keys | Windows opened | Plugin RSS | Browser RSS | Plugin PSS | Browser PSS | Total PSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.4.1, no playlist keys | 0 | 79.3 | 918.5 | 35.1 | 279.5 | 314.6 |
+| `b32d36a`, no playlist keys | 0 | 79.4 | 920.0 | 35.2 | 285.2 | 320.4 |
+| `b32d36a`, four keys off | 0 | 75.8 | 922.5 | 31.5 | 283.3 | 314.9 |
+| `44db4e3`, four keys active | 432 | 83.4 | 943.5 | 39.2 | 290.9 | 330.1 |
+| `b32d36a`, four keys active | 144 | 82.9 | 943.0 | 38.7 | 288.0 | 327.0 |
+
+At 40–50 minutes, total PSS for the same five cases was 281.1, 294.7, 295.8, 286.2 and 283.8 MiB. Differences changed with the sampling interval. These single runs do not establish a leak, a guaranteed saving or the memory cost on a signed-in Windows desktop.
+
+**Functional checks.** In the packaged Chromium PWA fixture, an unconfigured temporary window option left a closed list unknown on key appearance and press. Enabling it permitted a single save request or a single removal of the expected entry. An initial mock with only a visible menu could not perform a minimized removal. The fixture with a matching covered-row command confirmed the removal. No temporary windows remained.
+
+Static checks, 842 Node tests, 16 Python tests, 243 Chromium cases, 90 Firefox page cases and Firefox package validation passed. The first Firefox launch used an empty default browser cache. The rerun used the installed Playwright Firefox 159.0 cache.
+
+**Windows installation.** All 312 backup files matched `44db4e3` and all 313 installed files matched `b32d36a` after installation. Only the privacy notice changed in the plugin, so the host was left running. Reloading Chrome in a separate management window produced a new local connection. The bridge reported a compatible pairing and a current app player without a conflict. The management window closed and the foreground game was restored. Edge and Firefox were closed during installation. Their unpacked files were updated on disk. No Firefox signing or permanent installation was performed.
 
 ### January 1 mixed-version upgrade
 
