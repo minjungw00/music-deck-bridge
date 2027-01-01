@@ -6,7 +6,7 @@ Evidence through January 2, 2027 (Asia/Seoul). [Release verification](releases.m
 
 | Question | Result and scope |
 | --- | --- |
-| Which build was installed? | The [Windows update](#january-2-consecutive-pwa-checks-and-memory) and [signed-in checks](#january-2-signed-in-integration) covered `b32d36a`. Firefox used a temporary development extension. |
+| Which build was installed? | [Windows checks on `c843ac0`](#january-2-signed-in-save-timing) matched all 313 packaged files. Firefox used a temporary development extension that ended on exit. |
 | Can an app work without a regular browser window? | With two opted-in keys, [Chrome and Edge](#january-2-signed-in-integration) each opened one temporary window on target selection. Add and removal also worked. A brief flash is possible. |
 | Does the key follow song changes? | In two signed-in Edge sessions, 22 of 2,606 samples showed Checking and all 22 resolved by the next sample. The songs in these sessions were absent from the test list. [Timing and resource measurements](#january-1-standalone-playlist-edits-and-extended-playback) |
 | What happens on duplicate or interrupted input? | [Signed-in Windows tests](#windows-playlist-and-control-checks) cover repeated edits and rapid Next. [Earlier saves](#december-28-playlist-saving) include a duplicate. Live trials did not establish the exact timing of delayed chooser cleanup. |
@@ -254,6 +254,23 @@ Static checks, 842 Node tests, 16 Python tests, 243 Chromium cases, 90 Firefox p
 A fresh notification naming the destination started verification before the chooser deadline. The popup and paired key remained unconfirmed until the matching row appeared. A repeated Add sent no second click. Chromium and Firefox ignored stale, unrelated and ambiguous notifications and rejected mismatched observations. These fixtures do not identify the cause or measure the current duration of the signed-in Edge delay.
 
 Static checks, 842 Node tests, 16 Python tests, 91 Firefox page tests and 246 Chromium tests passed. The slow chooser case was added during the Chromium run and passed separately. Firefox packaging reported no warnings or errors. Development checksums passed. Both extension archives contained the tested worker handler and page bundle. A separate check of each packaged page bundle accepted a matching observation and left a song change or notification alone unconfirmed. Windows installations and account data were unchanged.
+
+### January 2 signed-in save timing
+
+**Windows, `c843ac0`.** After backing up `b32d36a`, the tester replaced two files per browser, reloaded Chrome and Edge and loaded Firefox temporarily. The plugin was unchanged. All 313 installed files and the 313 backup files matched their respective packages after testing.
+
+Each row covers one Virtual Stream Deck save and one separate toolbar save. Times in seconds run from invoking Add to first observing the indicated state. The key column for each save measures the icon in the Stream Deck editor. The toolbar columns measure the popup after toolbar Add.
+
+| Browser and key test condition | Key after key Add | Popup pending | Popup offers removal | Key after toolbar Add |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome standalone app | 2.74 | 1.80 | 4.96 | 5.08 |
+| Edge standalone app | 2.58 | 1.41 | 4.46 | 4.42 |
+| Firefox covered by Edge | 2.14 | 0.64 | 4.45 | 4.63 |
+
+- **Confirmation.** After toolbar Add, Windows accessibility sampling found matching notification text at 1.91 seconds in Chrome and 1.47 seconds in Edge. It did not detect a matching Firefox notification. A label used to detect the chooser also occurred in the library. Chooser timing and the exact instant the server accepted each edit remain unknown. The previous 12.7-second Edge result did not recur in this sample. The observations do not establish its cause or a worst-case delay.
+- **Independent reads.** Another browser reloaded test2 and compared song IDs after each action. All six saves added the intended song once. Each key removal restored the original single entry. In a seventh trial, Edge Next followed the key by 145 ms. Only the departing song appeared. Returning to it restored the removal icon. One removal restored the original list, verified in both Edge and Firefox.
+- **Other controls.** All three popups listed test1 and test2 and restored volume after mute. Initial toolbar Play did not start Edge playback. Firefox reported autoplay blocking. Both toolbars played and paused after one direct site play. Chrome remained paused at 1:41 and 12%. Ratings and physical hardware input were outside this run. Temporary windows were briefly exposed in both standalone apps without sampled focus.
+- **Restoration.** The six Chrome tab titles, order, selection, window bounds and minimized state matched the original. In-page state was not verified. Edge and Firefox were paused at 27% and 26% before their test windows closed. The Chrome control target, default Stream Deck + profile, minimized host and foreground editor were restored. The temporary hotkey, profile and import archive were removed. Browsing and playback history may retain test activity.
 
 ### January 1 mixed-version upgrade
 
