@@ -82,7 +82,7 @@
     const tabs = root.MusicDeckPlaylistTabs.create({ chrome, wait });
     const edits = createEditGuard();
 
-    async function editPlaylist(page, request, options, execution, verify, inactiveDestination = false) {
+    async function editPlaylist(page, request, options, execution, verify, { inactiveDestination, checkSave } = {}) {
       const { allowed, onAccepted, budget, deadline } = execution;
       const invoke = phase => page.invoke({ ...request, phase });
       const covered = request.covered === true;
@@ -93,6 +93,17 @@
       async function prepare() {
         execution.stage = 'prepare';
         const pending = invoke('prepare');
+        if (checkSave) {
+          // A slow or absent chooser need not hide an already updated list.
+          // Keep the original deadline and never retry the Save action.
+          let active = true;
+          async function probe() {
+            if (await invoke('waiting') === true && active && await checkSave() && active) await invoke('listed');
+          }
+          const timer = setTimeout(() => void probe().catch(() => {}), 1200);
+          try { return await pending; }
+          finally { active = false; clearTimeout(timer); }
+        }
         // An inactive document can still be visible. Only a page actually
         // waiting for the ordinary row menu can request a tab switch.
         if (change?.prior && options.switchTab === true) {
@@ -210,8 +221,21 @@
           !await sameSong() || !await sameList()) return;
       const verify = async () => await sameList() && await allowed(true) && await sameSong() &&
         (!popup || popup.valid());
-      const result = await editPlaylist(page, edit, options, execution, verify, inactiveDestination);
+      let observed = false;
+      async function checkSave() {
+        observed = (!popup || popup.valid()) && await allowed(true) &&
+          await tabs.playlistTab(id) === tabId && await inspect() === 'present' &&
+          await tabs.playlistTab(id) === tabId && await allowed(true) && (!popup || popup.valid());
+        return observed;
+      }
+      const result = await editPlaylist(page, edit, options, execution, verify, {
+        inactiveDestination, checkSave: !remove && !edit.covered ? checkSave : undefined,
+      });
       if (result?.ok === false) return result;
+      if (observed && result?.ok && result.status === 'present') {
+        tabs.invalidateMembership();
+        return result;
+      }
       if (!result?.ok || !playlistPolicy.validResult(edit, result)) return { ok: false, reason: 'delivery-uncertain' };
       await tabs.guardEdit(player, edit, result, budget, deadline, list);
       return result;

@@ -2750,6 +2750,42 @@ test('playlist preparation follows staged rendering despite throttled timers and
   assert.deepEqual(await page.evaluate(() => presses), ['PL_second']);
 });
 
+test('a late chooser survives stale, unrelated or ambiguous toasts and mismatched destination observations', async t => {
+  const { page } = await openPlayer(t);
+  await page.evaluate(installPlaylist, ['PL_first', 'PL_second']);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
+      <tp-yt-paper-toast class="paper-toast-open"><span id="text"></span></tp-yt-paper-toast>
+    </yt-notification-action-renderer>`);
+  });
+  for (const scenario of ['ambiguous', 'unrelated', 'stale']) {
+    await page.evaluate(scenario => {
+      const entries = document.querySelector('ytmusic-guide-section-renderer').data.items;
+      if (scenario !== 'ambiguous') entries[1].guideEntryRenderer.formattedTitle.simpleText = 'Other';
+      const toast = document.querySelector('tp-yt-paper-toast #text');
+      toast.textContent = scenario === 'stale' ? 'Saved to Same title' : '';
+      saveItem.onclick = () => {
+        saveMenu.hidden = true;
+        toast.textContent = scenario === 'unrelated' ? 'Saved to Other' : 'Saved to Same title';
+        window.invoked = scenario;
+      };
+      window.request = { type: 'playlist', phase: 'prepare', mode: 'save', toggle: true, nonce: scenario,
+        videoId: 'aaaaaaaaaaa', id: 'PL_first', dispatchBy: Date.now() + 3000 };
+      window.prepared = run(request);
+    }, scenario);
+    await page.waitForFunction(s => window.invoked === s, scenario);
+    assert.equal(await page.evaluate(() => run({ ...request, phase: 'waiting' })), true);
+    for (const other of [{ nonce: 'old' }, { id: 'PL_second' }, { videoId: 'bbbbbbbbbbb' }]) {
+      assert.equal(await page.evaluate(other => run({ ...request, ...other, phase: 'listed' }), other), false);
+    }
+    await page.evaluate(() => { picker.hidden = false; });
+    assert.equal((await page.evaluate(() => prepared)).status, 'ready', scenario);
+    await page.evaluate(() => run({ ...request, phase: 'cancel' }));
+    assert.equal(await page.evaluate(() => picker.hidden), true);
+    assert.deepEqual(await page.evaluate(() => presses), []);
+  }
+});
+
 test('interrupted Save leaves unrelated, ambiguous and user-controlled choosers alone', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);

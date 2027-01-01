@@ -6,7 +6,7 @@ import { currentVideo, expandedPanel, expandedTitle, expectPlaylistChange,
   model, playlistMenu, readable } from './playlist-inspection.mjs';
 import { readPlayer } from './state.mjs';
 import { pageNow, ticks } from './timing.mjs';
-import { editAndObserve, takeEditResult } from './playlist-result.mjs';
+import { editAndObserve, takeEditResult, watchDirectSave } from './playlist-result.mjs';
 import { cancelPlaylistRefresh, playPlaylist, prepareRemoval, readEditedPlaylist, refreshCoveredPlaylist,
   removalEvidence, sameRemoval } from './playlist-commands.mjs';
 
@@ -106,6 +106,14 @@ export async function playlistAction(request) {
   if (!nonce || !['list', 'choose', 'save', 'remove', 'play', 'membership', 'toggle'].includes(mode)) return failure;
   if (['play', 'remove', 'save', 'toggle'].includes(mode) && (typeof id !== 'string' || !/^PL[\w-]{1,178}$/.test(id))) return failure;
   const previous = window[pending];
+  // Accept a destination observation only for the original pending toggle.
+  if (mode === 'save' && (phase === 'waiting' || phase === 'listed')) {
+    if (!previous?.waitingForChooser || previous.nonce !== nonce || previous.mode !== mode ||
+        !request.toggle || !previous.toggle || previous.id !== id || previous.videoId !== videoId ||
+        previous.interrupted || choosers().length || !matches(request, previous.bar)) return false;
+    if (phase === 'listed') previous.listed = true;
+    return true;
+  }
   if (phase === 'prepare' && mode !== 'membership' && mode !== 'list') cancelPlaylistRefresh();
   if (mode === 'play') return previous || menus().length || choosers().length ? failure : playPlaylist(request);
   if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return failure;
@@ -292,8 +300,19 @@ async function prepareEdit(request, bar, api) {
     const item = await openSaveMenu(task, trigger, waitFor);
     if (!item || !valid()) return stopped();
     delete task.dismiss;
+    const hint = mode === 'save' ? watchDirectSave(libraryPlaylists(), id) : undefined;
     openChooser(item.querySelector('#navigation-endpoint') || item);
-    const dialog = await waitFor(() => choosers()[0]);
+    task.waitingForChooser = true;
+    const dialog = await waitFor(() => {
+      const open = choosers()[0];
+      if (open) return open;
+      if (task.listed || hint?.()) return null;
+    });
+    task.waitingForChooser = false;
+    if (task.listed && valid()) {
+      if (dialog && onlyChooser(dialog) && chooserForSong(dialog, videoId)) closeChooser(dialog);
+      return { ok: true, status: 'present' };
+    }
     if (!dialog || choosers().length !== 1 || !valid()) {
       if (mode === 'save' && (!dialog || onlyChooser(dialog))) await dismissLateChooser(task, request);
       return stopped();

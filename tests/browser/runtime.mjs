@@ -1287,6 +1287,44 @@ test('Next after invoking Save keeps the pending edit on the departing song', as
   assert.deepEqual(await list.evaluate(() => operations), []);
 });
 
+test('a direct save reflected in the destination settles a toggle before the chooser deadline', async t => {
+  const { page, list, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await page.evaluate(() => {
+    saveItem.onclick = () => { saveMenu.hidden = true; presses.push('chooser'); };
+  });
+  await send('toggle', 'keyDown');
+  await until(() => page.evaluate(() => presses.length === 1), 'site save invoked');
+  const start = performance.now();
+  await list.evaluate(() => showSong(true));
+  await receipt('present');
+  const elapsed = performance.now() - start;
+  t.diagnostic(`Direct save observed in ${Math.round(elapsed)} ms`);
+  assert.ok(elapsed < 5000, 'a verified match should not wait for the nine-second timeout');
+  assert.deepEqual(await page.evaluate(() => presses), ['chooser']);
+  assert.deepEqual(await list.evaluate(() => operations), []);
+});
+
+test('an unchanged destination keeps a slow chooser eligible for one toggle save', async t => {
+  const { page, list, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await page.evaluate(() => {
+    saveItem.onclick = () => {
+      saveMenu.hidden = true;
+      presses.push('chooser');
+      setTimeout(() => { picker.hidden = false; }, 1800);
+    };
+  });
+  await send('toggle', 'keyDown');
+  await receipt('saved');
+  assert.deepEqual(await page.evaluate(() => presses), ['chooser', 'PL_first']);
+  assert.deepEqual(await list.evaluate(() => operations), []);
+});
+
 test('a missing chooser after Save starts read-only Deck checks and blocks a second Add', async t => {
   const { page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t);
   await page.bringToFront();
@@ -1553,6 +1591,43 @@ test('a popup save updates the Deck toggle before its next periodic check', asyn
     await receipt('removed');
     assert.deepEqual(await list.evaluate(() => operations), ['remove:set-1']);
     assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  } finally { await close(); }
+});
+
+test('a direct save toast starts popup verification early but only a matching row confirms the key', async t => {
+  const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await page.bringToFront();
+  await show('toggle');
+  await receipt('absent');
+  await page.evaluate(() => {
+    saveItem.onclick = () => {
+      saveMenu.hidden = true;
+      presses.push('chooser');
+      document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
+        <tp-yt-paper-toast class="paper-toast-open"><span id="text">Same title에 저장되었습니다.</span></tp-yt-paper-toast>
+      </yt-notification-action-renderer>`);
+    };
+  });
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'initial empty list');
+    const start = performance.now();
+    await ui('document.querySelector(".membership").click()');
+    await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'edit-uncertain')),
+      'early unconfirmed popup update');
+    assert.ok(performance.now() - start < 5000, 'do not wait for chooser timeout after a matching toast');
+    await until(() => ui('document.querySelector(".membership")?.dataset.phase === "pending"'), 'pending receipt');
+    assert.equal(await ui('document.querySelector(".membership").dataset.state'), 'unknown');
+    assert.equal(await worker.evaluate(() => playlistUpdates.some(u => u.status === 'present')), false);
+    await send('add', 'keyDown');
+    await receipt('requested');
+    await list.evaluate(() => showSong(true));
+    await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'confirmed popup');
+    await until(() => worker.evaluate(() => playlistUpdates.some(u => u.id === 'PL_first' && u.status === 'present')),
+      'confirmed key');
+    assert.deepEqual(await page.evaluate(() => presses), ['chooser']);
   } finally { await close(); }
 });
 

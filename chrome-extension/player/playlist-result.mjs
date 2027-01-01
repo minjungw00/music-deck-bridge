@@ -42,6 +42,21 @@ function classify(message, destination, mode) {
   }
 }
 
+// A notification while opening the chooser is not a receipt for an ID.
+// It can only move an unconfirmed save to read-only verification sooner.
+export function watchDirectSave({ options, truncated }, id) {
+  if (truncated) return;
+  const destination = options.find(row => row.id === id)?.name;
+  if (!destination || options.some(row => row.id !== id && normalize(row.name) === normalize(destination))) return;
+  const before = notifications();
+  return () => {
+    for (const [toast, text] of notifications()) {
+      if (before.get(toast) !== text && classify(text, destination, 'save') === 'saved') return true;
+    }
+    return false;
+  };
+}
+
 // The site can reuse a toast or insert one synchronously during the click.
 // Keep the text in the page. Only a bounded result code crosses the bridge.
 const receipt = Symbol.for('music-deck-bridge.playlist-receipt');
