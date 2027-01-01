@@ -289,6 +289,10 @@
         onAccepted();
         if (!(await invoke('prepare'))?.ok) return false;
         const query = { id, playerId: tab.id, trackEpoch: command.trackEpoch, videoId };
+        // Only consecutive read-only Deck checks of the same song can share a popup.
+        if (Number.isInteger(execution.appWindowId)) {
+          execution.windowGroup = JSON.stringify([tab.windowId, tab.id, command.pageId, command.trackEpoch, videoId]);
+        }
         let issue;
         const reportIssue = cause => { issue = cause; };
         const status = command.playlist.temporaryTab === true && previews

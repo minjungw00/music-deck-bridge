@@ -12,12 +12,12 @@ function loadPlaylistTabs(context) {
   }
 }
 
-function popupCheck({ existing = 0, loading = false, duringWait, windows, windowClosed = false } = {}) {
+function popupCheck({ existing = 0, loading = false, duringWait, windows, windowClosed = false, timers } = {}) {
   const MUSIC_URL = 'https://music.youtube.com/';
   const url = MUSIC_URL + 'playlist?list=PL_one';
   const tab = { id: 8, url, windowId: 3, active: false, status: loading || !existing ? 'loading' : 'complete' };
   const opened = Array.from({ length: existing }, (_, i) => i ? { ...tab, id: 8 + i } : tab);
-  const context = { MusicDeckCommandPolicy: commandPolicy, URL, crypto, MusicDeckPageControls: { playerPlayback() {} },
+  const context = { ...timers, MusicDeckCommandPolicy: commandPolicy, URL, crypto, MusicDeckPageControls: { playerPlayback() {} },
     location: { protocol: windows ? 'chrome-extension:' : 'moz-extension:' },
     MusicDeckTabCommands: { MUSIC_URL, musicTabs: async () => opened.map(t => ({ ...t })) } };
   loadPlaylistTabs(context);
@@ -124,6 +124,58 @@ test('an opted-in app-only check loads a minimized window and preserves user tak
     assert.equal(corrections.length, action === 'navigate during staging' ? 0 : 1, action);
     if (action === 'complete') assert.ok(corrections[0] < 20, 'correct within the first frame or two');
     assert.equal(handlers.size, 0);
+  }
+});
+
+test('only adjacent opted-in reads of the same song can reuse an untouched staging window', async () => {
+  for (const action of ['reuse', 'other song', 'toggle', 'disabled', 'restore', 'navigate', 'move', 'cancel', 'failed navigation']) {
+    const timers = new Set(), focus = new Set(), bounds = new Set(), windows = new Map();
+    const event = set => ({ addListener: fn => set.add(fn), removeListener: fn => set.delete(fn) });
+    const { chrome, execution, opened, listeners, tabs } = popupCheck({
+      timers: { setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn) },
+      windows: {
+        onFocusChanged: event(focus), onBoundsChanged: event(bounds),
+        getAll: async () => [{ type: 'app', id: 7 }], getLastFocused: async () => null,
+        get: async id => windows.get(id),
+        async create({ url }) {
+          const id = windows.size + 10;
+          const tab = { id, windowId: id, url, status: 'complete', active: true };
+          opened.push(tab);
+          windows.set(id, { id, type: 'popup', tabs: [tab], state: 'minimized' });
+          return windows.get(id);
+        },
+      },
+    });
+    const staging = 'chrome-extension://fixture/background/playlist-window.html';
+    chrome.runtime = { getURL: path => 'chrome-extension://fixture/' + path };
+    chrome.tabs.update = async (id, { url }) => {
+      if (action === 'failed navigation' && url.endsWith('PL_two')) throw Error('navigation failed');
+      listeners.onUpdated(id, { url, status: 'loading' });
+      return Object.assign(await chrome.tabs.get(id), { url });
+    };
+    chrome.tabs.remove = async id => windows.delete(id);
+    execution.appWindowId = 7;
+    execution.windowGroup = 'song1';
+    const reads = [];
+    const read = id => tabs.withPopupList(id, execution, ({ tabId }) => reads.push(tabId));
+    await read('PL_one');
+    assert.equal(opened[0].url, staging);
+    assert.equal(timers.size, 1);
+    if (action === 'restore') for (const fn of focus) fn(10);
+    if (action === 'navigate') opened[0].pendingUrl = 'https://example.org/';
+    if (action === 'move') listeners.onDetached(10);
+    if (action === 'other song') execution.windowGroup = 'song2';
+    if (action === 'toggle') delete execution.windowGroup;
+    if (action === 'disabled') delete execution.appWindowId;
+    if (action === 'cancel') execution.allowed = async () => false;
+    await read('PL_two');
+    for (const fn of timers) fn();
+    await new Promise(resolve => setImmediate(resolve));
+    const taken = ['restore', 'move', 'navigate'].includes(action);
+    assert.deepEqual(reads, action === 'reuse' ? [10, 10] :
+      ['toggle', 'other song'].includes(action) ? [10, 11] : [10], action);
+    assert.deepEqual([...windows.keys()], taken ? [10] : [], action);
+    assert.equal(focus.size + bounds.size, 0, action);
   }
 });
 

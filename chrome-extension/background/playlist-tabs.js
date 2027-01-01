@@ -54,14 +54,14 @@
       chrome.tabs.onDetached?.addListener(tabId => managedLists.delete(tabId));
     }
 
-    async function openBackgroundList(url, allowed, appWindowId) {
+    async function openBackgroundList(url, allowed, appWindowId, windowGroup) {
       const options = { url, active: false };
       // With a PWA focused, Chrome can select the new tab despite active:false
       // if it has to choose the destination window itself.
       if (chromium) {
         const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
         if (!win && Number.isInteger(appWindowId)) {
-          return await playlistWindow.open(url, appWindowId, allowed).catch(() => null) || null;
+          return await playlistWindow.open(url, appWindowId, allowed, windowGroup).catch(() => null) || null;
         }
         if (win?.type !== 'normal' || win.incognito || !Number.isInteger(win.id) || win.id < 0) return null;
         options.windowId = win.id;
@@ -80,7 +80,7 @@
 
     // Keep the takeover listeners and cleanup together. Ownership is tied
     // to this operation, even if another check later sees the same tab ID.
-    function trackTemporaryList({ tab, windowId, staging }, url) {
+    function trackTemporaryList({ tab, windowId, staging }, url, windowGroup) {
       const owner = { url, popup: true, windowId, loaded: false };
       managedLists.set(tab.id, owner);
       const owned = () => managedLists.get(tab.id) === owner;
@@ -103,17 +103,27 @@
         owner.loaded = true;
         return true;
       }
+      function detach() {
+        stopWatching?.();
+        if (owned()) managedLists.delete(tab.id);
+      }
       async function release() {
         // Losing a tab during cleanup must not change an edit receipt.
-        const current = owned() && await stillMinimized() && await chrome.tabs.get(tab.id).catch(() => null);
-        stopWatching?.();
+        const inspect = async () => owned() && await stillMinimized() && chrome.tabs.get(tab.id).catch(() => null);
+        let current = await inspect();
+        if (temporaryWindow && windowGroup && owner.loaded && untouched(current)) {
+          owner.url = staging;
+          owner.loaded = false;
+          if (await playlistWindow.park({ group: windowGroup, windowId, id: tab.id, staging, owner, owned, detach })) return;
+          current = await inspect();
+        }
         if (untouched(current)) await chrome.tabs.remove(tab.id).catch(() => {});
-        if (owned()) managedLists.delete(tab.id);
+        detach();
       }
       return { valid: owned, isWindow: temporaryWindow, stillMinimized, untouched, markLoaded, release };
     }
 
-    async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue, appWindowId }, run, stale) {
+    async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue, appWindowId, windowGroup }, run, stale) {
       const matches = await playlistTabs(id);
       if (!matches) return;
       if (matches.length > 1) {
@@ -135,14 +145,14 @@
         const hit = !stale && cached?.();
         if (hit) return hit;
         if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove) return { ok: true, status: 'unknown' };
-        const opened = await openBackgroundList(url, allowed, appWindowId);
+        const opened = await openBackgroundList(url, allowed, appWindowId, windowGroup);
         if (opened === null) {
           reportIssue?.(stale ? 'incomplete' : 'closed');
           return { ok: true, status: 'unknown' };
         }
         tab = opened?.tab;
         if (tab?.id == null || (tab.active && opened.windowId == null)) return;
-        temporary = trackTemporaryList(opened, url);
+        temporary = trackTemporaryList(opened, url, windowGroup);
       }
       const valid = temporary?.valid ?? (() => true);
       async function matchesPair() {
