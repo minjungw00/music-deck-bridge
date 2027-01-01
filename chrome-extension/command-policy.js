@@ -128,8 +128,11 @@
   // The wire format numbers attempts from one. A completed attempt is
   // the index of the next delay. Never advance on interruption or reopen.
   const schedule = [2000, 5000].map((delay, index) => Object.freeze({ attempt: index + 1, delay }));
+  // A save can already have reached Music by the time we get its receipt.
+  // Move the first read forward without increasing the number of attempts.
+  const firstSaveRead = Object.freeze({ attempt: 1, delay: 500 });
   const rechecks = Object.freeze({
-    first: schedule[0],
+    first: before => before === 'absent' ? firstSaveRead : schedule[0],
     lastAttempt: schedule.length,
     next(completed, status) {
       if (completed && status === 'unknown') return schedule[completed];

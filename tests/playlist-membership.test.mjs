@@ -642,8 +642,12 @@ test('pre-edit reads and pushes do not resolve an unconfirmed save or removal', 
       videoId: 'aaaaaaaaaaa', id: 'PL_one', status, before });
     assert.equal(observe('edit-uncertain'), true);
     assert.equal(observe(before), true);
-    h.advance(2000);
+    h.advance(before === 'absent' ? 499 : 1999);
+    assert.equal(h.paint().auto, 'pending');
+    assert.equal(h.calls.length, 1);
+    h.advance(1);
     h.paint();
+    assert.equal(h.calls.length, 2);
     await h.calls[1].finish(before);
     h.advance(4999);
     assert.equal(h.paint().auto, 'pending');

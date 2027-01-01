@@ -45,8 +45,9 @@
       if (status === 'requested') {
         const now = ticks();
         for (const [key, edit] of pending) if (edit.until <= now) pending.delete(key);
-        const { attempt, delay } = rechecks.first;
-        pending.set(keyFor(command), { pageId: command.pageId, before: playlistPolicy.beforeEdit(command.playlist),
+        const before = playlistPolicy.beforeEdit(command.playlist);
+        const { attempt, delay } = rechecks.first(before);
+        pending.set(keyFor(command), { pageId: command.pageId, before,
           attempt, due: now + delay, until: now + playlistPolicy.editGuardMs });
       } else if (['saved', 'exists', 'removed'].includes(status)) {
         pending.delete(keyFor(command));

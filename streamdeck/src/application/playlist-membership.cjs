@@ -88,7 +88,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     const status = playlistPolicy.membershipAfter(result, previous?.status);
     if (result === 'requested' || result === 'edit-uncertain') {
       if (previous?.status === 'pending' && previous.before === before) return;
-      const { attempt, delay } = playlistPolicy.rechecks.first;
+      const { attempt, delay } = playlistPolicy.rechecks.first(before);
       records.set(target, { id, browser, commands: current().commands, status: 'pending', before,
         attempt, nextReadAt: now() + delay });
     } else if (status !== 'unknown') {

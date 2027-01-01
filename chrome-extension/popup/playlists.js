@@ -257,7 +257,7 @@
       membership(row, 'unknown');
     }
     // Retries only enter the visible-row reader. They cannot replay a click.
-    function recheck(row, before, { attempt, delay } = playlistPolicy.rechecks.first) {
+    function recheck(row, before, { attempt, delay } = playlistPolicy.rechecks.first(before)) {
       row.before = before;
       row.checked = true;
       row.retry = attempt;

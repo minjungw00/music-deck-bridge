@@ -1671,8 +1671,10 @@ test('a pending popup save resolves by a visible-row read without a paired key o
     await until(() => ui('document.querySelector(".membership")?.dataset.state === "absent"'), 'empty list');
     await ui('document.querySelector(".membership").click()');
     await until(() => ui('document.querySelector(".membership").dataset.phase === "pending"'), 'waiting for change');
+    const pending = performance.now();
     await list.evaluate(() => showSong(true));
     await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'read after edit');
+    assert.ok(performance.now() - pending < 1600, 'confirm a new row before the former two-second wait');
     assert.equal(await ui('document.getElementById("playlistResult").textContent'), '');
     assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
     assert.deepEqual(await list.evaluate(() => operations), []);
