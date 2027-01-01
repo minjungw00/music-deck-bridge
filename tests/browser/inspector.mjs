@@ -9,6 +9,11 @@ const { supported, html } = createRequire(import.meta.url)('../../streamdeck/io.
 const inspector = new URL('../../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/property-inspector/settings.html', import.meta.url);
 const actionPrefix = 'io.github.minjungw00.musicdeckbridge.';
 const trackTextSettings = { showTitle: 'keyShowTitle', showArtist: 'keyShowArtist' };
+const checkboxIds = [
+  'keyArtworkShowIcon', 'playlistTemporaryWindow', 'playlistManageTab', 'playlistSwitchTab',
+  'playlistRestoreWindow', 'showTitle', 'showArtist', 'titleBackground', 'artworkShowTitle',
+  'artworkShowArtist', 'artworkTitleBackground', 'volumeShowValue', 'volumeShowPercent',
+].sort();
 const legacyTrack = { keyDisplay: 'default', showArtist: false };
 const saved = { showTitle: false, showArtist: true, titleBackground: false, artworkShowTitle: true,
   artworkShowArtist: true, artworkTitleBackground: false, volumeShowValue: true, volumeShowPercent: false,
@@ -96,7 +101,8 @@ test('real SDPI components localize their first rendered labels without changing
             checked: checkbox ? element.shadowRoot.querySelector('input').checked : undefined };
         });
       });
-      assert.equal(labels.filter(label => label.kind === 'sdpi-checkbox').length, 12);
+      assert.deepEqual(labels.filter(label => label.kind === 'sdpi-checkbox').map(label => label.id).sort(),
+        checkboxIds, `${language}/${action}: localized checkbox IDs`);
       const selects = await page.evaluate(async () => {
         const elements = [...document.querySelectorAll('sdpi-select')];
         await Promise.all(elements.map(element => element.items.taskComplete));
@@ -243,6 +249,7 @@ test('real SDPI components localize their first rendered labels without changing
         const auto = page.locator('#playlistLookup');
         const mode = page.locator('#playlistMode');
         const advanced = page.locator('#playlistAdvanced');
+        const temporaryWindow = page.locator('#playlistTemporaryWindow');
         const manageTab = page.locator('#playlistManageTab');
         const switchTab = page.locator('#playlistSwitchTab');
         const restoreWindow = page.locator('#playlistRestoreWindow');
@@ -288,9 +295,12 @@ test('real SDPI components localize their first rendered labels without changing
             assert.equal(await control.inputValue(), value);
           }
           assert.equal(await auto.inputValue(), 'off');
+          assert.equal(await temporaryWindow.isVisible(), false);
           assert.equal(await mode.inputValue(), 'add');
           assert.match(await hints.innerText(), /중복/);
           await select(auto, 'temporary', { playlistAutoCheck: true, playlistBackgroundCheck: true });
+          assert.equal(await temporaryWindow.isVisible(), true);
+          assert.equal(await temporaryWindow.locator('input').isChecked(), false);
           await select(mode, 'toggle', { playlistToggle: true });
           assert.equal(await auto.inputValue(), 'temporary');
           assert.equal(await page.locator('#playlistOff').isDisabled(), true);
@@ -303,11 +313,13 @@ test('real SDPI components localize their first rendered labels without changing
             assert.equal(await page.locator('#keyArtworkIconPosition').isVisible(), true);
           }
           const toggled = lastSave();
+          await temporaryWindow.locator('.checkable-symbol').click({ timeout: 2000 });
           await manageTab.locator('.checkable-symbol').click({ timeout: 2000 });
           await switchTab.locator('.checkable-symbol').click({ timeout: 2000 });
           await restoreWindow.locator('.checkable-symbol').click({ timeout: 2000 });
           for (let attempt = 0; attempt < 25 && !lastSave().playlistRestoreWindow; attempt++) await new Promise(resolve => setTimeout(resolve, 20));
-          assert.deepEqual(lastSave(), { ...toggled, playlistManageTab: true, playlistRestoreWindow: true, playlistSwitchTab: true });
+          assert.deepEqual(lastSave(), { ...toggled, playlistTemporaryWindow: true,
+            playlistManageTab: true, playlistRestoreWindow: true, playlistSwitchTab: true });
           await advanced.locator('summary').click();
           assert.equal(await page.locator('#playlistManageHint').isVisible(), true);
           await select(auto, 'open', { playlistBackgroundCheck: false });
