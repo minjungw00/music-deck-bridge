@@ -1,28 +1,38 @@
 # Privacy
 
-This policy describes Music Deck Bridge 1.4.1. Published packages retain the policy included with their own revision.
+This document covers Music Deck Bridge 1.5.0-dev. Each published package includes the policy for its own revision.
 
 Music Deck Bridge connects the YouTube Music web player in your browser to a Stream Deck plugin on the same computer. It has no project-operated server, analytics, advertising or telemetry. It does not read Google passwords, account tokens, payment information or browser history. Normal YouTube Music and browser network activity is governed by their providers' policies.
 
-In 1.5.0-dev, **Copy diagnostics** also checks the displayed Music tab for an open playlist menu or chooser. The page compares the menu’s target video ID with the player and counts selection and membership indicators. On a playlist page it compares the playlist ID in the URL with the chooser’s rows and display data. It checks the header count, loading indicators, and video IDs in loaded page data and visible rows for agreement, repeated IDs and matches to the current song. It reports page visibility, inspection time and any stop reason. The report contains only flags, fixed categories and bounded numbers. No menu labels, titles, IDs or pagination tokens are copied. The probe does not store the information, load more tracks, open menus, or change playlists.
+## Playlists in 1.5.0-dev
 
-In 1.5.0-dev, **Load playlists** reads ordinary playlist names and IDs from the YouTube Music sidebar and sends them over the paired local bridge to Stream Deck. Each playlist key stores the selected browser, playlist ID and display name in its settings. Loading playlists for a dial stores the returned names and IDs, browser and starting selection in the dial settings. Turning the dial changes the selection locally. Delete the action to remove its settings.
+The extension uses the signed-in YouTube Music site to read playlists, start playback and make requested edits. It needs no separate Google authorization or YouTube Data API credentials. Music handles account changes under its own policies.
 
-In 1.5.0-dev, the **extension popup** checks up to three visible playlists when the panel opens, you scroll or the song changes. While the panel is open, it also rechecks a visible playlist after a Stream Deck edit and resumes interrupted checks. Automatic checks and manual actions can load a playlist's YouTube Music URL in a temporary background tab. These visits may appear in browser history. The extension reuses existing tabs and closes its temporary tabs unless you take them over.
+### Saved settings and local communication
 
-For each open panel, the extension can keep video IDs and occurrence counts from up to eight fully loaded playlists in memory for up to five minutes. The cache supplies display indicators only. It is cleared when the panel closes and is never written to disk or sent to Stream Deck. The popup receives the membership status for the current song.
+- **Load playlists** reads names and IDs from Music’s loaded sidebar and sends them to Stream Deck over the paired local bridge. A preset key stores the browser, playlist ID and name in its profile settings. A dial stores the browser, returned names and IDs and starting selection. Turning it changes the selection locally. Delete the action to remove its settings.
+- **Check now** compares the current video ID with the destination’s displayed entries and page data. Visible Add keys can also request checks on song changes and periodically. Automatic checks are off by default and enabled by **Add and remove**. Keys with the same destination share results in memory.
+- For visible keys with checks enabled, the plugin sends destination IDs to the selected extension. The popup or an open playlist can refresh the key when membership changes. Updates over the local bridge include the playlist and video IDs, tab and document identifiers, track epoch and status. These updates stay in memory.
 
-**Check now** on Stream Deck sends the current video ID to the single open Music tab matching the preset. The extension compares the displayed entries with Music's page data. A complete match allows reuse of the video IDs and occurrence counts in that page's memory for up to 30 seconds. The index is never written to disk or sent to the plugin. Only the result code crosses the paired local bridge. Stream Deck briefly shows it in the key settings. The check is read-only and uses an open tab by default.
+### Background visits and temporary data
 
-Automatic membership checks are off by default on new Add keys. When enabled for a visible Add key, the plugin requests the same check on song changes and periodically while the song remains selected. Keys with the same destination share the result in memory. Only the preference is saved with the key. The plugin never uses the result to trigger an edit.
+The popup checks up to three visible lists when the panel opens, scrolls or changes songs. It resumes interrupted checks and can recheck a visible list after a Deck edit. Popup checks and manual actions may open a temporary background tab. Deck checks use open tabs by default. **Use a temporary tab** lets a key open a missing list for a check or toggle. A separate per-key option allows a minimized temporary window when only a Chromium Music app is open. Both options default to off.
 
-For visible keys with automatic display or toggle enabled, the plugin also sends their destination IDs to the selected browser extension. The extension can report fresh membership results from the popup and from a matching open playlist when it loads or its track counts change. These updates include the playlist ID, current video ID, tab and document identifiers, song epoch and status. They use the paired local bridge and stay in memory. Reporting these results uses the existing connection.
+Temporary visits may appear in **browser history** and a window can briefly appear on screen or on the taskbar. The extension closes its temporary tabs unless you take them over. With **Keep playlist tab open**, the extension can refresh an untouched tab it opened after an edit.
 
-**Use a temporary tab** is off by default for each key. When enabled with automatic display or toggle, checks for an unresolved song and explicit toggle presses can open a temporary background tab at the playlist’s Music URL. The extension closes the tab unless you take it over. These visits may appear in browser history. A separate per-key option allows a minimized temporary window when only the Chromium Music app is open. It defaults to off. The window may briefly appear on the taskbar. Automatic checks never edit the playlist. After an unconfirmed edit, the popup and matching visible keys can make two follow-up reads before returning to their normal checks.
+| In-memory data | Scope and retention |
+| --- | --- |
+| Video IDs and occurrence counts for a complete playlist | The playlist page can reuse its index for up to 30 seconds. |
+| Indexes for up to eight complete playlists | The popup can reuse them for display for up to five minutes, until the panel closes. |
+| Video ID and pre-edit state | The playlist document uses these to detect stale results until membership changes or the document reloads. A managed reload may carry the pending or confirmed edit into the replacement document. |
 
-**Add and remove** is off by default. Selecting it enables automatic checks. Switching back to **Add only** retains the active check mode until you change it under **Membership**. A press checks the selected song and the complete playlist again. The extension uses the player's save menu for a missing song or the open playlist's row menu for a single match. Removal has no extra confirmation. The playlist document keeps the video ID and pre-edit state in memory to detect a list that has yet to update. The entry clears when the observed membership changes or you reload the page. After an edit the extension can refresh an untouched background tab it opened with **Keep playlist tab open**. It can carry a confirmed edit into the refreshed tab to detect stale rows. No playlist entries are written to disk.
+The extension never writes these indexes to disk or sends them to the plugin. A removed entry ID can pass to other copies of the same playlist inside the extension. Music notification text stays on the page. The plugin receives the outcome.
 
-Play sends the selected playlist ID to Music in the paired browser. Remove opens the selected playlist in the Music tab, may scroll to load more rows and checks the current song and its entry ID on the page before clicking the matching removal command. Music handles edits in the signed-in account. After a save or removal click, the extension briefly checks Music notifications for the result. Only a result code goes to the plugin. Notification text stays on the page. A removed entry ID can pass through the extension to other copies of the same playlist. It is never sent to the plugin. These controls use no separate Google authorization or YouTube Data API credentials.
+### Edits and diagnostics
+
+Automatic checks are read-only. A preset Add can send one save when membership is unknown. The popup asks before removing a track. The dedicated Remove key and a verified removal with **Add and remove** act without a second confirmation. The extension may open the playlist and scroll to locate the specific entry. After an unconfirmed edit, matching visible indicators can request two follow-up reads. These reads never repeat the edit.
+
+**Copy diagnostics** can compare an open playlist menu or chooser with the player, URL, visible entries and loaded page data. The playlist report includes flags, bounded counts, timing and fixed categories such as loading state or stop reason. It excludes labels, titles, identifiers and pagination tokens. The check does not open menus, load more tracks, edit a list or retain the snapshot.
 
 ## Data used
 
@@ -46,7 +56,7 @@ Play sends the selected playlist ID to Music in the paired browser. Remove opens
 
 On Windows, pairing credentials (`auth.json`, containing the registered browsers, their tokens and extension origins, and the selected browser), bridge port configuration (`config.json`) and last-track data (`last-track.json` and browser-specific `last-track-<browser>.json` files) are stored under `%APPDATA%\MusicDeckBridge\`. The installed plugin program and resources are stored separately under `%APPDATA%\Elgato\StreamDeck\Plugins\io.github.minjungw00.musicdeckbridge.sdPlugin\`.
 
-For pairing, the 1.4.1 popup detects a supported browser name locally and sends that name and an automatic detection flag to the local plugin. It does not send the user agent string.
+For pairing, the popup detects a supported browser name locally and sends that name and an automatic detection flag to the local plugin. It does not send the user agent string.
 
 Chromium uses restricted `chrome.storage.local`. Firefox uses extension-origin IndexedDB for the same data. Neither uses sync storage. Stream Deck separately stores action settings in its profiles, including the key artwork and group name, dial step size and display mode, song/artist visibility, text background and scrolling mode.
 
@@ -60,7 +70,7 @@ Firefox treats the companion plugin as an application outside the browser. The F
 
 The Chromium service worker restricts `chrome.storage.local` to trusted extension contexts before accessing tokens. Content scripts cannot read that storage or receive the token through the extension message API. An extension with no local token can report that absence to the bridge using `/status`; the request receives HTTP 401 and grants no state or control access. When the origin identifies a single pairing, the bridge retains its saved credentials and can mark the connection unconfirmed and cancel undelivered commands; an active authenticated browser poll takes precedence.
 
-All paired browsers can send local state updates and retain their own last track even when another browser is selected. Only the selected browser supplies Stream Deck displays and receives Deck commands. When the Stream Deck connection is healthy, each popup reads its own browser’s selected player and cached artwork through authenticated loopback requests and uses the Stream Deck command channel. When disconnected, the extension reads and controls the selected Music player directly through browser APIs without another server or pairing token. The popup displays the saved record when there is no active player. An input from that display can reopen YouTube Music using the stored video ID and waits for a matching track before dispatch. The existing page-state synchronization updates the plugin when it reconnects.
+All paired browsers can send local state updates and retain their own last track even when another browser is selected. Only the selected browser supplies Stream Deck displays and receives Deck commands. For playback controls on a healthy Stream Deck connection, each popup reads its own browser’s selected player and cached artwork through authenticated loopback requests and uses the Stream Deck command channel. When disconnected, the extension reads and controls the selected Music player directly through browser APIs without another server or pairing token. The popup displays the saved record when there is no active player. An input from that display can reopen YouTube Music using the stored video ID and waits for a matching track before dispatch. The existing page-state synchronization updates the plugin when it reconnects.
 
 Standalone artwork is displayed from the same approved YouTube/Google HTTPS image hosts listed below, with the popup referrer suppressed. These are browser image requests governed by browser and provider cookie policies; they can expose the requested artwork URL and IP address to the provider. Connected mode retains the plugin cache path. No new Chrome host permissions are requested.
 
@@ -70,14 +80,14 @@ The plugin fetches album artwork over HTTPS from `i.ytimg.com`, `img.youtube.com
 
 No listening data is sent to the project maintainer or sold. Diagnostic logs may contain connection details, artwork URLs or errors; review logs before sharing them. The project does not define a retention policy for logs maintained by Stream Deck or your browser.
 
-The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Choosing Copy diagnostics copies these records along with their age, the extension version, browser engine family and major version, and the current permission status for Music and the local bridge. In 1.4.1, the report includes the negotiated protocol version when available. Copy diagnostics also checks the displayed Music tab once for the player layout, control availability and supported player API methods. This snapshot uses only bounded counts, flags and predefined categories. It excludes page markup, labels and tab identifiers and is not retained in the failure records. Sharing is manual. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
+The playback failure record contains fixed action/source/phase names, bounded player/media codes, exception names, readiness and user-activation flags, and a retry count. Its fields exclude account and track identifiers, titles, URLs, PINs, tokens and raw exception messages or stacks. Choosing Copy diagnostics copies these records along with their age, the extension version, browser engine family and major version, and the current permission status for Music and the local bridge. The report includes the negotiated protocol version when available. Copy diagnostics also checks the displayed Music tab once for the player layout, control availability and supported player API methods. This snapshot uses only bounded counts, flags and predefined categories. It excludes page markup, labels and tab identifiers and is not retained in the failure records. Sharing is manual. [Diagnostic instructions](docs/troubleshooting.md#playback-diagnostics--재생-진단)
 
 ## Permissions
 
 - Both browsers use the `storage` permission for temporary recovery in `storage.session`. Chromium also uses it to save the pairing token, port and one last-track record locally. Firefox keeps those three items in extension-origin IndexedDB.
 - `scripting`: restore content scripts after updates/startup, read player state and operate playback, navigation, volume, mute, repeat and shuffle in the page's JavaScript environment. Pairing tokens remain in the extension background context.
 - `alarms`: periodically restore player scripts and the browser command connection.
-- `https://music.youtube.com/*`: read player metadata/rating state, locate its tabs and operate playback/rating controls on that site.
+- `https://music.youtube.com/*`: locate Music tabs, read player and playlist state, and perform playback, rating and playlist actions on the site.
 - `http://127.0.0.1/*`: connect to the configurable local bridge port.
 
 ## Delete or reset data
@@ -94,7 +104,7 @@ For questions use the [repository issues](https://github.com/minjungw00/music-de
 
 ## Chrome Web Store Limited Use Disclosure
 
-Music Deck Bridge uses data accessed through Chrome APIs and the YouTube Music web player solely to provide its disclosed functionality: connecting YouTube Music to the companion Stream Deck plugin, displaying current-track information, and executing user-requested music controls.
+Music Deck Bridge uses data accessed through Chrome APIs and the YouTube Music web player solely to provide its disclosed functionality: connecting YouTube Music to the companion Stream Deck plugin, displaying current-track information, and executing user-requested music controls and managing playlist membership.
 
 Music Deck Bridge's use and transfer of user data will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
