@@ -1,8 +1,10 @@
 # Elgato Marketplace submission assets
 
-Use the [1.3.0 submission index](../drafts/v1.3.0/README.md) for the Stream Deck installer, English description, What's new copy and current gallery. Follow the [shared submission workflow](../README.md#submission-workflow) and [Windows DRM verification](../../docs/verification/marketplace-drm.md).
+The [1.3.0 submission index](../drafts/v1.3.0/README.md) documents that version’s Stream Deck installer, English description, What's new copy and gallery. Follow the [shared submission workflow](../README.md#submission-workflow) and [Windows DRM verification](../../docs/verification/marketplace-drm.md).
 
 ## Upload files
+
+Replace version-specific examples with assets matching the package you intend to submit.
 
 | Field | File | Size |
 | --- | --- | --- |

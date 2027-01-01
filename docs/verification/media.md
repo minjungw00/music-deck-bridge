@@ -1,6 +1,6 @@
 # Product image verification
 
-The [1.3.0 submission index](../../store-assets/drafts/v1.3.0/README.md) lists the current gallery and popup files. This record traces their sources and the earlier media preserved in the repository.
+The [1.3.0 submission index](../../store-assets/drafts/v1.3.0/README.md) lists the gallery and popup files for that version. This record traces their sources and the earlier media preserved in the repository.
 
 ## Source provenance
 

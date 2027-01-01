@@ -1,9 +1,10 @@
 # Release verification
 
-Publication evidence updated December 28, 2026 (Asia/Seoul). [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest) and [store availability](stores.md) are tracked separately.
+Publication evidence through January 2, 2027 (Asia/Seoul). [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest) and [store availability](stores.md) are tracked separately.
 
 ## v1.4.1
 
+On January 2, 2027 the [GitHub latest release API](https://api.github.com/repos/minjungw00/music-deck-bridge/releases/latest) returned `v1.4.1` and the four asset names below. The digest and installation checks date from the original publication.
 [Published on GitHub](https://github.com/minjungw00/music-deck-bridge/releases/tag/v1.4.1) as the latest stable release on December 28, 2026 at 03:57:54 KST. Annotated tag `dd38eae73511f1d2c2593f58a9504bfa3260c4b8` resolves to `648d7709b5a9c4666d4b3a10b31b06dcef986dcf`. Both extensions report 1.4.1, the plugin manifest reports 1.4.1.0 and the bridge protocol remains at 1.
 
 [Windows and Ubuntu CI](https://github.com/minjungw00/music-deck-bridge/actions/runs/52155151499) passed on that commit. Local checks passed 752 Node, 154 Chromium and 16 Python tests, npm audit, Elgato validation and Firefox lint. Both CI archives matched their GitHub digests, metadata and internal checksums. Their 118 plugin and 60 Chromium files matched the local packages. Of 62 unsigned Firefox files, only two generated Windows files had CRLF differences. The plugin and Chromium ZIP use Windows CI bytes. The maintainer-signed unlisted XPI matched all 62 signing candidate files.

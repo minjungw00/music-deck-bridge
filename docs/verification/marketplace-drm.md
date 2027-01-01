@@ -1,6 +1,6 @@
 # Marketplace DRM verification
 
-Windows verification of the **1.3.0 Maker Console processed installer** is pending. The [GitHub release record](releases.md#v130) identifies the original installer and its checksum. The [store record](stores.md) tracks submission and publication.
+The [public listing](stores.md#current-listings) shows 1.3. The identity and Windows behavior of the Maker Console processed installer remain unverified. The [GitHub release record](releases.md#v130) identifies the original installer and its checksum. The [store record](stores.md) tracks submission and publication.
 
 <a id="required-input"></a>
 
@@ -10,7 +10,7 @@ Follow Elgato's [DRM testing instructions](https://docs.elgato.com/streamdeck/sd
 
 ## Windows execution record
 
-1. Record the Windows, Chrome, Stream Deck and device versions, old plugin version, extension ID and original and processed installer hashes.
+1. Record the Windows, browser, Stream Deck and device versions, old plugin version, extension ID and original and processed installer hashes.
 2. Back up profiles and settings. Verify the processed version launches without integrity errors, retains pairing and port on upgrade, and reconnects after restart. Check fresh pairing separately. [Settings-preserving installation](../installation.en.md#replacing-plugin-files)
 3. Exercise keys and dials, including playback, artwork and saved state. Record the observed results and any redacted failure logs.
 

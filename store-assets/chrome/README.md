@@ -1,8 +1,10 @@
 # Chrome Web Store submission assets
 
-Use the [1.3.0 submission index](../drafts/v1.3.0/README.md) for the release ZIP, localized descriptions and current screenshots. Follow the [shared submission workflow](../README.md#submission-workflow) and [permission guidance](../listing.en.md#permission-explanations).
+The [1.3.0 submission index](../drafts/v1.3.0/README.md) documents that version’s release ZIP, localized descriptions and screenshots. Follow the [shared submission workflow](../README.md#submission-workflow) and [permission guidance](../listing.en.md#permission-explanations).
 
 ## Upload files
+
+Replace version-specific examples with assets matching the package you intend to submit.
 
 | Field | File | Size |
 | --- | --- | --- |

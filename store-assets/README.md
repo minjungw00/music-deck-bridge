@@ -1,8 +1,8 @@
 # Store submission guide
 
-The [1.4.1 update notes](drafts/v1.4.1/README.md) are drafts for the upcoming patch. They do not describe a published update.
+Check [public listings and submission evidence](../docs/verification/stores.md) before preparing an update. The [1.4.1 notes](drafts/v1.4.1/README.md) are draft store copy for a version already released on GitHub. The [1.3.0 index](drafts/v1.3.0/README.md) preserves package references, descriptions and sample images for that version.
 
-The [1.3.0 submission index](drafts/v1.3.0/README.md) contains the verified release packages, store copy and gallery images. Track actual submissions and public versions in the [store record](../docs/verification/stores.md).
+For 1.5.0-dev, review the [playlist data flows](../PRIVACY.md#playlists-in-150-dev) and capture the redesigned popup before preparing new listing assets. The earlier popup images show a different layout.
 
 | Store | Upload files |
 | --- | --- |

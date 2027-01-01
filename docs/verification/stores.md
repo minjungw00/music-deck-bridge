@@ -1,13 +1,15 @@
 # Store submissions
 
-Public listings checked November 30, 2026 (Asia/Seoul).
+Public listings checked January 2, 2027 (Asia/Seoul). Dates in the table are the dates displayed by the stores.
 
 ## Current listings
 
 | Store | Public version | Displayed date | Listing and ID |
 | --- | --- | --- | --- |
-| Elgato Marketplace | **1.2** in Details, **1.2.0** in What's new | **November 23, 2026** | [Music Deck Bridge](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) · `044e81d9-9671-4277-bcb9-ce8b6d38c3fd` |
-| Chrome Web Store | **1.2.0** in English and Korean | Updated **November 14, 2026** | [Music Deck Bridge](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) · `ldipcjgadbppphalmibkofhigjffnlca` |
+| Elgato Marketplace | **1.3** in Details and release notes | **November 30, 2026** | [Music Deck Bridge](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) · `044e81d9-9671-4277-bcb9-ce8b6d38c3fd` |
+| Chrome Web Store | **1.3.0** in English and Korean | Updated **December 1, 2026** | [Music Deck Bridge](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) · `ldipcjgadbppphalmibkofhigjffnlca` |
+
+Direct responses for the [English](https://chromewebstore.google.com/detail/music-deck-bridge/ldipcjgadbppphalmibkofhigjffnlca?hl=en) and [Korean](https://chromewebstore.google.com/detail/music-deck-bridge/ldipcjgadbppphalmibkofhigjffnlca?hl=ko) Chrome pages both showed December 1. A cached preview showed November 30. The dates identify listing labels only. Console submissions, review dates, the exact uploaded bytes, installation and DRM behavior were outside its scope.
 
 ## 1.4.1 package preparation
 
@@ -15,13 +17,13 @@ The [GitHub release inventory](releases.md#v141) identifies the plugin and Chrom
 
 ## 1.3.0 package preparation
 
-The verified [1.3.0 GitHub packages and checksum inventory](releases.md#v130) are available for submission. The [submission index](../../store-assets/drafts/v1.3.0/README.md) links the exact packages, accepted gallery images and prepared copy. Both submissions, the Chrome privacy form and Windows validation of the Maker Console processed installer remain pending.
+The [1.3.0 GitHub packages](releases.md#v130) and [drafts and media](../../store-assets/drafts/v1.3.0/README.md) document preparation. The exact submitted copy and Chrome privacy form remain unverified. The [processed Marketplace installer](marketplace-drm.md) still needs Windows verification.
 
 ## November 27 publication verification
 
-The maintainer reported that 1.2.0 publication was complete in both stores. At 01:57 KST, direct requests without signing in returned HTTP 200 for the [Chrome English listing](https://chromewebstore.google.com/detail/music-deck-bridge/ldipcjgadbppphalmibkofhigjffnlca?hl=en), [Chrome Korean listing](https://chromewebstore.google.com/detail/music-deck-bridge/ldipcjgadbppphalmibkofhigjffnlca?hl=ko) and [Elgato listing](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd). The Elgato version and date matched on a second request with a fresh query parameter. The table records the dates the stores display. The exact time each update became public is unknown.
+The maintainer reported that 1.2.0 publication was complete in both stores. At 01:57 KST, direct requests without signing in returned HTTP 200 for the [Chrome English listing](https://chromewebstore.google.com/detail/music-deck-bridge/ldipcjgadbppphalmibkofhigjffnlca?hl=en), [Chrome Korean listing](https://chromewebstore.google.com/detail/music-deck-bridge/ldipcjgadbppphalmibkofhigjffnlca?hl=ko) and [Elgato listing](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd). The Elgato version and date matched on a second request with a fresh query parameter. The November 30 check still showed 1.2 in Elgato Details and 1.2.0 in its release notes, dated November 23. Chrome showed 1.2.0 in English and Korean, dated November 14. The exact time each update became public is unknown.
 
-Both Chrome pages list eight languages and describe the standalone popup and optional Stream Deck pairing. Elgato's description recommends Add to Chrome for the companion extension, describes PIN pairing and mentions standalone popup use. Its release notes cover Volume Up / Down keys, the popup and eight UI locales. The observed descriptions have links to the companion store with the prepared UTM source, medium and campaign values. Analytics collection was outside the verification scope.
+At that check, both Chrome pages listed eight languages and described the standalone popup and optional Stream Deck pairing. Elgato's description recommended Add to Chrome for the companion extension, described PIN pairing and mentioned standalone popup use. Its release notes covered Volume Up / Down keys, the popup and eight UI locales. The observed descriptions had links to the companion store with the prepared UTM source, medium and campaign values. Analytics collection was outside the verification scope.
 
 The [local 1.2.0 drafts](../../store-assets/drafts/v1.2.0/README.md) are reference material. Exact Console fields, submission and review history, uploaded package hashes, selected media and processed installers were unavailable. Installation, YouTube Music playback, Stream Deck operation and DRM for the 1.2.0 store packages were outside the verification scope. [GitHub release verification](releases.md#v120) covers the separately distributed packages.
 
