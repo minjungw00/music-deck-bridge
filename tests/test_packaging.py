@@ -70,6 +70,8 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(bundle.read("popup/playlists.js"),
                              (self.root / "chrome-extension/popup/playlists.js").read_bytes())
             self.assertFalse(any(name.endswith("last-track.json") for name in names))
+            self.assertIn("background/playlist-window.js", names)
+            self.assertIn("background/playlist-window.html", names)
 
     def test_firefox_package_uses_an_event_page_and_private_storage(self):
         staging = self.root / "firefox"
@@ -82,6 +84,10 @@ class PackagingTests(unittest.TestCase):
         scripts = manifest["background"]["scripts"]
         self.assertEqual(scripts[-2:], ["background/firefox-storage.js", "background.js"])
         self.assertIn("background/bridge-client.js", scripts)
+        self.assertIn("background/playlist-tabs.js", scripts)
+        self.assertNotIn("background/playlist-window.js", scripts)
+        for name in ("background/playlist-window.js", "background/playlist-window.html"):
+            self.assertFalse((staging / name).exists(), name)
         self.assertIn(json.loads((ROOT / "package.json").read_text())["version"],
                       (staging / "build-version.js").read_text())
         for name in scripts:

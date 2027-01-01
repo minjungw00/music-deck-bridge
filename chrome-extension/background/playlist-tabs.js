@@ -7,6 +7,8 @@
   // A managed Deck tab can stay open. Temporary tabs belong to one
   // lookup or guarded toggle, until the user takes over.
   function create({ chrome, wait }) {
+    const playlistWindow = chromium ? root.MusicDeckPlaylistWindow.create({ chrome, wait }) : null;
+
     async function playlistTabs(id) {
       const tabs = await musicTabs(chrome);
       return tabs?.filter(tab => {
@@ -52,62 +54,6 @@
       chrome.tabs.onDetached?.addListener(tabId => managedLists.delete(tabId));
     }
 
-    async function appOnly(windowId) {
-      if (!chromium || !Number.isInteger(windowId)) return false;
-      const windows = await chrome.windows.getAll();
-      return !windows.some(w => w.type === 'normal') &&
-        windows.some(w => w.id === windowId && w.type === 'app' && !w.incognito);
-    }
-
-    // A PWA has no tab strip. A dedicated popup owns just its initial tab.
-    // Chromium can undo the initial minimization while showing the window,
-    // so finish staging on an extension page before loading any playlist.
-    async function openWindowList(url, appWindowId, allowed) {
-      if (!await appOnly(appWindowId) || !await allowed(true)) return;
-      const staging = chrome.runtime.getURL('background/playlist-window.html');
-      const win = await chrome.windows.create({ type: 'popup', focused: false, state: 'minimized', url: staging });
-      const id = win.tabs?.[0]?.id;
-      if (id == null) return;
-      const current = async () => {
-        const w = await chrome.windows.get(win.id, { populate: true }).catch(() => null);
-        if (w?.type !== 'popup' || w.tabs?.length !== 1 || w.tabs[0].id !== id) return;
-        const tab = w.tabs[0];
-        if (!tab.pinned && !tab.audible && (tab.pendingUrl || tab.url) === staging) return w;
-      };
-      let navigated = false, corrected = false;
-      async function minimizeStagingWindow() {
-        const w = await current();
-        if (!w) return false;
-        if (w.state === 'minimized') return true;
-        // A second restore may be intentional. Leave that window alone.
-        if (corrected) return false;
-        await chrome.windows.update(win.id, { state: 'minimized' });
-        corrected = true;
-        return true;
-      }
-      try {
-        // Creation can report minimized just before Chromium shows the popup.
-        // Correct it early, retaining the full staging delay for late startups.
-        await wait(8);
-        await minimizeStagingWindow();
-        await wait(72);
-        if (!await minimizeStagingWindow()) return;
-        if (!await allowed(true)) return;
-        const ready = await current();
-        if (ready?.state !== 'minimized' || ready.focused) return;
-        const tab = await chrome.tabs.update(id, { url });
-        navigated = true;
-        return { tab, windowId: win.id, staging };
-      } finally {
-        if (!navigated) {
-          const w = await current();
-          if (w && (!corrected || (w.state === 'minimized' && !w.focused))) {
-            await chrome.tabs.remove(id).catch(() => {});
-          }
-        }
-      }
-    }
-
     async function openBackgroundList(url, allowed, appWindowId) {
       const options = { url, active: false };
       // With a PWA focused, Chrome can select the new tab despite active:false
@@ -115,7 +61,7 @@
       if (chromium) {
         const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
         if (!win && Number.isInteger(appWindowId)) {
-          return await openWindowList(url, appWindowId, allowed).catch(() => null) || null;
+          return await playlistWindow.open(url, appWindowId, allowed).catch(() => null) || null;
         }
         if (win?.type !== 'normal' || win.incognito || !Number.isInteger(win.id) || win.id < 0) return null;
         options.windowId = win.id;
@@ -144,14 +90,9 @@
         const win = await chrome.windows.get(windowId, { populate: true }).catch(() => null);
         return win?.state === 'minimized' && !win.focused && win.tabs?.length === 1 && win.tabs[0].id === tab.id;
       };
-      const releaseWindow = id => {
-        if (id === windowId && owned()) managedLists.delete(tab.id);
-      };
-      const resized = win => { if (win.state !== 'minimized') releaseWindow(win.id); };
-      if (temporaryWindow) {
-        chrome.windows.onFocusChanged.addListener(releaseWindow);
-        chrome.windows.onBoundsChanged.addListener(resized);
-      }
+      const stopWatching = temporaryWindow ? playlistWindow.watch(windowId, () => {
+        if (owned()) managedLists.delete(tab.id);
+      }) : null;
       const untouched = current => owned() && current?.id === tab.id && current.windowId === tab.windowId &&
         (temporaryWindow || (!current.active && !current.highlighted)) && !current.pinned && !current.audible &&
         (!current.pendingUrl || current.pendingUrl === url) &&
@@ -165,10 +106,7 @@
       async function release() {
         // Losing a tab during cleanup must not change an edit receipt.
         const current = owned() && await stillMinimized() && await chrome.tabs.get(tab.id).catch(() => null);
-        if (temporaryWindow) {
-          chrome.windows.onFocusChanged.removeListener(releaseWindow);
-          chrome.windows.onBoundsChanged.removeListener(resized);
-        }
+        stopWatching?.();
         if (untouched(current)) await chrome.tabs.remove(tab.id).catch(() => {});
         if (owned()) managedLists.delete(tab.id);
       }
@@ -481,7 +419,8 @@
     }
 
     return {
-      playlistTab, playlistPage, openMissingList, displayMembership, withPopupList, appOnly,
+      playlistTab, playlistPage, openMissingList, displayMembership, withPopupList,
+      appOnly: playlistWindow?.appOnly ?? (async () => false),
       readOpenList: (tabId, id, videoId) => readMembership(id, videoId, { expectedTabId: tabId }),
       isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),
       invalidateMembership() { membershipRevision = undefined; },

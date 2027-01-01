@@ -4,7 +4,13 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import commandPolicy from '../chrome-extension/command-policy.js';
 
-const source = readFileSync(new URL('../chrome-extension/background/playlist-tabs.js', import.meta.url), 'utf8');
+function loadPlaylistTabs(context) {
+  const files = ['background/playlist-tabs.js'];
+  if (context.location.protocol === 'chrome-extension:') files.unshift('background/playlist-window.js');
+  for (const file of files) {
+    vm.runInNewContext(readFileSync(new URL('../chrome-extension/' + file, import.meta.url), 'utf8'), context, { filename: file });
+  }
+}
 
 function popupCheck({ existing = 0, loading = false, duringWait, windows, windowClosed = false } = {}) {
   const MUSIC_URL = 'https://music.youtube.com/';
@@ -14,7 +20,7 @@ function popupCheck({ existing = 0, loading = false, duringWait, windows, window
   const context = { MusicDeckCommandPolicy: commandPolicy, URL, crypto, MusicDeckPageControls: { playerPlayback() {} },
     location: { protocol: windows ? 'chrome-extension:' : 'moz-extension:' },
     MusicDeckTabCommands: { MUSIC_URL, musicTabs: async () => opened.map(t => ({ ...t })) } };
-  vm.runInNewContext(source, context);
+  loadPlaylistTabs(context);
   const listeners = {}, events = [];
   let time = 0, allowed = true;
   const chrome = {
@@ -54,7 +60,7 @@ function popupCheck({ existing = 0, loading = false, duringWait, windows, window
 
 test('an opted-in app-only check loads a minimized window and preserves user takeovers', async () => {
   for (const action of ['complete', 'cancel', 'restore', 'move', 'navigate', 'extra tab',
-    'late startup', 'restore during staging', 'navigate during staging']) {
+    'resize', 'late startup', 'restore during staging', 'navigate during staging']) {
     const handlers = new Map();
     const event = name => ({ addListener: fn => handlers.set(name, fn), removeListener: () => handlers.delete(name) });
     const win = { id: 4, type: 'popup', state: 'minimized', tabs: [] };
@@ -103,10 +109,11 @@ test('an opted-in app-only check loads a minimized window and preserves user tak
       }
       events.push('read');
       if (action === 'restore') handlers.get('focus')(4);
+      if (action === 'resize') handlers.get('resize')({ id: 4, state: 'normal' });
       if (action === 'move') listeners.onDetached(12);
       if (action === 'navigate') opened[0].pendingUrl = 'https://example.org/';
       if (action === 'extra tab') win.tabs.push({ id: 13 });
-      if (['restore', 'move'].includes(action)) assert.equal(valid(), false);
+      if (['restore', 'resize', 'move'].includes(action)) assert.equal(valid(), false);
     });
     if (action.endsWith('during staging')) {
       assert.deepEqual(events, ['minimized', false], action);
@@ -256,7 +263,7 @@ test('popup abandons a temporary tab after user interaction even when its final 
 
 function windowCheck({ protocol = 'moz-extension:', active = true, minimized = false } = {}) {
   const context = { MusicDeckCommandPolicy: commandPolicy, location: { protocol }, MusicDeckTabCommands: {} };
-  vm.runInNewContext(source, context);
+  loadPlaylistTabs(context);
   const tab = { id: 8, active, windowId: 3, status: 'complete' };
   const document = { hidden: true };
   let time = 0, restored = 0, authorized = true;
@@ -353,9 +360,11 @@ async function coveredEdit({ switchAt, protocol = 'moz-extension:', fallback = t
     MusicDeckTabCommands: { musicTabs: async () => remote ? [list] : [] }, MusicDeckPageControls: {},
     setTimeout: setImmediate,
   });
-  for (const path of ['command-policy', 'track-identity', 'background/playlist-tabs', 'background/playlist-commands']) {
+  for (const path of ['command-policy', 'track-identity']) {
     vm.runInContext(readFileSync(new URL('../chrome-extension/' + path + '.js', import.meta.url), 'utf8'), context);
   }
+  loadPlaylistTabs(context);
+  vm.runInContext(readFileSync(new URL('../chrome-extension/background/playlist-commands.js', import.meta.url), 'utf8'), context);
   const document = { hidden: true };
   const calls = [];
   let activate, callsToAllowed = 0;

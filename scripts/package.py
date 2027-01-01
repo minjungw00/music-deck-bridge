@@ -13,10 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = "io.github.minjungw00.musicdeckbridge.sdPlugin"
 LOCALES = ("en", "ko", "zh_CN", "zh_TW", "ja", "es", "fr", "de")
 LEGAL = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "PRIVACY.md")
+CHROMIUM_ONLY = ("background/playlist-window.js", "background/playlist-window.html")
 CHROME_FILES = (
     "background.js", "protocol.js", "artwork-policy.js", "command-policy.js", "track-identity.js", "player-priority.js", "player-fields.js",
     "background/bridge-client.js", "background/command-diagnostics.js", "background/tab-commands.js",
-    "background/playlist-sync.js", "background/playlist-tabs.js", "background/playlist-window.html", "background/popup-membership.js", "background/playlist-commands.js", "background/browser-channel.js",
+    "background/playlist-sync.js", *CHROMIUM_ONLY, "background/playlist-tabs.js",
+    "background/popup-membership.js", "background/playlist-commands.js", "background/browser-channel.js",
     "background/track-memory.js", "background/page-controls.js", "background/local-player.js", "background/last-player.js",
     "background/message-router.js", "background/management-service.js", "background/player-sync-service.js",
     "content/player-reader.js", "content/commands.js", "content/runtime.js", "content.js",
@@ -44,6 +46,7 @@ def stage(component, output, *, listed=False):
     # Explicit allowlists keep personal files, keys and runtime data out of artifacts.
     files = ["manifest.json", *(CHROME_FILES if extension else STREAMDECK_FILES)]
     if component == "firefox":
+        files = [name for name in files if name not in CHROMIUM_ONLY]
         files.append("background/firefox-storage.js")
     if component == "streamdeck":
         files.extend(str(p.relative_to(source)) for p in sorted((source / "imgs").rglob("*.png")))
@@ -55,12 +58,13 @@ def stage(component, output, *, listed=False):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, target)
     if component == "firefox":
-        # Keep script order identical to the classic worker without duplicating its module graph.
+        # Preserve the classic worker's ordering for every shared module.
         worker = (output / "background.js").read_text(encoding="utf-8")
         imports = re.findall(r"importScripts\((.*?)\)", worker, re.S)
         modules = [path for group in imports for path in re.findall(r"""['"]([^'"]+)['"]""", group)]
         if not modules or not all(path in CHROME_FILES for path in modules):
             raise ValueError("Missing Firefox background dependency")
+        modules = [path for path in modules if path not in CHROMIUM_ONLY]
         manifest_path = output / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         del manifest["minimum_chrome_version"]
