@@ -17,10 +17,10 @@ Use `python3` if your system has no `python` alias. Check/test commands rebuild 
 
 ## Making changes
 
-- Edit plugin modules in `streamdeck/src/` and Chrome source in `chrome-extension/`; see the [source map](docs/development.md#source-files).
+- Edit plugin modules in `streamdeck/src/` and shared browser source in `chrome-extension/`; see the [source map](docs/development.md#source-files).
 - Keep the selected version fixed during ordinary work. Follow the [versioning policy](docs/versioning.md) for a new development target or explicit release promotion.
 - Test affected behavior, including pairing, live port changes and Stream Deck actions where relevant. Cover protocol, identifier and storage changes with meaningful regressions.
-- Keep message keys synchronized across all eight Chrome and Stream Deck UI locales. Update privacy documentation when data handling changes.
+- Keep message keys synchronized across all eight browser and Stream Deck UI locales. Update privacy documentation when data handling changes.
 - Keep credentials and runtime data out of the repository. Preserve upstream copyright and license notices.
 - Keep guides focused on repeatable procedures. Update both installation languages and check incoming links when sections move. Put dated measurements and confirmations in the [verification records](docs/README.md#release-and-verification-records) with their original scope.
 - Preserve actual submitted descriptions verbatim under `store-assets/submitted/<version>/`. Record later revisions separately.

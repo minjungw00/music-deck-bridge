@@ -5,8 +5,10 @@ flowchart LR
   SD[Stream Deck device and software] <-->|Local WebSocket events| P[Node.js plugin]
   P <-->|HTTP on 127.0.0.1| B[Extension background context]
   B <-->|Extension messages| C[YouTube Music content script]
-  C <-->|DOM and Media Session| Y[YouTube Music tab or Chrome app]
-  P -->|HTTPS artwork download| CDN[Google and YouTube image servers]
+  C <-->|DOM and Media Session| Y[YouTube Music tab or installed app]
+  UI[Toolbar popup] <-->|Extension messages| B
+  UI -->|Standalone artwork| CDN[Google and YouTube image servers]
+  P -->|HTTPS artwork download| CDN
 ```
 
 The Stream Deck manifest launches `streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/bin/plugin.js` with the local WebSocket registration arguments. The bundled `@elgato/streamdeck` SDK owns registration, event routing and display/inspector output. The `SingletonAction` registrations forward events to the local bridge. The SDK handles protected manifests.
@@ -15,9 +17,10 @@ During SDK registration the adapter observes Node's `net.client.socket` channel 
 
 The entry point is `streamdeck/src/plugin.cjs`; esbuild produces the standalone deployed bundle.
 
-The property inspector bundles sdpi-components v4.0.1 locally for offline settings UI. Stream Deck passes its language to the plugin/settings; `property-inspector/language.js` normalizes supported host language codes for both settings and device captions. Chrome independently resolves its eight UI catalogs; the popup takes its document language from the selected catalog. The supported UI locales are `en`, `ko`, `zh_CN`, `zh_TW`, `ja`, `es`, `fr` and `de`; unsupported plugin locales fall back to English.
+The property inspector bundles sdpi-components v4.0.1 locally for offline settings UI. Stream Deck passes its language to the plugin/settings; `property-inspector/language.js` normalizes supported host language codes for both settings and device captions. Each browser independently resolves its eight UI catalogs; the popup takes its document language from the selected catalog. The supported UI locales are `en`, `ko`, `zh_CN`, `zh_TW`, `ja`, `es`, `fr` and `de`; unsupported plugin locales fall back to English.
 
 - [Code boundaries](#code-boundaries)
+- [Playlist selection and membership](#playlist-selection-and-membership)
 - [Pairing and requests](#pairing-and-requests)
 - [Player selection and state](#player-selection-and-state)
 - [Display behavior](#display-behavior)
@@ -64,6 +67,8 @@ Each volume key owns a `volume-key-feedback.cjs` model. It joins the latest comm
 
 [background.js](../chrome-extension/background.js) is the classic MV3 worker entry point. The bridge client owns credentials and protocol state, and the browser channel owns authenticated polling and acknowledgments. [tab-commands.js](../chrome-extension/background/tab-commands.js) selects a tab, delivers the input and retrieves its result for both bridge and standalone popup commands. Management and player-sync services own pairing/port workflows and tab state/closure.
 
+### Playlist selection and membership
+
 The popup and Deck settings read playlist IDs and titles from Music's loaded guide. A lookup never opens the Save menu, even in a hidden tab or when the guide is empty. The guide can be incomplete and does not establish edit permission. The [page handler](../chrome-extension/player/playlist.mjs) owns the pending edit across injections. For a visible Save, the [chooser](../chrome-extension/player/playlist-chooser.mjs) checks the original dialog, destination and button again at commit.
 
 The paired and popup executors share the [playlist command handler](../chrome-extension/background/playlist-commands.js) with separate source checks. [Playlist tab management](../chrome-extension/background/playlist-tabs.js) tracks documents, background tabs and temporary tab selection. A known match in any loaded copy can stop Add. Toggle needs one unambiguous, complete list and rechecks membership before editing. For ten seconds after an unconfirmed edit, the worker suppresses another click in the same direction for the same tab, document, song epoch, video and destination. Repeated inputs do not extend this window. A worker restart clears this in-memory guard.
@@ -72,9 +77,11 @@ The paired and popup executors share the [playlist command handler](../chrome-ex
 
 The [popup membership reader](../chrome-extension/background/popup-membership.js) keeps a port for each open panel, even when every row already has a result. It serializes visible-row checks, yields to manual commands and cancels on disconnect. Interrupted reads remain eligible when the command finishes. A matching Deck receipt can dismiss a stale confirmation and update the panel directly. After an unconfirmed edit, the visible row and matching keys use the same [read-only retry schedule](../chrome-extension/command-policy.js). They check after two seconds and, if still unresolved, five seconds after the first response. Seeing the pre-edit state still counts as unresolved. Reopening the panel within the ten-second guard resumes the remaining wait for the same player, document, song and list. Only completed reads advance the retry schedule. A closed panel never starts a lookup. These popup checks bypass the panel cache and leave it empty. If neither check resolves the edit, the display stays unknown until a later observation.
 
-The optional per-key temporary tab uses the same reader. A Deck check and a popup scan for the same player, track epoch, video and list can share an overlapping fresh read. A periodic poll of a known song only inspects open tabs. The separate keep-open option takes precedence on a toggle press. All edits still require an explicit press and a fresh inspection for the displayed direction.
+The optional per-key temporary tab uses the same reader. A Deck check and a popup scan for the same player, track epoch, video and list can share an overlapping fresh read. A periodic poll of a known song only inspects open tabs. In a regular browser window, the keep-open option takes precedence on a toggle press. All edits still require an explicit press and a fresh inspection for the displayed direction.
 
 Each panel can reuse up to eight complete playlist indexes for five minutes when the destination is closed. The worker invalidates affected indexes before edits. The edit path never consults these indexes.
+
+For a Chromium app with no regular window, a key can opt into a [temporary window](../chrome-extension/background/playlist-window.js). The worker creates an unfocused popup on a staging page. It rechecks ownership, minimization, focus and authorization before navigating. The window can briefly appear during creation. User focus or restoration releases ownership. The [packager](../scripts/package.py) omits this module and its staging page from Firefox, which uses ordinary tabs.
 
 The selected player’s authenticated `/sync` response can include destination IDs for visible automatic and toggle keys. The worker keeps these IDs out of the content-script reply. The [playlist sync service](../chrome-extension/background/playlist-sync.js) forwards fresh observations from popup reads and edit receipts, skipping the five-minute panel cache. If Music receives an edit but supplies no confirmation, the worker sends `edit-uncertain` to clear the prior observation until a fresh check. An ordinary `unknown` read cannot clear it. When exactly one matching tab is loaded, the worker checks the list on page load and when the header, model or rendered count changes. A count change alone cannot establish membership. The plugin checks the browser, player, document, song epoch, video and displayed preset before replacing the display record. A late result from an older read cannot overwrite that record. Older peers retain periodic checks.
 
@@ -92,6 +99,8 @@ For a covered active Firefox tab, [covered playlist edits](../chrome-extension/p
 
 Switching tabs during covered preparation cancels the edit, even if the user returns to the same tab. After a confirmed edit, the hidden destination can request one in-app read if its header counts one more song than both the rows and the page model, neither contains the song and there is no next page. Navigation, user input or a visibility change cancels the pending read. This check never issues another edit.
 
+### Page execution and popup commands
+
 Each tab command executor has its own [diagnostics](../chrome-extension/background/command-diagnostics.js) instance. It keeps a bounded trace and filters page observations before logging a failure. The popup resolves each button’s player once per render for availability, labels, layout notices and icons. It resolves the route again on click using [player-selection.js](../chrome-extension/popup/player-selection.js).
 
 The worker passes a single serializable request to the self-contained `MAIN` function. The [message router](../chrome-extension/background/message-router.js) accepts popup operations only from senders without a tab. Only the main frame of a Music tab can request player actions. Each handler validates its command and copies only the relevant fields. A rating uses `identity`, a saved song or live queue guard uses `selection`, and a result lookup uses `receipt`. The standalone and periodic state readers both send `{ type: 'state' }`.
@@ -104,7 +113,7 @@ Artwork URL admission is shared by the content reader, standalone player, popup 
 
 The extension worker and Stream Deck bridge share [command policy](../chrome-extension/command-policy.js) for command recognition, popup volume validation, playlist capabilities and allowed results for each playlist operation. The policy keeps standalone popup, paired popup, browser channel and legacy tab capabilities distinct. Sender authorization and command delivery stay in their existing layers.
 
-The Chrome worker, isolated content scripts and Stream Deck bridge share track identity in `chrome-extension/track-identity.js`. They use a valid YouTube video ID when available and a key derived from the normalized title and artist otherwise.
+The extension background context, isolated content scripts and Stream Deck bridge share track identity in `chrome-extension/track-identity.js`. They use a valid YouTube video ID when available and a key derived from the normalized title and artist otherwise.
 
 Only the worker loads [track memory](../chrome-extension/background/track-memory.js). It orders observations from the popup and periodic sync, applies the song confirmation rules and persists the decision. Only a confirmed selection carries a live command epoch. Losing that selection discards its authority even when the same title and ID return. Pending writes require acknowledgement from the page. Recovery also requires clearing the temporary session copy. Until both succeed, the worker withholds ratings and restores while retaining title evidence. The isolated page receives the decision and validates it at dispatch.
 
@@ -218,7 +227,7 @@ The [responsive player controls](responsive-controls.md) select one visible play
 
 ### Player lifecycle
 
-The plugin and the Chrome last-track cache prefer the installed Music app, then a playing candidate, then the active Music tab in the last-focused Chrome window. If those criteria tie, the previously selected eligible player remains selected. Periodic updates refresh its lease without changing the tie-break. The plugin uses a 90-second lease to accommodate idle throttling. Tab-close notifications remove the closed player, and authenticated browser polls reconcile tab IDs after browser or worker restart.
+The plugin and the extension last-track cache prefer the installed Music app, then a playing candidate, then the active Music tab in the last-focused Chrome window. If those criteria tie, the previously selected eligible player remains selected. Periodic updates refresh its lease without changing the tie-break. The plugin uses a 90-second lease to accommodate idle throttling. Tab-close notifications remove the closed player, and authenticated browser polls reconcile tab IDs after browser or worker restart.
 
 The worker waits for a closing tab's submitted HTTP request to settle before sending its close notification. A new selection in another tab can trigger that notification before unfinished page reads return. Each tab shares a single retirement operation and stops publishing when it begins. The worker retries a transient close failure once. If both attempts fail, the next publication carries the outstanding removals so the plugin retires old players before selecting a successor. A close notification can also recover the selected tab's last failed snapshot while the pairing and selection still match. See [protocol 1](protocol.md) for acknowledgement and compatibility. The content runtime stops observation and timers on page hide and resumes synchronization when the browser restores a cached page.
 

@@ -1,6 +1,6 @@
 # Development
 
-Use the [installation guides](installation.en.md) for normal use. This guide covers source changes, local checks, packaging and releases.
+Use the installation guides in [English](installation.en.md) or [한국어](installation.ko.md) for normal use. This guide covers source changes, local checks, packaging and releases.
 
 - [Developer requirements](#developer-requirements)
 - [Local checks](#local-checks)
@@ -67,7 +67,7 @@ CI checks and packages both components on Windows and Ubuntu, including pull req
 
 `npm run build:plugin` bundles the official SDK and runtime dependencies into the ignored `bin/plugin.js`. Run `npm run build:player` before loading the unpacked extension and after editing `chrome-extension/player/`. Reload the extension and refresh existing Music tabs. Chrome and Firefox npm packaging commands build the player automatically.
 
-The player build produces two ignored files. The worker loads `background/page-controls.js` and injects its self-contained function into MAIN. The manifest loads `content/player-reader.js` in the isolated world. Both use the DOM rules in `player/dom.mjs`. Edit the source modules and keep their generated bundles out of Git.
+The player build produces two ignored files. The background context loads `background/page-controls.js` and injects its self-contained function into MAIN. The manifest loads `content/player-reader.js` in the isolated world. Both use the DOM rules in `player/dom.mjs`. Edit the source modules and keep their generated bundles out of Git.
 
 See [code boundaries](architecture.md#code-boundaries) for module ownership, [plugin identity](architecture.md#plugin-identity) for UUIDs/storage and the [versioning policy](versioning.md) for fixed development targets and build metadata. Identifier changes must keep manifests, paths, routing, locales, packaging and tests synchronized.
 
@@ -77,27 +77,28 @@ See [code boundaries](architecture.md#code-boundaries) for module ownership, [pl
 
 Use a separate Firefox profile for temporary builds when a signed copy with the same extension ID is installed. Removing a temporary build can clear the signed copy's site grant and pairing. Verify both after switching back.
 
-`npm run check:firefox` stages the Firefox files in a temporary directory, runs Mozilla's linter with warnings treated as errors and checks the files in the ZIP produced by `web-ext`. CI only runs this local check. To test a specific AMO version locally, run `npm run check:firefox -- 1.3.0.1`. Neither command needs credentials or uploads files.
+`npm run check:firefox` stages a temporary signing candidate, treats linter warnings as errors and compares the ZIP from `web-ext` with the staged files. CI performs this local check. To validate a development manifest version, use `npm run check:firefox -- <test-version>`. No credentials or upload are involved.
 
-For a development build, choose an unused four-part Firefox version above the previous Firefox build and below the future release. For example, `1.3.0.1` sorts below `1.4.0`. Only the submission manifest changes. The bridge still reports `1.4.0-dev`. Check the [AMO Developer Hub](https://addons.mozilla.org/developers/) for earlier submissions, including pending ones. After release promotion the signing command uses the release version.
+Before submitting, check the [AMO Developer Hub](https://addons.mozilla.org/developers/) for existing and pending versions. Replace the placeholders below with the intended version.
 
-**Submitting to Mozilla** requires an explicit run of `npm run sign:firefox -- <unused-version>` with the chosen version. This repeats the checks, then requests the JWT issuer and secret with terminal echo disabled. Alternatively supply both `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` to the signing process through a secret manager. Keep credentials out of files, command arguments and logs. See [Mozilla's signing guide](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/).
+| Source | Authorized self-distribution command | Version rule |
+| --- | --- | --- |
+| Development | `npm run sign:firefox -- <test-version>` | Use an unused four-part number with a positive final component, above the prior Firefox build and below the target release. Only the Firefox manifest changes. |
+| Promoted release | `npm run sign:firefox` | Use the exact stable product version. |
 
-The command submits for self-distribution only. It downloads into `dist/firefox-pending/<version>/`, checks the XPI payload and signature files, then writes the XPI, build metadata and checksums under `dist/firefox-unlisted/<version>/`. Firefox verifies the signature at installation. Use **Install Add-on From File** in `about:addons` and confirm the extension remains enabled after restart.
+Signing submits to Mozilla for self-distribution. Supply the JWT issuer and secret at the hidden terminal prompts or pass `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` through a secret manager. Keep credentials out of files, command arguments and logs.
 
-If verification fails, keep the original XPI. Use the same source files as the submission and run `npm run recover:firefox -- 1.3.0.1` for the pending download. If the download is missing, get the signed version from the Developer Hub and run `npm run recover:firefox -- 1.3.0.1 "/path/to/download.xpi"`. Recovery runs local checks without credentials or another submission. Resolve any reported file differences before distribution. A pending folder blocks another submission of that version. If AMO confirms no version was created, move the failed attempt aside before retrying.
+The tool downloads into `dist/firefox-pending/<version>/`, checks payload and signature files, then writes the XPI, metadata and checksums to `dist/firefox-unlisted/<version>/`. Install the XPI in Firefox and confirm it remains enabled after restart.
+
+If verification fails, retain the original XPI and source. Run `npm run recover:firefox -- <version>` with the submitted version. For a separate download append its quoted path. Recovery requires no credentials or resubmission. Resolve file differences before distribution. A pending folder blocks resubmission. Move it aside only after confirming AMO created no version.
 
 Signing candidates require Firefox 142+ so the manifest can use [Firefox's built-in data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) on both desktop and Android without advertising Android support. The temporary ZIP retains its Firefox 128 minimum for local development. Older browsers may ignore the data declaration. Review [data handling](../PRIVACY.md) before submitting.
 
-**한국어** `npm run check:firefox -- 1.3.0.1`은 로컬 검사만 수행합니다. 실제로 Mozilla에 비공개 서명을 요청할 때는 미사용 버전을 확인한 뒤 `npm run sign:firefox -- <미사용 버전>`을 실행하세요. 터미널에서 JWT issuer와 secret을 입력하면 화면에 표시되지 않습니다. 다운로드 후 검사에 실패하면 재제출하지 않고 `npm run recover:firefox -- 1.3.0.1`로 복구하세요. 직접 받은 XPI가 있으면 마지막에 파일 경로를 추가하세요. 서명된 XPI는 Firefox 142 이상에서 `about:addons`의 **파일에서 부가 기능 설치**로 설치할 수 있습니다.
+**한국어** `npm run check:firefox`는 로컬 검사만 수행합니다. 개발판은 Mozilla에서 미사용 버전을 확인한 뒤 서명 요청 시 지정하세요. 정식판은 제품 버전을 사용합니다. 검사 실패 시 원본 XPI와 소스를 유지하고 `npm run recover:firefox -- <제출한 버전>`으로 복구하세요.
 
 ## Firefox store submission
 
-From a stable Git checkout with the locked development dependencies installed, check the version history in the [AMO Developer Hub](https://addons.mozilla.org/developers/addons). The local tool cannot check remote or pending AMO submissions. For the first public revision of the self-distributed 1.4.0 release, run
-
-```sh
-npm run package:amo -- 1.4.0.1
-```
+Use a clean, stable checkout with locked dependencies. Check the [AMO version history](https://addons.mozilla.org/developers/addons) including pending submissions. The local tool cannot check remote availability. Run `npm run package:amo -- <listed-version>` with the intended version.
 
 Use the stable product version for a new release or append a positive fourth number for a packaging revision. The fourth number affects only the Firefox manifest. If the matching unlisted product XPI is present locally, the tool checks that the extension payload differs only in that version. Use a new product release for functional changes.
 
@@ -111,13 +112,13 @@ Use **Upload a New Version** on the existing Music Deck Bridge add-on and choose
 | `music-deck-bridge-firefox-source-<version>.zip` | Source code upload with reviewer README and pinned build script |
 | `BUILD-INFO.json`, `SHA256SUMS.txt` | Keep locally with the submission record |
 
-The review ZIP contains its own package files. After extraction, `npm ci` and `npm run build-for-amo` reproduce the extension ZIP under `dist/amo/`. In the repository, pass the revision explicitly, for example `npm run build-for-amo -- 1.4.0.1`, to rebuild only the extension. The [unlisted signing command](#firefox-signing) consumes a version on AMO and is unnecessary for a listed submission.
+The review ZIP contains its own package files. After extraction, `npm ci` and `npm run build-for-amo` reproduce the extension ZIP under `dist/amo/`. In the repository, run `npm run build-for-amo -- <listed-version>` to rebuild only the extension. The [unlisted signing command](#firefox-signing) consumes a version on AMO and is unnecessary for a listed submission.
 
-**한국어** 기존 확장 프로그램의 버전 목록에서 미사용 번호를 확인하고 `npm run package:amo -- 1.4.0.1`을 실행하세요. `dist/firefox-listed/1.4.0.1/`의 일반 ZIP은 확장 프로그램, `-source-` ZIP은 심사용 소스입니다. 기존 Music Deck Bridge의 새 버전 업로드에서 **On this site**를 선택하세요. 패키지 생성 과정에는 Mozilla 제출이나 JWT 입력이 없습니다.
+**한국어** 기존 확장 프로그램의 버전 목록에서 미사용 번호를 확인하고 `npm run package:amo -- <등록 버전>`을 실행하세요. `dist/firefox-listed/<등록 버전>/`의 일반 ZIP은 확장 프로그램, `-source-` ZIP은 심사용 소스입니다. 기존 Music Deck Bridge의 새 버전 업로드에서 **On this site**를 선택하세요. 패키지 생성 과정에는 Mozilla 제출이나 JWT 입력이 없습니다.
 
 ## Browser development builds
 
-Use matching development builds of both components for browser selection. The Windows plugin retains one pairing per browser. Select **Control browser** in any action’s settings to change the target for all keys and dials. Use an isolated test profile and bridge for comparisons.
+Use matching builds to test new features across both components. The Windows plugin retains one pairing per browser. Select **Control browser** in any action’s settings to change the target for all keys and dials. Use an isolated test profile and bridge for comparisons.
 
 - Chrome, Edge, Brave, Vivaldi and Opera use the extracted Chromium ZIP or the `chrome-extension/` directory. Load it from the browser's extensions page. Enter the PIN in the extension running in the intended browser. Check the name shown after pairing. If the name is wrong, unpair that profile, use **Specify browser** in Stream Deck and generate a new PIN. Use the same option to replace a registration after reinstalling the extension.
 - Firefox 128+ uses the separate unsigned Firefox ZIP. Extract it and load its `manifest.json` through `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on**. Grant access to the Music site and loopback bridge. Temporary loading ends on browser restart. Use this build for development only.
@@ -154,7 +155,7 @@ To run the focused control fixture, build the player and plugin and run `node te
 
 OpenSSL generates an ephemeral test certificate. Ubuntu CI runs this check automatically.
 
-The inspector fixture loads the real bundled SDPI components and checks rendered labels and dropdown options in their Shadow DOM with a mock Stream Deck host. It covers fresh/saved settings in all supported UI locales without changing values to trigger rendering. A separate toolbar fixture opens native extension catalogs for all eight languages and checks text buttons for clipping.
+The inspector fixture uses the bundled SDPI components with a mock Stream Deck host. It checks first-render labels, checkbox IDs and dropdowns across supported UI languages, then tests settings changes including the optional PWA window. A separate toolbar fixture opens native extension catalogs for all eight languages and checks text buttons for clipping.
 
 The test uses a fresh temporary profile and local HTTPS fixture mapped to `music.youtube.com`. Certificate validation is disabled only in that test browser. It exercises real extension storage, authenticated loopback requests, cold-tab navigation, script injection, command/result messages and existing-tab reuse.
 
@@ -212,13 +213,15 @@ node scripts/artifacts.mjs verify
 
 The commands require the nonempty packages matching `package.json`, generate checksums and reject stale versions, unexpected files, malformed inventories or changed bytes. `dist/staging/` is allowed locally and excluded from uploads. No additional Node dependencies are required.
 
-A GitHub release contains exactly:
+The [draft workflow](../.github/workflows/release.yml) and `artifacts.mjs` validate the following three files for the base release.
 
 ```text
 io.github.minjungw00.musicdeckbridge.streamDeckPlugin
 music-deck-bridge-chrome-<version>.zip
 SHA256SUMS.txt
 ```
+
+For a release that includes Firefox, [sign the matching stable XPI](#firefox-signing) separately. Verify the base inventory before adding the XPI to the publication set. Include all three packages in the final `SHA256SUMS.txt` and compare each download with the intended bytes. The base verifier rejects extra files. Keep the signed distribution separate from the unsigned development ZIP and the listed AMO upload. [Published example](verification/releases.md#v141)
 
 Marketplace processing is separate. Review Elgato's [DRM distribution requirements](https://docs.elgato.com/streamdeck/sdk/introduction/distribution/), including official SDK v2+ for Node.js DRM, and retain processed-package evidence in the [DRM record](verification/marketplace-drm.md).
 
@@ -228,7 +231,7 @@ Keep the selected development target fixed until a maintainer authorizes promoti
 
 1. Review [repository security settings](security-readiness.md), the [reporting route](../SECURITY.md), bundled library versions/licenses and package notices.
 2. Pass local/CI checks and the official validator/packager. For actual DRM coverage, download the Maker Console processed build with publishing disabled and record its install/run results; local SDK fixtures do not complete this step.
-3. Verify relevant Windows 10/11 installation, removal, updates and reset on Stream Deck hardware. Cover keys/dials, supported UI languages, Chrome tab/app, artwork, idle recovery, reload/re-pairing, live ports and conflicts. Respect completed maintainer validation within its stated scope.
+3. Verify Windows installation, upgrades, recovery and removal. Check relevant browsers, hardware controls, pairing, ports and artwork. For playlist changes, compare popup and key states after a song change. Test edits on a dedicated list, restore its contents and verify temporary tab and window cleanup. Respect completed maintainer validation within its stated scope.
 4. Prepare actual screenshots/video, store descriptions, permission/privacy declarations and upload assets.
 5. When authorized, run `npm run version:release -- X.Y.Z` for the current target, update CHANGELOG, pass final checks and create the matching `vX.Y.Z` tag. Development versions cannot pass the release gate.
 6. Choose the publication path below and verify downloaded asset names and checksums before publication. GitHub publication and store approval remain separate results.
@@ -236,4 +239,4 @@ Keep the selected development target fixed until a maintainer authorizes promoti
 | Publication path | Required evidence and behavior |
 | --- | --- |
 | Manual **Draft release** workflow | Tagged source includes current artifact scripts. Set readiness confirmation only when its checks are complete. The workflow reruns checks, builds packages, verifies transfer checksums and attaches only the three release assets to a draft. Review notes/files before publishing manually. |
-| Maintainer-requested direct GitHub release | Use a successful Windows/Ubuntu CI run for the exact tagged commit, verify package checksums and describe outstanding manual checks in release notes. |
+| Maintainer-requested direct GitHub release | Check successful Windows and Ubuntu CI on the tagged commit. Verify the final package inventory, including any signed XPI, and describe outstanding manual checks in release notes. |

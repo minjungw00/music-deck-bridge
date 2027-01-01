@@ -6,15 +6,15 @@
 
 Protocol 1 accepts an optional `browser` on `/pair`. Chromium clients can select `chrome` (legacy default), `edge`, `brave`, `vivaldi` or `opera`. Firefox extension origins select `firefox`. The authenticated `/status` response includes the saved choice. Older plugins ignore this field and retain Chrome startup behavior. The field never accepts paths, flags or URLs.
 
-The 1.4.1 popup sends `autoBrowser: true` with the detected browser. The updated plugin returns HTTP 409 (`browser-conflict`) if that slot is occupied. **Specify browser** binds one new PIN to the chosen slot and explicitly allows replacement of that slot on successful pairing. A PIN cannot override the Firefox/Chromium origin boundary (HTTP 400, `pin-browser-mismatch`). Generating another PIN discards the previous binding. Older plugins ignore `autoBrowser` and older extensions omit it, so mixed installations can still replace a matching registration automatically.
+Starting with 1.4.1, the popup sends `autoBrowser: true` with the detected browser. The updated plugin returns HTTP 409 (`browser-conflict`) if that slot is occupied. **Specify browser** binds one new PIN to the chosen slot and explicitly allows replacement of that slot on successful pairing. A PIN cannot override the Firefox/Chromium origin boundary (HTTP 400, `pin-browser-mismatch`). Generating another PIN discards the previous binding. Older plugins ignore `autoBrowser` and older extensions omit it, so mixed installations can still replace a matching registration automatically.
 
-The packaged `chrome-extension/protocol.js` is the single negotiation implementation. The classic MV3 worker uses `importScripts`. The Firefox event page loads the same modules in order. The plugin bundles the code through esbuild.
+The packaged `chrome-extension/protocol.js` is the single negotiation implementation. The classic MV3 worker uses `importScripts`. The Firefox event page loads the shared modules in the same order, omitting the Chromium-only temporary window module. The plugin bundles the code through esbuild.
 
 Each extension HTTP request adds these fields. The application version below is illustrative; the extension reports its installed version.
 
 ```json
 {
-  "extensionVersion": "1.1.2",
+  "extensionVersion": "1.5.0-dev",
   "protocolVersion": 1,
   "minProtocolVersion": 1
 }
@@ -40,7 +40,7 @@ An authenticated `/sync` or `/player-closed` can include `closedClientIds` for u
 
 If the selected tab's final publication failed, `/player-closed` may include its `state` and `foreground` under the original pairing. The plugin processes the snapshot and removes the sender in one operation without dispatching commands. Older plugins can ignore these optional fields. The extension independently checks saved command targets and the authenticated browser poll still reconciles live tab IDs.
 
-The optional 1.2.0 popup feature is advertised by `/status` with `popupControls: true` and a `player` snapshot (`id`, `key`, title/artist, playing/rating/volume/mute state and `coverKey`). The absolute volume slider is advertised separately with `popupVolume: true`. Without a healthy bridge supporting these capabilities, the popup can use its independent Chrome-only path; bridge compatibility and credential rules are unchanged. This additive capability keeps protocol 1.
+The popup capability introduced in 1.2.0 is advertised by `/status` with `popupControls: true` and a `player` snapshot (`id`, `key`, title/artist, playing/rating/volume/mute state and `coverKey`). The absolute volume slider is advertised separately with `popupVolume: true`. Without a healthy bridge supporting these capabilities, the popup can use its independent Chrome-only path; bridge compatibility and credential rules are unchanged. This additive capability keeps protocol 1.
 
 `/control` accepts `toggle`, `prev`, `next`, `like`, `dislike`, `mute`, `volume_delta`, `volume_set`, `repeat` or `shuffle` with the displayed `playerId` and `trackKey`. The popup sends a nonzero integer `amount` from -100 to 100 for `volume_delta` or an integer from 0 to 100 for the `volume_set` slider. The response follows the command result.
 
@@ -110,7 +110,7 @@ In a regular window, `manageTab: true` takes priority during a toggle press. It 
 
 With `restoreWindow: true`, a preset save, remove or toggle may restore the minimized edit window once. With restoration off, Chromium can prepare a toggle removal in a hidden playlist tab of a minimized window. It requires a complete list and Music's exact removal command for that occurrence. If the command is unavailable, the worker waits for manual restoration within the original deadline before trying the menu. It never retries a dispatched edit.
 
-With `switchTab: true`, a remove key or a toggle showing present may temporarily select the destination tab within its window if Music stalls opening the row menu. The command keeps the same pending menu and revalidates before committing. The worker restores the previous tab unless the user changes tabs or the destination moves or navigates. All three options default to false per key.
+With `switchTab: true`, a remove key or a toggle showing present may temporarily select the destination tab within its window if Music stalls opening the row menu. The command keeps the same pending menu and revalidates before committing. The worker restores the previous tab unless the user changes tabs or the destination moves or navigates. The temporary tab, temporary window, keep-open, restore and switch options all default to false per key.
 
 The bridge reports `playlistConflict: true` on `/status` if a paused PWA outranks a playing tab with a different or unidentified song. The worker blocks current-song playlist edits and membership checks during that conflict. This flag does not change transport selection.
 
@@ -126,7 +126,7 @@ Live requests can follow a song change on the same player when the nonempty `pla
 
 ### Live control availability
 
-In 1.4.0, `/sync` state, the `/status` player and standalone popup snapshots may include `controlIssues`. This map replaces the previous observation. Allowed keys are `prev`, `next`, `toggle`, `mute`, `volume`, `like`, `dislike`, `repeat` and `shuffle`. Values are `hidden`, `disabled`, `missing` or `ambiguous`. Ignore unknown entries. Omitted entries preserve the older behavior. Last-track storage excludes the map. The plugin can keep a single issue with a failed Deck input to explain it after a browser switch.
+Starting in 1.4.0, `/sync` state, the `/status` player and standalone popup snapshots may include `controlIssues`. This map replaces the previous observation. Allowed keys are `prev`, `next`, `toggle`, `mute`, `volume`, `like`, `dislike`, `repeat` and `shuffle`. Values are `hidden`, `disabled`, `missing` or `ambiguous`. Ignore unknown entries. Omitted entries preserve the older behavior. Last-track storage excludes the map. The plugin can keep a single issue with a failed Deck input to explain it after a browser switch.
 
 A usable compact menu action reports the same Repeat or Shuffle value as its desktop counterpart. A rating may be known when just one of the two buttons is available. Check each button separately. The [layout rules](responsive-controls.md) preserve the existing command types, failure codes and protocol version.
 

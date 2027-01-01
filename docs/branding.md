@@ -1,6 +1,6 @@
 # Music Deck Bridge branding
 
-The official project name is **Music Deck Bridge**. Use its magenta play-disc identity for both the Stream Deck plugin and Chrome extension. Store submissions should use these same generated assets.
+The official project name is **Music Deck Bridge**. Use its magenta play-disc identity for the Stream Deck plugin and both browser packages. Store submissions should use these same generated assets.
 
 The main mark combines a large magenta disc, rounded white play triangle, paired left/right sound waves and a dark rounded square. Shapes are defined in the project renderer. See the [versioned branding history](verification/releases.md#earlier-history) for earlier designs and their provenance.
 
@@ -27,7 +27,7 @@ Use the committed size-specific PNGs. The minimum colored size is **16×16**; th
 | --- | --- | --- |
 | Stream Deck representative icon | `streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/plugin/icon.png`, `icon@2x.png` | 256×256, 512×512 |
 | Stream Deck category | `streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/plugin/category.png`, `category@2x.png` | 28×28, 56×56 |
-| Chrome representative and toolbar icons | `chrome-extension/icons/16.png`, `48.png`, `128.png` | 16×16, 48×48, 128×128 |
+| Browser extension and toolbar icons | `chrome-extension/icons/16.png`, `48.png`, `128.png` | 16×16, 48×48, 128×128 |
 | Chrome Web Store listing icon | `store-assets/chrome/listing/icon-128.png` | 128×128, 96px artwork area and transparent 16px border |
 | Marketplace app icon | `store-assets/elgato/app-icon.png`, identical upload copy `store-assets/elgato/listing/app-icon-288.png` | 288×288 |
 
@@ -37,11 +37,11 @@ The 288px Marketplace export uses the same renderer; its size follows the [Marke
 
 The Chrome listing icon is a separate size-normalized export of the same main mark. The [Chrome media renderer](../scripts/render-chrome-store.mjs) prepares it alongside the promotional tile and earlier popup exports. [Chrome upload guide](../store-assets/chrome/README.md#upload-files)
 
-The [Marketplace media renderer](../scripts/render-elgato-store.mjs) copies the 288px app icon and reproduces the 1920×960 thumbnail and earlier gallery. The [Marketplace upload guide](../store-assets/elgato/README.md#upload-files) links to the current gallery.
+The [Marketplace media renderer](../scripts/render-elgato-store.mjs) copies the 288px app icon and reproduces the 1920×960 thumbnail and earlier gallery. The [Marketplace upload guide](../store-assets/elgato/README.md#upload-files) links to the 1.3.0 gallery.
 
 ## Action icons
 
-All twelve actions use the main icon's circular badge, gradient magenta and white symbol on an edge-to-edge dark square key surface. Device key images do not bake in a corner radius; the representative brand and store icons retain their rounded design. Now Playing uses the main play-disc mark; the other actions use recognizable playback, speaker/mute, volume +/−, dial, launch and thumb symbols.
+The [Stream Deck manifest](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/manifest.json) defines 15 key actions and three dials in 1.5.0-dev. Device keys use an edge-to-edge dark square with a magenta badge and white glyph. The brand and store icons keep their rounded corners. The Current Track Dial shares Play / Pause artwork and the Playlist Dial shares Play Playlist artwork.
 
 | Action | Key preview |
 | --- | --- |
@@ -55,13 +55,21 @@ All twelve actions use the main icon's circular badge, gradient magenta and whit
 | Volume Dial | ![Volume Dial](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/actions/volume/key.png) |
 | Current Track Dial | ![Current Track Dial](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/actions/toggle/key.png) |
 
-Each family has a 72px key and 144px @2x key. The 20px/40px action-list badges use white with transparent symbol cutouts so they remain monochrome on Stream Deck's dark UI. All action exports use 4× supersampling before downsampling. Stream Deck key PNGs have opaque corners. Monochrome action-list badges retain transparent corners. The extension popup uses its own inline SVG controls on a dark background. Ratings and settings share a dark blue surface (`#252C3C`). Play / Pause and Connect use the circular mark's gradient. The open playlist button and playlist confirmations use a tinted version with a gradient border. The expanded settings border, focused PIN and port fields, volume slider, selected media icons and keyboard focus use the mark's central magenta (`#FF007D`). The property inspector uses the host's neutral SDPI style.
+| Repeat and Shuffle | Add to Playlist | Remove from Playlist | Play Playlist and Playlist Dial |
+| --- | --- | --- | --- |
+| ![Repeat all](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/actions/repeat/all.png) ![Shuffle on](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/actions/shuffle/on.png) | ![Add](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/actions/playlist/key.png) | ![Remove](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/actions/playlistremove/key.png) | ![Play list](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/imgs/actions/playlistplay/key.png) |
+
+Repeat and Shuffle have separate unavailable states. Playlist feedback changes the symbol while keeping the badge color. See [playlist indicators](troubleshooting.md#playlist-key) for the distinction between a confirmed save, a removable entry and an uncertain result.
+
+Each family has a 72px key and 144px @2x key. The 20px/40px action-list badges use white with transparent symbol cutouts so they remain monochrome on Stream Deck's dark UI. All action exports use 4× supersampling before downsampling. Stream Deck key PNGs have opaque corners. Monochrome action-list badges retain transparent corners.
+
+The extension popup uses its own inline SVG controls on a dark background. Ratings and settings share a dark blue surface (`#252C3C`). Play / Pause and Connect use the circular mark's gradient. The open playlist button and playlist confirmations use a tinted version with a gradient border. The expanded settings border, focused PIN and port fields, volume slider, selected media icons and keyboard focus use the mark's central magenta (`#FF007D`). The property inspector uses the host's neutral SDPI style.
 
 ### Playback, rating and volume states
 
 Volume Up / Down temporarily replace their white symbol with a centered reported number after successful input and a fresh player snapshot. Each key has independent **Show volume number on press** (default on), **Show percent sign** (default off) and **Display duration** settings (0–3 seconds in 0.1-second steps, default 2). Zero keeps the icon. The magenta disc and dark surface remain the same generated pixels, using `imgs/actions/volume/level@2x.png` as the embedded SVG background. The number follows the observed volume until the configured interval ends, then the original symbol returns. Repeated confirmed inputs renew that interval. Failed inputs and changes to the selected player do not predict a new volume.
 
-The Play / Pause key has separate artwork for its next operation: Play when paused, Pause while playing. It follows the selected player's confirmed state, including changes made in Chrome, and updates every visible instance of the key. A key press alone does not flip the image. With no selected player it shows Play. Play/Pause, Like, Dislike and Open keys have no default text titles. The action-list icon uses Play.
+The Play / Pause key has separate artwork for its next operation: Play when paused, Pause while playing. It follows the selected player's confirmed state, including changes made in Music, and updates every visible instance of the key. A key press alone does not flip the image. With no selected player it shows Play. Play/Pause, Like, Dislike and Open keys have no default text titles. The action-list icon uses Play.
 
 | Paused: Play | Playing: Pause |
 | --- | --- |
@@ -95,7 +103,7 @@ Run the normal [development checks](development.md#local-checks):
 | `tests/rendering/volume_key_qt.py` (optional PySide6-Essentials) | Numeric key SVG centering, 0–100 bounds with/without `%` and preservation of the shared badge at 72px/144px; accepts local `--font` files and saves sample renders with `--output-dir` |
 | Python packaging tests | Chrome ZIP and Stream Deck staging preserve the PNG bytes, including pause and selected-rating images |
 
-The Node checks use only the standard library. Current Track Dial shares the Play / Pause icon family. The generator produces store and key assets and the numeric-volume badge background. Pillow is needed only for regeneration.
+The brand asset tests use only the Node standard library. The generator produces store and key assets and the numeric-volume badge background. Pillow is needed only for regeneration.
 
 ## License and attribution
 

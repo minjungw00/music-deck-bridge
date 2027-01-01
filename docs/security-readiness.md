@@ -1,6 +1,6 @@
 # Repository security verification
 
-Repository-setting evidence below was collected October 17, 2026 (Asia/Seoul) against `minjungw00/music-deck-bridge` using the authenticated GitHub REST API. These settings are independent of store approval and hardware verification.
+The table records the initial October 17, 2026 (Asia/Seoul) check of `minjungw00/music-deck-bridge` through the authenticated GitHub REST API. Later release checks are dated below. Recheck before release.
 
 | Setting | Verified state / action |
 | --- | --- |
