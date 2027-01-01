@@ -6,7 +6,7 @@ Do not post vulnerabilities, real PINs, bearer tokens, `auth.json`, private keys
 
 Use [GitHub private vulnerability reporting](https://github.com/minjungw00/music-deck-bridge/security/advisories/new). If the form becomes unavailable, ask the maintainer for a private reporting channel through the repository contact options without including exploit details or secrets.
 
-Include the affected version, Windows/Chrome/Stream Deck versions, reproduction steps, impact and a minimal proof of concept with dummy data. Review the [architecture](docs/architecture.md) for the local origin/token boundary and permitted artwork hosts.
+Include the affected version, Windows, browser and Stream Deck versions, reproduction steps, impact and a minimal proof of concept with dummy data. Review the [architecture](docs/architecture.md) for the local origin/token boundary and permitted artwork hosts.
 
 ## Maintainer checks
 

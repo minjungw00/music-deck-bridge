@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the [English installation guide](installation.en.md) or [한국어 설치 안내](installation.ko.md). Both begin with the recommended official-store installation.
+Start with the [English installation guide](installation.en.md) or [한국어 설치 안내](installation.ko.md). See [release readiness](release-readiness.md) to choose between store packages, GitHub releases and development builds.
 
 ## Guides
 
@@ -9,6 +9,7 @@ Start with the [English installation guide](installation.en.md) or [한국어 �
 | Task | Guide |
 | --- | --- |
 | Install, pair, update or remove | [English](installation.en.md) / [한국어](installation.ko.md) |
+| Configure playlist keys, the dial or the popup in 1.5.0-dev | [English](installation.en.md#playlists) / [한국어](installation.ko.md#playlists) · [Icons and troubleshooting](troubleshooting.md#playlist-key) |
 | Diagnose connection, player or installation problems | [Troubleshooting](troubleshooting.md) |
 | Understand data handling or report a vulnerability | [Privacy](../PRIVACY.md) / [Security](../SECURITY.md) |
 
@@ -31,7 +32,7 @@ Start with the [English installation guide](installation.en.md) or [한국어 �
 | Evidence | Record |
 | --- | --- |
 | Published source, CI and package hashes | [Releases](verification/releases.md) |
-| Automated coverage and maintainer confirmations | [Runtime](verification/runtime.md) |
+| Signed-in checks, automated coverage and maintainer confirmations | [Runtime](verification/runtime.md) |
 | Update failures, controlled comparisons and diagnosis | [Installation](verification/installation.md) |
 | Image sources, lossless crops and export checks | [Media](verification/media.md) |
 | Store publication, submitted descriptions and provenance | [Stores](verification/stores.md) |

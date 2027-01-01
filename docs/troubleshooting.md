@@ -6,6 +6,7 @@ Never share real PINs, tokens or `auth.json`. Redact personal paths and listenin
 
 - [Connection and pairing / 연결과 PIN](#connection-and-pairing--연결과-pin)
 - [Player controls and display / 재생과 화면](#player-controls-and-display--재생과-화면)
+- [Playlists and membership icons / 재생목록과 등록 여부 표시](#playlist-key)
 - [Installation and updates / 설치와 업데이트](#installation-and-updates--설치와-업데이트)
 - [Protocol compatibility / 통신 규약 호환성](#protocol-compatibility--통신-규약-호환성)
 - [Command warnings / 버튼 경고](#command-warnings--버튼-경고)
@@ -14,25 +15,22 @@ Never share real PINs, tokens or `auth.json`. Redact personal paths and listenin
 
 ## Connection and pairing / 연결과 PIN
 
-In 1.4.0, closing the browser stops extension contact. **Waiting for the browser** means the plugin still has the pairing. Press the YouTube Music launch key to reopen it. If the browser is already open, check the paired profile, extension and port.
+**Waiting for the browser** means the plugin still has a pairing. Open the paired browser profile, check that the extension is enabled and match both ports. In **Control browser**, select the browser you want the Deck to control. Each popup controls its own browser, even when the Deck is disconnected.
 
-1.4.0에서 브라우저를 닫으면 확장 프로그램의 응답이 끊깁니다. **응답 대기 중**이면 플러그인에 연결 정보가 남아 있으므로 새 PIN이 필요 없습니다. **YouTube Music 실행** 버튼으로 다시 여세요. 이미 열려 있다면 연결한 프로필, 확장 프로그램 활성화 여부와 포트를 확인하세요.
+**응답 대기 중**이면 플러그인에 연결 정보가 남아 있습니다. 연결한 브라우저 프로필을 열고 확장 프로그램 활성화 여부와 양쪽 포트를 확인하세요. **제어 대상**에서 Stream Deck으로 조작할 브라우저를 선택하세요. 팝업은 Stream Deck과 연결되지 않아도 해당 브라우저를 제어할 수 있습니다.
 
-Use **Control browser** to switch between paired browsers without a PIN. **Setup guide** opens the store. If a browser is missing, pair it with its own PIN. In 1.4.0, check the browser name in the extension before pairing, as reusing an existing name replaces that pairing and clears its saved track.
+**PIN conflict or wrong browser** · With 1.4.1 or later on both sides, automatic pairing protects an occupied browser slot. If the detected name was wrong after a successful pairing, unpair that profile. If a PIN was rejected, keep the existing connection. Use **Specify browser** and generate a new PIN only when you intend to replace that browser’s pairing and saved track.
 
-**제어 대상**에서 연결한 브라우저를 PIN 없이 전환하세요. **설치 안내**는 스토어를 열 때 사용합니다. 목록에 없는 브라우저는 별도 PIN으로 연결하세요. 1.4.0에서는 같은 브라우저 이름으로 다시 연결하면 해당 연결과 저장된 곡이 초기화되므로 PIN 입력 전에 확장 팝업의 브라우저 이름을 확인하세요.
-
-**1.4.1** detects the browser automatically. If the popup shows the wrong name after pairing, unpair that profile first. If pairing was refused because a name was taken, leave the existing connection in place. In the Stream Deck action settings, open **Specify browser**, select the actual browser and generate a new PIN. Pairing with this PIN replaces any existing connection and saved track for the specified browser only. Use matching builds for conflict protection.
-
-**1.4.1**에서는 브라우저를 자동으로 감지합니다. 연결 후 이름이 잘못 표시됐다면 해당 프로필의 연결을 먼저 해제하세요. 이름이 겹쳐 연결이 거부된 경우에는 기존 연결을 유지하세요. Stream Deck 액션 설정의 **브라우저 직접 지정**에서 실제 브라우저를 선택하고 새 PIN을 발급하세요. 이 PIN으로 연결에 성공하면 지정한 브라우저의 기존 연결과 저장된 곡만 초기화됩니다. 자동 감지 시 기존 연결을 보호하려면 양쪽 모두 업데이트해야 합니다.
+**PIN 충돌 또는 브라우저 오인식** · 양쪽 모두 1.4.1 이상이면 자동 감지 시 기존 연결을 보호합니다. 연결에 성공했지만 이름이 틀리면 해당 프로필의 연결을 먼저 해제하세요. PIN 연결이 거부됐다면 기존 연결을 유지하세요. 지정한 브라우저의 연결과 저장된 곡을 교체할 때만 **브라우저 직접 지정**으로 새 PIN을 발급하세요.
 
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |
+| `site-access-required` | Allow access to `music.youtube.com` in the paired profile. In Firefox, grant ongoing access and reopen Music. A valid pairing needs no new PIN. | 연결한 프로필에서 `music.youtube.com` 접근을 허용하세요. Firefox는 항상 허용한 뒤 Music을 다시 여세요. 기존 연결이 유효하면 새 PIN이 필요 없습니다. |
 | Connection refused / 연결 실패 | Start Stream Deck, confirm both components use the same port and check for a port conflict. | Stream Deck을 실행하고 양쪽 포트 및 충돌 여부를 확인하세요. |
 | Failed to fetch after an update attempt / 설치 시도 후 Failed to fetch | Check whether Stream Deck rejected the installation and stopped the local bridge; restart and compare both ports before resetting pairing. The message alone does not identify a PIN error or new-code defect. | 설치 거부로 브리지가 중단됐는지 확인하고 재실행·포트 일치 여부부터 점검하세요. 이 메시지만으로 PIN 오류나 새 코드 결함을 확정할 수 없습니다. |
 | Invalid or expired PIN / PIN 오류 | Generate a new PIN in any action's settings and enter it within ten minutes. After repeated failures wait a minute. | 새 PIN을 발급하고 10분 안에 입력하세요. 연속 실패 시 1분 후 재시도하세요. |
 | Not paired or extension ID changed / 인증 해제 | Reloading from a different unpacked folder/profile can change the extension ID. Pair again. | 확장 프로그램 경로·프로필 변경 시 다시 연결하세요. |
-| Connection alternates between installations / 설치본 간 연결 충돌 | Unpair and remove the old Chrome extension before switching sources. Use one active profile per browser and pair the replacement with a new PIN. | 출처 전환 전 기존 확장을 해제·제거하세요. 다른 Chrome 프로필도 확인하여 하나만 활성화하고 새 PIN으로 연결하세요. |
+| Connection alternates between installations / 설치본 간 연결 충돌 | Unpair and remove the old extension before switching sources. Use one active profile per browser and pair the replacement with a new PIN. | 출처 전환 전 기존 확장을 해제·제거하세요. 같은 브라우저의 다른 프로필도 확인하여 하나만 활성화하고 새 PIN으로 연결하세요. |
 
 ## Player controls and display / 재생과 화면
 
@@ -69,9 +67,9 @@ Update both the plugin and extension. Open a song in the paired browser, close a
 | Play Playlist / 재생목록 재생 | Select one playlist per key. Check Music if the browser blocks automatic playback. | 키마다 재생할 목록을 지정하세요. 브라우저에서 자동 재생을 차단하면 Music을 확인하세요. |
 | Playlist Dial / 재생목록 다이얼 | Choose a starting playlist. Turn in either direction to cycle through the loaded names. Press to play the displayed selection. | 시작 목록을 지정하세요. 다이얼을 양방향으로 돌리면 이름과 순번이 바뀌고, 누르면 표시된 목록을 재생합니다. |
 
-For background playlist checks in the YouTube Music app, keep a regular browser window open or enable the temporary window option on the key.
+**Installed app only** · If you see **?** with only a Chrome or Edge Music app open, keep a regular browser window open or enable **Use a temporary tab** and **Allow a minimized temporary window for PWA checks** on that key. The temporary window can flash briefly. A missing track ID still prevents a check.
 
-Chrome 등 Chromium 기반 브라우저에서 YouTube Music 앱을 사용한다면 일반 창을 하나 열어 두거나 해당 키에서 임시 창을 허용하세요.
+**설치형 앱만 열린 경우** · Chrome이나 Edge의 Music 앱만 열었을 때 **?**가 계속 보이면 일반 브라우저 창을 하나 열어 두세요. 또는 해당 키에서 임시 탭 사용을 선택하고 **고급 설정**의 **PWA에서 최소화된 임시 창 허용**을 켜세요. 임시 창이 잠시 보일 수 있습니다. 현재 곡 ID가 없으면 이 옵션을 켜도 조회할 수 없습니다.
 
 **Check now** on a preset Add or Remove key reads the list without editing. If you see **?**, use this check to find out why. Wait for Music to identify the song, or follow the message about the playlist. Keep just one copy open and load the full list. Reload it after edits elsewhere.
 
@@ -129,11 +127,11 @@ A confirmed edit or an “already added” response updates matching keys. If a 
 
 | Symptom / 증상 | English | 한국어 |
 | --- | --- | --- |
-| Launch key shows an alert / 실행 버튼 경고 | Install matching plugin/extension builds and check pairing. For fully closed Chrome, use a standard Windows Chrome installation; custom paths are unsupported. | 플러그인·확장 프로그램 빌드와 PIN 연결을 확인하세요. Chrome이 완전히 종료됐다면 표준 Windows 설치 경로의 Chrome이 필요합니다. |
+| Launch key shows an alert / 실행 버튼 경고 | Install matching plugin/extension builds and check pairing. For custom paths, start the selected browser profile manually. | 플러그인·확장 프로그램 빌드와 PIN 연결을 확인하세요. 설치 경로를 변경했다면 대상 브라우저 프로필을 직접 실행하세요. |
 | Ratings do not change / 좋아요·싫어요가 바뀌지 않음 | Use the matching extension, sign in to YouTube Music and check its current-song rating controls. Commands for a changed track are discarded; retry for the intended song. | 맞는 확장 프로그램을 사용하고 로그인 및 현재 곡 평가 버튼을 확인하세요. 곡이 바뀌면 이전 평가 명령은 취소되므로 원하는 곡에서 다시 누르세요. |
-| Paired but no track / 연결됐지만 곡이 없음 | Open `music.youtube.com` in Chrome, start playback and refresh the player. | Chrome에서 YouTube Music을 재생하고 새로고침하세요. |
+| Paired but no track / 연결됐지만 곡이 없음 | Open `music.youtube.com` in the selected browser, start playback and refresh the player. | 선택한 브라우저에서 YouTube Music을 재생하고 새로고침하세요. |
 | Idle/stale player / 유휴 상태·응답 지연 | Check Chrome Memory Saver/site exceptions, refresh the app and retry. Idle throttling may delay updates. | 메모리 절약의 사이트 예외 설정을 확인하고 앱을 새로고침하세요. |
-| Wrong window controlled / 다른 창이 조작됨 | Installed Chrome app windows take priority over normal tabs. Close competing windows. | 설치형 앱이 우선입니다. 다른 플레이어 창을 닫으세요. |
+| Wrong window controlled / 다른 창이 조작됨 | Installed Music app windows take priority over normal tabs. Close competing windows. | 설치형 앱이 우선입니다. 다른 플레이어 창을 닫으세요. |
 | Missing artwork / 앨범 아트가 안 보임 | Check popup status, image-server access and supported image type/host. Playback may still work. | 팝업 상태와 이미지 서버 접근을 확인하세요. 재생 제어는 별도로 동작할 수 있습니다. |
 | Extension updated but controls stopped / 업데이트 후 제어 안 됨 | Reload at `chrome://extensions`, then refresh the player if necessary. Keep the source path stable. | 확장 프로그램과 필요시 플레이어를 새로고침하고 경로를 유지하세요. |
 | Dials unavailable / 다이얼 사용 불가 | Encoder actions require Stream Deck +. Volume adjusts the web player, not Windows system volume. | Stream Deck +가 필요하며 웹 플레이어의 볼륨을 조절합니다. |
@@ -159,13 +157,13 @@ Update the plugin or extension named in an incompatibility message. Existing cre
 
 ## Command warnings / 버튼 경고
 
-In 1.4.0, select any Music Deck Bridge key or dial and expand **Last Stream Deck error** under **Browser connection**. It shows the latest failure across paired browsers, including the browser, local time, action, error code and recovery steps. **Clear record** removes this entry. Restarting the plugin or removing or replacing the affected pairing also clears it.
+Select any Music Deck Bridge key or dial and expand **Last Stream Deck error** under **Browser connection**. It shows the latest failure across paired browsers, including the browser, local time, action, error code and recovery steps. **Clear record** removes this entry. Restarting the plugin or removing or replacing the affected pairing also clears it.
 
 The record turns gray when a later Stream Deck command confirms recovery in the same browser. A connection error can be resolved by another command. A page receiver error requires a working player control. A feature error requires the same command, including the direction of a volume adjustment. After a successful Play/Pause, Previous or Next command, the plugin waits up to five seconds for confirmed playback on the same page to clear an autoplay warning. Buffering can continue during this check. Pausing, changing players or sending another playback command ends the check. Popup commands and cancelled inputs do not count.
 
 For a yellow triangle, select the exact key or dial that sent the command. Its own warning clears after a successful input on that control or when another key or dial confirms recovery in the same browser. Pairing and protocol warnings apply to all controls. On older builds, check the message below the PIN button in **Browser connection** or **Chrome connection**.
 
-1.4.0에서는 Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 연결된 모든 브라우저를 통틀어 가장 최근에 실패한 명령 한 건의 브라우저, 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. **기록 삭제**를 누르면 이 항목이 지워집니다. 해당 브라우저의 연결을 해제하거나 다시 페어링할 때, 플러그인을 재시작할 때도 초기화됩니다.
+Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연결** 아래의 **최근 Stream Deck 오류**를 펼치세요. 연결된 모든 브라우저를 통틀어 가장 최근에 실패한 명령 한 건의 브라우저, 현지 시각, 액션, 오류 코드와 해결 방법을 확인할 수 있습니다. **기록 삭제**를 누르면 이 항목이 지워집니다. 해당 브라우저의 연결을 해제하거나 다시 페어링할 때, 플러그인을 재시작할 때도 초기화됩니다.
 
 오류가 발생한 브라우저에서 복구를 확인하면 기록이 회색으로 바뀌고 **이후 정상 동작 확인**이 표시됩니다. 연결 오류는 다른 명령이 성공해도 복구로 판단합니다. 페이지 수신 오류는 플레이어 제어가 성공해야 하고, 기능 오류는 같은 명령이 성공해야 합니다. 볼륨 조절은 방향까지 일치해야 합니다. 자동 재생 차단의 경우 재생/일시정지·이전 곡·다음 곡 명령이 성공하면 최대 5초 동안 같은 페이지에서 실제 재생이 확인되기를 기다립니다. 버퍼링 중에는 계속 기다리며 일시정지, 플레이어 전환 또는 새 재생 명령이 감지되면 기존 확인을 종료합니다. 확장 팝업 명령과 취소된 입력은 제외합니다.
 
@@ -174,7 +172,7 @@ For a yellow triangle, select the exact key or dial that sent the command. Its o
 | Code | English | 한국어 |
 | --- | --- | --- |
 | `pairing-required`, `authorization-lost` | Pair with a new PIN. | 새 PIN으로 다시 연결하세요. |
-| `extension-unavailable`, `bridge-unavailable`, `browser-api-failed` | Check the paired Chrome profile, ports and extension permissions. | 연결한 Chrome 프로필·양쪽 포트·확장 권한을 확인하세요. |
+| `extension-unavailable`, `bridge-unavailable`, `browser-api-failed` | Check the paired browser profile, ports and extension permissions. | 연결한 Chrome 프로필·양쪽 포트·확장 권한을 확인하세요. |
 | `player-not-ready` | Wait for usable player controls; sign in or select a song if needed. | 플레이어 조작부가 준비될 때까지 기다리고 필요하면 로그인하거나 곡을 선택하세요. |
 | `receiver-unavailable` | The receiver stayed unavailable during navigation; refresh the player and retry. | 페이지 이동 중 수신기가 연결되지 않았습니다. 플레이어를 새로고침한 뒤 재시도하세요. |
 | `delivery-uncertain` | Check the player before repeating: the original input may have executed. | 이미 실행됐을 수 있으므로 플레이어 상태를 확인한 뒤 다시 누르세요. |
@@ -210,9 +208,9 @@ On a playlist page, `pageLinked` compares the page ID with the chooser. Scroll t
 
 `pageHidden`은 페이지가 숨겨져 있었는지 나타냅니다. `scanMs`는 이미 불러온 행의 검사 시간입니다. `scanStopped`가 `timeout`(500ms 제한)이나 `size`(5,000행 제한)이면 불완전한 집계는 제공하지 않습니다.
 
-In 1.4.1, copy while the problem is visible. `currentPlayer` describes the displayed Music tab at copy time, which may differ from the earlier failure. It includes the bar type, available controls and API methods. A null snapshot means the tab could not be inspected. If the layout is `compact`, widen the Music window and check which controls return.
+Copy while the problem is visible. `currentPlayer` describes the displayed Music tab at copy time, which may differ from the earlier failure. It includes the bar type, available controls and API methods. A null snapshot means the tab could not be inspected. If the layout is `compact`, widen the Music window and check which controls return.
 
-1.4.1에서는 문제가 보이는 상태에서 복사하세요. `currentPlayer`에는 복사 시점에 팝업에 표시된 Music 탭의 재생바 종류, 버튼 상태, API 지원 여부가 담깁니다. 앞선 오류 발생 시점과 다를 수 있으며, 탭을 확인할 수 없으면 `null`입니다. 레이아웃이 `compact`라면 Music 창을 넓힌 뒤 어떤 버튼이 다시 나타나는지 확인하세요.
+문제가 보이는 상태에서 복사하세요. `currentPlayer`에는 복사 시점에 팝업에 표시된 Music 탭의 재생바 종류, 버튼 상태, API 지원 여부가 담깁니다. 앞선 오류 발생 시점과 다를 수 있으며, 탭을 확인할 수 없으면 `null`입니다. 레이아웃이 `compact`라면 Music 창을 넓힌 뒤 어떤 버튼이 다시 나타나는지 확인하세요.
 
 `hostPermissions` shows the grants **when you copy the report**. `music` covers `music.youtube.com` and `bridge` covers `127.0.0.1`. Values are `true` (granted), `false` (withheld) or `null` (unknown). A working bridge can report `false`. If the connection also fails, check that Stream Deck is running, both ports match and the extension has access to the local address.
 
@@ -249,9 +247,9 @@ The `inputState`, `inputApiReady`, `inputMediaReady` and `inputHasTrack` fields 
 
 `startupAttempts`는 가장 최근 미시작 상태 재생 복구의 API 요청 횟수(0~4)입니다. 곡 이동 전 초기화나 이동이 확인된 곡의 재생 복구에 적용됩니다. `0`은 해당 복구가 시작되지 않았다는 뜻이며, 일반적인 1회 재생 요청은 보냈을 수 있습니다. 곡 이동 클릭이나 일반 재생 요청은 횟수에 포함하지 않습니다. 상태 진행, 곡·플레이어 변경, 오류, 후속 재생 제어가 확인되면 복구를 중단하며 토글·곡 이동 클릭은 반복하지 않습니다.
 
-In 1.4.0, `button` reports `missing`, `hidden`, `disabled` or `enabled`. `buttonCount` counts candidates up to 100. `queue` distinguishes `ready`, `empty`, `error` and `unknown`. An absent queue API yields `unknown` and does not block startup by itself. `readinessRetries` counts waits for readiness in the player or retries of an undelivered input in the worker. These counts are separate from `startupAttempts`. A null field means no observation was available.
+`button` reports `missing`, `hidden`, `disabled` or `enabled`. `buttonCount` counts candidates up to 100. `queue` distinguishes `ready`, `empty`, `error` and `unknown`. An absent queue API yields `unknown` and does not block startup by itself. `readinessRetries` counts waits for readiness in the player or retries of an undelivered input in the worker. These counts are separate from `startupAttempts`. A null field means no observation was available.
 
-1.4.0에서 `button`은 관측한 버튼 상태(없음·숨김·비활성·활성), `buttonCount`는 찾은 버튼 수(최대 100), `queue`는 재생목록 상태(준비·비어 있음·조회 오류·확인 불가), `readinessRetries`는 플레이어 준비를 다시 기다린 횟수 또는 워커에서 입력 전달을 재시도한 횟수입니다. 재생 요청 횟수인 `startupAttempts`와 구분하세요. 관측 정보가 없으면 `null`입니다.
+`button`은 관측한 버튼 상태(없음·숨김·비활성·활성), `buttonCount`는 찾은 버튼 수(최대 100), `queue`는 대기열 상태(준비·비어 있음·조회 오류·확인 불가), `readinessRetries`는 플레이어 준비를 다시 기다린 횟수 또는 워커에서 입력 전달을 재시도한 횟수입니다. 재생 요청 횟수인 `startupAttempts`와 구분하세요. 관측 정보가 없으면 `null`입니다.
 
 The plugin leaves Chrome's autoplay and security settings unchanged. See Chrome's [autoplay policy](https://developer.chrome.com/blog/autoplay/).
 
@@ -274,6 +272,6 @@ SDK logs in the installed plugin's `logs` directory include command failure code
 
 ## Bug reports / 오류 보고
 
-Include OS, Chrome/extension, Stream Deck software/device versions, tab versus installed app, steps, expected/actual behavior and redacted diagnostics. Use [SECURITY.md](../SECURITY.md) for private vulnerability reports.
+Include OS, browser, plugin and extension, Stream Deck software/device versions, tab versus installed app, steps, expected/actual behavior and redacted diagnostics. Use [SECURITY.md](../SECURITY.md) for private vulnerability reports.
 
-운영체제·Chrome·확장 프로그램·Stream Deck 소프트웨어·장치 버전, 탭 또는 설치형 앱 여부, 재현 절차, 예상·실제 결과와 가린 로그를 포함하세요. 보안 취약점은 [비공개 신고 경로](../SECURITY.md)를 사용합니다.
+운영체제·브라우저·플러그인·확장 프로그램·Stream Deck 소프트웨어·장치 버전, 탭 또는 설치형 앱 여부, 재현 절차, 예상·실제 결과와 가린 로그를 포함하세요. 보안 취약점은 [비공개 신고 경로](../SECURITY.md)를 사용합니다.

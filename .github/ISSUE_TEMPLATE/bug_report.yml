@@ -6,14 +6,14 @@ body:
     id: versions
     attributes:
       label: Versions / 버전
-      description: Music Deck Bridge, Windows, Chrome, Stream Deck software and device model.
+      description: Plugin and extension versions, Windows, browser name and version, Stream Deck software and device model. Include the commit SHA for development builds.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
       label: Steps to reproduce / 재현 방법
-      description: Include normal tab or installed Chrome app, and expected versus actual behavior.
+      description: Include the selected browser, tab or installed app, popup or Deck action, and expected versus actual behavior. For playlists, include the check mode and icon shown.
     validations:
       required: true
   - type: textarea

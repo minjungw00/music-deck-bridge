@@ -2,18 +2,20 @@
 
 ## v1.5.0-dev — Unreleased
 
-- Add a Stream Deck **Add to Playlist** key. Choose one playlist per key or open the YouTube Music chooser. The key skips known matches and requests one save when membership is unknown, so duplicates remain possible. Both components need the development update.
-- Choose **Add and remove** on a preset Add key to add missing songs and remove a single match without confirmation. Each press checks the fully loaded playlist in one existing Music tab. Duplicates and unknown results leave the playlist unchanged. Toggle requires both updated components and is off by default.
-- Add **Remove from Playlist** and **Play Playlist** keys. Removal checks the current song and its exact entry before using the site's removal menu. If the open list has yet to show a confirmed save, Remove can reopen it once to find the entry.
-- Add a **Playlist Dial**. Load playlists in settings, turn to select a name and press to play. Turning alone leaves playback unchanged. An incomplete refresh preserves the saved list and starting selection. Reloading in another browser keeps the starting playlist if its ID is still available. Preset keys require explicit reselection in the new browser.
-- In Chrome and Edge, a toggle can remove a verified entry from a minimized playlist window without restoring the window or switching tabs.
-- Add **Check now** to the settings of preset Add and Remove keys. A check above three dots indicates a match in a partially loaded list. The toggle only checks membership until the full list confirms one match or no matches.
-- Choose **Open tabs only** or opt in to a temporary tab under **Membership** to check each new song. Switching between **Add only** and **Add and remove** preserves the active check mode. Keys sharing a playlist share one read. The icon reflects the loaded Music page. Automatic display alone leaves the save behavior unchanged.
-- Fix playlist keys staying at **?** when Music adds a prefix to the title in the queue and player bar. The extension verifies the selected video, channel and artist before accepting the longer title.
-- Keep the playlist name visible on icon keys and change the symbol for two seconds. A check marks a save reported by Music, a circled check marks a duplicate, and a question mark marks an unconfirmed request.
-- In development builds, Copy diagnostics checks the Save to playlist target and compares the chooser with the open playlist. It flags partial loading, compares loaded and displayed tracks, and counts repeated video IDs and matches to the current song. It reports page visibility and scan time, and discards incomplete counts when a scan exceeds its limits.
-- Show current and saved tracks directly below the extension name in the popup. Screen readers still distinguish between them.
-- Hover over the speaker or focus it with Tab to adjust volume in the popup. The speaker shows the percentage during adjustment. Like, Dislike and Playlists stay in place.
+### Playlists
+
+- Load playlists from the YouTube Music sidebar. Assign a preset to **Add to Playlist**, **Remove from Playlist** or **Play Playlist**. Add can also open Music’s chooser. Install both development components for Stream Deck playlist controls.
+- **Add only** skips known matches. When membership is unknown it can request one save per press, so duplicates remain possible. The dedicated Remove key checks the current song and entry before removing it without confirmation.
+- Enable **Add and remove** on a preset Add key to toggle membership. A press rechecks the displayed action against one complete list. A single match can be removed without confirmation. Unknown, partial, duplicate or changed results only update the indicator.
+- Use **Check now** for a manual read. Automatic checks can use open tabs or temporary background tabs. A separate opt-in allows a minimized temporary window when only a Chromium Music app is open. Keys with the same destination share reads and reflect fresh popup results.
+- Improve song identification when Music adds a prefix to the title. Show pending edits with a clock and recheck membership without resending the edit. [Indicator guide](docs/troubleshooting.md#playlist-key)
+- Turn the **Playlist Dial** to select a list and press to play. Reload playlists after switching browsers. Preset keys require reselection. The dial keeps its starting list when its ID is still available.
+
+### Extension popup
+
+- Show track details under the extension name. Hover over the speaker or focus it with Tab to reveal the volume slider. The icon shows the percentage during adjustment.
+- Open the scrollable playlist panel to check up to three visible lists, add the current song, confirm removal or start a playlist. The panel follows song changes and works without Stream Deck.
+- Include playlist and chooser checks in development diagnostics. The report omits titles, IDs and menu labels.
 
 ## v1.4.1 — 2026-12-28
 
