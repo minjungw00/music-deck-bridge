@@ -104,7 +104,7 @@ A Deck `playlist` command with `mode: "toggle"` requires `guardedPlaylistToggle:
 
 The receipt is `saved`, `removed`, `exists` or `requested` for the normal edit paths. The page reports delivery of its click separately from the observed outcome. If observation stalls after delivery, the worker returns `requested` without repeating the click. A mismatched `present` or `absent` refreshes the key without an edit. A `duplicate` or `unknown` status also means no edit was attempted. A change during preparation can fail the command.
 
-A key with `temporaryTab: true` can open a missing playlist for a membership check or a toggle press and release the untouched tab afterward. For a Chromium app without a normal browser window, a Deck key can additionally opt into `temporaryWindow: true`. In that case the worker uses a minimized temporary popup for missing lists even with `manageTab: true`.
+A key with `temporaryTab: true` can open a missing playlist for a membership check or a toggle press and release the untouched tab afterward. For a Chromium app without a normal browser window, a Deck key can additionally opt into `temporaryWindow: true`. In that case the worker uses a dedicated minimized temporary window for missing lists even with `manageTab: true`.
 
 In a regular window, `manageTab: true` takes priority during a toggle press. It keeps the tab open, and opening it ends that press without editing. The worker may refresh that tab after a delivered edit or confirmed duplicate until the user activates it, navigation changes its URL or the worker loses ownership. If a complete scan still reports the pre-edit membership, the worker may reload once more without repeating the edit.
 

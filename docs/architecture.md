@@ -83,7 +83,7 @@ The optional per-key temporary tab uses the same reader. A Deck check and a popu
 
 Each panel can reuse up to eight complete playlist indexes for five minutes when the destination is closed. The worker invalidates affected indexes before edits. The edit path never consults these indexes.
 
-For a Chromium app with no regular window, a key can opt into a [temporary window](../chrome-extension/background/playlist-window.js). The worker creates an unfocused popup on a staging page. The window can briefly appear during creation. Consecutive Deck checks for the same player and track can reuse the popup for 350 ms between reads. Each check loads its own playlist after returning to the empty staging page. Edits never use the waiting popup.
+For a Chromium app with no regular window, a key can opt into a [temporary window](../chrome-extension/background/playlist-window.js). Windows uses a dedicated minimized normal window to avoid the popup startup flash. Other platforms request an unfocused minimized popup. The worker excludes its own window from regular tab placement. It checks minimization and focus on an empty staging page before loading a playlist. Consecutive Deck checks for the same player and track can reuse the window for 350 ms between reads. Each check loads its own playlist. Edits never use the waiting window.
 
 The worker rechecks ownership, minimization, focus and authorization before navigating. User focus or restoration releases ownership. The [packager](../scripts/package.py) omits this module and its staging page from Firefox, which uses ordinary tabs.
 

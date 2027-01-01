@@ -127,7 +127,7 @@ test('an opted-in app-only check loads a minimized window and preserves user tak
   }
 });
 
-test('only adjacent opted-in reads of the same song can reuse an untouched staging window', async () => {
+for (const os of ['win', 'linux']) test(`only adjacent opted-in reads can reuse the staging window on ${os}`, async () => {
   for (const action of ['reuse', 'other song', 'toggle', 'disabled', 'restore', 'navigate', 'move', 'cancel', 'failed navigation']) {
     const timers = new Set(), focus = new Set(), bounds = new Set(), windows = new Map();
     const event = set => ({ addListener: fn => set.add(fn), removeListener: fn => set.delete(fn) });
@@ -135,19 +135,23 @@ test('only adjacent opted-in reads of the same song can reuse an untouched stagi
       timers: { setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn) },
       windows: {
         onFocusChanged: event(focus), onBoundsChanged: event(bounds),
-        getAll: async () => [{ type: 'app', id: 7 }], getLastFocused: async () => null,
+        getAll: async () => [{ type: 'app', id: 7 }, ...windows.values()],
+        getLastFocused: async () => [...windows.values()].find(w => w.type === 'normal'),
         get: async id => windows.get(id),
-        async create({ url }) {
+        async create({ url, type, state, focused }) {
+          assert.equal(type, os === 'win' ? 'normal' : 'popup');
+          assert.equal(state, 'minimized');
+          assert.equal(focused, os === 'win' ? undefined : false);
           const id = windows.size + 10;
           const tab = { id, windowId: id, url, status: 'complete', active: true };
           opened.push(tab);
-          windows.set(id, { id, type: 'popup', tabs: [tab], state: 'minimized' });
+          windows.set(id, { id, type, tabs: [tab], state });
           return windows.get(id);
         },
       },
     });
     const staging = 'chrome-extension://fixture/background/playlist-window.html';
-    chrome.runtime = { getURL: path => 'chrome-extension://fixture/' + path };
+    chrome.runtime = { getURL: path => 'chrome-extension://fixture/' + path, getPlatformInfo: async () => ({ os }) };
     chrome.tabs.update = async (id, { url }) => {
       if (action === 'failed navigation' && url.endsWith('PL_two')) throw Error('navigation failed');
       listeners.onUpdated(id, { url, status: 'loading' });
@@ -159,6 +163,9 @@ test('only adjacent opted-in reads of the same song can reuse an untouched stagi
     const reads = [];
     const read = id => tabs.withPopupList(id, execution, ({ tabId }) => reads.push(tabId));
     await read('PL_one');
+    assert.equal(await tabs.appOnly(7), true);
+    await tabs.openMissingList('PL_unrelated', async () => true);
+    assert.equal(opened.length, 1, 'a managed key cannot add a tab to the temporary window');
     assert.equal(opened[0].url, staging);
     assert.equal(timers.size, 1);
     if (action === 'restore') for (const fn of focus) fn(10);

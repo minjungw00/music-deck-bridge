@@ -60,7 +60,8 @@
       // if it has to choose the destination window itself.
       if (chromium) {
         const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
-        if (!win && Number.isInteger(appWindowId)) {
+        if (!win || playlistWindow.owns(win.id)) {
+          if (!Number.isInteger(appWindowId)) return null;
           return await playlistWindow.open(url, appWindowId, allowed, windowGroup).catch(() => null) || null;
         }
         if (win?.type !== 'normal' || win.incognito || !Number.isInteger(win.id) || win.id < 0) return null;
@@ -302,7 +303,7 @@
         const tab = await chrome.tabs.get(tabId);
         if (covered && !tab.active) return false;
         if (Number.isInteger(tab.windowId) && (await chrome.windows.get(tab.windowId)).state === 'minimized') {
-          // The only tab in our minimized popup is active. The window
+          // The only tab in our minimized window is active. The window
           // state and ownership, not document.hidden, establish coverage.
           if (edit?.mode === 'remove' && edit.toggle && managedLists.get(tabId)?.windowId === tab.windowId &&
               loaded(tab) && !tab.pendingUrl) {

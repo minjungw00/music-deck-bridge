@@ -2,16 +2,27 @@
 (function (root) {
   // Only Chromium packages load this module. Firefox uses ordinary playlist tabs.
   function create({ chrome, wait }) {
+    // A minimized normal window on Windows is still private to its key.
+    // Never treat it as a user window for another key or for the popup.
+    const dedicated = new Set();
+    let windowType;
+    async function stagingType() {
+      if (!windowType) {
+        const platform = await chrome.runtime.getPlatformInfo?.().catch(() => null);
+        windowType = platform?.os === 'win' ? 'normal' : 'popup';
+      }
+      return windowType;
+    }
     async function appOnly(windowId) {
       if (!Number.isInteger(windowId)) return false;
       const windows = await chrome.windows.getAll();
-      return !windows.some(w => w.type === 'normal') &&
+      return !windows.some(w => w.type === 'normal' && !dedicated.has(w.id)) &&
         windows.some(w => w.id === windowId && w.type === 'app' && !w.incognito);
     }
 
     async function current({ windowId, id, staging, owned }) {
       const w = await chrome.windows.get(windowId, { populate: true }).catch(() => null);
-      if (w?.type !== 'popup' || w.tabs?.length !== 1 || w.tabs[0].id !== id || !owned()) return;
+      if (!w || w.type !== windowType || w.tabs?.length !== 1 || w.tabs[0].id !== id || !owned()) return;
       const tab = w.tabs[0];
       if (!tab.pinned && !tab.audible && (tab.pendingUrl || tab.url) === staging) return w;
     }
@@ -58,22 +69,26 @@
       }
     }
 
-    // A PWA has no tab strip. A dedicated popup owns just its initial tab.
-    // Chromium can undo the initial minimization while showing the window,
-    // so finish staging on an extension page before loading any playlist.
+    // On Windows the popup show path can briefly display a full-size window.
+    // Let the browser use its native minimized startup for a normal window.
     async function open(url, appWindowId, allowed, group) {
+      const type = await stagingType();
       if (!await appOnly(appWindowId) || !await allowed(true)) return;
       if (group && idle?.group === group) return reuse(idle, url, allowed);
       const staging = chrome.runtime.getURL('background/playlist-window.html');
-      const win = await chrome.windows.create({ type: 'popup', focused: false, state: 'minimized', url: staging });
+      const options = { type, state: 'minimized', url: staging };
+      if (type === 'popup') options.focused = false;
+      const win = await chrome.windows.create(options);
       const id = win.tabs?.[0]?.id;
       if (id == null) return;
+      dedicated.add(win.id);
       const entry = { windowId: win.id, id, staging, owned: () => true };
       let navigated = false, corrected = false;
       async function minimizeStagingWindow() {
         const w = await current(entry);
         if (!w) return false;
         if (w.state === 'minimized') return true;
+        if (type === 'normal') return false;
         // A second restore may be intentional. Leave that window alone.
         if (corrected) return false;
         await chrome.windows.update(win.id, { state: 'minimized' });
@@ -96,7 +111,8 @@
       } finally {
         if (!navigated) {
           const w = await current(entry);
-          if (w && (!corrected || (w.state === 'minimized' && !w.focused))) {
+          dedicated.delete(win.id);
+          if (w && ((type === 'popup' && !corrected) || (w.state === 'minimized' && !w.focused))) {
             await chrome.tabs.remove(id).catch(() => {});
           }
         }
@@ -104,17 +120,19 @@
     }
 
     function watch(windowId, release) {
+      dedicated.add(windowId);
       const releaseIfOwned = id => { if (id === windowId) release(); };
       const resized = win => { if (win.state !== 'minimized') releaseIfOwned(win.id); };
       chrome.windows.onFocusChanged.addListener(releaseIfOwned);
       chrome.windows.onBoundsChanged.addListener(resized);
       return () => {
+        dedicated.delete(windowId);
         chrome.windows.onFocusChanged.removeListener(releaseIfOwned);
         chrome.windows.onBoundsChanged.removeListener(resized);
       };
     }
 
-    return { appOnly, open, park, watch };
+    return { appOnly, open, park, watch, owns: id => dedicated.has(id) };
   }
   root.MusicDeckPlaylistWindow = Object.freeze({ create });
 })(globalThis);
