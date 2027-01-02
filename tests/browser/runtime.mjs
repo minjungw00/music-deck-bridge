@@ -1467,7 +1467,7 @@ async function delayedPlaylist(t, remove = false, firstReadDelay = 0) {
   await ui('document.querySelector(".membership").click()');
   if (remove) await ui('document.querySelector(".confirm").click()');
   await until(() => ui('document.querySelector(".membership").dataset.phase === "pending"'), 'unconfirmed edit');
-  return { page, tabs, open, panel };
+  return { page, tabs, open, panel, worker };
 }
 
 test('a slow popup save check leaves only the remaining wait for a second read', async t => {
@@ -1498,14 +1498,26 @@ test('a closed list can still show the old count on the first read after a popup
 
 for (const remove of [false, true]) {
   test('reopening the toolbar resumes an unconfirmed ' + (remove ? 'removal' : 'save'), async t => {
-    const { page, tabs, open, panel } = await delayedPlaylist(t, remove);
+    const { page, tabs, open, panel, worker } = await delayedPlaylist(t, remove);
     await panel.close();
+    // Observe both requests on one clock, even across popup lifetimes.
+    await worker.evaluate(() => {
+      globalThis.rechecks = [];
+      chrome.runtime.onConnect.addListener(port => {
+        if (port.name !== 'popup-membership') return;
+        port.onMessage.addListener(({ id, attempt }) => {
+          if (id === 'PL_first' && attempt) rechecks.push({ attempt, start: performance.now() });
+        });
+      });
+    });
     let popup = await open();
     try {
       await until(() => tabs.length === 3 && tabs.every(tab => tab.isClosed()), 'first stale read');
       await until(() => popup.ui('document.querySelector(".membership")?.dataset.phase === "pending"'), 'still pending');
       assert.equal(await popup.ui('document.querySelector(".membership").dataset.state'), 'unknown');
-      const firstRead = performance.now();
+      // A save counts the wait to open a closed list and the read itself
+      // toward five seconds. A removal waits five seconds after the read.
+      const firstReadDone = await worker.evaluate(() => performance.now());
       if (remove) {
         await popup.close();
         popup = await open();
@@ -1514,7 +1526,10 @@ for (const remove of [false, true]) {
       await page.evaluate(() => localStorage.setItem('fixtureChanged', '1'));
       const after = remove ? 'absent' : 'present';
       await until(() => popup.ui('document.querySelector(".membership")?.dataset.state === "' + after + '"'), 'late change');
-      assert.ok(performance.now() - firstRead >= 4500, 'second wait did not restart at two seconds');
+      const requests = await worker.evaluate(() => rechecks);
+      assert.deepEqual(requests.map(r => r.attempt), [1, 2]);
+      const elapsed = requests[1].start - (remove ? firstReadDone : requests[0].start);
+      assert.ok(elapsed >= 4500, `second check started too early after ${Math.round(elapsed)} ms`);
       assert.equal(tabs.length, 4);
       assert.ok(tabs.every(tab => tab.isClosed()));
       assert.deepEqual(await page.evaluate(() => presses), remove ? [] : ['PL_first']);
