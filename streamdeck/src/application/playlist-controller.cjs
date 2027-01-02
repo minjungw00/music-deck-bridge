@@ -72,11 +72,15 @@ function createPlaylistController({ displayed, current, monitor, onChange }) {
     // A native showAlert would cover the key's own failure glyph.
     item.playlistFeedback = ok ? status : 'failed';
     onChange();
+    // Feedback blocks the monitor for this key. Hand an unconfirmed edit
+    // back to its pending indicator in time for the first scheduled read.
+    const feedbackMs = ok && status === 'requested' && target && playlistLookup(item)
+      ? playlistPolicy.rechecks.first(playlistPolicy.beforeEdit(playlist)).delay : 2000;
     item.playlistTimer = setTimeout(() => {
       if (displayed.get(context) !== item || item.playlistBusy) return;
       clearFeedback(item);
       onChange();
-    }, 2000);
+    }, feedbackMs);
     item.playlistTimer.unref?.();
   }
 

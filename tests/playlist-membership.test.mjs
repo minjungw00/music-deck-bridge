@@ -655,6 +655,27 @@ test('a missing edit receipt schedules two reads and backs off until fresh evide
   assert.equal(h.paint().a, 'key');
 });
 
+test('a single toggle checks an unconfirmed save when due without waiting for the full feedback timer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  h.send('key', 'willAppear', { settings: { playlistToggle: true, playlistBackgroundCheck: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_one', name: 'One' } } });
+  h.paint();
+  await h.calls[0].finish('absent');
+  h.paint();
+  h.send('key', 'keyDown');
+  assert.equal(h.calls[1].expected, 'absent');
+  await h.calls[1].finish('requested');
+  const tick = ms => { h.advance(ms); t.mock.timers.tick(ms); return h.paint().key; };
+  assert.equal(tick(499), 'pending');
+  assert.equal(h.calls.length, 2);
+  assert.equal(tick(1), 'pending');
+  assert.deepEqual(h.calls.map(c => c.mode), ['membership', 'toggle', 'membership']);
+  assert.equal(h.calls[2].temporaryTab, true);
+  await h.calls[2].finish('present');
+  assert.equal(h.paint().key, 'removable');
+});
+
 test('a slow save check counts toward the retry wait and never retries the edit', async () => {
   for (const [elapsed, remaining] of [[3000, 2000], [6200, 500]]) {
     const h = harness();
