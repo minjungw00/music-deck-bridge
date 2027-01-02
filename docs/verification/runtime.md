@@ -6,7 +6,7 @@ Evidence through January 2, 2027 (Asia/Seoul). [Release verification](releases.m
 
 | Question | Result and scope |
 | --- | --- |
-| Which build was installed? | [Windows checks on `728cdb5`](#january-2-final-signed-in-integration) matched all 316 packaged files. Stream Deck restarted with the updated plugin. Chrome and Edge reloaded the extension. Firefox used a temporary development load for the final run. |
+| Which build was installed? | The [Windows plugin update to `bf8d70a`](#january-2-windows-plugin-update) matched all 163 plugin files. Extensions stayed unchanged. The [earlier integration run on `728cdb5`](#january-2-final-signed-in-integration) verified all 316 packaged files and used a temporary Firefox load. |
 | Can an app work without a regular browser window? | With two opted-in keys, [Chrome and Edge](#january-2-signed-in-integration) each opened one temporary window on target selection. Add and removal also worked. A brief flash is possible. |
 | Does the key follow song changes? | In two signed-in Edge sessions, 22 of 2,606 samples showed Checking and all 22 resolved by the next sample. The songs in these sessions were absent from the test list. [Timing and resource measurements](#january-1-standalone-playlist-edits-and-extended-playback) |
 | What happens on duplicate or interrupted input? | [Signed-in Windows tests](#windows-playlist-and-control-checks) cover repeated edits and rapid Next. [Earlier saves](#december-28-playlist-saving) include a duplicate. Live trials did not establish the exact timing of delayed chooser cleanup. |
@@ -395,6 +395,18 @@ The final toolbar runs showed a pending request at 1.47 and 1.45 s and offered r
 **Retry timing follow-up.** The [reopened toolbar test](../../tests/browser/runtime.mjs#L1500) now observes both requests in the worker. It keeps the 4.5 s minimum, measured from the first request for saves and from the first completed read for removals. It also checks the attempt sequence, one edit, final membership and tab cleanup. The staged extension passed at 5.20 s for save and 5.19 s for removal. Changing only the five-second interval to two seconds in a temporary copy triggered both timing assertions at 2.28 s and 2.17 s respectively. All 83 Chromium runtime cases and 72 related unit tests passed with the original product files.
 
 **Restoration.** All 316 installed files and 316 backup files matched their respective builds. The temporary Firefox session ended. The test windows, shortcut, profile and archive were removed. Chrome had six tabs with the sixth selected, and its player was paused at 1:41 and 12%. Individual tab contents and unsaved input were not compared. The Chrome target, Stream Deck + default profile, minimized windows and foreground editor were restored.
+
+### January 2 Windows plugin update
+
+**1.5.0-dev, `bf8d70a`.** After the dependency updates, only the plugin bundle and third-party notices differed from `728cdb5` in the plugin package. Stream Deck restarted and retained pairing. All 163 installed files and all 163 backup files matched the respective builds. Browser extensions stayed unchanged.
+
+**Chrome.** Virtual Stream Deck displayed the artwork. A key save changed the key to Remove after 2.73 s. A separate toolbar save changed the popup after 4.68 s and the key after 4.80 s. Firefox independently showed exactly one added track each time and the original list after each key removal.
+
+**Volume.** Two mouse trials on Virtual Stream Deck each moved Chrome from 12% to 16% and back. All 16 commands completed with clicks about 77–117 ms apart. Only one of four UI Automation invocations 85 ms apart reached the bridge in a separate trial. Four increases and four decreases at 300 ms intervals passed. Physical keys and dials were outside this run.
+
+**Edge.** The first Play returned `command-superseded`. A foreground retry also left the player paused during observation. After direct site playback, virtual pause, resume and pause worked. Play and pause also worked with the editor in front. The key icon followed playback. The first-play cause remains unconfirmed.
+
+**Restoration.** The test profile, archive, shortcut and test windows were removed. The Chrome target, default Stream Deck + profile and foreground editor were restored. Chrome retained six tabs with the sixth selected and stayed paused at 1:41 and 12%.
 
 ### January 1 mixed-version upgrade
 

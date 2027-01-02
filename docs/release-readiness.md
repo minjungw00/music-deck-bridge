@@ -16,6 +16,7 @@ The January 2, 2027 check covered public version labels and GitHub asset names. 
 
 | Build | Verified scope |
 | --- | --- |
+| [`bf8d70a`](verification/runtime.md#january-2-windows-plugin-update) | Windows plugin update verified. Chrome playlist edits and key feedback passed. All 16 volume clicks reached the bridge. Edge playback worked after direct site playback. The first Play remains unresolved. |
 | [`728cdb5`](verification/runtime.md#january-2-final-signed-in-integration) | Signed-in edits passed in Chrome, Edge and temporary Firefox, including app-only Chrome and Edge, covered Firefox and reopening the Edge popup mid-save. [Covered Edge timing](verification/runtime.md#january-2-closed-playlist-verification) and installed files were verified. All 83 Chromium runtime cases passed after correcting the retry timing test. |
 | [`cd3388a`](verification/runtime.md#january-2-covered-save-feedback) | Repeating the covered Edge sequence reduced observed key feedback to 4.59–5.26 s. Firefox independently confirmed each addition and removal. |
 | [`37ebf76`](verification/runtime.md#january-2-covered-edge-saves) | With the signed-in Edge Music app fully covered, two toolbar saves and one Virtual Stream Deck save passed. Firefox verified each addition and removal. Key feedback took 11.73–13.53 s. |
