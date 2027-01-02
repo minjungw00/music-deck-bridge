@@ -6,7 +6,7 @@ Evidence through January 2, 2027 (Asia/Seoul). [Release verification](releases.m
 
 | Question | Result and scope |
 | --- | --- |
-| Which build was installed? | [Windows checks on `cd3388a`](#january-2-covered-save-feedback) matched all 316 packaged files. Chrome and Edge reloaded the extension. Firefox files were updated on disk. The plugin was unchanged. |
+| Which build was installed? | [Windows checks on `728cdb5`](#january-2-closed-playlist-verification) matched all 316 packaged files. Stream Deck restarted with the updated plugin. Chrome and Edge reloaded the extension. Firefox files were updated on disk. |
 | Can an app work without a regular browser window? | With two opted-in keys, [Chrome and Edge](#january-2-signed-in-integration) each opened one temporary window on target selection. Add and removal also worked. A brief flash is possible. |
 | Does the key follow song changes? | In two signed-in Edge sessions, 22 of 2,606 samples showed Checking and all 22 resolved by the next sample. The songs in these sessions were absent from the test list. [Timing and resource measurements](#january-1-standalone-playlist-edits-and-extended-playback) |
 | What happens on duplicate or interrupted input? | [Signed-in Windows tests](#windows-playlist-and-control-checks) cover repeated edits and rapid Next. [Earlier saves](#december-28-playlist-saving) include a duplicate. Live trials did not establish the exact timing of delayed chooser cleanup. |
@@ -355,6 +355,22 @@ The popup first reported an unconfirmed request after 1.32 and 1.56 seconds. Two
 **Local checks.** Two new Chromium tests failed before the change and passed afterward. With a missing chooser and a matching row, the covered toggle reported present in 1.48 seconds including the test settling delay. A notification alone started verification without confirming membership or allowing another Add. Eight Chromium integration cases, four Chromium page cases, 40 Firefox page cases against the staged bundle, 852 Node tests, 16 Python tests and package checks passed.
 
 **Restoration.** All 316 installed files and 316 backup files matched their builds. Chrome and Edge reloaded. The Firefox development files changed on disk only. Chrome reconnected with the original six tabs, selection and paused player at 1:41 and 12%. The temporary shortcut, profile, archive and trial copies were removed. The Chrome target, Stream Deck + default profile, minimized windows and foreground editor were restored.
+
+### January 2 closed playlist verification
+
+**Signed-in Edge, 1.5.0-dev.** The regular browser window fully covered the paused Music app. UI Automation repeated the [previous sequence](#january-2-covered-save-feedback) with test2 closed in Edge. Times are seconds from Add to the removal icon in the Stream Deck editor.
+
+| Input | `cd3388a` | Intermediate `7e9b78d` | Installed `728cdb5` |
+| --- | ---: | ---: | ---: |
+| Toolbar | 5.26 | 4.78 | 4.46 |
+| Virtual Stream Deck | 4.59 | 10.68 | 4.28 |
+| Toolbar | 5.23 | 5.76 | 4.46 |
+
+The final toolbar runs showed a pending request at 1.47 and 1.45 s and offered removal at 4.49 s both times. In all three final cycles Firefox independently showed the original entry and one new matching song. A single key removal restored the original entry and Add icon. No Save menu remained. Three samples per build describe this sequence only. They do not measure server write time.
+
+**Investigation.** In a separate instrumented run on `cd3388a`, the edit returned at 1.32 s. The first temporary document loaded at 2.85 s. The Deck check queued at 3.02 s. The first reader detected a lagging total and yielded at 4.24 s. A new document confirmed the row at 5.35 s. Starting a lone key check at 500 ms instead of waiting for the two-second feedback timer coincided with the 10.68 s result above. That run had no internal tracing. A Chromium fixture reproduced a missed first check when the document retained the pre-save total. Waiting until two seconds after an unconfirmed save to open a closed list resolved the fixture on the first read. An already open destination remains eligible at 500 ms.
+
+**Checks and restoration.** 856 Node tests, 15 selected Chromium integration tests, 16 Python tests and package checks passed. All 316 installed files and both 316-file backups matched their builds. Stream Deck reconnected after restart. Chrome and Edge reloaded. Firefox served only as an independent viewer. Chrome retained six tabs, its selection and the paused player at 1:41 and 12%. The Chrome target, Stream Deck + default profile, minimized windows and foreground editor were restored. Temporary diagnostics, shortcut, profile and archive were removed.
 
 ### January 1 mixed-version upgrade
 
