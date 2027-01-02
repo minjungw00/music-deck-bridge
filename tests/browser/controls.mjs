@@ -341,20 +341,44 @@ test('paired controls survive partial player state and ignore inactive duplicate
     await control('like');
     // The rating is unavailable while the rest of the player works. Its
     // deadline must not delay transport, or move a click across a reload.
-    await music.evaluate(() => {
-      playerBar.removeAttribute('aria-disabled');
-      document.querySelector('ytmusic-like-button-renderer').setAttribute('aria-disabled', 'true');
-    });
-    await worker.evaluate(async () => {
+    await music.evaluate(() => playerBar.removeAttribute('aria-disabled'));
+    const startDisabledRating = async () => worker.evaluate(async () => {
       const { player } = await management.check();
+      const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+      const attempted = new Promise(resolve => {
+        chrome.tabs.sendMessage = async (...args) => {
+          if (args[1].type !== 'bridge-command' || args[1].command.type !== 'like') return send(...args);
+          // Disable only after the bridge has accepted the displayed rating.
+          // A known disabled rating is rejected before delivery.
+          await chrome.scripting.executeScript({ target: { tabId: args[0] }, func: () => {
+            document.querySelector('ytmusic-like-button-renderer').setAttribute('aria-disabled', 'true');
+          } });
+          const result = await send(...args);
+          if (result?.retry) resolve(result.diagnostic?.button);
+          return result;
+        };
+      });
       globalThis.ratingDone = false;
       globalThis.ratingTest = management.control({ command: 'like', playerId: player.id, trackKey: player.key,
         playerTrackId: player.playerTrackId })
         .finally(() => { globalThis.ratingDone = true; });
+      try { return await Promise.race([attempted, ratingTest]); }
+      finally { chrome.tabs.sendMessage = send; }
     });
-    await music.waitForTimeout(200);
+    // Next can invalidate the rating before its own acknowledgement arrives.
+    // Check cancellation on the song change separately from a document reload.
+    await waitForPlayer(player => player?.rating === 'INDIFFERENT');
+    assert.equal(await startDisabledRating(), 'disabled');
     await control('next');
     assert.equal(await music.evaluate(() => index), 3);
+    assert.equal((await worker.evaluate(() => ratingTest)).reason, 'player-changed');
+    assert.equal(await music.evaluate(() =>
+      document.querySelector('ytmusic-like-button-renderer').getAttribute('like-status')), 'INDIFFERENT');
+    await music.evaluate(() => document.querySelector('ytmusic-like-button-renderer').removeAttribute('aria-disabled'));
+    await waitForPlayer(player => player?.playerTrackId === 'ddddddddddd' && player.rating === 'INDIFFERENT');
+    assert.equal(await startDisabledRating(), 'disabled');
+    await control('toggle');
+    assert.equal(await music.evaluate(() => playing), false);
     assert.equal(await worker.evaluate(() => ratingDone), false);
     await music.reload();
     const rating = await worker.evaluate(() => ratingTest);
