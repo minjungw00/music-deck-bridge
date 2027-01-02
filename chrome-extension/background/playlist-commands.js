@@ -56,10 +56,10 @@
 
     // Only completed reads consume an attempt. Closing the popup must not
     // restart the wait, extend the guard or authorize another click.
-    function onRecheck(message, status) {
+    function onRecheck(message, status, elapsed) {
       const edit = pending.get(membershipKey(message));
       if (!edit || edit.before !== message.before || edit.attempt !== message.attempt) return;
-      const next = rechecks.next(edit.attempt, status);
+      const next = rechecks.next(edit.attempt, status, edit.before, elapsed);
       // A conclusive or final read allows an immediate check on reopen,
       // without starting another retry sequence.
       edit.attempt = next?.attempt ?? rechecks.lastAttempt;

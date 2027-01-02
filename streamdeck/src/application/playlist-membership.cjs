@@ -10,7 +10,7 @@ function allowsMore(lookup, previous) {
     (lookup?.temporaryWindow && !previous?.temporaryWindow);
 }
 
-function finishRead(record, result, time) {
+function finishRead(record, result, time, elapsed) {
   if (playlistPolicy.observedMembership(result)) {
     record.status = result;
     record.failures = 0;
@@ -19,7 +19,7 @@ function finishRead(record, result, time) {
   }
   // Only the reads are retried. A missing receipt never authorizes a write.
   if (record.status === 'pending') {
-    const next = playlistPolicy.rechecks.next(record.attempt, result);
+    const next = playlistPolicy.rechecks.next(record.attempt, result, record.before, elapsed);
     if (next) {
       record.attempt = next.attempt;
       record.nextReadAt = time + next.delay;
@@ -149,6 +149,7 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     if (record?.pending) return record.pending;
     if (commands.playlistBusy) return { status: 'unknown', issue: 'busy' };
     let status, issue;
+    const started = now();
     const pending = commands.request('playlist', 0, {
       playlist: { mode: 'membership', id, browser, ...lookup },
       onPlaylist: result => {
@@ -163,7 +164,8 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
         // The popup may have closed its lookup tab. A failed or inconclusive
         // read schedules another check, but supplies no new display evidence.
         record.lastLookup = lookup;
-        finishRead(record, result, now());
+        const finished = now();
+        finishRead(record, result, finished, finished - started);
         onChange();
       }
       return { status: result, ...(ok && issue && { issue }) };

@@ -134,8 +134,13 @@
   const rechecks = Object.freeze({
     first: before => before === 'absent' ? firstSaveRead : schedule[0],
     lastAttempt: schedule.length,
-    next(completed, status) {
-      if (completed && status === 'unknown') return schedule[completed];
+    next(completed, status, before, elapsed = 0) {
+      if (!completed || status !== 'unknown') return;
+      const next = schedule[completed];
+      if (!next || before !== 'absent') return next;
+      // A slow list load can consume the entire interval. Leave a short
+      // pause for Music to settle before the final independent read.
+      return { ...next, delay: Math.max(500, next.delay - Math.max(0, elapsed)) };
     },
   });
   const playlistPolicy = Object.freeze({

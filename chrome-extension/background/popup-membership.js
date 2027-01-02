@@ -156,11 +156,12 @@
         // for the cancelled read to release its tab, never for a full scan.
         // Never reuse or cache the pre-edit rows between verification attempts.
         const retry = playlistPolicy.definiteMembership(message.before);
+        const started = now();
         void enqueue(retry ? null : cache, message, current).then(result => {
           // A preempted read has no result. Leave its row eligible for resume.
           if (!current()) return;
           const status = playlistPolicy.readStatus(result?.status, retry ? message.before : undefined);
-          if (retry) onRecheck?.(message, status);
+          if (retry) onRecheck?.(message, status, now() - started);
           if (!result?.cached && status !== 'unknown') publishMembership?.({ playerId, trackEpoch, videoId, id, status });
           try { port.postMessage({ seq, status }); } catch { /* closed */ }
         });

@@ -1391,7 +1391,7 @@ test('a Deck Add warning preserves partial and duplicate popup matches', async t
   } finally { await close(); }
 });
 
-async function delayedPlaylist(t, remove = false) {
+async function delayedPlaylist(t, remove = false, firstReadDelay = 0) {
   const { page, list, browser, worker, origin } = await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave: false });
   await list.close();
   await page.bringToFront();
@@ -1428,11 +1428,35 @@ async function delayedPlaylist(t, remove = false) {
   const { ui } = panel;
   const before = remove ? 'present' : 'absent';
   await until(() => ui('document.querySelector(".membership")?.dataset.state === "' + before + '"'), 'initial membership');
+  if (firstReadDelay) await worker.evaluate(delay => {
+    const execute = chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.scripting.executeScript = async request => {
+      if (request.args?.[0]?.type === 'popup-membership') {
+        chrome.scripting.executeScript = execute;
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+      return execute(request);
+    };
+  }, firstReadDelay);
   await ui('document.querySelector(".membership").click()');
   if (remove) await ui('document.querySelector(".confirm").click()');
   await until(() => ui('document.querySelector(".membership").dataset.phase === "pending"'), 'unconfirmed edit');
   return { page, tabs, open, panel };
 }
+
+test('a slow popup save check leaves only the remaining wait for a second read', async t => {
+  const { page, tabs, panel: { ui, close } } = await delayedPlaylist(t, false, 3000);
+  try {
+    await until(() => tabs.length === 3 && tabs.every(tab => tab.isClosed()), 'slow first read');
+    const finished = performance.now();
+    await page.evaluate(() => localStorage.setItem('fixtureChanged', '1'));
+    await until(() => tabs.length === 4, 'start of final read');
+    assert.ok(performance.now() - finished < 4000, 'did not add another five seconds');
+    await until(() => ui('document.querySelector(".membership").dataset.state === "present"'), 'final read');
+    assert.equal(tabs.length, 4);
+    assert.deepEqual(await page.evaluate(() => presses), ['PL_first']);
+  } finally { await close(); }
+});
 
 test('a closed list can still show the old count on the first read after a popup save', async t => {
   const { page, tabs, panel: { ui, close } } = await delayedPlaylist(t);

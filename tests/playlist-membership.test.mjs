@@ -632,6 +632,30 @@ test('a missing edit receipt schedules two reads and backs off until fresh evide
   assert.equal(h.paint().a, 'key');
 });
 
+test('a slow save check counts toward the retry wait and never retries the edit', async () => {
+  for (const [elapsed, remaining] of [[3000, 2000], [6200, 500]]) {
+    const h = harness();
+    h.show('auto', 'PL_one');
+    h.paint();
+    await h.calls[0].finish('absent');
+    h.controller.observeMembership({ clientId: '1', pageId: 'doc', trackEpoch: 'first',
+      videoId: 'aaaaaaaaaaa', id: 'PL_one', status: 'edit-uncertain', before: 'absent' });
+    h.advance(500);
+    h.paint();
+    h.advance(elapsed);
+    await h.calls[1].finish('unknown');
+    h.advance(remaining - 1);
+    assert.equal(h.paint().auto, 'pending');
+    assert.equal(h.calls.length, 2);
+    h.advance(1);
+    h.paint();
+    assert.equal(h.calls.length, 3);
+    await h.calls[2].finish('present');
+    assert.equal(h.paint().auto, 'saved');
+    assert.ok(h.calls.every(call => call.mode === 'membership'));
+  }
+});
+
 test('pre-edit reads and pushes do not resolve an unconfirmed save or removal', async () => {
   for (const [before, after, icon] of [['present', 'absent', 'key'], ['absent', 'present', 'saved']]) {
     const h = harness();

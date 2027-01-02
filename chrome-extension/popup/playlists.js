@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { restorableTrackId } = root.MusicDeckTrackIdentity;
-  const { playlistPolicy } = root.MusicDeckCommandPolicy;
+  const { playlistPolicy, ticks } = root.MusicDeckCommandPolicy;
 
   function sameSong(target, update) {
     return target && update && String(update.playerId) === String(target.id) &&
@@ -69,9 +69,9 @@
           return;
         }
         if (!checking || checking.seq !== seq) return;
-        const { row } = checking;
+        const { row, started } = checking;
         checking = undefined;
-        receive(row, status);
+        receive(row, status, ticks() - started);
         checkVisible();
       });
       return channel;
@@ -89,7 +89,7 @@
       if (!port) return unavailable(row);
       try {
         phase(row, 'checking');
-        checking = { row, seq: ++sequence };
+        checking = { row, seq: ++sequence, started: ticks() };
         port.postMessage({ seq: sequence, id: row.id, videoId: restorableTrackId(target),
           playerId: target.id, trackEpoch: target.trackEpoch,
           ...(row.before && { before: row.before, attempt: row.retry }) });
@@ -267,9 +267,9 @@
         checks.schedule();
       }, delay);
     }
-    function receive(row, status) {
+    function receive(row, status, elapsed) {
       if (row.retry) status = playlistPolicy.readStatus(status, row.before);
-      const next = playlistPolicy.rechecks.next(row.retry, status);
+      const next = playlistPolicy.rechecks.next(row.retry, status, row.before, elapsed);
       if (next) return recheck(row, row.before, next);
       if (row.retry && resultId === row.id && status !== 'unknown') notify();
       row.checked = true;
