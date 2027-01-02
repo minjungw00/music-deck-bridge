@@ -38,19 +38,32 @@ function clearFeedback(item) {
   delete item.playlistFeedback;
 }
 
-// A result belongs to an uninterrupted song in one document and pairing.
-function membershipContext({ session, players }, preset) {
-  if (!preset || !session?.paired) return { issue: 'unpaired' };
-  const access = session.access;
-  if (preset.browser !== access.browser) return { issue: 'browser' };
-  if (access.blocked || !session.extensionOnline()) return { issue: 'connection' };
+function selectedSong(players) {
   const [tab, state] = players.selected() || [];
   if (!state) return { issue: 'player' };
   if (players.playlistConflict?.(tab, state)) return { issue: 'conflict' };
   const video = restorableTrackId(state);
   if (!state.pageId || !state.trackEpoch || !video || !state.title) return { issue: 'track' };
-  return { target: JSON.stringify([access.generation, access.contactEpoch, preset.browser, preset.id,
-    tab, state.pageId, state.trackEpoch, video]) };
+  return { tab, pageId: state.pageId, trackEpoch: state.trackEpoch, video };
+}
+
+// Resolve lazily so a display without matching keys never selects a player.
+// Share only within a synchronous paint. Presses and receipts resolve afresh.
+function createMembershipResolver({ session, players }) {
+  let access, song;
+  return preset => {
+    if (!preset || !session?.paired) return { issue: 'unpaired' };
+    access ??= session.access;
+    if (preset.browser !== access.browser) return { issue: 'browser' };
+    song ??= access.blocked || !session.extensionOnline() ? { issue: 'connection' } : selectedSong(players);
+    if (song.issue) return song;
+    return { target: JSON.stringify([access.generation, access.contactEpoch, preset.browser, preset.id,
+      song.tab, song.pageId, song.trackEpoch, song.video]) };
+  };
+}
+
+function membershipContext(runtime, preset) {
+  return createMembershipResolver(runtime)(preset);
 }
 
 function membershipTarget(runtime, preset) {
@@ -174,20 +187,13 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
     return pending;
   }
 
-  function updateKey(item, runtime, active, lookup) {
-    if (!lookup) {
-      delete item.playlistStatus;
-      delete item.playlistStatusTarget;
-      return;
-    }
-    const preset = item.settings.playlistDestination;
-    const target = membershipTarget(runtime, preset);
+  function updateKey(item, target, commands, active) {
     if (item.playlistFeedback && item.playlistFeedbackTarget !== target) {
       clearFeedback(item);
     }
     item.playlistStatus = 'unknown';
     item.playlistStatusTarget = target;
-    if (!target || !runtime.commands.playlistMembershipAvailable) return;
+    if (!target || !commands.playlistMembershipAvailable) return;
     active.add(target);
     if (item.playlistBusy) return;
     if (item.playlistFeedback) {
@@ -198,25 +204,28 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       return;
     }
     let record = records.get(target);
-    if (!record || record.commands !== runtime.commands) {
-      record = { id: preset.id, browser: preset.browser, commands: runtime.commands, nextReadAt: 0 };
+    if (!record || record.commands !== commands) {
+      const { id, browser } = item.settings.playlistDestination;
+      record = { id, browser, commands, nextReadAt: 0 };
       records.set(target, record);
     }
     item.playlistStatus = record.status || 'waiting';
     return record;
   }
 
-  // Use the regular display refresh. Only visible presets participate, and
-  // each completed read schedules a paint for the next waiting destination.
-  function refresh() {
-    const runtime = current();
+  function visibleDestinations(runtime) {
+    const resolve = createMembershipResolver(runtime);
     const active = new Set(), visible = new Map();
-    let next;
     for (const item of displayed.values()) {
       const lookup = playlistLookup(item);
-      const record = updateKey(item, runtime, active, lookup);
+      if (!lookup) {
+        delete item.playlistStatus;
+        delete item.playlistStatusTarget;
+        continue;
+      }
+      const { target } = resolve(item.settings.playlistDestination);
+      const record = updateKey(item, target, runtime.commands, active);
       if (!record) continue;
-      const target = item.playlistStatusTarget;
       if (!visible.has(target)) visible.set(target, { target, record, keys: [] });
       const entry = visible.get(target);
       entry.keys.push(item);
@@ -226,6 +235,14 @@ function createPlaylistMonitor({ displayed, current, onChange, now }) {
       }
     }
     for (const key of records.keys()) if (!active.has(key)) records.delete(key);
+    return visible;
+  }
+
+  // Each completed read schedules a paint for the next waiting destination.
+  function refresh() {
+    const runtime = current();
+    const visible = visibleDestinations(runtime);
+    let next;
     for (const entry of visible.values()) {
       const { record } = entry;
       // A newly enabled key can resolve a previous open-tab miss immediately.

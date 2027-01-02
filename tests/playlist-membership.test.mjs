@@ -23,7 +23,8 @@ function harness() {
       } }));
     },
   };
-  const controller = createDeckController({ displayed, commands, session, players: { selected }, ports: {},
+  const players = { selected };
+  const controller = createDeckController({ displayed, commands, session, players, ports: {},
     now: () => time, onChange() {}, output: { send(event) { reply = event.payload; } } });
   const renderer = createRenderer({ displayed, actionName, selectedEntry: selected,
     output: { setTitle() {}, setImage: (key, image) => { images[key] = image.split('/').at(-1).split('@')[0]; } } });
@@ -37,7 +38,7 @@ function harness() {
     renderer.paint();
     return { ...images };
   }
-  return { show, send, paint, calls, commands, session, state, controller, advance(ms) { time += ms; }, reply: () => reply };
+  return { show, send, paint, calls, commands, session, state, players, controller, advance(ms) { time += ms; }, reply: () => reply };
 }
 
 test('fresh observations repaint matching keys, supersede late reads and never act on partial evidence', async () => {
@@ -109,6 +110,28 @@ test('only the last disappearing key retires a shared observation before the nex
   assert.equal(h.calls.length, 2);
   await h.calls[1].finish('absent');
   assert.equal(h.paint().a, 'key');
+});
+
+test('visible presets share one player selection per refresh and never reuse it across songs', async () => {
+  const h = harness();
+  const selected = h.players.selected;
+  let selections = 0;
+  h.players.selected = () => { selections++; return selected(); };
+  h.show('a', 'PL_one', false);
+  h.controller.refreshPlaylists();
+  assert.equal(selections, 0);
+  h.show('a', 'PL_one');
+  h.show('b', 'PL_one');
+  h.show('c', 'PL_two');
+  h.controller.refreshPlaylists();
+  assert.equal(selections, 1);
+  await h.calls[0].finish('present');
+  h.state.trackEpoch = 'second';
+  h.state.playerTrackId = 'bbbbbbbbbbb';
+  assert.deepEqual(h.paint(), { a: 'checking', b: 'checking', c: 'working' });
+  assert.equal(selections, 2);
+  assert.equal(h.calls[1].id, 'PL_one');
+  await h.calls[1].finish('absent');
 });
 
 test('only opted-in visible Add presets read, serially and once per destination per interval', async () => {
