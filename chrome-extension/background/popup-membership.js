@@ -4,39 +4,80 @@
   const { normalizeTrackId } = root.MusicDeckTrackIdentity;
   const lifetime = 5 * 60 * 1000;
   const maxLists = 8;
-  const partialGrace = 1000;
+  const pollingMs = 250;
+  const renderGraceMs = 1000;
   const lookupMs = playlistPolicy.timing({ mode: 'membership', temporaryTab: true }).dispatchMs;
 
   // Each panel owns its indexes. Track lists never go to the popup.
   // Open tabs always take precedence over a snapshot of a closed list.
+  function createPanelCache(now) {
+    const lists = new Map();
+    function lookup(id, videoId) {
+      const item = lists.get(id);
+      if (!item || now() >= item.expires) return;
+      const count = item.counts.get(videoId) || 0;
+      return { cached: true, status: !count ? 'absent' : count === 1 ? 'present' : 'duplicate' };
+    }
+    function forget(id) {
+      clearTimeout(lists.get(id)?.timer);
+      lists.delete(id);
+    }
+    function clear() {
+      for (const id of lists.keys()) forget(id);
+    }
+    function remember(id, tracks) {
+      if (!Array.isArray(tracks) || tracks.length > 5000 || !tracks.every(normalizeTrackId)) return;
+      const counts = new Map();
+      for (const key of tracks) counts.set(key, (counts.get(key) || 0) + 1);
+      if (lists.size >= maxLists) forget(lists.keys().next().value);
+      const timer = setTimeout(() => lists.delete(id), lifetime);
+      lists.set(id, { counts, timer, expires: now() + lifetime });
+    }
+    return { lookup, remember, forget, clear };
+  }
+
+  // A schedule belongs to one document. It decides when to inspect again,
+  // never whether an observation is safe to display or use for an edit.
+  function createScanSchedule(clock, end) {
+    let progress, shape, nextScan = 0, headerUntil;
+    function skipShape() {
+      // Re-read identical rows at least once per grace period and on
+      // the final attempt, even for a large playlist.
+      if (clock() < Math.min(nextScan, progress?.until ?? end, end - pollingMs)) return shape;
+    }
+    function after(result, waiting) {
+      if (result?.unchanged) return 'wait';
+      shape = result?.shape;
+      nextScan = clock() + renderGraceMs;
+      // Rows ahead of the total: yield only to a matching queued reader
+      // with enough time left to open a fresh document.
+      if (waiting && result?.staleSaveCount) {
+        headerUntil ??= nextScan;
+        if (clock() >= headerUntil && waiting()) return 'yield';
+      } else headerUntil = undefined;
+
+      // Total ahead of the rows: allow another batch to render. Only
+      // actual progress renews the grace period within this deadline.
+      if (result?.partial && result.status !== 'duplicate') {
+        const time = clock();
+        if (!progress || result.trackRows > progress.rows || result.modelTracks > progress.model) {
+          progress = { rows: result.trackRows, model: result.modelTracks, until: time + renderGraceMs };
+        }
+        if (time < progress.until && time + pollingMs < end) return 'wait';
+      }
+      return result && (result.partial || result.status !== 'unknown') ? 'finish' : 'wait';
+    }
+    return { skipShape, after };
+  }
+
   function create({ chrome, tabs, busy, wait, publishMembership, onRecheck, now = () => performance.now() }) {
     const panels = new Map();
     let pending = Promise.resolve(), generation = 0;
 
-    function forget(cache, id) {
-      clearTimeout(cache.get(id)?.timer);
-      cache.delete(id);
-    }
-    function clear(cache) {
-      for (const id of cache.keys()) forget(cache, id);
-    }
-    function remember(cache, id, tracks) {
-      if (!Array.isArray(tracks) || tracks.length > 5000 || !tracks.every(normalizeTrackId)) return;
-      const counts = new Map();
-      for (const key of tracks) counts.set(key, (counts.get(key) || 0) + 1);
-      if (cache.size >= maxLists) forget(cache, cache.keys().next().value);
-      const timer = setTimeout(() => cache.delete(id), lifetime);
-      cache.set(id, { counts, timer, expires: now() + lifetime });
-    }
-
-    async function read(cache, id, videoId, current, command, job) {
+    async function read(job) {
+      const { id, videoId, cache, current, command } = job;
       if (!current()) return;
-      const cached = () => {
-        const item = cache?.get(id);
-        if (!item || now() >= item.expires) return;
-        const count = item.counts.get(videoId) || 0;
-        return { cached: true, status: !count ? 'absent' : count === 1 ? 'present' : 'duplicate' };
-      };
+      const cached = () => cache?.lookup(id, videoId);
       const execution = command
         ? { ...command, cached, allowed: confirm => current() && command.allowed(confirm) }
         : { allowed: current, budget: { current: now }, deadline: now() + lookupMs, cached };
@@ -71,53 +112,28 @@
       }
 
       async function scan({ tabId, valid, end, temporary, matchesPair }) {
-        if (cache) forget(cache, id);
+        cache?.forget(id);
         const matches = matchesPair || (async () => await tabs.playlistTab(id, execution.reportIssue) === tabId);
         const includeTracks = !!cache && !matchesPair;
-        let progress, shape, nextScan = 0, headerUntil;
+        const schedule = createScanSchedule(clock, end);
         while (current() && valid() && clock() < end) {
           if (!await matches() || !current()) return;
-          if (tabs.isRefreshing(tabId)) { await wait(250); continue; }
-          // Even with identical counts, re-read the rows at least once
-          // per grace period and on the final attempt before the deadline.
-          const skipShape = clock() < Math.min(nextScan, progress?.until ?? end, end - 250) ? shape : undefined;
+          if (tabs.isRefreshing(tabId)) { await wait(pollingMs); continue; }
           const checkSaveCount = temporary && !matchesPair && !!job.waiting;
-          const result = await inspect(tabId, { includeTracks, skipShape, checkSaveCount });
+          const result = await inspect(tabId, { includeTracks, skipShape: schedule.skipShape(), checkSaveCount });
           // A persistent Deck tab can still have stale rows after both
           // automatic reloads. Never open another copy from a temporary read.
           if (!temporary && !matchesPair && result?.staleSave && current() && clock() < end) {
             return verifySave(tabId, end, result);
           }
-          if (result?.unchanged) { await wait(250); continue; }
-          shape = result?.shape;
-          nextScan = clock() + partialGrace;
-          // The row can arrive before Music updates the total. Give the
-          // header a chance to settle, then let the already queued reader
-          // use a fresh document. This scan supplies no membership evidence.
-          if (checkSaveCount && result?.staleSaveCount) {
-            headerUntil ??= nextScan;
-            if (clock() >= headerUntil && job.waiting()) return;
-          } else headerUntil = undefined;
-          // Music can publish the total before the rows. Allow a short
-          // pause between batches, bounded by the original tab deadline.
-          if (result?.partial && result.status !== 'duplicate') {
-            const time = clock();
-            if (!progress || result.trackRows > progress.rows || result.modelTracks > progress.model) {
-              progress = { rows: result.trackRows, model: result.modelTracks, until: time + partialGrace };
-            }
-            if (time < progress.until && time + 250 < end) {
-              await wait(250);
-              continue;
-            }
-          }
-          if (result?.partial || (result && result.status !== 'unknown')) {
-            if (!await matches() || !valid() || !current()) return;
-            const status = playlistPolicy.readStatus(result.status, result.partial ? 'absent' : undefined);
-            if (status === 'unknown') execution.reportIssue?.('incomplete');
-            if (includeTracks && !result.partial) remember(cache, id, result.tracks);
-            return { status };
-          }
-          await wait(250);
+          const step = schedule.after(result, checkSaveCount && job.waiting);
+          if (step === 'yield') return;
+          if (step === 'wait') { await wait(pollingMs); continue; }
+          if (!await matches() || !valid() || !current()) return;
+          const status = playlistPolicy.readStatus(result.status, result.partial ? 'absent' : undefined);
+          if (status === 'unknown') execution.reportIssue?.('incomplete');
+          if (includeTracks && !result.partial) cache.remember(id, result.tracks);
+          return { status };
         }
         if (current() && valid()) execution.reportIssue?.('incomplete');
       }
@@ -128,11 +144,10 @@
     // may share a fresh result for the exact player, song and destination.
     let queued;
     function enqueue(cache, query, current, command) {
-      const { id, videoId } = query;
       const key = query.trackEpoch && playlistPolicy.membershipKey(query);
       const previous = queued;
-      const job = { key, deck: Boolean(command), afterSave: query.before === 'absent' };
-      const paired = key && previous?.key === key && previous.deck !== job.deck;
+      const job = { key, id: query.id, videoId: query.videoId, cache, current, command, afterSave: query.before === 'absent' };
+      const paired = key && previous?.key === key && Boolean(previous.command) !== Boolean(command);
       if (paired && (previous.afterSave || job.afterSave)) {
         previous.waiting = () => current() && (!command || command.budget.current() < tabs.loadDeadline(command.deadline));
       }
@@ -141,7 +156,7 @@
         if (!current()) return;
         if (paired && !result?.cached && playlistPolicy.observedMembership(result?.status)) return result;
         if (command && !await command.allowed(true)) return;
-        const fresh = await read(cache, id, videoId, current, command, job);
+        const fresh = await read(job);
         return current() ? fresh : undefined;
       }).catch(() => null).finally(() => { if (queued === job) queued = undefined; });
       return pending;
@@ -150,12 +165,12 @@
     chrome.runtime.onConnect.addListener(port => {
       if (port.name !== 'popup-membership' || port.sender?.tab ||
           port.sender?.url !== chrome.runtime.getURL('popup.html')) return;
-      const cache = new Map();
+      const cache = createPanelCache(now);
       panels.set(port, cache);
       let latest = 0;
       port.onDisconnect.addListener(() => {
         latest++;
-        clear(cache);
+        cache.clear();
         panels.delete(port);
       });
       port.onMessage.addListener(message => {
@@ -188,15 +203,15 @@
       observe(update) {
         if (!playlistPolicy.observedMembership(update.status)) return;
         for (const [port, cache] of panels) {
-          forget(cache, update.id);
+          cache.forget(update.id);
           try { port.postMessage({ update }); } catch { /* closed */ }
         }
       },
       pause(request) {
         generation++;
         for (const cache of panels.values()) {
-          if (request.mode === 'choose') clear(cache);
-          else if (playlistPolicy.edits(request.mode)) forget(cache, request.id);
+          if (request.mode === 'choose') cache.clear();
+          else if (playlistPolicy.edits(request.mode)) cache.forget(request.id);
         }
         return pending;
       },
