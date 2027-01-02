@@ -1,6 +1,29 @@
 # Release verification
 
-Publication evidence through January 2, 2027 (Asia/Seoul). [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest) and [store availability](stores.md) are tracked separately.
+Publication evidence through January 3, 2027 (Asia/Seoul). [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest) and [store availability](stores.md) are tracked separately.
+
+## v1.5.0
+
+[Published on GitHub](https://github.com/minjungw00/music-deck-bridge/releases/tag/v1.5.0) as the latest stable release on January 3, 2027 at 01:15:54 KST. Annotated tag `0107b42a65d5c79b82e065532b753a77c87b753a` resolves to `dcc2548f68b2f89deef896a0e27d25773d14ed27`. Both extensions report 1.5.0, the Stream Deck manifest reports 1.5.0.0 and the protocol remains at 1.
+
+[Windows and Ubuntu CI](https://github.com/minjungw00/music-deck-bridge/actions/runs/53321229245) each passed 856 Node and 16 Python tests, npm audit, Firefox lint and official Elgato packaging. Ubuntu and the local Chromium run each passed 259 cases. Both CI downloads matched their GitHub digests, metadata and inner checksums. The 163 plugin files and 51 Chromium files matched local builds on both platforms. Only line endings differed in the Windows unsigned Firefox ZIP's generated `manifest.json` and `build-version.js`. The plugin and Chromium ZIP use Windows CI bytes.
+
+The maintainer signed the unlisted Firefox XPI from `b2df44b`. All 51 payload files matched the final signing candidate. Windows Firefox 162.0.2 with signature checks enabled upgraded from 1.4.1 in an isolated profile and retained the installation date, active status, signed state and exact XPI after restart. The original candidate also passed 97 Firefox page fixtures. Subsequent changes affected tests, documentation and the test command string bundled from package metadata.
+
+| Public file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `SHA256SUMS.txt` | 323 | `27ed05912c93d7653703473fb1dacfe464bae726a9ee74c62a33dc0e5a10127b` |
+| `io.github.minjungw00.musicdeckbridge.streamDeckPlugin` | 1008236 | `95b63f4d1f99922e8866c05b0d762bb83f24d2ee9a9e9209f9a4acc1cdbd8883` |
+| `music-deck-bridge-chrome-1.5.0.zip` | 204336 | `681caeeb57b7a4b521aaa5bff3ef3da10ea0f00f33bef4cfe7a3c194eddb85d1` |
+| `music-deck-bridge-firefox-1.5.0.xpi` | 224393 | `637614b1bf64ae3a777a5297ace0ee600dc3597971332eb4a065f0625a559164` |
+
+Draft and anonymous public downloads matched all four files. The tag archive matched all 481 tracked files. [Signed-in tests](runtime.md#january-2-final-signed-in-integration) and the [Windows plugin update](runtime.md#january-2-windows-plugin-update) used development builds. Store submissions and processed installers remain separate.
+
+### Browser test follow-up
+
+- [First run](https://github.com/minjungw00/music-deck-bridge/actions/runs/53315596404) on `b2df44b` expected a pending Like after Next. Waiting another 550 ms locally reproduced the failure. The old request returned `player-changed` without rating the new song. The test now checks track change and document reload separately after an observed disabled-button retry.
+- [Second run](https://github.com/minjungw00/music-deck-bridge/actions/runs/53317267829) on `922f9d9` timed out waiting for a Dislike response. Separate browser and bridge sessions prevent either case from matching the other's initial state. Both cases passed three local repetitions. The original timeout cause remains uncertain.
+- [Parallel run](https://github.com/minjungw00/music-deck-bridge/actions/runs/53318609758) on `67b5504` exceeded the 30 s inspector timeout and received `player-changed` on Add after removal. Both passed three local repetitions and the Ubuntu retry. The retry reported `command-timeout` instead of `player-not-ready` for a disabled Next control with a 250 ms deadline. The final run executed browser files sequentially with unchanged deadlines and assertions. These passes do not establish the cause of each intermittent failure.
 
 ## v1.4.1
 

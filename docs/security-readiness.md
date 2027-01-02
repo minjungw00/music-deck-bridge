@@ -22,6 +22,8 @@ The November 29 1.3.0 review rechecked the settings and open alerts with the sam
 
 The December 26 review for 1.4.0 confirmed private reporting, secret scanning, push protection, vulnerability alerts and automated fixes were enabled. Default workflow permissions were read-only and pull request approval was disabled. Open Dependabot and secret scanning alert counts were both zero. The full and production-only npm audits reported zero vulnerabilities. Chrome's requested permissions and host patterns matched 1.3.0. The local packages included the privacy policy, license and notices.
 
+The January 3, 2027 review for [1.5.0](verification/releases.md#v150) confirmed private reporting, secret scanning, push protection, vulnerability alerts and automated fixes were enabled. The default workflow token remained read-only with pull request approval disabled. Open Dependabot and secret scanning alerts, full npm audit and production-only npm audit each returned zero findings. Chromium permissions were unchanged from 1.4.1. All packages included the license, notices and privacy policy.
+
 ## Rechecking settings
 
 Read-only rechecks (GitHub CLI, with authenticated repository access):
