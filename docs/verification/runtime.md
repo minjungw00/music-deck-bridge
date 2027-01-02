@@ -6,7 +6,7 @@ Evidence through January 2, 2027 (Asia/Seoul). [Release verification](releases.m
 
 | Question | Result and scope |
 | --- | --- |
-| Which build was installed? | [Windows checks on `37ebf76`](#january-2-covered-edge-saves) matched all 316 packaged files. Chrome and Edge reloaded the extension. Firefox files were updated on disk. The plugin was unchanged. |
+| Which build was installed? | [Windows checks on `cd3388a`](#january-2-covered-save-feedback) matched all 316 packaged files. Chrome and Edge reloaded the extension. Firefox files were updated on disk. The plugin was unchanged. |
 | Can an app work without a regular browser window? | With two opted-in keys, [Chrome and Edge](#january-2-signed-in-integration) each opened one temporary window on target selection. Add and removal also worked. A brief flash is possible. |
 | Does the key follow song changes? | In two signed-in Edge sessions, 22 of 2,606 samples showed Checking and all 22 resolved by the next sample. The songs in these sessions were absent from the test list. [Timing and resource measurements](#january-1-standalone-playlist-edits-and-extended-playback) |
 | What happens on duplicate or interrupted input? | [Signed-in Windows tests](#windows-playlist-and-control-checks) cover repeated edits and rapid Next. [Earlier saves](#december-28-playlist-saving) include a duplicate. Live trials did not establish the exact timing of delayed chooser cleanup. |
@@ -339,6 +339,22 @@ The mismatch explains the wait in the observed extension. Its origin in Music is
 Both toolbar runs showed a pending request before confirming membership. These timings measure feedback. The time of the server update is unknown. In every cycle Firefox independently showed the original entry plus exactly one matching song. One Virtual Stream Deck removal restored the original entry and Add icon. No Save menu remained when the app was exposed.
 
 **Installation and restoration.** All 316 installed files and 316 backup files matched their respective builds. Only two background scripts per browser changed. Edge and Chrome reloaded. Chrome reconnected with its six tabs and selection preserved, paused at 1:41 and 12%. Firefox served as the playlist viewer only. The temporary shortcut and profile were removed. The Chrome target, Stream Deck + default profile, minimized windows and foreground editor were restored.
+
+### January 2 covered save feedback
+
+**Signed-in Windows, 1.5.0-dev `cd3388a`.** The regular Edge window fully covered the paused Music app. UI Automation repeated the [previous sequence](#january-2-covered-edge-saves) on test2. Times in seconds run from pressing Add to first observing the removal control in the popup or the Stream Deck editor.
+
+| Input | Previous key (`37ebf76`) | New key | New popup |
+| --- | ---: | ---: | ---: |
+| Edge toolbar | 11.94 | 5.26 | 5.06 |
+| Virtual Stream Deck | 13.53 | 4.59 | Closed |
+| Edge toolbar | 11.73 | 5.23 | 5.25 |
+
+The popup first reported an unconfirmed request after 1.32 and 1.56 seconds. Two earlier trials with the same two background files before package installation took 3.53 and 4.66 seconds to update the key. These samples measure feedback, with no upper bound or measurement of the server write. In all five cycles Firefox independently confirmed one new matching song and restoration of the original entry after one Virtual Stream Deck removal. The Add icon returned and no Save menu remained.
+
+**Local checks.** Two new Chromium tests failed before the change and passed afterward. With a missing chooser and a matching row, the covered toggle reported present in 1.48 seconds including the test settling delay. A notification alone started verification without confirming membership or allowing another Add. Eight Chromium integration cases, four Chromium page cases, 40 Firefox page cases against the staged bundle, 852 Node tests, 16 Python tests and package checks passed.
+
+**Restoration.** All 316 installed files and 316 backup files matched their builds. Chrome and Edge reloaded. The Firefox development files changed on disk only. Chrome reconnected with the original six tabs, selection and paused player at 1:41 and 12%. The temporary shortcut, profile, archive and trial copies were removed. The Chrome target, Stream Deck + default profile, minimized windows and foreground editor were restored.
 
 ### January 1 mixed-version upgrade
 
