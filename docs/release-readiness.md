@@ -16,6 +16,7 @@ The January 2, 2027 check covered public version labels and GitHub asset names. 
 
 | Build | Verified scope |
 | --- | --- |
+| [`bc23f7c`](verification/runtime.md#january-2-minimized-removal-and-key-timing) | Windows files verified. Three Edge app-only cycles and one toolbar save with key removal each in Chrome, Edge and temporary Firefox. The long Edge read recurred with a shorter wait before the final check. |
 | [`502a8c8`](verification/runtime.md#january-2-save-rechecks-and-first-play) | Windows files verified. Signed-in Edge toolbar save and removal checked against Firefox. Slow save checks covered in fixtures. Earlier `265bf5d` trials covered all three browsers, site-specific playback guidance and minimized Edge windows. |
 | [`c843ac0`](verification/runtime.md#january-2-signed-in-save-timing) | Windows installation verified. Signed-in Chrome, Edge and temporary Firefox completed six edit cycles plus rapid Next in Edge. [Direct save and delayed chooser fixtures](verification/runtime.md#january-2-direct-save-feedback) |
 | [`b32d36a`](verification/runtime.md#january-2-signed-in-integration) | Signed-in Chrome, Edge and temporary Firefox completed key and toolbar edit cycles. Chrome and Edge each opened one temporary window with two enabled keys in standalone apps. [Automated checks and two-hour memory comparison](verification/runtime.md#january-2-consecutive-pwa-checks-and-memory) |
@@ -24,6 +25,6 @@ The January 2, 2027 check covered public version labels and GitHub asset names. 
 
 ## Remaining work
 
-- **Live behavior.** The final Edge trial measured the popup only. A long first read and toolbar-to-key timing still need joint observation on this build. One standalone Edge removal needed a second press after independent verification. Brief window exposure remains possible. Edge and Firefox can require direct playback or [site-specific autoplay permission](troubleshooting.md).
+- **Live behavior.** Edge toolbar-to-key feedback still took 10.03 s with a slow first read. Monitor for a recurrence of the earlier standalone removal miss. A delayed menu is covered by tests, but the original cause remains unknown. Brief window exposure remains possible. Edge and Firefox can require direct playback or [site-specific autoplay permission](troubleshooting.md).
 - **Coverage limits.** A live interrupted save left no chooser or unintended entry. Delayed chooser cleanup was verified in fixtures. Native ratings on the server-assigned compact layout, a full Windows reset and additional installation configurations still lack independent confirmation.
 - **Release preparation.** Follow the [release checklist](development.md#release-checklist) when promotion is authorized. Track Firefox signing, GitHub publication, store review and [Windows testing of the Marketplace processed build](verification/marketplace-drm.md) separately.
