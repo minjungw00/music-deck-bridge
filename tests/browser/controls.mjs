@@ -1014,8 +1014,8 @@ async function trackTransitionFixture(t) {
   await page.waitForFunction(() => ready && cued);
   const live = () => worker.evaluate(async () => (await management.check()).player);
   await waitFor(async () => (await live())?.key === 'aaaaaaaaaaa');
-  // Use a volume change as a marker that each observation has reached the
-  // bridge, even when the visible title and disabled rating stay unchanged.
+  // MAIN can read the new volume while the isolated snapshot still has
+  // the previous title. Wait for both without polling the rating under test.
   async function observe(track, title, apiTitle, volume, urlTrack = track) {
     await page.evaluate(({ track, title, apiTitle, volume, urlTrack }) => {
       initialized = true;
@@ -1026,7 +1026,10 @@ async function trackTransitionFixture(t) {
       slider.setAttribute('aria-valuenow', slider.value = volume);
       document.dispatchEvent(new Event('yt-navigate-finish'));
     }, { track, title, apiTitle, volume, urlTrack });
-    await waitFor(async () => (await live())?.volume === volume);
+    await waitFor(async () => {
+      const player = await live();
+      return player?.title === title && player.volume === volume;
+    });
   }
   return { worker, page, live, observe, waitFor, press };
 }
@@ -1291,16 +1294,22 @@ test('saved commands cannot use a stale watch URL during delivery', { timeout: 3
         index = 0;
         document.dispatchEvent(new Event('yt-navigate-finish'));
       });
+      // Every case restores the same watch URL. The saved ID alone can
+      // still belong to the previous case while its last sync is in flight.
       await waitFor(() => worker.evaluate(async () => {
-        const s = await lastPlayer.get();
-        return s?.trackId === 'aaaaaaaaaaa' && !s.displayOnly;
+        const { player } = await localPlayer.check();
+        if (!player?.pageId || !player.trackEpoch) return false;
+        const fresh = await chrome.tabs.sendMessage(Number(player.id),
+          { type: 'bridge-refresh', pageId: player.pageId }, { frameId: 0 });
+        const saved = await lastPlayer.get();
+        return fresh?.ok && saved?.trackId === 'aaaaaaaaaaa' && !saved.displayOnly;
       }));
       const input = worker.evaluate(command => localPlayer.savedControl({
         command, amount: 35, trackKey: 'aaaaaaaaaaa',
       }), command);
       await Promise.race([
         waitFor(() => worker.evaluate(() => !!globalThis.deliverSaved)),
-        input.then(result => assert.fail(command + ' settled before injection ' + JSON.stringify(result))),
+        input.then(result => assert.fail(command + ' / ' + change + ' settled before injection ' + JSON.stringify(result))),
       ]);
       await page.evaluate(change => {
         if (change === 'gap') {
