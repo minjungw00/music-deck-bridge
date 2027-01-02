@@ -197,9 +197,9 @@ For Previous, compare track identity and playback position separately. The site'
 
 ### Playback diagnostics / 재생 진단
 
-In 1.5.0-dev, check `bridge.playlistStage` for a playlist command rejected with `player-changed`. `conflict` means a different or unidentified song was playing in another tab. `tab` and `track` indicate a mismatch with the captured player. Other values identify the last check or operation reached. A toggle that only refreshes **?** does not record a failure.
+In 1.5.0, check `bridge.playlistStage` for a playlist command rejected with `player-changed`. `conflict` means a different or unidentified song was playing in another tab. `tab` and `track` indicate a mismatch with the captured player. Other values identify the last check or operation reached. A toggle that only refreshes **?** does not record a failure.
 
-1.5.0-dev에서 재생목록 명령이 `player-changed`로 중단되면 `bridge.playlistStage`를 확인하세요. `conflict`는 다른 탭에서 다른 곡이나 식별할 수 없는 곡이 재생 중인 경우입니다. `tab`과 `track`은 각각 입력 당시의 탭 또는 곡 정보와 일치하지 않았음을 뜻합니다. 그 외 값은 마지막으로 실행한 단계를 나타냅니다. **?** 상태에서 조회만 한 토글 입력은 오류로 기록되지 않습니다.
+1.5.0에서 재생목록 명령이 `player-changed`로 중단되면 `bridge.playlistStage`를 확인하세요. `conflict`는 다른 탭에서 다른 곡이나 식별할 수 없는 곡이 재생 중인 경우입니다. `tab`과 `track`은 각각 입력 당시의 탭 또는 곡 정보와 일치하지 않았음을 뜻합니다. 그 외 값은 마지막으로 실행한 단계를 나타냅니다. **?** 상태에서 조회만 한 토글 입력은 오류로 기록되지 않습니다.
 
 On 1.4.0 or later, reproduce one failed action, then choose **Copy diagnostics** in the extension popup. If clipboard access fails, copy the selected text. Share it with the action name and browser version. `bridge` and `standalone` show the last retained failure on each path. Check `ageSeconds` and `command` before drawing conclusions. A null entry can mean that the error occurred before dispatch or that the background context restarted.
 
