@@ -78,7 +78,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## @elgato/streamdeck 3.0.6 — MIT
+## @elgato/streamdeck 3.0.7 — MIT
 
 Bundled into the Stream Deck runtime by esbuild. Source: [Elgato SDK](https://github.com/elgatosf/streamdeck).
 
@@ -106,7 +106,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## @elgato/utils 0.7.0, @elgato/schemas 0.6.0 and @streamdeck/core 0.1.0 — MIT
+## @elgato/utils 0.7.1, @elgato/schemas 0.6.0 and @streamdeck/core 0.1.1 — MIT
 
 Bundled into the Stream Deck runtime by esbuild. Source: [Elgato SDK](https://github.com/elgatosf/streamdeck).
 
@@ -163,7 +163,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## ws 8.23.0 — MIT
+## ws 8.23.4 — MIT
 
 Bundled into the Stream Deck runtime by esbuild. Source: [ws](https://github.com/websockets/ws).
 
@@ -190,7 +190,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## image-size v2.1.0 — MIT
+## image-size v2.3.0 — MIT
 
 Bundled into the plugin runtime to read PNG, JPEG and WebP dimensions in memory.
 Source: [image-size](https://codeberg.org/image-size/image-size).
