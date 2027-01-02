@@ -177,5 +177,5 @@
 
     return { refresh, refreshLatest, setBridgeStatus, showConnectedStatus, get busy() { return pendingActions > 0; } };
   }
-  root.MusicDeckPopupConnection = Object.freeze({ create });
+  root.MusicDeckPopupConnection = Object.freeze({ create, detectBrowser });
 })(globalThis);

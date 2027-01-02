@@ -185,6 +185,15 @@
   "controlAutoplay": {
     "message": "Le navigateur a bloqué la lecture automatique. Lancez la lecture dans l’onglet YouTube Music, puis réessayez."
   },
+  "autoplaySummary": {
+    "message": "Autoriser la lecture automatique sur ce site"
+  },
+  "edgeAutoplay": {
+    "message": "Dans Edge, ouvrez edge://settings/content/mediaAutoplay et ajoutez https://music.youtube.com aux sites autorisés. Le son peut démarrer dès l’ouverture d’un titre."
+  },
+  "firefoxAutoplay": {
+    "message": "Sur music.youtube.com, cliquez sur l’icône de blocage de lecture automatique dans la barre d’adresse de Firefox et autorisez le son et la vidéo. Le son peut démarrer dès l’ouverture d’un titre."
+  },
   "queueReordered": {
     "message": "La file a été mélangée une fois. Le mode aléatoire est désactivé."
   },

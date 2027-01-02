@@ -266,7 +266,7 @@ function protocolHint(compatibility) {
   if (compatibility?.updateRequired === 'extension') return t('updateExtension');
   return t('protocolInvalid');
 }
-function commandHint(error, browser, compatibility, issue = compatibility?.controlIssue) {
+function commandHint(error, browser, compatibility, issue = compatibility?.controlIssue, command = compatibility?.command) {
   if (['hidden', 'disabled', 'missing', 'ambiguous'].includes(issue)) {
     return t('control' + issue[0].toUpperCase() + issue.slice(1));
   }
@@ -275,6 +275,9 @@ function commandHint(error, browser, compatibility, issue = compatibility?.contr
   if (error === 'target-update-required') return t('commandTargetUpdate');
   if (error === 'player-changed') return t('commandChanged');
   if (error === 'command-timeout') return t('commandTimeout');
+  if (browser === 'edge' && (error === 'autoplay-blocked' || (error === 'playback-unconfirmed' && command === 'toggle'))) {
+    return t(error === 'autoplay-blocked' ? 'commandAutoplay' : 'commandDelivery') + ' ' + t('edgeAutoplay');
+  }
   if (error === 'autoplay-blocked') return t(browser === 'firefox' ? 'firefoxAutoplay' : 'commandAutoplay');
   if (['pairing-required', 'authorization-lost'].includes(error)) return t('commandPairing');
   if (['extension-unavailable', 'browser-api-failed', 'bridge-unavailable'].includes(error)) return t('commandExtension');
@@ -337,7 +340,7 @@ function commandLabel(payload, browser, queueError, error) {
     const issue = payload.extensionOnline && payload.playerActive && !payload.playerStale && payload.controlIssues?.[controlKey];
     return issue === 'hidden' ? t('controlHidden') : '';
   }
-  const hint = commandHint(error, browser, compatibility, payload.lastControlIssue);
+  const hint = commandHint(error, browser, compatibility, payload.lastControlIssue, controlKey);
   return `${t('commandFailed')} ${hint} (${error})`;
 }
 function showConnection(payload) {

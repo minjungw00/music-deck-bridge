@@ -95,7 +95,7 @@ function createInspectorController({ displayed, current, monitor, browsers, port
         serverPort: ports.port, bridgeOnline: ports.online, portError: ports.error,
         lastCommandError: commands.errorFor(item), lastControlIssue: commands.controlIssueFor?.(item),
         recentDeckFailure: failure ? { id: failure.id, recovered: failure.recovered,
-          at: failure.at, error: failure.error, browser: failure.browser,
+          at: failure.at, error: failure.error, browser: failure.browser, command: failure.command,
           ...(failure.controlIssue && { controlIssue: failure.controlIssue }),
           updateRequired: failure.updateRequired,
           label: output.actionLabel(failure.action, failure.command) } : null,

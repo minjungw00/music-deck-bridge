@@ -185,6 +185,15 @@
   "controlAutoplay": {
     "message": "Your browser blocked autoplay. Start playback in the YouTube Music tab, then try again."
   },
+  "autoplaySummary": {
+    "message": "Allow autoplay for this site"
+  },
+  "edgeAutoplay": {
+    "message": "In Edge, open edge://settings/content/mediaAutoplay and add https://music.youtube.com to Allow. Opening a song may start playback with sound."
+  },
+  "firefoxAutoplay": {
+    "message": "On music.youtube.com, click the blocked autoplay icon in the Firefox address bar and select Allow Audio and Video. Opening a song may start playback with sound."
+  },
   "queueReordered": {
     "message": "Queue shuffled once. Shuffle mode is off."
   },

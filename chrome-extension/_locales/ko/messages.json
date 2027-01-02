@@ -185,6 +185,15 @@
   "controlAutoplay": {
     "message": "브라우저가 자동 재생을 차단했습니다. YouTube Music 탭에서 직접 재생한 뒤 다시 시도하세요."
   },
+  "autoplaySummary": {
+    "message": "이 사이트에서 자동 재생 허용하기"
+  },
+  "edgeAutoplay": {
+    "message": "Edge 주소창에 edge://settings/content/mediaAutoplay 를 입력하고 허용 목록에 https://music.youtube.com 을 추가하세요. 곡을 열면 바로 소리가 날 수 있습니다."
+  },
+  "firefoxAutoplay": {
+    "message": "music.youtube.com 주소창의 자동 재생 차단 아이콘을 눌러 ‘오디오 및 비디오 허용’을 선택하세요. 곡을 열면 바로 소리가 날 수 있습니다."
+  },
   "queueReordered": {
     "message": "재생목록 순서를 한 번 섞었습니다. 셔플 모드는 꺼져 있습니다."
   },

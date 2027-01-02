@@ -185,6 +185,15 @@
   "controlAutoplay": {
     "message": "Der Browser hat die automatische Wiedergabe blockiert. Starte die Wiedergabe im YouTube Music-Tab und versuche es erneut."
   },
+  "autoplaySummary": {
+    "message": "Automatische Wiedergabe für diese Website erlauben"
+  },
+  "edgeAutoplay": {
+    "message": "Öffne in Edge edge://settings/content/mediaAutoplay und füge https://music.youtube.com zur Liste der zugelassenen Websites hinzu. Beim Öffnen eines Titels kann sofort Ton zu hören sein."
+  },
+  "firefoxAutoplay": {
+    "message": "Klicke auf music.youtube.com in der Firefox-Adressleiste auf das Symbol für blockierte automatische Wiedergabe und erlaube Audio und Video. Beim Öffnen eines Titels kann sofort Ton zu hören sein."
+  },
   "queueReordered": {
     "message": "Die Warteschlange wurde einmal gemischt. Die Zufallswiedergabe ist aus."
   },

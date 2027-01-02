@@ -60,6 +60,9 @@
     .companion-actions .popup-action { display: flex; align-items: center; justify-content: center; gap: 8px; padding-inline: 12px; text-decoration: none; }
     .companion-actions svg { width: 16px; height: 16px; }
     #openPlayer { margin-top: 12px; }
+    #autoplayHelp { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; margin-top: 6px; }
+    #autoplayHelp summary { cursor: pointer; color: inherit; }
+    #autoplaySteps { margin: 4px 0 0; }
     #connectionSettings { margin-top: 8px; }
     #settingsSummary { position: relative; list-style: none; }
     #settingsSummary::-webkit-details-marker { display: none; }
@@ -287,6 +290,10 @@
     <p id="layoutNotice" class="small-hint" role="status" hidden></p>
     <p id="accessNotice" role="status" aria-live="polite"></p>
     <p id="controlFeedback" role="status" aria-live="polite"></p>
+    <details id="autoplayHelp" hidden>
+      <summary id="autoplaySummary"></summary>
+      <p id="autoplaySteps"></p>
+    </details>
   </section>
   <details id="connectionSettings">
     <summary id="settingsSummary" class="popup-action">Stream Deck connection settings</summary>

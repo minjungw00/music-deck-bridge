@@ -185,6 +185,15 @@
   "controlAutoplay": {
     "message": "ブラウザーが自動再生をブロックしました。YouTube Music のタブで再生してから、もう一度お試しください。"
   },
+  "autoplaySummary": {
+    "message": "このサイトで自動再生を許可する"
+  },
+  "edgeAutoplay": {
+    "message": "Edge で edge://settings/content/mediaAutoplay を開き、許可リストに https://music.youtube.com を追加してください。 曲を開くとすぐに音が出る場合があります。"
+  },
+  "firefoxAutoplay": {
+    "message": "music.youtube.com で Firefox のアドレスバーの自動再生ブロックアイコンを押し、音声と動画を許可してください。 曲を開くとすぐに音が出る場合があります。"
+  },
   "queueReordered": {
     "message": "再生キューを一度シャッフルしました。シャッフルモードはオフです。"
   },

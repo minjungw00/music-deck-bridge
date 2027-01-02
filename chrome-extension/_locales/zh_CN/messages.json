@@ -185,6 +185,15 @@
   "controlAutoplay": {
     "message": "浏览器阻止了自动播放。请先在 YouTube Music 标签页中播放，然后重试。"
   },
+  "autoplaySummary": {
+    "message": "允许此网站自动播放"
+  },
+  "edgeAutoplay": {
+    "message": "在 Edge 中打开 edge://settings/content/mediaAutoplay，将 https://music.youtube.com 添加到允许列表。 打开歌曲时可能会立即播放声音。"
+  },
+  "firefoxAutoplay": {
+    "message": "在 music.youtube.com 上点击 Firefox 地址栏中的自动播放阻止图标，选择允许音频和视频。 打开歌曲时可能会立即播放声音。"
+  },
   "queueReordered": {
     "message": "已将播放队列随机排序一次。随机播放模式已关闭。"
   },

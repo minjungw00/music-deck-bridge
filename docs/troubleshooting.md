@@ -178,7 +178,16 @@ Music Deck Bridge의 아무 키나 다이얼을 선택하고 **브라우저 연�
 | `delivery-uncertain` | Check the player before repeating: the original input may have executed. | 이미 실행됐을 수 있으므로 플레이어 상태를 확인한 뒤 다시 누르세요. |
 | `playback-unconfirmed` | Input was dispatched, but playback/track change was not observed. Check the player before retrying. | 입력 후 재생·곡 변경을 확인하지 못했습니다. 플레이어 상태를 먼저 확인하세요. |
 | `player-error` | Resolve the reported player/media error in YouTube Music. | YouTube Music에서 플레이어·미디어 오류를 확인하세요. |
-| `autoplay-blocked` | Play once in YouTube Music and retry. For playback after restarting Firefox, click the blocked autoplay icon in the address bar at `music.youtube.com` and choose [Allow Audio and Video](https://support.mozilla.org/en-US/kb/block-autoplay) for this site. | YouTube Music에서 직접 한 번 재생하고 다시 시도하세요. Firefox 재시작 후에도 허용하려면 `music.youtube.com` 주소창의 자동 재생 차단 아이콘에서 이 사이트에만 [오디오 및 비디오 허용](https://support.mozilla.org/ko/kb/block-autoplay)을 선택하세요. |
+| `autoplay-blocked` | Play once in YouTube Music. For a recurring first-play block, see the site settings below. | YouTube Music에서 직접 한 번 재생하세요. 첫 재생이 반복해서 차단되면 아래 사이트 설정을 확인하세요. |
+
+If the first Play fails, expand the popup's autoplay help. An unconfirmed command alone does not prove blocking. The optional exception below can start sound as soon as a song opens. Music Deck Bridge never changes these settings.
+
+첫 재생이 안 되면 팝업에서 자동 재생 안내를 펼쳐 보세요. 재생 미확인만으로는 차단 여부를 알 수 없습니다. 아래 예외를 허용하면 곡을 열자마자 소리가 날 수 있습니다. Music Deck Bridge는 이 설정을 변경하지 않습니다.
+
+| Browser | Optional site exception | 사이트별 예외 설정 |
+| --- | --- | --- |
+| Edge | Open `edge://settings/content/mediaAutoplay` and add `https://music.youtube.com` to Allow. Remove that entry to undo. | 주소창에 `edge://settings/content/mediaAutoplay`를 입력한 뒤 허용 목록에 `https://music.youtube.com`만 추가하세요. 복원하려면 해당 항목을 제거하세요. |
+| Firefox | At `music.youtube.com`, click the blocked autoplay icon in the address bar and choose [Allow Audio and Video](https://support.mozilla.org/en-US/kb/block-autoplay). Restore the previous value in the same menu. | `music.youtube.com` 주소창의 자동 재생 차단 아이콘에서 [오디오 및 비디오 허용](https://support.mozilla.org/ko/kb/block-autoplay)을 선택하세요. 같은 메뉴에서 이전 값으로 되돌릴 수 있습니다. |
 
 For Previous, compare track identity and playback position separately. The site's control may restart the current song rather than select another one. At the beginning of a restored selection, an unchanged song/position can provide no observable transition; `playback-unconfirmed` then does not establish a dropped input or stopped playback. Compare the site's own control before changing delivery behavior; a first queue position alone does not prove the absence of playable history or rule out looping.
 

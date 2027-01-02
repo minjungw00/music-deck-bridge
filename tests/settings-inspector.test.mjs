@@ -134,6 +134,7 @@ test('installation guide is local to the inspector and follows successful browse
   report('edge', {lastCommandError:'autoplay-blocked'});
   assert.equal(guideBrowser.value, 'edge');
   assert.doesNotMatch(commandStatus.textContent, /Firefox/);
+  assert.match(commandStatus.textContent, /edge:\/\/settings\/content\/mediaAutoplay.*https:\/\/music\.youtube\.com/);
   report('edge', {extensionOnline:false, pairingRequired:true, lastCommandError:'pairing-required'});
   assert.match(pairState.textContent, /새 PIN/);
   assert.match(pairHint.textContent, /Microsoft Edge/);
@@ -206,6 +207,12 @@ test('the dial inspector distinguishes key failure history from current dial war
     at, browser:'edge', label:'다음 곡', error:'protocol-incompatible', updateRequired:'plugin' } } });
   assert.match(failureTitle.textContent, /Microsoft Edge/);
   assert.match(failureHint.textContent, /플러그인/);
+  for (const command of ['toggle', 'next']) {
+    pi.subscribers.connection({ payload: { ...payload, recentDeckFailure: {
+      at, browser:'edge', command, label:command, error:'playback-unconfirmed' } } });
+    assert.equal(failureHint.textContent.includes('edge://settings/content/mediaAutoplay'), command === 'toggle');
+    assert.doesNotMatch(failureHint.textContent, /차단했습니다/);
+  }
   pi.subscribers.connection({ payload: { ...payload, recentDeckFailure: {
     at, browser:'firefox', label:'좋아요', error:'player-not-ready', controlIssue:'hidden' } } });
   assert.match(failureHint.textContent, /창을 넓혀/);

@@ -519,6 +519,34 @@ test('unconfirmed Play suggests a manual start without blaming autoplay or repea
   }
 });
 
+test('site autoplay help follows the browser and never turns a timeout into a confirmed block', async () => {
+  for (const [env, reason, expected] of [
+    [{ navigator: { userAgent: 'Edg/150' } }, 'playback-unconfirmed', 'edgeAutoplay'],
+    [{ location: { protocol: 'moz-extension:' } }, 'autoplay-blocked', 'firefoxAutoplay'],
+    [{}, 'playback-unconfirmed', null],
+  ]) {
+    const h = harness(env);
+    await h.ready();
+    await showState(h, playerState({ playing: false }));
+    const play = h.element('playPause').click();
+    h.take('control').resolve({ ok: false, reason });
+    await play;
+    assert.equal(h.element('controlFeedback').textContent,
+      reason === 'autoplay-blocked' ? 'controlAutoplay' : 'controlPlayUnconfirmed');
+    assert.equal(h.element('autoplayHelp').hidden, !expected);
+    if (expected) assert.equal(h.element('autoplaySteps').textContent, expected);
+    assert.equal(h.requests.filter(r => r.type === 'control').length, 0);
+    h.element('autoplayHelp').open = true;
+    await showState(h, playerState({ playing: true }));
+    const pause = h.element('playPause').click();
+    h.take('control').resolve({ ok: false, reason: 'playback-unconfirmed' });
+    await pause;
+    assert.equal(h.element('autoplayHelp').hidden, true);
+    assert.equal(h.element('autoplayHelp').open, false);
+    h.close();
+  }
+});
+
 test('the popup explains a blocked Play without retrying it', async () => {
   const h = harness(); await h.ready(); await showState(h);
   const operation = h.element('playPause').click();

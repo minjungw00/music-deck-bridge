@@ -441,7 +441,7 @@ for (const protectedManifest of [false, true]) {
     assert.ok(Number.isSafeInteger(dial.recentDeckFailure.at));
     assert.ok(Number.isSafeInteger(dial.recentDeckFailure.id));
     assert.deepEqual(dial.recentDeckFailure, { id: dial.recentDeckFailure.id, recovered: false,
-      at: dial.recentDeckFailure.at, browser: 'firefox', updateRequired: null,
+      at: dial.recentDeckFailure.at, browser: 'firefox', command: 'toggle', updateRequired: null,
       label: '현재 곡 · 재생 / 일시정지', error: 'autoplay-blocked' });
     const key = await connection();
     assert.equal(key.lastCommandError, 'autoplay-blocked');

@@ -185,6 +185,15 @@
   "controlAutoplay": {
     "message": "瀏覽器封鎖了自動播放。請先在 YouTube Music 分頁中播放，然後再試一次。"
   },
+  "autoplaySummary": {
+    "message": "允許此網站自動播放"
+  },
+  "edgeAutoplay": {
+    "message": "在 Edge 開啟 edge://settings/content/mediaAutoplay，將 https://music.youtube.com 加入允許清單。 開啟歌曲時可能會立即播放聲音。"
+  },
+  "firefoxAutoplay": {
+    "message": "在 music.youtube.com 點擊 Firefox 網址列的自動播放封鎖圖示，選擇允許音訊與視訊。 開啟歌曲時可能會立即播放聲音。"
+  },
   "queueReordered": {
     "message": "已將播放佇列隨機排序一次。隨機播放模式已關閉。"
   },

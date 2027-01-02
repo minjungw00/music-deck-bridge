@@ -198,8 +198,21 @@ async function refreshLocalPlayer() {
 }
 $('artwork').addEventListener('error', clearArtwork);
 function display(id, message, ok = false) {
+  if (id === 'controlFeedback') {
+    $('autoplayHelp').hidden = true;
+    $('autoplayHelp').open = false;
+  }
   if ($(id).textContent !== message) $(id).textContent = message;
   $(id).style.color = ok === null ? '#bac0ce' : ok ? '#8ceba2' : '#fbabb6';
+}
+// A silent timeout can have other causes. Offer optional instructions
+// without changing browser permissions or issuing another playback input.
+function showAutoplayHelp() {
+  const browser = MusicDeckPopupConnection.detectBrowser();
+  if (browser !== 'firefox' && browser !== 'edge') return;
+  $('autoplaySummary').textContent = t('autoplaySummary');
+  $('autoplaySteps').textContent = t(browser === 'firefox' ? 'firefoxAutoplay' : 'edgeAutoplay');
+  $('autoplayHelp').hidden = false;
 }
 // Connection reads and player reads have separate queues. A new selection
 // invalidates both, but a settings write only supersedes bridge reads.
@@ -263,11 +276,14 @@ async function executeControl(command, player, extra = {}) {
         display('accessNotice', t('siteAccessRequired'));
         return result;
       }
-      const message = result?.reason === 'autoplay-blocked' ? t('controlAutoplay') :
+      const blocked = result?.reason === 'autoplay-blocked';
+      const unconfirmedPlay = starting &&
+        ['playback-unconfirmed', 'command-timeout', 'delivery-uncertain'].includes(result?.reason);
+      const message = blocked ? t('controlAutoplay') :
         result?.reason === 'player-changed' ? t('controlChanged') :
-        starting && ['playback-unconfirmed', 'command-timeout', 'delivery-uncertain'].includes(result?.reason)
-          ? t('controlPlayUnconfirmed') : t('controlFailed');
+        unconfirmedPlay ? t('controlPlayUnconfirmed') : t('controlFailed');
       display('controlFeedback', message);
+      if (blocked || unconfirmedPlay) showAutoplayHelp();
     } else if (command === 'shuffle' && result.queueReordered) {
       display('controlFeedback', t('queueReordered'), true);
     }

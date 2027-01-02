@@ -185,6 +185,15 @@
   "controlAutoplay": {
     "message": "El navegador bloqueó la reproducción automática. Inicia la reproducción en la pestaña de YouTube Music e inténtalo de nuevo."
   },
+  "autoplaySummary": {
+    "message": "Permitir la reproducción automática en este sitio"
+  },
+  "edgeAutoplay": {
+    "message": "En Edge, abre edge://settings/content/mediaAutoplay y añade https://music.youtube.com a la lista de sitios permitidos. Al abrir una canción, podría empezar a sonar de inmediato."
+  },
+  "firefoxAutoplay": {
+    "message": "En music.youtube.com, pulsa el icono de bloqueo de reproducción automática de la barra de direcciones de Firefox y permite el audio y el vídeo. Al abrir una canción, podría empezar a sonar de inmediato."
+  },
   "queueReordered": {
     "message": "Se mezcló la cola una vez. El modo aleatorio está desactivado."
   },
