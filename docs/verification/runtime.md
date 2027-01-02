@@ -6,7 +6,7 @@ Evidence through January 2, 2027 (Asia/Seoul). [Release verification](releases.m
 
 | Question | Result and scope |
 | --- | --- |
-| Which build was installed? | [Windows checks on `bc23f7c`](#january-2-minimized-removal-and-key-timing) matched all 313 packaged files. Chrome and Edge reloaded the extension. Firefox tested the same build temporarily until exit. |
+| Which build was installed? | [Windows checks on `d9bbedd`](#january-2-edge-save-timing) matched all 313 packaged files. Chrome and Edge reloaded the extension. Firefox files were checked on disk. Its last [temporary live test](#january-2-minimized-removal-and-key-timing) used `bc23f7c`. |
 | Can an app work without a regular browser window? | With two opted-in keys, [Chrome and Edge](#january-2-signed-in-integration) each opened one temporary window on target selection. Add and removal also worked. A brief flash is possible. |
 | Does the key follow song changes? | In two signed-in Edge sessions, 22 of 2,606 samples showed Checking and all 22 resolved by the next sample. The songs in these sessions were absent from the test list. [Timing and resource measurements](#january-1-standalone-playlist-edits-and-extended-playback) |
 | What happens on duplicate or interrupted input? | [Signed-in Windows tests](#windows-playlist-and-control-checks) cover repeated edits and rapid Next. [Earlier saves](#december-28-playlist-saving) include a duplicate. Live trials did not establish the exact timing of delayed chooser cleanup. |
@@ -291,6 +291,21 @@ Each row covers one Virtual Stream Deck save and one separate toolbar save. Time
 - **Toolbar to key.** One signed-in save per browser took 3.28 s in Chrome, 10.03 s in Edge and 3.68 s in temporary Firefox from toolbar Add to the removal icon in the Stream Deck editor. Another browser verified exactly one copy of the selected song and the original list after one key removal in each trial. In Edge the first check ran from 2.19 to 8.29 s. The second started at 8.91 s, about 0.63 s later, compared with 5.12 s between checks on [`265bf5d`](#january-2-save-rechecks-and-first-play). Sampling does not establish server latency or a worst case.
 - **Automation.** Project and Firefox package checks, 845 Node tests, 35 selected Chromium integration tests and 97 Chromium page tests passed. The first complete Firefox page run failed the late-button case once. Three focused runs of all six cases and a complete rerun of 97 tests passed without changes. The cause is unresolved. Firefox uses ordinary tabs in the product, so the minimized-window flag was simulated in that page test.
 - **Installation and restoration.** Only `background/page-controls.js` changed in each browser. All 313 installed files and 313 backup files matched `bc23f7c` and `502a8c8` respectively. Chrome retained six tabs and its selection, with its app paused at 1:41 and 12%. Edge and Firefox were paused at 27% and 26% before closing the test windows. The Chrome target, default Stream Deck + profile, minimized windows and foreground editor were restored. The temporary shortcut, profile and archive were removed. No site permission changes or signing were involved.
+
+### January 2 Edge save timing
+
+**Windows, 1.5.0-dev.** Timings run from toolbar Add in signed-in Edge to the removal icon in the Stream Deck editor. Temporary local diagnostics recorded the order of reads in the first two rows. These samples do not establish a typical delay or an upper bound.
+
+| Build | Seconds to icon | Observation |
+| --- | --- | --- |
+| `bc23f7c` with diagnostics | 2.53, 10.06, 10.01 | In the last trial Music showed a total of one while both its model and the page contained two tracks. Each contained the selected song once. The first read kept polling for over five seconds. A queued Deck read opened a tab with no load time left. A later popup read confirmed the save. |
+| `d9bbedd` with diagnostics | 3.97, 5.53 | The first trial initially returned absent. In the second, the total lagged again. The first read yielded at 4.46 s and the waiting Deck read confirmed the song in a fresh document at 5.29 s. |
+| `d9bbedd` packaged files | 5.54 | The toolbar offered removal at 5.42 s. Internal timing was disabled. |
+
+The mismatch explains the wait in the observed extension. Its origin in Music is unknown. The shorter wait applies only when a matching popup or Deck check is already queued after a save and still has time to load. A mismatched count never confirms membership. A read with no load time left skips opening a tab.
+
+- **Automation.** Project checks, 848 Node tests, 36 selected Chromium integration cases, 97 Firefox page cases and Firefox package validation passed. A Chromium fixture confirmed that the icon waited for consistent rows and total without a second save. One compact-menu test timed out on the first Chromium page run. Three focused runs and a full 97-case rerun passed unchanged. The timeout remains unexplained.
+- **Restoration.** Firefox independently verified one addition and the original test2 entry after one Virtual Stream Deck removal per trial. All 313 Windows files matched `d9bbedd` and the backup matched `bc23f7c`. Chrome and Edge reloaded the packaged extension. Firefox served as a playlist viewer. The Chrome target, default Stream Deck + profile, six Chrome tabs and selection, paused app at 1:41 and 12% volume, minimized windows and foreground editor were restored. Temporary diagnostics, shortcut, profile, archive and test windows were removed.
 
 ### January 1 mixed-version upgrade
 
