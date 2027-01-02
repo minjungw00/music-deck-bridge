@@ -14,7 +14,7 @@
   },
   "scripts": {
     "test": "node --test --test-concurrency=4 tests/*.test.mjs",
-    "test:browser": "node --test tests/browser/*.mjs",
+    "test:browser": "node --test --test-concurrency=1 tests/browser/*.mjs",
     "pretest:browser": "npm run build:player && npm run build:plugin",
     "check": "node scripts/check.mjs",
     "build:firefox": "node scripts/package.mjs firefox",
