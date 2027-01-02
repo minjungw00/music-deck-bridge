@@ -828,12 +828,15 @@ test('a rating change on an identically labelled successor cannot confirm the or
   }
 });
 
-test('the next song can render Dislike before its title in one mutation batch', { timeout: 30000 }, async t => {
-  const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
-  const page = await context.newPage();
-  await page.goto(music);
-  await page.waitForFunction(() => ready && cued);
-  for (const advance of [false, true]) {
+// Both cases start with the same ID, title and rating. Give each a new
+// bridge so a late sync from the first click cannot satisfy the second setup.
+for (const advance of [false, true]) {
+  const target = advance ? 'the next song' : 'the same song';
+  test(`${target} can render Dislike before its title in one mutation batch`, { timeout: 30000 }, async t => {
+    const { context, worker, music, waitFor, press } = await pairedControlFixture(t);
+    const page = await context.newPage();
+    await page.goto(music);
+    await page.waitForFunction(() => ready && cued);
     await page.evaluate(advance => {
       initialized = true; index = 0;
       const title = playerBar.querySelector('.title');
@@ -856,8 +859,8 @@ test('the next song can render Dislike before its title in one mutation batch', 
     }));
     assert.equal(await press('dislike'), advance ? 'player-changed' : 'ok');
     assert.deepEqual(await page.evaluate(() => clicked), ['aaaaaaaaaaa']);
-  }
-});
+  });
+}
 
 test('the first standalone popup read shares the document ID learned by sync', { timeout: 30000 }, async t => {
   const { context, worker, music, waitFor } = await pairedControlFixture(t);
