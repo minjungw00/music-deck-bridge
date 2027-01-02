@@ -16,7 +16,7 @@ The January 2, 2027 check covered public version labels and GitHub asset names. 
 
 | Build | Verified scope |
 | --- | --- |
-| [`728cdb5`](verification/runtime.md#january-2-closed-playlist-verification) | The covered Edge sequence confirmed three saves and removals with key feedback in 4.28–4.46 s. All installed files matched. |
+| [`728cdb5`](verification/runtime.md#january-2-final-signed-in-integration) | Signed-in edits passed in Chrome, Edge and temporary Firefox, including app-only Chrome and Edge, covered Firefox and reopening the Edge popup mid-save. [Covered Edge timing](verification/runtime.md#january-2-closed-playlist-verification) and installed files were verified. One Chromium timing assertion remains open. |
 | [`cd3388a`](verification/runtime.md#january-2-covered-save-feedback) | Repeating the covered Edge sequence reduced observed key feedback to 4.59–5.26 s. Firefox independently confirmed each addition and removal. |
 | [`37ebf76`](verification/runtime.md#january-2-covered-edge-saves) | With the signed-in Edge Music app fully covered, two toolbar saves and one Virtual Stream Deck save passed. Firefox verified each addition and removal. Key feedback took 11.73–13.53 s. |
 | [`245c944`](verification/runtime.md#january-2-cross-browser-checks-after-refactoring) | Signed-in Chrome, Edge and temporary Firefox completed toolbar saves and Virtual Stream Deck removals with the player visible. Edge app-only key edits passed. Edge toolbar saves failed with the Music app fully covered. |
@@ -30,6 +30,7 @@ The January 2, 2027 check covered public version labels and GitHub asset names. 
 
 ## Remaining work
 
+- **Reopened save timing.** Reconcile the [Chromium test](verification/runtime.md#january-2-final-signed-in-integration) with the intended retry interval. It measures from completion of the first read. The policy includes time spent waiting to open a closed playlist. Keep the checks for one edit, final membership and tab cleanup.
 - **Live behavior.** [Covered Edge saves](verification/runtime.md#january-2-closed-playlist-verification) still take several seconds to confirm. Wait for the pending check before pressing again. [Earlier Edge timing](verification/runtime.md#january-2-edge-save-timing) also varied with playlist totals. A lone check or a different kind of incomplete list can use the full wait. Monitor for a recurrence of the earlier standalone removal miss. A delayed menu is covered by tests, but the original cause remains unknown. Brief window exposure remains possible. Edge and Firefox can require direct playback or [site-specific autoplay permission](troubleshooting.md).
 - **Coverage limits.** A live interrupted save left no chooser or unintended entry. Delayed chooser cleanup was verified in fixtures. Native ratings on the server-assigned compact layout, a full Windows reset and additional installation configurations still lack independent confirmation.
 - **Release preparation.** Follow the [release checklist](development.md#release-checklist) when promotion is authorized. Track Firefox signing, GitHub publication, store review and [Windows testing of the Marketplace processed build](verification/marketplace-drm.md) separately.
