@@ -42,14 +42,31 @@ function classify(message, destination, mode) {
   }
 }
 
+// Covered Music windows can publish a notification without painting it.
+function watchAppNotification(signal, receive) {
+  document.addEventListener('yt-action', event => {
+    if (event.target.localName !== 'ytmusic-app' || event.detail?.actionName !== 'yt-open-popup-action') return;
+    const popup = event.detail.args?.[0]?.openPopupAction?.popup;
+    const runs = popup?.notificationActionRenderer?.responseText?.runs;
+    if (Array.isArray(runs) && runs.every(run => typeof run?.text === 'string')) {
+      receive(normalize(runs.map(run => run.text).join('')));
+    }
+  }, { capture: true, signal });
+}
+
 // A notification while opening the chooser is not a receipt for an ID.
 // It can only move an unconfirmed save to read-only verification sooner.
-export function watchDirectSave({ options, truncated }, id) {
+export function watchDirectSave({ options, truncated }, id, signal) {
   if (truncated) return;
   const destination = options.find(row => row.id === id)?.name;
   if (!destination || options.some(row => row.id !== id && normalize(row.name) === normalize(destination))) return;
   const before = notifications();
+  let announced = false;
+  if (signal) watchAppNotification(signal, text => {
+    if (classify(text, destination, 'save') === 'saved') announced = true;
+  });
   return () => {
+    if (announced) return true;
     for (const [toast, text] of notifications()) {
       if (before.get(toast) !== text && classify(text, destination, 'save') === 'saved') return true;
     }
@@ -117,15 +134,11 @@ export function editAndObserve(choice, request) {
   // A covered tab may publish Music's notification but never paint the
   // toast. Only consider new app notifications during this edit.
   if (choice.covered) {
-    document.addEventListener('yt-action', event => {
-      if (event.target.localName !== 'ytmusic-app' || event.detail?.actionName !== 'yt-open-popup-action' ||
-          now() >= end) return;
-      const popup = event.detail.args?.[0]?.openPopupAction?.popup;
-      const runs = popup?.notificationActionRenderer?.responseText?.runs;
-      if (!Array.isArray(runs) || !runs.every(run => typeof run?.text === 'string')) return;
-      const status = classify(normalize(runs.map(run => run.text).join('')), choice.covered.name, request.mode);
+    watchAppNotification(events.signal, text => {
+      if (now() >= end) return;
+      const status = classify(text, choice.covered.name, request.mode);
       if (status) finish(status);
-    }, { capture: true, signal: events.signal });
+    });
   }
   observer.observe(document.body, { childList: true, subtree: true, characterData: true,
     attributes: true, attributeFilter: ['aria-hidden', 'hidden', 'class'] });

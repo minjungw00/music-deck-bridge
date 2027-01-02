@@ -231,7 +231,7 @@
         return observed;
       }
       const result = await editPlaylist(page, edit, options, execution, verify, {
-        inactiveDestination, checkSave: !remove && !edit.covered ? checkSave : undefined,
+        inactiveDestination, checkSave: remove ? undefined : checkSave,
       });
       if (result?.ok === false) return result;
       if (observed && result?.ok && result.status === 'present') {

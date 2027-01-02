@@ -231,9 +231,24 @@ function beginTask(task, request) {
   const active = () => !task.interrupted && window[pending] === task && pageNow(request.pageClock) < request.dispatchBy;
   const valid = () => active() && matches(request, task.bar);
   let chooserRequested = false;
-  function openChooser(link) {
+  // Both the visible link and Music's temporary renderer can save
+  // directly instead of returning a chooser.
+  async function openChooser(link, find) {
+    const hint = mode === 'save' ? watchDirectSave(libraryPlaylists(), request.id,
+      request.covered ? controller.signal : undefined) : undefined;
     chooserRequested = true;
     link.click();
+    task.waitingForChooser = true;
+    try {
+      return await waitFor(() => {
+        const choice = find();
+        if (choice !== undefined) return choice;
+        if (task.listed || hint?.()) {
+          task.directSave = true;
+          return null;
+        }
+      });
+    } finally { task.waitingForChooser = false; }
   }
   function stopped() {
     // Music may save as soon as the chooser is requested. Even a trusted
@@ -291,8 +306,9 @@ async function prepareEdit(request, bar, api) {
     if (!trigger) return failure;
     task.layout = trigger.closest('ytmusic-app-layout');
     if (mode === 'save' && request.covered && document.hidden) {
-      task.covered = await coveredSave(trigger, request, { waitFor, openChooser });
-      if (!valid()) return stopped();
+      task.covered = await coveredSave(trigger, request, openChooser);
+      if (task.listed && valid()) return { ok: true, status: 'present' };
+      if (task.directSave || !valid()) return stopped();
       if (!task.covered) return needsWindow;
       ready = true;
       return { ok: true, status: 'ready' };
@@ -300,15 +316,7 @@ async function prepareEdit(request, bar, api) {
     const item = await openSaveMenu(task, trigger, waitFor);
     if (!item || !valid()) return stopped();
     delete task.dismiss;
-    const hint = mode === 'save' ? watchDirectSave(libraryPlaylists(), id) : undefined;
-    openChooser(item.querySelector('#navigation-endpoint') || item);
-    task.waitingForChooser = true;
-    const dialog = await waitFor(() => {
-      const open = choosers()[0];
-      if (open) return open;
-      if (task.listed || hint?.()) return null;
-    });
-    task.waitingForChooser = false;
+    const dialog = await openChooser(item.querySelector('#navigation-endpoint') || item, () => choosers()[0]);
     if (task.listed && valid()) {
       if (dialog && onlyChooser(dialog) && chooserForSong(dialog, videoId)) closeChooser(dialog);
       return { ok: true, status: 'present' };

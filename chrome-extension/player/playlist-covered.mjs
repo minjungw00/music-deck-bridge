@@ -45,7 +45,7 @@ function destination(rows, { id, videoId }) {
   return data;
 }
 
-async function readChooser(trigger, request, { waitFor, openChooser }) {
+async function readChooser(trigger, request, openChooser) {
   const owner = trigger.closest('ytmusic-menu-renderer');
   if (!owner) return;
   const item = saveMenu(owner, request.videoId);
@@ -62,15 +62,14 @@ async function readChooser(trigger, request, { waitFor, openChooser }) {
     });
     const link = node.querySelector('#navigation-endpoint');
     if (!link) return;
-    openChooser(link);
-    await waitFor(() => rows);
+    await openChooser(link, () => rows);
   } finally { node.remove(); }
   return { owner, item, rows };
 }
 
-export async function coveredSave(trigger, request, controls) {
+export async function coveredSave(trigger, request, openChooser) {
   if (!customElements.get(option)) return;
-  const lookup = await readChooser(trigger, request, controls);
+  const lookup = await readChooser(trigger, request, openChooser);
   if (!lookup) return;
   const { owner, item, rows } = lookup;
   const data = destination(rows, request);

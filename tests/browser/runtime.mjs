@@ -1287,11 +1287,37 @@ test('Next after invoking Save keeps the pending edit on the departing song', as
   assert.deepEqual(await list.evaluate(() => operations), []);
 });
 
-test('a direct save reflected in the destination settles a toggle before the chooser deadline', async t => {
-  const { page, list, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
+async function coverDirectSave(page, worker) {
+  await worker.evaluate(async url => {
+    const [tab] = await chrome.tabs.query({ url });
+    if (!tab.active) throw Error('expected an active player');
+    for (const world of ['ISOLATED', 'MAIN']) {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, world,
+        func: () => { Object.defineProperty(document, 'hidden', { value: true }); } });
+    }
+  }, page.url());
+  await page.evaluate(() => {
+    actionsMenu.parentNode.data = { items: [{ menuNavigationItemRenderer: saveItem.data }] };
+    customElements.define('ytmusic-playlist-add-to-option-renderer', class extends HTMLElement {});
+    customElements.define('ytmusic-menu-navigation-item-renderer', class extends HTMLElement {
+      connectedCallback() {
+        if (this.id) return;
+        this.innerHTML = '<a id="navigation-endpoint">Save</a>';
+        this.onclick = () => saveItem.onclick();
+      }
+    });
+  });
+}
+
+test('a direct save reflected in the destination settles a toggle before the chooser deadline', t => directSave(t, false));
+test('a direct save in a covered player settles from one matching destination read', t => directSave(t, true));
+
+async function directSave(t, covered) {
+  const { page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await page.bringToFront();
   await show('toggle');
   await receipt('absent');
+  if (covered) await coverDirectSave(page, worker);
   await page.evaluate(() => {
     saveItem.onclick = () => { saveMenu.hidden = true; presses.push('chooser'); };
   });
@@ -1305,7 +1331,7 @@ test('a direct save reflected in the destination settles a toggle before the cho
   assert.ok(elapsed < 5000, 'a verified match should not wait for the nine-second timeout');
   assert.deepEqual(await page.evaluate(() => presses), ['chooser']);
   assert.deepEqual(await list.evaluate(() => operations), []);
-});
+}
 
 test('an unchanged destination keeps a slow chooser eligible for one toggle save', async t => {
   const { page, list, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
@@ -1618,15 +1644,25 @@ test('a popup save updates the Deck toggle before its next periodic check', asyn
   } finally { await close(); }
 });
 
-test('a direct save toast starts popup verification early but only a matching row confirms the key', async t => {
+test('a direct save toast starts popup verification early but only a matching row confirms the key', t => directHint(t, false));
+test('a direct save in a covered popup starts verification without confirming membership or retrying', t => directHint(t, true));
+
+async function directHint(t, covered) {
   const { browser, origin, page, list, worker, send, receipt, show } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await page.bringToFront();
   await show('toggle');
   await receipt('absent');
+  if (covered) await coverDirectSave(page, worker);
   await page.evaluate(() => {
     saveItem.onclick = () => {
       saveMenu.hidden = true;
       presses.push('chooser');
+      if (document.hidden) {
+        const popup = { notificationActionRenderer: { responseText: { runs: [{ text: 'Saved to Same title' }] } } };
+        musicApp.dispatchEvent(new CustomEvent('yt-action', { bubbles: true,
+          detail: { actionName: 'yt-open-popup-action', args: [{ openPopupAction: { popup } }] } }));
+        return;
+      }
       document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
         <tp-yt-paper-toast class="paper-toast-open"><span id="text">Same title에 저장되었습니다.</span></tp-yt-paper-toast>
       </yt-notification-action-renderer>`);
@@ -1653,7 +1689,7 @@ test('a direct save toast starts popup verification early but only a matching ro
       'confirmed key');
     assert.deepEqual(await page.evaluate(() => presses), ['chooser']);
   } finally { await close(); }
-});
+}
 
 test('a trailing playlist header lets the queued reader verify the save in a fresh tab', async t => {
   const { browser, origin, page, list, worker, send, receipt } = await ordinaryPlaylistKeys(t, ['PL_first']);
