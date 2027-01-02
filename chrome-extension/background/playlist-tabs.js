@@ -4,6 +4,8 @@
   const { musicTabs, MUSIC_URL } = root.MusicDeckTabCommands;
   const chromium = root.location?.protocol === 'chrome-extension:';
 
+  const playlistUrl = id => MUSIC_URL + 'playlist?list=' + id;
+
   // A managed Deck tab can stay open. Temporary tabs belong to one
   // lookup or guarded toggle, until the user takes over.
   function create({ chrome, wait }) {
@@ -33,17 +35,14 @@
 
     // Forget ownership when the user takes over, navigates or closes it.
     const managedLists = new Map();
-    const switches = new Map();
     const canTrack = chrome.tabs?.onActivated && chrome.tabs.onRemoved && chrome.tabs.onUpdated;
+    const { acceptActivation, ...selection } = root.MusicDeckPlaylistSelection.create({
+      chrome, wait, playlistTab, canTrack, loaded,
+      ownsWindow: (tabId, windowId) => managedLists.get(tabId)?.windowId === windowId,
+    });
     if (canTrack) {
-      chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
-        const change = switches.get(windowId);
-        if (change?.selecting && change.target === tabId && !change.activated) {
-          change.activated = true;
-          return;
-        }
-        if (change) change.interrupted = true;
-        managedLists.delete(tabId);
+      chrome.tabs.onActivated.addListener(event => {
+        if (!acceptActivation(event)) managedLists.delete(event.tabId);
       });
       chrome.tabs.onRemoved.addListener(tabId => managedLists.delete(tabId));
       chrome.tabs.onUpdated.addListener((tabId, change) => {
@@ -75,7 +74,7 @@
 
     async function openMissingList(id, allowed) {
       if ((await playlistTabs(id))?.length !== 0) return;
-      const url = MUSIC_URL + 'playlist?list=' + id;
+      const url = playlistUrl(id);
       const { tab } = await openBackgroundList(url, allowed) || {};
       if (canTrack && tab?.id != null && !tab.active) managedLists.set(tab.id, { url });
     }
@@ -141,7 +140,7 @@
             budget.current() >= stale.end) return;
         tab = undefined;
       }
-      const url = MUSIC_URL + 'playlist?list=' + id;
+      const url = playlistUrl(id);
       const loadBy = stale?.end ?? loadDeadline(deadline);
       let temporary;
       if (!tab) {
@@ -203,13 +202,13 @@
     // each replacement document so stale rows cannot reverse a confirmed edit.
     async function refreshManagedList(tabId, { id, videoId }, change) {
       const owner = managedLists.get(tabId);
-      if (!owner || owner.popup || owner.url !== MUSIC_URL + 'playlist?list=' + id || owner.refreshing) return;
+      if (!owner || owner.popup || owner.url !== playlistUrl(id) || owner.refreshing) return;
       const owned = () => managedLists.get(tabId) === owner;
       async function reload() {
         if (!owned() || await playlistTab(id) !== tabId) return false;
         const tab = await chrome.tabs.get(tabId);
         if (!owned() || tab.url !== owner.url || tab.active || tab.highlighted || tab.pinned || tab.audible ||
-            tab.discarded || tab.frozen || tab.pendingUrl || tab.status !== 'complete') return false;
+            !loaded(tab) || tab.pendingUrl) return false;
         await chrome.tabs.reload(tabId, { bypassCache: true });
         return true;
       }
@@ -241,7 +240,7 @@
     // Avoid caching an unknown key for 30 seconds just because its first
     // automatic check coincided with our own reload. Only reads wait here.
     async function displayMembership(id, videoId, budget, deadline, reportIssue) {
-      const url = MUSIC_URL + 'playlist?list=' + id;
+      const url = playlistUrl(id);
       const end = Math.min(deadline - 1000, budget.current() + 2400);
       while ([...managedLists.values()].some(owner => owner.url === url && owner.refreshing === videoId)) {
         if (budget.current() >= end) {
@@ -295,109 +294,6 @@
       return { tabId, pageId: binding.pageId, timing, invoke, remaining: () => budget.expiresAt - budget.current() };
     }
 
-    // Firefox can defer menus until a covered window is exposed. Chromium
-    // can also put an automatically opened playlist in a minimized window.
-    // Only a toggle removal already has an inspected destination there.
-    async function hidden(tabId) {
-      const [frame] = await chrome.scripting.executeScript({
-        target: { tabId, frameIds: [0] }, world: 'ISOLATED', func: () => document.hidden,
-      });
-      return frame?.result;
-    }
-
-    async function waitForWindow(tabId, allowed, restore, edit) {
-      let covered = false;
-      while (await allowed()) {
-        const tab = await chrome.tabs.get(tabId);
-        if (covered && !tab.active) return false;
-        if (Number.isInteger(tab.windowId) && (await chrome.windows.get(tab.windowId)).state === 'minimized') {
-          // The only tab in our minimized window is active. The window
-          // state and ownership, not document.hidden, establish coverage.
-          if (edit?.mode === 'remove' && edit.toggle && managedLists.get(tabId)?.windowId === tab.windowId &&
-              loaded(tab) && !tab.pendingUrl) {
-            edit.minimizedList = true;
-            edit.covered = true;
-            return allowed(true);
-          }
-          if (restore === true) {
-            if (!await allowed(true)) return false;
-            restore = false;
-            await chrome.windows.update(tab.windowId, { state: 'normal' });
-          } else if (edit?.toggle && edit.mode === 'remove' && (chromium || (edit.covered && !tab.active)) &&
-              loaded(tab) && !tab.pendingUrl && await hidden(tabId) === true) {
-            edit.covered = true;
-            return allowed(true);
-          }
-        } else {
-          if (!tab.active || root.location?.protocol !== 'moz-extension:') return allowed(true);
-          const background = await hidden(tabId);
-          if (background === false) return allowed(true);
-          if (background !== true) return false;
-          if (edit) {
-            edit.covered = true;
-            return allowed(true);
-          }
-          covered = true;
-        }
-        await wait(200);
-      }
-      return false;
-    }
-
-    // Track user tab changes from the start of preparation, including
-    // the interval before we know whether the menu needs help.
-    async function watchSelection(target, covered, inactiveDestination) {
-      if (!canTrack) return;
-      const { active, windowId } = await chrome.tabs.get(target);
-      if (!Number.isInteger(windowId) || switches.has(windowId)) return;
-      // Remember even an away-and-back switch. A list observed inactive
-      // must still be inactive when we start watching its window.
-      if (active) {
-        if (!covered || inactiveDestination) return;
-        const change = { windowId, target };
-        switches.set(windowId, change);
-        return change;
-      }
-      if (covered && !chromium && !inactiveDestination) return;
-      const [prior] = await chrome.tabs.query({ windowId, active: true });
-      if (!prior?.id || prior.id === target || switches.has(windowId)) return;
-      const change = { windowId, target, prior: prior.id };
-      switches.set(windowId, change);
-      return change;
-    }
-
-    // Keep the original preparation alive. Never open a second menu or
-    // focus a different window. A user's later selection wins.
-    async function revealMenu(change, id, pending, invoke, allowed) {
-      const { target, windowId } = change;
-      while (await Promise.race([pending.then(() => false), wait(500).then(() => true)])) {
-        if (change.interrupted || !await allowed()) return;
-        if (await invoke('waiting') !== true) continue;
-        const tab = await chrome.tabs.get(target);
-        if (tab.active || tab.windowId !== windowId || tab.pendingUrl ||
-            (await chrome.windows.get(windowId)).state === 'minimized' ||
-            await playlistTab(id) !== target || !await allowed(true) || change.interrupted) return;
-        change.url = tab.url;
-        change.selecting = true;
-        await chrome.tabs.update(target, { active: true });
-        return;
-      }
-    }
-
-    async function restoreSelection(change) {
-      const { windowId, prior, target, url } = change;
-      try {
-        if (!change.selecting || change.interrupted) return;
-        const previous = await chrome.tabs.get(prior);
-        const current = await chrome.tabs.get(target);
-        if (!change.interrupted && previous.windowId === windowId && current.windowId === windowId &&
-            current.active && current.url === url && !current.pendingUrl) {
-          await chrome.tabs.update(prior, { active: true });
-        }
-      } catch { /* Closing either tab must not overwrite an edit receipt. */ }
-      finally { switches.delete(windowId); }
-    }
-
     async function visitCopies(player, id, budget, deadline, visit) {
       const tabs = (await playlistTabs(id) || []).filter(loaded);
       return Promise.allSettled(tabs.map(async tab => {
@@ -432,18 +328,13 @@
       await Promise.race([guard.catch(() => {}), wait(250)]);
     }
 
-    function temporarySelection(tab) {
-      const change = switches.get(tab.windowId);
-      return change?.selecting && !change.interrupted && change.target === tab.id && change.url === tab.url;
-    }
-
     return {
       playlistTab, playlistPage, openMissingList, displayMembership, withPopupList, loadDeadline,
       appOnly: playlistWindow?.appOnly ?? (async () => false),
       readOpenList: (tabId, id, videoId) => readMembership(id, videoId, { expectedTabId: tabId }),
       isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),
       invalidateMembership() { membershipRevision = undefined; },
-      waitForWindow, watchSelection, revealMenu, restoreSelection, temporarySelection,
+      ...selection,
       alreadyListed, guardEdit,
     };
   }

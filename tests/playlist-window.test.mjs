@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import commandPolicy from '../chrome-extension/command-policy.js';
 
 function loadPlaylistTabs(context) {
-  const files = ['background/playlist-tabs.js'];
+  const files = ['background/playlist-selection.js', 'background/playlist-tabs.js'];
   if (context.location.protocol === 'chrome-extension:') files.unshift('background/playlist-window.js');
   for (const file of files) {
     vm.runInNewContext(readFileSync(new URL('../chrome-extension/' + file, import.meta.url), 'utf8'), context, { filename: file });
@@ -325,6 +325,35 @@ test('popup abandons a temporary tab after user interaction even when its final 
     const { check, events } = popupCheck({ duringWait });
     await check();
     assert.deepEqual(events, ['create']);
+  }
+});
+
+test('a menu switch restores the prior tab unless the user switched away and back', async () => {
+  for (const interrupted of [false, true]) {
+    const { tabs, opened, listeners, chrome, execution } = popupCheck({ existing: 1 });
+    const [list] = opened;
+    const prior = { id: 9, windowId: list.windowId, active: true };
+    const selections = [];
+    chrome.windows = { get: async () => ({ state: 'normal' }) };
+    chrome.tabs.get = async id => id === prior.id ? prior : list;
+    function activate(tabId) {
+      list.active = tabId === list.id;
+      prior.active = tabId === prior.id;
+      listeners.onActivated({ tabId, windowId: list.windowId });
+    }
+    chrome.tabs.update = async id => { selections.push(id); activate(id); };
+    const change = await tabs.watchSelection(list.id, false, true);
+    await tabs.revealMenu(change, 'PL_one', new Promise(() => {}), async () => true, execution.allowed);
+    assert.equal(tabs.temporarySelection(list), true);
+    if (interrupted) {
+      activate(prior.id);
+      activate(list.id);
+      assert.equal(tabs.temporarySelection(list), false);
+    }
+    await tabs.restoreSelection(change);
+    assert.deepEqual(selections, interrupted ? [list.id] : [list.id, prior.id]);
+    assert.equal(list.active, interrupted);
+    assert.ok(!tabs.temporarySelection(list));
   }
 });
 
