@@ -38,7 +38,7 @@
   },
   "dependencies": {
     "@elgato/streamdeck": "3.0.7",
-    "image-size": "2.1.0"
+    "image-size": "2.3.0"
   },
   "devDependencies": {
     "@elgato/cli": "1.10.5",
