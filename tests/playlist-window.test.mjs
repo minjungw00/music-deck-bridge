@@ -265,6 +265,14 @@ test('open-list observations skip a popup-owned tab until the user takes it over
   assert.deepEqual(events, ['create', 'read']);
 });
 
+test('a queued check with no time left for loading does not open a temporary tab', async () => {
+  const { check, execution, events, issues } = popupCheck();
+  execution.deadline = 2000;
+  assert.equal((await check()).status, 'unknown');
+  assert.deepEqual(events, []);
+  assert.deepEqual(issues, ['incomplete']);
+});
+
 test('popup waits for a loading user tab and stops on navigation or timeout without closing it', async () => {
   for (const scenario of ['ready', 'navigate', 'timeout']) {
     const { check, events } = popupCheck({ existing: 1, loading: true, duringWait: (_, tab) => {

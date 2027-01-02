@@ -29,7 +29,7 @@
       cache.set(id, { counts, timer, expires: now() + lifetime });
     }
 
-    async function read(cache, id, videoId, current, command) {
+    async function read(cache, id, videoId, current, command, job) {
       if (!current()) return;
       const cached = () => {
         const item = cache?.get(id);
@@ -74,14 +74,15 @@
         if (cache) forget(cache, id);
         const matches = matchesPair || (async () => await tabs.playlistTab(id, execution.reportIssue) === tabId);
         const includeTracks = !!cache && !matchesPair;
-        let progress, shape, nextScan = 0;
+        let progress, shape, nextScan = 0, headerUntil;
         while (current() && valid() && clock() < end) {
           if (!await matches() || !current()) return;
           if (tabs.isRefreshing(tabId)) { await wait(250); continue; }
           // Even with identical counts, re-read the rows at least once
           // per grace period and on the final attempt before the deadline.
           const skipShape = clock() < Math.min(nextScan, progress?.until ?? end, end - 250) ? shape : undefined;
-          const result = await inspect(tabId, { includeTracks, skipShape });
+          const checkSaveCount = temporary && !matchesPair && !!job.waiting;
+          const result = await inspect(tabId, { includeTracks, skipShape, checkSaveCount });
           // A persistent Deck tab can still have stale rows after both
           // automatic reloads. Never open another copy from a temporary read.
           if (!temporary && !matchesPair && result?.staleSave && current() && clock() < end) {
@@ -90,6 +91,13 @@
           if (result?.unchanged) { await wait(250); continue; }
           shape = result?.shape;
           nextScan = clock() + partialGrace;
+          // The row can arrive before Music updates the total. Give the
+          // header a chance to settle, then let the already queued reader
+          // use a fresh document. This scan supplies no membership evidence.
+          if (checkSaveCount && result?.staleSaveCount) {
+            headerUntil ??= nextScan;
+            if (clock() >= headerUntil && job.waiting()) return;
+          } else headerUntil = undefined;
           // Music can publish the total before the rows. Allow a short
           // pause between batches, bounded by the original tab deadline.
           if (result?.partial && result.status !== 'duplicate') {
@@ -123,14 +131,17 @@
       const { id, videoId } = query;
       const key = query.trackEpoch && playlistPolicy.membershipKey(query);
       const previous = queued;
-      const job = { key, deck: Boolean(command) };
+      const job = { key, deck: Boolean(command), afterSave: query.before === 'absent' };
+      const paired = key && previous?.key === key && previous.deck !== job.deck;
+      if (paired && (previous.afterSave || job.afterSave)) {
+        previous.waiting = () => current() && (!command || command.budget.current() < tabs.loadDeadline(command.deadline));
+      }
       queued = job;
       pending = pending.then(async result => {
         if (!current()) return;
-        if (key && previous?.key === key && previous.deck !== job.deck &&
-            !result?.cached && playlistPolicy.observedMembership(result?.status)) return result;
+        if (paired && !result?.cached && playlistPolicy.observedMembership(result?.status)) return result;
         if (command && !await command.allowed(true)) return;
-        const fresh = await read(cache, id, videoId, current, command);
+        const fresh = await read(cache, id, videoId, current, command, job);
         return current() ? fresh : undefined;
       }).catch(() => null).finally(() => { if (queued === job) queued = undefined; });
       return pending;

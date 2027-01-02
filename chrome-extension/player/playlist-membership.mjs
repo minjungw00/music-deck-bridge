@@ -88,7 +88,7 @@ const indexLifetime = 30000;
 
 // Only the extension's read-only popup worker receives the bounded ID list.
 // A partial shelf or pending edit cannot establish absence for another song.
-export function popupMembership({ id, videoId, includeTracks, skipShape, verifyAbsentFor }) {
+export function popupMembership({ id, videoId, includeTracks, skipShape, verifyAbsentFor, checkSaveCount }) {
   if (!atPlaylist(id)) return;
   const pending = pendingEdits(id)?.get(videoId);
   if (verifyAbsentFor && (pending?.before !== 'absent' || pending.nonce !== verifyAbsentFor)) return;
@@ -97,7 +97,7 @@ export function popupMembership({ id, videoId, includeTracks, skipShape, verifyA
   const result = inspectShelf(id, videoId, ({ counts, tracks }) => {
     status = membershipStatus(id, videoId, counts.get(videoId) || 0);
     if (includeTracks && !pendingEdits(id)?.size) snapshot = tracks;
-  });
+  }, undefined, checkSaveCount);
   if (status === 'unknown' && staleSave(pending, result)) {
     if (result.coverage === 'aligned') {
       // Never release a replacement guard, or use a partial list to
@@ -113,6 +113,9 @@ export function popupMembership({ id, videoId, includeTracks, skipShape, verifyA
     }
     return { status, staleSave: true };
   }
+  // A fresh temporary document has no local receipt. A trailing header
+  // can change how long to wait, never which action the key offers.
+  if (checkSaveCount && result?.staleSaveCount) return { status: 'unknown', staleSaveCount: true };
   // Keep short lists responsive when rows change in place. Only defer
   // expensive retries, never use a count as evidence of membership.
   const expensive = result?.trackRows >= 250 || result?.scanStopped === 'timeout';

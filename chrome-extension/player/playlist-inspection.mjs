@@ -234,7 +234,7 @@ function inspectCoverage(shelf, tracks, videoId, backdrop) {
     modelTrackMatches: videoId && ids ? ids.filter(id => id === videoId).length : null };
 }
 
-export function inspectShelf(pageId, videoId, onAligned, backdrop) {
+export function inspectShelf(pageId, videoId, onAligned, backdrop, checkSaveCount = false) {
   const start = ticks();
   const stopped = scanStopped => ({ scanStopped, coverage: 'unknown', scanMs: Math.round(ticks() - start) });
   const shelves = visible(document, 'ytmusic-playlist-shelf-renderer', backdrop);
@@ -264,7 +264,8 @@ export function inspectShelf(pageId, videoId, onAligned, backdrop) {
     coverage.partialStatus = rowMembership(pageId, videoId, shelf, tracks, rendered);
   } else if (coverage.coverage === 'unknown' && !coverage.hasContinuation &&
       coverage.declaredTracks === tracks.length - 1 && counts.get(videoId) === 1 &&
-      model(shelf)?.contents?.length === tracks.length && pendingEdits(pageId)?.get(videoId)?.before === 'absent') {
+      model(shelf)?.contents?.length === tracks.length &&
+      (checkSaveCount || pendingEdits(pageId)?.get(videoId)?.before === 'absent')) {
     // Music can insert the saved row before updating the header. This
     // permits a fresh read, never a membership decision.
     coverage.staleSaveCount = rowMembership(pageId, videoId, shelf, tracks, rendered) === 'found';

@@ -1655,6 +1655,54 @@ test('a direct save toast starts popup verification early but only a matching ro
   } finally { await close(); }
 });
 
+test('a trailing playlist header lets the queued reader verify the save in a fresh tab', async t => {
+  const { browser, origin, page, list, worker, send, receipt } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await page.bringToFront();
+  await send('toggle', 'willAppear', { settings: { playlistToggle: true, playlistBackgroundCheck: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' } } });
+  await receipt('absent');
+  await list.close();
+  await page.evaluate(() => {
+    saveItem.onclick = () => {
+      saveMenu.hidden = true;
+      presses.push('chooser');
+      localStorage.afterSave = '0';
+      document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
+        <tp-yt-paper-toast class="paper-toast-open"><span id="text">Same title에 저장되었습니다.</span></tp-yt-paper-toast>
+      </yt-notification-action-renderer>`);
+    };
+  });
+  await browser.addInitScript(`if (location.pathname === '/playlist') document.addEventListener('DOMContentLoaded', () => {
+    (${installPlaylistControls})();
+    shelf.hidden = false;
+    if (!localStorage.afterSave) {
+      shelf.replaceChildren();
+      shelf.data.contents = [];
+    } else localStorage.afterSave = String(Number(localStorage.afterSave) + 1);
+    document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+      '<span class="second-subtitle">' + (localStorage.afterSave === '2' ? '1 song' : '0 songs') +
+      '</span></ytmusic-responsive-header-renderer>');
+  })`);
+  const { popupEvaluate: ui, close } = await toolbarPopup(browser, worker, origin);
+  const opened = [];
+  browser.on('page', tab => opened.push(tab));
+  try {
+    await until(() => ui('!document.getElementById("lists").disabled'), 'live player');
+    await ui('document.getElementById("lists").click()');
+    const state = () => ui('document.querySelector(".membership")?.dataset.state');
+    await until(async () => await state() === 'absent', 'initial empty list');
+    await ui('document.querySelector(".membership").click()');
+    await until(() => page.evaluate(() => localStorage.afterSave === '1'), 'first verification');
+    const first = performance.now();
+    assert.equal(await state(), 'unknown');
+    await until(async () => await state() === 'present', 'fresh aligned result');
+    assert.ok(performance.now() - first < 5000, 'the stale tab should not consume the full load budget');
+    assert.equal(await page.evaluate(() => localStorage.afterSave), '2');
+    assert.deepEqual(await page.evaluate(() => presses), ['chooser']);
+    assert.ok(opened.every(tab => tab.isClosed()));
+  } finally { await close(); }
+});
+
 test('a popup save without a notification invalidates the paired key without retrying the click', async t => {
   const { browser, origin, page, list, worker, send, receipt, show } =
     await ordinaryPlaylistKeys(t, ['PL_first'], { confirmSave: false });

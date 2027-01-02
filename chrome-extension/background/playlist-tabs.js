@@ -20,6 +20,7 @@
     }
 
     const loaded = tab => !tab.discarded && !tab.frozen && tab.status === 'complete';
+    const loadDeadline = deadline => deadline - 2000;
 
     // A read or toggle needs one existing, unambiguous playlist document.
     async function playlistTab(id, reportIssue) {
@@ -141,10 +142,17 @@
         tab = undefined;
       }
       const url = MUSIC_URL + 'playlist?list=' + id;
+      const loadBy = stale?.end ?? loadDeadline(deadline);
       let temporary;
       if (!tab) {
         const hit = !stale && cached?.();
         if (hit) return hit;
+        // A check queued behind another scan may already have consumed
+        // the whole load budget. Do not open a tab just to close it.
+        if (budget.current() >= loadBy) {
+          reportIssue?.('incomplete');
+          return { ok: true, status: 'unknown' };
+        }
         if (!canTrack || !chrome.tabs.get || !chrome.tabs.remove) return { ok: true, status: 'unknown' };
         const opened = await openBackgroundList(url, allowed, appWindowId, windowGroup);
         if (opened === null) {
@@ -165,7 +173,7 @@
       try {
         // Share a single wait budget between document load and shelf rendering.
         // Keep the original tab binding even if another copy appears.
-        const end = stale?.end ?? Math.min(deadline - 2000, budget.current() + 6000);
+        const end = Math.min(loadBy, budget.current() + 6000);
         const destination = temporary ? url : tab.url;
         while (valid() && budget.current() < end && await allowed()) {
           const current = await chrome.tabs.get(tab.id).catch(() => null);
@@ -430,7 +438,7 @@
     }
 
     return {
-      playlistTab, playlistPage, openMissingList, displayMembership, withPopupList,
+      playlistTab, playlistPage, openMissingList, displayMembership, withPopupList, loadDeadline,
       appOnly: playlistWindow?.appOnly ?? (async () => false),
       readOpenList: (tabId, id, videoId) => readMembership(id, videoId, { expectedTabId: tabId }),
       isRefreshing: tabId => Boolean(managedLists.get(tabId)?.refreshing),

@@ -19,12 +19,14 @@ function harness(t) {
     } },
   };
   const tabs = {
-    playlistTab: async () => 7, isRefreshing: () => false,
+    playlistTab: async () => 7, isRefreshing: () => false, loadDeadline: deadline => deadline - 2000,
     withPopupList: async (id, execution, run, stale) => {
       if (stale) return run({ tabId: 8, valid: () => true, end: stale.end, temporary: true,
         matchesPair: async () => true });
       const cached = !state.open && execution.cached();
-      return cached || run({ tabId: 7, valid: () => true, end: now + 6000 });
+      if (cached) return cached;
+      state.loads = (state.loads || 0) + 1;
+      return run({ tabId: 7, valid: () => true, end: now + 6000, temporary: !state.open });
     },
   };
   const updates = [];
@@ -192,6 +194,40 @@ test('Deck checks can join a fresh popup read but cannot inherit the closed-list
   await h.worker.pause({ mode: 'toggle', id: 'PL_list' });
   assert.equal(await interrupted, 'unknown');
   assert.equal(h.reads(), 2);
+});
+
+test('a lagging temporary header yields to a matching queued save check in either order', async t => {
+  for (const deckFirst of [false, true]) {
+    const h = harness(t);
+    const check = h.panel();
+    const popup = () => check(undefined, undefined, 'absent');
+    const deck = () => h.worker.readDeck({ id: 'PL_list', playerId: 1, trackEpoch: 'song', videoId: 'aaaaaaaaaaa' },
+      { budget: { current: h.elapsed }, deadline: 8000, allowed: async () => true });
+    h.state.result = () => h.state.loads === 1
+      ? { status: 'unknown', staleSaveCount: true } : { status: 'present' };
+    const results = await Promise.all(deckFirst ? [deck(), popup()] : [popup(), deck()]);
+    assert.deepEqual(results, ['unknown', 'present']);
+    assert.equal(h.state.loads, 2);
+    assert.equal(h.elapsed(), 1000);
+    assert.deepEqual(h.updates.map(u => u.status), deckFirst ? ['present'] : []);
+  }
+});
+
+test('a mismatched count alone cannot interrupt a read or resolve a save', async t => {
+  for (const scenario of ['alone', 'open', 'other song', 'expired', 'ordinary', 'caught up']) {
+    const h = harness(t);
+    h.state.open = scenario === 'open';
+    const until = scenario === 'caught up' ? 750 : 1750;
+    h.state.result = now => now < until ? { status: 'unknown', staleSaveCount: true } : { status: 'present' };
+    const popup = h.panel()(undefined, undefined, scenario === 'ordinary' ? undefined : 'absent');
+    const deck = scenario !== 'alone' && h.worker.readDeck({
+      id: 'PL_list', playerId: 1, trackEpoch: scenario === 'other song' ? 'other' : 'song', videoId: 'aaaaaaaaaaa',
+    }, { budget: { current: h.elapsed }, deadline: scenario === 'expired' ? 2900 : 8000, allowed: async () => true });
+    assert.equal(await popup, 'present', scenario);
+    await deck;
+    assert.equal(h.elapsed(), until, scenario);
+    assert.deepEqual(h.updates.map(u => u.status), ['present']);
+  }
 });
 
 test('concurrent Deck and popup reads stay independent across players, song epochs, videos and lists', async t => {
