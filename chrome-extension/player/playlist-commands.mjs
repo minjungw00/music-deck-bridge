@@ -185,15 +185,29 @@ export async function prepareRemoval(task, request, waitFor, menus, valid) {
   if (!target?.row || !valid() || (request.visibleMenu && document.hidden)) return false;
   // The renderer also owns the inline Like and Dislike buttons. Only
   // the overflow trigger sits outside that group, even on narrow rows.
-  const trigger = chooseControl([...target.row.querySelectorAll('ytmusic-menu-renderer.menu button')]
-    .filter(button => !button.closest('#top-level-buttons'))).button;
-  if (!trigger) return false;
-  task.layout = trigger.closest('ytmusic-app-layout');
+  const overflow = () => chooseControl([...target.row.querySelectorAll('ytmusic-menu-renderer.menu button')]
+    .filter(button => !button.closest('#top-level-buttons')));
   if (request.covered && (document.hidden || request.minimizedList)) {
-    task.covered = coveredRemoval(trigger, endpoint => matchesRemoval(endpoint, request, target.setId));
-    Object.assign(task, target);
+    // A new app-only window can paint the complete shelf before the row
+    // menu is bound. Wait for that same occurrence, never a replacement.
+    const end = Math.min(request.dispatchBy, pageNow(request.pageClock) + 1200);
+    const findCommand = () => {
+      const item = model(target.row)?.playlistItemData;
+      if (pageNow(request.pageClock) >= end || !atPlaylist(id) || menus().length ||
+          !target.row.isConnected || !target.shelf.contains(target.row) ||
+          item?.videoId !== request.videoId || item.playlistSetVideoId !== target.setId) return null;
+      const { button, status } = overflow();
+      if (!button) return status === 'missing' ? undefined : null;
+      Object.assign(task, target);
+      task.layout = button.closest('ytmusic-app-layout');
+      return coveredRemoval(button, endpoint => matchesRemoval(endpoint, request, target.setId));
+    };
+    task.covered = request.minimizedList ? await waitFor(findCommand) : findCommand();
     return !!task.covered;
   }
+  const { button: trigger } = overflow();
+  if (!trigger) return false;
+  task.layout = trigger.closest('ytmusic-app-layout');
   trigger.click();
   task.waitingForMenu = true;
   const menu = await waitFor(() => menus()[0]);

@@ -83,7 +83,7 @@ export async function coveredSave(trigger, request, controls) {
 
 export function coveredRemoval(trigger, matches) {
   const owner = trigger.closest('ytmusic-menu-renderer');
-  if (!owner || !customElements.get(service)) return;
+  if (!owner) return null;
   const command = () => {
     const items = model(owner)?.items;
     if (!Array.isArray(items)) return;
@@ -91,8 +91,12 @@ export function coveredRemoval(trigger, matches) {
       onlyCommand(row?.serviceEndpoint, 'playlistEditEndpoint') && matches(row.serviceEndpoint)));
   };
   const data = command();
+  // Only missing renderer data can still be loading. A populated menu
+  // without one matching removal is not a reason to try a different item.
+  if (!data) return model(owner)?.items?.length ? null : undefined;
+  if (!customElements.get(service)) return;
   const title = single(visible(document, 'ytmusic-responsive-header-renderer .title'));
-  if (data) return { name: title?.textContent.trim(), data, owner, tag: service,
+  return { name: title?.textContent.trim(), data, owner, tag: service,
     valid: () => owner.isConnected && command() === data };
 }
 

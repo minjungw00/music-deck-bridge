@@ -2521,6 +2521,57 @@ test('a save timeout is uncertain only after invoking Music’s chooser and cann
   assert.deepEqual(result.presses, ['visible', 'hidden']);
 });
 
+for (const change of ['unchanged', 'replacement', 'duplicate', 'wrong command', 'late button', 'expired']) {
+  test(`minimized playlist removal with delayed menu data (${change})`, async t => {
+    const { page } = await openPlayer(t);
+    await page.evaluate(installPlaylistControls);
+    const result = await page.evaluate(async change => {
+      history.replaceState(null, '', '/playlist?list=PL_first');
+      shelf.hidden = false;
+      document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+        '<span class="second-subtitle">1 song</span></ytmusic-responsive-header-renderer>');
+      const owner = openRow.closest('ytmusic-menu-renderer');
+      const request = { type: 'playlist', id: 'PL_first', videoId: 'aaaaaaaaaaa', nonce: 'minimized',
+        mode: 'remove', remote: true, toggle: true, minimizedList: true, covered: true,
+        deferResult: true, dispatchBy: Date.now() + 2600 };
+      const initial = await run({ ...request, mode: 'toggle', phase: 'inspect' });
+      const button = openRow;
+      if (change === 'late button') button.remove();
+      setTimeout(() => {
+        if (change === 'late button') owner.append(button);
+        if (change === 'replacement') {
+          trackRow.data.playlistItemData.playlistSetVideoId = 'other';
+          shelf.data.contents[0].musicResponsiveListItemRenderer.playlistItemData.playlistSetVideoId = 'other';
+        }
+        if (change === 'duplicate') {
+          const copy = trackRow.cloneNode(true);
+          copy.data = structuredClone(trackRow.data);
+          copy.data.playlistItemData.playlistSetVideoId = 'other';
+          shelf.append(copy);
+          shelf.data.contents.push({ musicResponsiveListItemRenderer: copy.data });
+          document.querySelector('.second-subtitle').textContent = '2 songs';
+        }
+        if (change === 'replacement' || change === 'wrong command') edit.actions[0].setVideoId = 'other';
+        owner.data = { items: [{ menuServiceItemRenderer: removeItem.data }] };
+        customElements.define('ytmusic-menu-service-item-renderer', class extends HTMLElement {
+          connectedCallback() {
+            if (!this.id) this.onclick = () => operations.push(this.data.serviceEndpoint.playlistEditEndpoint.actions[0].setVideoId);
+          }
+        });
+      }, change === 'expired' ? 1600 : 180);
+      await run({ ...request, phase: 'prepare' });
+      const commit = () => run({ ...request, phase: 'commit' });
+      const sent = (await commit()).ok;
+      return { initial, sent, repeated: (await commit()).ok, operations };
+    }, change);
+    assert.equal(result.initial, 'present');
+    const allowed = change === 'unchanged' || change === 'late button';
+    assert.equal(result.sent, allowed);
+    assert.equal(result.repeated, false);
+    assert.deepEqual(result.operations, allowed ? ['set-1'] : []);
+  });
+}
+
 test('playlist edits in a covered window use only the current Music command and never open a menu', async t => {
   const { page } = await openPlayer(t);
   await page.evaluate(installPlaylist);
