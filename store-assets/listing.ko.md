@@ -2,7 +2,7 @@
 
 [English](listing.en.md) · [1.3.0 문안과 이미지](drafts/v1.3.0/README.md) · [실제 제출 설명문](../docs/verification/stores.md#submitted-description-history)
 
-1.5.0-dev 기준 참고 문안입니다. 제출할 패키지에 맞게 확인하세요.
+1.5.0 기준 참고 문안입니다. 제출할 패키지에 맞게 확인하세요.
 
 ## 권한 설명
 

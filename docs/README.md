@@ -9,7 +9,7 @@ Start with the [English installation guide](installation.en.md) or [한국어 �
 | Task | Guide |
 | --- | --- |
 | Install, pair, update or remove | [English](installation.en.md) / [한국어](installation.ko.md) |
-| Configure playlist keys, the dial or the popup in 1.5.0-dev | [English](installation.en.md#playlists) / [한국어](installation.ko.md#playlists) · [Icons and troubleshooting](troubleshooting.md#playlist-key) |
+| Configure playlist keys, the dial or the popup in 1.5.0 | [English](installation.en.md#playlists) / [한국어](installation.ko.md#playlists) · [Icons and troubleshooting](troubleshooting.md#playlist-key) |
 | Diagnose connection, player or installation problems | [Troubleshooting](troubleshooting.md) |
 | Understand data handling or report a vulnerability | [Privacy](../PRIVACY.md) / [Security](../SECURITY.md) |
 

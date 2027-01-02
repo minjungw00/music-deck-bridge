@@ -13,8 +13,8 @@ Use the browser popup on its own, or pair it with the Stream Deck plugin on the 
 | Method | Features and requirements | Instructions |
 | --- | --- | --- |
 | Official stores | Install the [Stream Deck plugin](https://marketplace.elgato.com/product/music-deck-bridge-044e81d9-9671-4277-bcb9-ce8b6d38c3fd) and [Chrome extension](https://chromewebstore.google.com/detail/ldipcjgadbppphalmibkofhigjffnlca) for managed updates. | [English](docs/installation.en.md#method-1-official-stores) / [한국어](docs/installation.ko.md#method-1-official-stores) |
-| [GitHub Releases · 1.4.1](https://github.com/minjungw00/music-deck-bridge/releases/tag/v1.4.1) | Stable packages with automatic browser detection, separate browser pairings, centered player support and a signed Firefox extension. | [English](docs/installation.en.md#method-2-github-releases) / [한국어](docs/installation.ko.md#method-2-github-releases) |
-| GitHub Actions · **1.5.0-dev** | Test the redesigned popup, playlist keys and dial. Download with a GitHub account. | [English](docs/installation.en.md#method-3-github-actions) / [한국어](docs/installation.ko.md#method-3-github-actions) |
+| [GitHub Releases](https://github.com/minjungw00/music-deck-bridge/releases/latest) | Install the plugin and browser extension from the same release. Playlist controls require 1.5.0 or later. | [English](docs/installation.en.md#method-2-github-releases) / [한국어](docs/installation.ko.md#method-2-github-releases) |
+| GitHub Actions | Test a specific commit. Download with a GitHub account. | [English](docs/installation.en.md#method-3-github-actions) / [한국어](docs/installation.ko.md#method-3-github-actions) |
 | Build from source | Use Node.js 24 and npm. Packaging also requires Python 3.10+. | [English](docs/installation.en.md#method-4-build-from-source) / [한국어](docs/installation.ko.md#method-4-build-from-source) |
 
 Only source builds require development tools. Check [release readiness](docs/release-readiness.md) for the versions in each store and the [changelog](CHANGELOG.md) for version-specific features.
@@ -37,7 +37,7 @@ Only source builds require development tools. Check [release readiness](docs/rel
 - Keep the last confirmed song and control state visible after the browser closes or the PC restarts.
 - Pair the two components with a six-digit PIN over a configurable local port.
 
-**1.5.0-dev** also supports saving or removing the current track, playing a preset list and turning the Playlist Dial to select before pressing to play. [Playlist setup](docs/installation.en.md#playlists) · [재생목록 설정](docs/installation.ko.md#playlists)
+**1.5.0** also supports saving or removing the current track, playing a preset list and turning the Playlist Dial to select before pressing to play. [Playlist setup](docs/installation.en.md#playlists) · [재생목록 설정](docs/installation.ko.md#playlists)
 
 See [controls and display settings](docs/installation.en.md#controls-and-display) for details.
 

@@ -1,10 +1,10 @@
 # Changelog
 
-## v1.5.0-dev — Unreleased
+## v1.5.0 — 2027-01-03
 
 ### Playlists
 
-- Load playlists from the YouTube Music sidebar. Assign a preset to **Add to Playlist**, **Remove from Playlist** or **Play Playlist**. Add can also open Music’s chooser. Install both development components for Stream Deck playlist controls.
+- Load playlists from the YouTube Music sidebar. Assign a preset to **Add to Playlist**, **Remove from Playlist** or **Play Playlist**. Add can also open Music’s chooser. Update both components to 1.5.0 for Stream Deck playlist controls.
 - **Add only** skips known matches. When membership is unknown it can request one save per press, so duplicates remain possible. The dedicated Remove key checks the current song and entry before removing it without confirmation.
 - Enable **Add and remove** on a preset Add key to toggle membership. A press rechecks the displayed action against one complete list. A single match can be removed without confirmation. Unknown, partial, duplicate or changed results only update the indicator.
 - Use **Check now** for a manual read. Automatic checks can use open tabs or temporary background tabs. A separate opt-in allows a minimized temporary window when only a Chromium Music app is open. Keys with the same destination share reads and reflect fresh popup results.

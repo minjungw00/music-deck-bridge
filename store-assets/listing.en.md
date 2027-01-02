@@ -2,7 +2,7 @@
 
 [한국어](listing.ko.md) · [1.3.0 descriptions and assets](drafts/v1.3.0/README.md) · [Submitted descriptions](../docs/verification/stores.md#submitted-description-history)
 
-Reference for 1.5.0-dev. Match the text to the package before submission.
+Reference for 1.5.0. Match the text to the package before submission.
 
 ## Permission explanations
 

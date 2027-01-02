@@ -1,10 +1,10 @@
 # Privacy
 
-This document covers Music Deck Bridge 1.5.0-dev. Each published package includes the policy for its own revision.
+This document covers Music Deck Bridge 1.5.0. Each published package includes the policy for its own revision.
 
 Music Deck Bridge connects the YouTube Music web player in your browser to a Stream Deck plugin on the same computer. It has no project-operated server, analytics, advertising or telemetry. It does not read Google passwords, account tokens, payment information or browser history. Normal YouTube Music and browser network activity is governed by their providers' policies.
 
-## Playlists in 1.5.0-dev
+## Playlists in 1.5.0
 
 The extension uses the signed-in YouTube Music site to read playlists, start playback and make requested edits. It needs no separate Google authorization or YouTube Data API credentials. Music handles account changes under its own policies.
 

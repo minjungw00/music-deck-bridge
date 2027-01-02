@@ -41,7 +41,7 @@ The [Marketplace media renderer](../scripts/render-elgato-store.mjs) copies the 
 
 ## Action icons
 
-The [Stream Deck manifest](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/manifest.json) defines 15 key actions and three dials in 1.5.0-dev. Device keys use an edge-to-edge dark square with a magenta badge and white glyph. The brand and store icons keep their rounded corners. The Current Track Dial shares Play / Pause artwork and the Playlist Dial shares Play Playlist artwork.
+The [Stream Deck manifest](../streamdeck/io.github.minjungw00.musicdeckbridge.sdPlugin/manifest.json) defines 15 key actions and three dials in 1.5.0. Device keys use an edge-to-edge dark square with a magenta badge and white glyph. The brand and store icons keep their rounded corners. The Current Track Dial shares Play / Pause artwork and the Playlist Dial shares Play Playlist artwork.
 
 | Action | Key preview |
 | --- | --- |

@@ -36,7 +36,7 @@ Never share real PINs, tokens or `auth.json`. Redact personal paths and listenin
 
 <a id="playlist-key"></a>
 
-### Playlist controls / 재생목록 제어 (1.5.0-dev)
+### Playlist controls / 재생목록 제어 (1.5.0)
 
 **Extension popup** · Open a song in YouTube Music and close its menus. Click the list icon next to Dislike. The popup reads the Music sidebar without opening the save menu and works without pairing. **+** adds the song, **✓** asks before removing it and **▶** plays the selected playlist.
 

@@ -14,7 +14,7 @@ Each extension HTTP request adds these fields. The application version below is 
 
 ```json
 {
-  "extensionVersion": "1.5.0-dev",
+  "extensionVersion": "1.5.0",
   "protocolVersion": 1,
   "minProtocolVersion": 1
 }

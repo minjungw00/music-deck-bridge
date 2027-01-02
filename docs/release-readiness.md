@@ -1,6 +1,6 @@
 # Release readiness
 
-**1.5.0-dev is in development.** The [changelog](../CHANGELOG.md) describes playlist controls and the redesigned popup. Use the [installation guides](README.md#using-music-deck-bridge) to choose a package. Protocol 1 remains in use. [Compatibility](protocol.md)
+**1.5.0 has been promoted for release.** The [changelog](../CHANGELOG.md) describes playlist controls and the redesigned popup. Use the [installation guides](README.md#using-music-deck-bridge) to choose a package. Protocol 1 remains in use. [Compatibility](protocol.md)
 
 ## Distribution and last verified store versions
 

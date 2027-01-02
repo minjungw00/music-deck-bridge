@@ -4,7 +4,7 @@
 
 The **toolbar popup** works with the extension alone. For **Stream Deck**, install the plugin and extension on the same Windows PC, then [pair them](#pairing). Prebuilt packages need no separate build tools.
 
-Choose [official stores](#method-1-official-stores) for managed updates or [GitHub Releases](#method-2-github-releases) for 1.4.1 multi-browser pairing and signed Firefox support. [Playlist controls](#playlists) require **1.5.0-dev** from Actions or source. [Compare versions](release-readiness.md).
+Choose [official stores](#method-1-official-stores) for managed updates or [GitHub Releases](#method-2-github-releases) for stable packages. [Playlist controls](#playlists) require **1.5.0** or later. [Compare versions](release-readiness.md).
 
 - [Requirements](#requirements)
 - [Method 1: Official stores](#method-1-official-stores)
@@ -13,7 +13,7 @@ Choose [official stores](#method-1-official-stores) for managed updates or [GitH
 - [Method 4: Build from source](#method-4-build-from-source)
 - [Pairing](#pairing)
 - [Controls and display](#controls-and-display)
-- [Playlists in 1.5.0-dev](#playlists)
+- [Playlists in 1.5.0](#playlists)
 - [Updating](#updating)
 - [Switching installation methods](#switching-installation-methods)
 - [Uninstalling](#uninstalling)
@@ -120,7 +120,7 @@ With both components on 1.4.1 or later, pairing detects the browser. Use a separ
 
 Each popup controls its own browser, even when the Deck targets another browser or is disconnected. **Open YouTube Music** focuses the selected player or opens a Music tab. An installed Music app takes priority over a regular tab. Grant the extension access to the site. In Firefox, allow access to **music.youtube.com** at all times.
 
-In **1.5.0-dev**, hover over the speaker or focus it with Tab to reveal the volume slider. Click the speaker to mute or unmute. Drag the slider or use the arrow keys to adjust volume. The percentage briefly replaces the speaker. On devices without hover the slider stays visible.
+In **1.5.0**, hover over the speaker or focus it with Tab to reveal the volume slider. Click the speaker to mute or unmute. Drag the slider or use the arrow keys to adjust volume. The percentage briefly replaces the speaker. On devices without hover the slider stays visible.
 
 ### Version compatibility
 
@@ -136,9 +136,9 @@ These steps cover 1.4.1 and later except where marked.
 
 <a id="playlists"></a>
 
-### Playlists in 1.5.0-dev
+### Playlists in 1.5.0
 
-Start a song in the selected browser. For Deck controls, install both development components. Under **Add to Playlist**, select **Load playlists**, then choose a destination. To sort songs into several lists, assign a separate key to each list.
+Start a song in the selected browser. For Deck controls, update both components to 1.5.0 or later. Under **Add to Playlist**, select **Load playlists**, then choose a destination. To sort songs into several lists, assign a separate key to each list.
 
 - **Add only** skips known matches. If membership is unknown, one press can still save a duplicate.
 - **Add and remove** checks the song and list before each edit. Pressing **+** adds the song. Pressing the check above a minus **removes it without confirmation** if the list still contains one match. If you see **?**, press once to check, then wait for a definite action.
