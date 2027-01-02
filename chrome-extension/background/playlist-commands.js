@@ -47,7 +47,10 @@
         for (const [key, edit] of pending) if (edit.until <= now) pending.delete(key);
         const before = playlistPolicy.beforeEdit(command.playlist);
         const { attempt, delay } = rechecks.first(before);
-        pending.set(keyFor(command), { pageId: command.pageId, before,
+        // A new document can keep Music's pre-save total for its entire
+        // lifetime. Give it time to settle before loading a closed list.
+        const openAfter = before === 'absent' ? now + 2000 : 0;
+        pending.set(keyFor(command), { pageId: command.pageId, before, openAfter,
           attempt, due: now + delay, until: now + playlistPolicy.editGuardMs });
       } else if (['saved', 'exists', 'removed'].includes(status)) {
         pending.delete(keyFor(command));
@@ -75,7 +78,8 @@
         row.recheck = { before: edit.before, attempt: edit.attempt, delay: Math.max(0, edit.due - ticks()) };
       }
     }
-    return { lookup, record, onRecheck, resumeChecks };
+    const openAfter = key => pending.get(key)?.openAfter;
+    return { lookup, record, onRecheck, resumeChecks, openAfter };
   }
 
   function create(chrome, publishMembership) {
@@ -377,7 +381,7 @@
     // edit behind an in-flight request or replay it after popup closure.
     let active = false;
     const previews = chrome.runtime?.onConnect && root.MusicDeckPopupMembership.create({
-      chrome, tabs, wait, busy: () => active, publishMembership, onRecheck: edits.onRecheck,
+      chrome, tabs, wait, busy: () => active, publishMembership, onRecheck: edits.onRecheck, openAfter: edits.openAfter,
     });
     function editUpdate(command, result) {
       const status = result.status === 'requested' ? 'edit-uncertain' : playlistPolicy.popupMembership(result);

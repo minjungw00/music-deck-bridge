@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function harness(t) {
+function harness(t, { openAfter, wait } = {}) {
   const context = vm.createContext({ setTimeout, clearTimeout, MusicDeckPageControls: {} });
   for (const file of ['command-policy', 'track-identity', 'background/popup-membership']) {
     vm.runInContext(readFileSync(new URL('../chrome-extension/' + file + '.js', import.meta.url), 'utf8'), context);
@@ -19,7 +19,8 @@ function harness(t) {
     } },
   };
   const tabs = {
-    playlistTab: async () => 7, isRefreshing: () => false, loadDeadline: deadline => deadline - 2000,
+    playlistTab: async () => state.open || state.loads ? 7 : undefined,
+    isRefreshing: () => false, loadDeadline: deadline => deadline - 2000,
     withPopupList: async (id, execution, run, stale) => {
       if (stale) return run({ tabId: 8, valid: () => true, end: stale.end, temporary: true,
         matchesPair: async () => true });
@@ -31,7 +32,7 @@ function harness(t) {
   };
   const updates = [];
   const worker = context.MusicDeckPopupMembership.create({
-    chrome, tabs, busy: () => false, now: () => now, wait: async ms => { now += ms; },
+    chrome, tabs, busy: () => false, now: () => now, openAfter, wait: wait ?? (async ms => { now += ms; }),
     publishMembership(update) { updates.push({ ...update }); },
   });
   function panel(sender = { url: chrome.runtime.getURL('popup.html') }) {
@@ -194,6 +195,22 @@ test('Deck checks can join a fresh popup read but cannot inherit the closed-list
   await h.worker.pause({ mode: 'toggle', id: 'PL_list' });
   assert.equal(await interrupted, 'unknown');
   assert.equal(h.reads(), 2);
+});
+
+test('the save delay does not hold up an open list or a manual command and a cancelled read opens no tab', async t => {
+  const timer = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const h = harness(t, { openAfter: () => 2000, wait: ms => { started.resolve(ms); return timer.promise; } });
+  h.advance(500);
+  const pending = h.worker.readDeck({ id: 'PL_list', playerId: 1, trackEpoch: 'song', videoId: 'aaaaaaaaaaa' },
+    { budget: { current: h.elapsed }, deadline: 8000, allowed: async () => true });
+  assert.equal(await started.promise, 1500);
+  h.state.open = true;
+  assert.equal(await h.panel()(), 'present');
+  await h.worker.pause({ mode: 'toggle', id: 'PL_list' });
+  timer.resolve();
+  assert.equal(await pending, 'unknown');
+  assert.equal(h.state.loads, 1);
 });
 
 test('a lagging temporary header yields to a matching queued save check in either order', async t => {

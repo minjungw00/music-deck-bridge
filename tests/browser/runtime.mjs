@@ -1691,6 +1691,45 @@ async function directHint(t, covered) {
   } finally { await close(); }
 }
 
+test('a lone Deck save lets a closed list settle before opening its first verification tab', async t => {
+  const { page, list, browser, send, receipt } = await ordinaryPlaylistKeys(t, ['PL_first']);
+  await list.close();
+  await page.bringToFront();
+  await browser.addInitScript(`if (location.pathname === '/playlist') document.addEventListener('DOMContentLoaded', () => {
+    (${installPlaylistControls})();
+    shelf.hidden = false;
+    if (!localStorage.savedAt) {
+      shelf.replaceChildren();
+      shelf.data.contents = [];
+    }
+    const ready = localStorage.savedAt && Date.now() - Number(localStorage.savedAt) >= 1500;
+    document.body.insertAdjacentHTML('beforeend', '<ytmusic-responsive-header-renderer>' +
+      '<span class="second-subtitle">' + (ready ? '1 song' : '0 songs') +
+      '</span></ytmusic-responsive-header-renderer>');
+  });`);
+  await page.evaluate(() => {
+    saveItem.onclick = () => {
+      saveMenu.hidden = true;
+      presses.push('chooser');
+      localStorage.savedAt = String(Date.now());
+      document.body.insertAdjacentHTML('beforeend', `<yt-notification-action-renderer>
+        <tp-yt-paper-toast class="paper-toast-open"><span id="text">Saved to Same title</span></tp-yt-paper-toast>
+      </yt-notification-action-renderer>`);
+    };
+  });
+  await send('toggle', 'willAppear', { settings: { playlistToggle: true, playlistBackgroundCheck: true,
+    playlistDestination: { browser: 'chrome', id: 'PL_first', name: 'Same title' } } });
+  await receipt('absent');
+  const opened = [];
+  browser.on('page', tab => opened.push(tab));
+  await send('toggle', 'keyDown');
+  await receipt('requested');
+  await receipt('present');
+  assert.equal(opened.length, 2);
+  assert.ok(opened.every(tab => tab.isClosed()));
+  assert.deepEqual(await page.evaluate(() => presses), ['chooser']);
+});
+
 test('a trailing playlist header lets the queued reader verify the save in a fresh tab', async t => {
   const { browser, origin, page, list, worker, send, receipt } = await ordinaryPlaylistKeys(t, ['PL_first']);
   await page.bringToFront();

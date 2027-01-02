@@ -70,7 +70,7 @@
     return { skipShape, after };
   }
 
-  function create({ chrome, tabs, busy, wait, publishMembership, onRecheck, now = () => performance.now() }) {
+  function create({ chrome, tabs, busy, wait, publishMembership, onRecheck, openAfter, now = () => performance.now() }) {
     const panels = new Map();
     let pending = Promise.resolve(), generation = 0;
 
@@ -143,8 +143,15 @@
     // One temporary list at a time. A simultaneous Deck and popup check
     // may share a fresh result for the exact player, song and destination.
     let queued;
-    function enqueue(cache, query, current, command) {
+    async function enqueue(cache, query, current, command) {
       const key = query.trackEpoch && playlistPolicy.membershipKey(query);
+      // Wait outside the queue. A manual command can interrupt immediately
+      // and open lists remain eligible for the normal early check.
+      const earliest = key && openAfter?.(key);
+      if (earliest > now() && await tabs.playlistTab(query.id) == null) {
+        await wait(Math.max(0, earliest - now()));
+      }
+      if (!current()) return;
       const previous = queued;
       const job = { key, id: query.id, videoId: query.videoId, cache, current, command, afterSave: query.before === 'absent' };
       const paired = key && previous?.key === key && Boolean(previous.command) !== Boolean(command);
