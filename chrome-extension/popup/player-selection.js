@@ -22,6 +22,89 @@
     return controlledBridge || localPlayer || liveBridge || saved || paired || localStatus;
   }
 
+  // Keep route selection, local polling and snapshot lifetimes together.
+  function createPlayerReads({ runtime, isClosed, render }) {
+    let localStatus = null;
+    let bridgeStatus = null;
+    let reading = false;
+    let skippedLocalReads = 0;
+    // A read started before a track change can finish after the command. Keep
+    // polling single-flight and replace such a read as soon as it finishes.
+    let selectionRevision = 0;
+    // A local response must not unlock ratings on an older bridge snapshot
+    // (or vice versa). Keep transport available during the refresh.
+    let bridgeRevision = 0, localRevision = 0;
+
+    function applyPlayback() {
+      render(selectStatus(bridgeStatus, localStatus), bridgeStatus);
+    }
+
+    // Keep the one-second bridge check. A matching, fully supported player
+    // only needs a periodic local cross-check for access and route changes.
+    function canDeferLocalRead() {
+      const bridge = bridgeStatus?.player;
+      const local = localStatus?.player;
+      return bridgeRevision === selectionRevision && localRevision === selectionRevision &&
+        bridgeStatus?.ok && bridgeStatus.active && !bridgeStatus.playerStale && !bridgeStatus.siteAccessRequired &&
+        bridgeStatus.popupControls === true && bridgeStatus.popupVolume === true && bridgeStatus.popupQueueControls === true &&
+        bridgeStatus.compatibility?.compatible !== false && bridge?.volume > 0 &&
+        localStatus?.ok && localStatus.active && bridge.id && bridge.id === local?.id && bridge.key && bridge.key === local.key;
+    }
+    async function refreshLocal(periodic = false) {
+      if (periodic && skippedLocalReads < 3 && canDeferLocalRead()) {
+        skippedLocalReads++;
+        return;
+      }
+      if (isClosed() || reading || document.hidden) return;
+      const revision = selectionRevision;
+      reading = true;
+      try {
+        const result = await runtime.sendMessage({ type: 'player-status' });
+        if (!isClosed() && revision === selectionRevision) {
+          skippedLocalReads = 0;
+          localRevision = revision;
+          localStatus = result;
+          applyPlayback();
+        }
+      } catch {
+        if (!isClosed() && revision === selectionRevision) {
+          skippedLocalReads = 0;
+          localStatus = null;
+          applyPlayback();
+        }
+      } finally {
+        reading = false;
+        if (revision !== selectionRevision) void refreshLocal();
+      }
+    }
+
+    function onBridgeStatus({ result, revision, unpaired }) {
+      bridgeStatus = result;
+      if (revision !== undefined) bridgeRevision = revision;
+      if (skippedLocalReads && !canDeferLocalRead()) {
+        // Never fall back to a tab snapshot retained across skipped polls.
+        skippedLocalReads = 0;
+        localStatus = null;
+        void refreshLocal();
+      }
+      if (unpaired && localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
+      applyPlayback();
+    }
+
+    return {
+      refreshLocal, onBridgeStatus,
+      get local() { return localStatus; },
+      selection: () => ({ revision: selectionRevision, local: localStatus, closed: isClosed() }),
+      refreshing: player => (player?.mode === 'bridge' ? bridgeRevision : localRevision) !== selectionRevision,
+      invalidate() { selectionRevision++; },
+      clear() {
+        selectionRevision++;
+        bridgeStatus = localStatus = null;
+        applyPlayback();
+      },
+    };
+  }
+
   function describePlayer(result) {
     const saved = result?.ok && !result.active && result.savedPlayer;
     const player = result?.ok && result.active && result.player ? { ...result.player, mode: result.mode || 'bridge' } :
@@ -72,5 +155,5 @@
     return { unavailable, busy, disabled, issue };
   }
 
-  root.MusicDeckPopupPlayer = Object.freeze({ selectStatus, describePlayer, commandPlayer, buttonState, issueKey });
+  root.MusicDeckPopupPlayer = Object.freeze({ createPlayerReads, selectStatus, describePlayer, commandPlayer, buttonState, issueKey });
 })(globalThis);

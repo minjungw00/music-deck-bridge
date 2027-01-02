@@ -1,6 +1,6 @@
 'use strict';
 const extensionApi = globalThis.browser ?? globalThis.chrome;
-const { selectStatus, describePlayer, commandPlayer, buttonState, issueKey } = MusicDeckPopupPlayer;
+const { createPlayerReads, describePlayer, commandPlayer, buttonState, issueKey } = MusicDeckPopupPlayer;
 const $ = id => document.getElementById(id);
 const messages = new Map();
 function t(key) {
@@ -22,16 +22,13 @@ let openingPlayer = false;
 let artworkKey = '';
 let artworkRevision = 0;
 let latestControl = 0;
-let localStatus = null;
-let bridgeStatus = null;
-let localRequests = 0;
-let skippedLocalReads = 0;
-// A read started before a track change can finish after the command. Keep
-// polling single-flight and replace such a read as soon as it finishes.
-let selectionRevision = 0;
-// A local response must not unlock ratings on an older bridge snapshot
-// (or vice versa). Keep transport available during the refresh.
-let bridgeRevision = 0, localRevision = 0;
+const playerReads = createPlayerReads({
+  runtime: extensionApi.runtime, isClosed: () => closed,
+  render(result, bridge) {
+    showPlayer(result);
+    if (bridge?.ok) connection.showConnectedStatus(bridge);
+  },
+});
 const pendingControls = new Map();
 // Rendering and dispatch share one command per button. Resolve its player
 // again on click because the bridge or local route can change between paints.
@@ -52,21 +49,20 @@ const controlButtons = [
 ];
 const selectionCommands = ['prev', 'next', 'dislike'];
 function playerFor(command) {
-  return commandPlayer(command, playback, localStatus?.player);
+  return commandPlayer(command, playback, playerReads.local?.player);
 }
 const volume = MusicDeckPopupVolume.create({ group: $('volumeControls'), slider: $('volumeSlider'),
   label: $('volumeValue'), execute: executeControl, onChange: updateControls });
 
 const playlists = MusicDeckPopupPlaylists.create({ runtime: extensionApi.runtime, element: $, translate: t,
-  onPlay() { selectionRevision++; connection.refreshLatest(); void refreshLocalPlayer(); } });
+  onPlay() { playerReads.invalidate(); connection.refreshLatest(); void playerReads.refreshLocal(); } });
 function updateControls() {
   const { player: currentPlayer, controlsAvailable, volumeSupported } = playback;
-  $('openPlayer').disabled = openingPlayer || closed || localStatus?.reason === 'site-access-required';
+  $('openPlayer').disabled = openingPlayer || closed || playerReads.local?.reason === 'site-access-required';
   $('openPlayer').setAttribute('aria-busy', String(openingPlayer));
   const enabled = controlsAvailable && currentPlayer && !connection.busy;
   const pending = new Set(pendingControls.values());
-  const displayedRevision = currentPlayer?.mode === 'bridge' ? bridgeRevision : localRevision;
-  const refreshing = displayedRevision !== selectionRevision;
+  const refreshing = playerReads.refreshing(currentPlayer);
   renderButtons(enabled, pending, refreshing);
   const hint = t(issueKey('volume', currentPlayer));
   $('volumeSlider').setAttribute('title', hint || t('volumeLabel'));
@@ -158,44 +154,6 @@ function showPlayer(result) {
   }
   updateControls();
 }
-function applyPlayback() {
-  showPlayer(selectStatus(bridgeStatus, localStatus));
-  if (bridgeStatus?.ok) connection.showConnectedStatus(bridgeStatus);
-}
-// Keep the one-second bridge check. A matching, fully supported player
-// only needs a periodic local cross-check for access and route changes.
-function canDeferLocalRead() {
-  const bridge = bridgeStatus?.player;
-  const local = localStatus?.player;
-  return bridgeRevision === selectionRevision && localRevision === selectionRevision &&
-    bridgeStatus?.ok && bridgeStatus.active && !bridgeStatus.playerStale && !bridgeStatus.siteAccessRequired &&
-    bridgeStatus.popupControls === true && bridgeStatus.popupVolume === true && bridgeStatus.popupQueueControls === true &&
-    bridgeStatus.compatibility?.compatible !== false && bridge?.volume > 0 &&
-    localStatus?.ok && localStatus.active && bridge.id && bridge.id === local?.id && bridge.key && bridge.key === local.key;
-}
-async function refreshLocalPlayer() {
-  if (closed || localRequests || document.hidden) return;
-  const revision = selectionRevision;
-  localRequests++;
-  try {
-    const result = await extensionApi.runtime.sendMessage({ type: 'player-status' });
-    if (!closed && revision === selectionRevision) {
-      skippedLocalReads = 0;
-      localRevision = revision;
-      localStatus = result;
-      applyPlayback();
-    }
-  } catch {
-    if (!closed && revision === selectionRevision) {
-      skippedLocalReads = 0;
-      localStatus = null;
-      applyPlayback();
-    }
-  } finally {
-    localRequests--;
-    if (revision !== selectionRevision) void refreshLocalPlayer();
-  }
-}
 $('artwork').addEventListener('error', clearArtwork);
 function display(id, message, ok = false) {
   if (id === 'controlFeedback') {
@@ -218,23 +176,12 @@ function showAutoplayHelp() {
 // invalidates both, but a settings write only supersedes bridge reads.
 const connection = MusicDeckPopupConnection.create({
   runtime: extensionApi.runtime, element: $, translate: t, display,
-  selection: () => ({ revision: selectionRevision, local: localStatus, closed }),
+  selection: playerReads.selection,
   onActivity(starting) {
     if (starting) latestControl++;
     updateControls();
   },
-  onStatus({ result, revision, unpaired }) {
-    bridgeStatus = result;
-    if (revision !== undefined) bridgeRevision = revision;
-    if (skippedLocalReads && !canDeferLocalRead()) {
-      // Never fall back to a tab snapshot retained across skipped polls.
-      skippedLocalReads = 0;
-      localStatus = null;
-      void refreshLocalPlayer();
-    }
-    if (unpaired && localStatus?.savedPlayer) localStatus = { ...localStatus, savedPlayer: null };
-    applyPlayback();
-  },
+  onStatus: playerReads.onBridgeStatus,
 });
 let updates;
 function watchPlayer() {
@@ -255,8 +202,7 @@ function watchPlayer() {
 function refreshPlayers(periodic = false) {
   watchPlayer();
   void connection.refresh();
-  if (periodic && skippedLocalReads < 3 && canDeferLocalRead()) skippedLocalReads++;
-  else void refreshLocalPlayer();
+  void playerReads.refreshLocal(periodic);
 }
 async function executeControl(command, player, extra = {}) {
   const request = ++latestControl;
@@ -291,10 +237,10 @@ async function executeControl(command, player, extra = {}) {
   } catch {
     if (!closed && request === latestControl) display('controlFeedback', t('controlFailed'));
   } finally {
-    if (selectionCommands.includes(command)) selectionRevision++;
+    if (selectionCommands.includes(command)) playerReads.invalidate();
     pendingControls.delete(request);
     updateControls();
-    if (!closed) { connection.refreshLatest(); void refreshLocalPlayer(); }
+    if (!closed) { connection.refreshLatest(); void playerReads.refreshLocal(); }
   }
 }
 for (const { id, command } of controlButtons) {
@@ -327,16 +273,14 @@ clearArtwork();
 showPlayer(null);
 watchPlayer();
 $('refresh').click();
-void refreshLocalPlayer();
+void playerReads.refreshLocal();
 const statusTimer = setInterval(() => refreshPlayers(true), 1000);
 // A browser may keep the toolbar document alive while it is hidden.
 // Drop the displayed target until a fresh read establishes the selection.
 document.addEventListener?.('visibilitychange', () => {
   if (closed) return;
   if (document.hidden) {
-    selectionRevision++;
-    bridgeStatus = localStatus = null;
-    applyPlayback();
+    playerReads.clear();
   } else {
     refreshPlayers();
   }

@@ -1825,13 +1825,13 @@ test('toolbar lists never invoke Save and survive a temporary player lock', asyn
       document.querySelector('ytmusic-app-layout').inert = true;
       document.dispatchEvent(new Event('yt-navigate-finish'));
     });
-    await until(() => ui('localStatus?.player?.controlIssues?.like === "missing"'), 'inactive controls');
+    await until(() => ui('playerReads.local?.player?.controlIssues?.like === "missing"'), 'inactive controls');
     await page.evaluate(() => {
       picker.hidden = true;
       document.querySelector('ytmusic-app-layout').inert = false;
       document.dispatchEvent(new Event('yt-navigate-finish'));
     });
-    await until(() => ui('localStatus?.player?.trackEpoch && !localStatus.player.controlIssues?.like'), 'unlocked bar');
+    await until(() => ui('playerReads.local?.player?.trackEpoch && !playerReads.local.player.controlIssues?.like'), 'unlocked bar');
     assert.equal(await ui('document.getElementById("library").hidden'), false);
     await page.evaluate(() => {
       control('next');
