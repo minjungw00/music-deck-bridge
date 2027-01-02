@@ -6,7 +6,7 @@ Evidence through January 2, 2027 (Asia/Seoul). [Release verification](releases.m
 
 | Question | Result and scope |
 | --- | --- |
-| Which build was installed? | [Windows checks on `d9bbedd`](#january-2-edge-save-timing) matched all 313 packaged files. Chrome and Edge reloaded the extension. Firefox files were checked on disk. Its last [temporary live test](#january-2-minimized-removal-and-key-timing) used `bc23f7c`. |
+| Which build was installed? | [Windows checks on `245c944`](#january-2-cross-browser-checks-after-refactoring) matched all 316 packaged files. Stream Deck restarted, Chrome and Edge reloaded the extension and Firefox ran a temporary development extension until exit. |
 | Can an app work without a regular browser window? | With two opted-in keys, [Chrome and Edge](#january-2-signed-in-integration) each opened one temporary window on target selection. Add and removal also worked. A brief flash is possible. |
 | Does the key follow song changes? | In two signed-in Edge sessions, 22 of 2,606 samples showed Checking and all 22 resolved by the next sample. The songs in these sessions were absent from the test list. [Timing and resource measurements](#january-1-standalone-playlist-edits-and-extended-playback) |
 | What happens on duplicate or interrupted input? | [Signed-in Windows tests](#windows-playlist-and-control-checks) cover repeated edits and rapid Next. [Earlier saves](#december-28-playlist-saving) include a duplicate. Live trials did not establish the exact timing of delayed chooser cleanup. |
@@ -306,6 +306,23 @@ The mismatch explains the wait in the observed extension. Its origin in Music is
 
 - **Automation.** Project checks, 848 Node tests, 36 selected Chromium integration cases, 97 Firefox page cases and Firefox package validation passed. A Chromium fixture confirmed that the icon waited for consistent rows and total without a second save. One compact-menu test timed out on the first Chromium page run. Three focused runs and a full 97-case rerun passed unchanged. The timeout remains unexplained.
 - **Restoration.** Firefox independently verified one addition and the original test2 entry after one Virtual Stream Deck removal per trial. All 313 Windows files matched `d9bbedd` and the backup matched `bc23f7c`. Chrome and Edge reloaded the packaged extension. Firefox served as a playlist viewer. The Chrome target, default Stream Deck + profile, six Chrome tabs and selection, paused app at 1:41 and 12% volume, minimized windows and foreground editor were restored. Temporary diagnostics, shortcut, profile, archive and test windows were removed.
+
+### January 2 cross-browser checks after refactoring
+
+**Signed-in Windows, 1.5.0-dev `245c944`.** UI Automation invoked toolbar Add for the same paused song and test2. Times below measure the first observed change to the removal icon in the Stream Deck editor. On each successful save a second browser verified exactly one new matching entry. One Virtual Stream Deck removal restored the original entry and Add icon.
+
+| Toolbar | Key feedback | Independent viewer |
+| --- | --- | --- |
+| Chrome with Music app | 3.02 s | Firefox |
+| Edge with Music app visible beside the browser | 2.51 s | Firefox |
+| Edge with Music app fully covered by the browser | No save in three trials | Firefox |
+| Temporary Firefox extension | 3.48 s | Edge |
+
+**Open issue in Edge.** With the regular window covering the app, two presses in separate trials failed. Moving the regular window beside the app allowed a save. Restoring the overlap reproduced the failure. Each failed trial returned to Add after about 9–10 s and the list still contained only the original entry after 20 s. Music's action menu was found open when the app was exposed. A subsequent popup lookup failed while that menu remained open. Escape restored access to the list. These observations do not establish which internal step timed out or whether the issue predates this build. With only the Edge app open, a separate Virtual Stream Deck add/remove cycle passed. No additional window was sampled during that cycle.
+
+**Controls.** Mute and unmute restored the original volumes in all three browsers. In Edge, one slider step changed 27% to 26% and back. The first toolbar Play did not start Edge or Firefox. Firefox explicitly reported autoplay blocking. After one direct site Play, toolbar pause and resume worked in both. Chrome stayed paused. In Edge the list was closed after a test helper reactivated the browser before Previous. Repeating Next and Previous without reactivating the window kept the same popup and both test2 controls visible across both track changes. Neither song required a change of icon.
+
+**Restoration.** All 316 installed files matched the new build and 313 backup files matched `d9bbedd`. Existing pairings worked. Chrome retained six tabs and its selection, with its app paused at 1:41 and 12%. Edge and Firefox were paused at 27% and 26% before their test windows closed. Closing Firefox ended the temporary load. The Chrome target, Stream Deck + default profile, minimized windows and foreground editor were restored. The temporary shortcut, profile and archive were removed. No site permissions changed. Test activity may remain in history.
 
 ### January 1 mixed-version upgrade
 
