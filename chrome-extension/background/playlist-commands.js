@@ -121,14 +121,15 @@
         if (covered && prepared?.status === 'needs-window') {
           if (request.minimizedList) return changed;
           delete request.covered;
+          request.visibleMenu = !change.prior;
           const selected = async confirm => !change.interrupted && await allowed(confirm) && !change.interrupted;
-          if (!await tabs.waitForWindow(page.tabId, selected, false)) {
+          const save = request.mode === 'save' ? request : undefined;
+          if (!await tabs.waitForWindow(page.tabId, selected, false, save)) {
             return { ok: false, reason: budget.current() >= deadline ? 'command-timeout' : 'player-changed' };
           }
           const verdict = await verify();
           if (verdict === 'exists') return { ok: true, status: 'exists' };
           if (!verdict || change.interrupted) return changed;
-          request.visibleMenu = !change.prior;
           prepared = await prepare();
         }
         // The chooser itself may have changed membership. Reuse the normal

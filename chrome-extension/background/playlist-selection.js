@@ -18,9 +18,8 @@
       return false;
     }
 
-    // Firefox can defer menus until a covered window is exposed. Chromium
-    // can also put an automatically opened playlist in a minimized window.
-    // Only a toggle removal already has an inspected destination there.
+    // An active tab can still be fully covered. Edge can create the Save
+    // menu in that state without painting any of its items.
     async function hidden(tabId) {
       const [frame] = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] }, world: 'ISOLATED', func: () => document.hidden,
@@ -52,11 +51,12 @@
             return allowed(true);
           }
         } else {
-          if (!tab.active || root.location?.protocol !== 'moz-extension:') return allowed(true);
+          const checkVisibility = root.location?.protocol === 'moz-extension:' || (chromium && edit?.mode === 'save');
+          if (!tab.active || !checkVisibility) return allowed(true);
           const background = await hidden(tabId);
           if (background === false) return allowed(true);
           if (background !== true) return false;
-          if (edit) {
+          if (edit && !edit.visibleMenu) {
             edit.covered = true;
             return allowed(true);
           }
@@ -81,7 +81,7 @@
         switches.set(windowId, change);
         return change;
       }
-      if (covered && !chromium && !inactiveDestination) return;
+      if (covered && !inactiveDestination) return;
       const [prior] = await chrome.tabs.query({ windowId, active: true });
       if (!prior?.id || prior.id === target || switches.has(windowId)) return;
       const change = { windowId, target, prior: prior.id };

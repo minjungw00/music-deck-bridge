@@ -285,18 +285,20 @@ test('popup waits for a loading user tab and stops on navigation or timeout with
   }
 });
 
-test('only a known inactive destination can start a covered Firefox edit in another tab', async () => {
-  const { check, tabs, listeners, events } = popupCheck({ existing: 1 });
-  await check(async ({ tabId, inactive }) => {
-    assert.equal(await tabs.watchSelection(tabId, true), undefined);
-    const change = await tabs.watchSelection(tabId, true, inactive);
-    assert.equal(change.prior, 9);
-    listeners.onActivated({ tabId, windowId: 3 });
-    listeners.onActivated({ tabId: 9, windowId: 3 });
-    assert.equal(change.interrupted, true);
-    await tabs.restoreSelection(change);
-  });
-  assert.deepEqual(events, []);
+test('only a known inactive destination can start a covered edit in another tab', async () => {
+  for (const windows of [undefined, {}]) {
+    const { check, tabs, listeners, events } = popupCheck({ existing: 1, windows });
+    await check(async ({ tabId, inactive }) => {
+      assert.equal(await tabs.watchSelection(tabId, true), undefined);
+      const change = await tabs.watchSelection(tabId, true, inactive);
+      assert.equal(change.prior, 9);
+      listeners.onActivated({ tabId, windowId: 3 });
+      listeners.onActivated({ tabId: 9, windowId: 3 });
+      assert.equal(change.interrupted, true);
+      await tabs.restoreSelection(change);
+    });
+    assert.deepEqual(events, []);
+  }
 });
 
 test('popup cleans up on timeout, cancellation or a failed operation', async () => {
@@ -403,9 +405,21 @@ test('switching away or losing authorization while covered cancels menu preparat
   assert.equal((await windowCheck()(({ revoke }) => revoke())).ready, false);
 });
 
-test('inactive playlist tabs and Chromium keep their existing background menu path', async () => {
+test('inactive tabs and Chromium operations without a Save keep the ordinary menu path', async () => {
   for (const options of [{ active: false }, { protocol: 'chrome-extension:' }]) {
     assert.deepEqual(await windowCheck(options)(), { ready: true, restored: 0, waited: false });
+  }
+});
+
+test('Chromium uses a covered save only for the active hidden document, including a toggle', async () => {
+  const protocol = 'chrome-extension:';
+  for (const toggle of [false, true]) {
+    for (const active of [true, false]) {
+      const edit = { mode: 'save', toggle };
+      const result = await windowCheck({ protocol, active })(null, false, edit);
+      assert.deepEqual(result, { ready: true, restored: 0, waited: false });
+      assert.equal(Boolean(edit.covered), active);
+    }
   }
 });
 
@@ -448,7 +462,8 @@ test('a minimized Firefox window only allows the preselected menu-free inactive 
   }
 });
 
-async function coveredEdit({ switchAt, protocol = 'moz-extension:', fallback = true, remote = false, switchTab = false }) {
+async function coveredEdit({ switchAt, protocol = 'moz-extension:', fallback = true, remote = false, switchTab = false,
+  hidden = true, reveal = true }) {
   const tab = { id: 8, active: true, windowId: 3, status: 'complete' };
   const list = { ...tab, id: 9, active: false, url: 'https://music.youtube.com/playlist?list=PL_one' };
   const context = vm.createContext({
@@ -461,7 +476,7 @@ async function coveredEdit({ switchAt, protocol = 'moz-extension:', fallback = t
   }
   loadPlaylistTabs(context);
   vm.runInContext(readFileSync(new URL('../chrome-extension/background/playlist-commands.js', import.meta.url), 'utf8'), context);
-  const document = { hidden: true };
+  const document = { hidden };
   const calls = [];
   let activate, callsToAllowed = 0;
   function select(id) {
@@ -499,7 +514,7 @@ async function coveredEdit({ switchAt, protocol = 'moz-extension:', fallback = t
           if (switchAt === 'prepare' || switchAt === 'return') select(9);
           if (switchAt === 'return') select(tab.id);
           if (fallback) {
-            document.hidden = !tab.active;
+            if (reveal) document.hidden = !tab.active;
             return [{ result: { ok: false, status: 'needs-window' } }];
           }
         }
@@ -545,4 +560,14 @@ test('a tab change during covered preparation prevents fallback and commit even 
 
 test('uncovering the same Firefox tab allows one visible fallback and one commit', async () => {
   assert.deepEqual(await coveredEdit({}), { calls: ['covered', 'prepare', 'commit'], reason: undefined });
+});
+
+test('a covered Chromium save never opens a normal menu until exposed or retries a commit', async () => {
+  const protocol = 'chrome-extension:';
+  assert.deepEqual(await coveredEdit({ protocol, hidden: false }), { calls: ['prepare', 'commit'], reason: undefined });
+  assert.deepEqual(await coveredEdit({ protocol, fallback: false }), { calls: ['covered', 'commit'], reason: undefined });
+  assert.deepEqual(await coveredEdit({ protocol, reveal: false }), { calls: ['covered'], reason: 'player-changed' });
+  assert.deepEqual(await coveredEdit({ protocol }), { calls: ['covered', 'prepare', 'commit'], reason: undefined });
+  assert.deepEqual(await coveredEdit({ protocol, fallback: false, switchAt: 'return' }),
+    { calls: ['covered', 'cancel'], reason: 'player-changed' });
 });

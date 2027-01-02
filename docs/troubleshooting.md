@@ -100,7 +100,7 @@ All advanced options default to off. If the selected PWA is paused while a diffe
 
 In Firefox, preset edits can run while another window covers the selected Music tab. If Music cannot supply a matching command, uncover the window within the original nine-second limit without pressing again. After a timeout, check the playlist before retrying. Keep the window visible when loading playlists in settings or choosing a playlist manually.
 
-Firefox에서 선택된 YouTube Music 탭이 다른 창에 완전히 가려져 있어도 지정 목록에 곡을 추가하거나 제거할 수 있습니다. Music에서 대상에 맞는 명령을 확인할 수 없으면 기존 명령 기한인 최대 9초 안에 창을 보이게 하세요. 이때 키를 다시 누르지 마세요. 시간이 초과되면 재생목록을 확인한 뒤 다시 시도하세요. 설정에서 목록을 불러오거나 Music에서 직접 선택할 때는 창을 보이게 두세요.
+Chrome, Edge, Firefox에서 선택된 YouTube Music 탭이 다른 창에 완전히 가려져 있어도 지정 목록에 곡을 추가할 수 있습니다. Firefox에서는 이 상태로 곡을 제거할 수도 있습니다. Music에서 대상에 맞는 명령을 확인할 수 없으면 기존 명령 기한인 최대 9초 안에 창을 보이게 하세요. 이때 키를 다시 누르지 마세요. 시간이 초과되면 재생목록을 확인한 뒤 다시 시도하세요. 설정에서 목록을 불러오거나 Music에서 직접 선택할 때는 창을 보이게 두세요.
 
 A confirmed edit or an “already added” response updates matching keys. If a toggle cannot read the list, **?** appears for two seconds before the previous icon returns. If an edit has no confirmation, a clock marks the pending result. Visible indicators check after half a second for a save or two seconds for a removal. If the result is unclear, they check once more. A slow first save check counts toward the five-second wait. Only reads are retried. If a separate tab still shows the previous count, a toggle press can ask Music to read that list once. Keep the player in front and close playlist menus. If the key shows **?**, the press only checks membership. Wait for **+** or the check above a minus before pressing to edit. Reload the playlist tab if the count remains wrong.
 
