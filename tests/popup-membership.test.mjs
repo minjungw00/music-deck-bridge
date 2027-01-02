@@ -213,6 +213,22 @@ test('a lagging temporary header yields to a matching queued save check in eithe
   }
 });
 
+test('a late Deck check does not restart the grace period on an already lagging save', async t => {
+  const h = harness(t);
+  let deck;
+  h.state.result = (now, request) => {
+    if (h.state.loads === 2) return { status: 'present' };
+    if (now === 750) deck = h.worker.readDeck({
+      id: 'PL_list', playerId: 1, trackEpoch: 'song', videoId: 'aaaaaaaaaaa',
+    }, { budget: { current: h.elapsed }, deadline: 8000, allowed: async () => true });
+    return { status: 'unknown', staleSaveCount: request.checkSaveCount };
+  };
+  assert.equal(await h.panel()(undefined, undefined, 'absent'), 'unknown');
+  assert.equal(await deck, 'present');
+  assert.equal(h.elapsed(), 1000);
+  assert.equal(h.state.loads, 2);
+});
+
 test('a mismatched count alone cannot interrupt a read or resolve a save', async t => {
   for (const scenario of ['alone', 'open', 'other song', 'expired', 'ordinary', 'caught up']) {
     const h = harness(t);

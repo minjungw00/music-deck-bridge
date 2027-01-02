@@ -49,11 +49,11 @@
       if (result?.unchanged) return 'wait';
       shape = result?.shape;
       nextScan = clock() + renderGraceMs;
-      // Rows ahead of the total: yield only to a matching queued reader
-      // with enough time left to open a fresh document.
-      if (waiting && result?.staleSaveCount) {
+      // Count from the first mismatch, even if the second reader arrives
+      // later. Only yield while that reader can still load a fresh copy.
+      if (result?.staleSaveCount) {
         headerUntil ??= nextScan;
-        if (clock() >= headerUntil && waiting()) return 'yield';
+        if (clock() >= headerUntil && waiting && waiting()) return 'yield';
       } else headerUntil = undefined;
 
       // Total ahead of the rows: allow another batch to render. Only
@@ -119,7 +119,7 @@
         while (current() && valid() && clock() < end) {
           if (!await matches() || !current()) return;
           if (tabs.isRefreshing(tabId)) { await wait(pollingMs); continue; }
-          const checkSaveCount = temporary && !matchesPair && !!job.waiting;
+          const checkSaveCount = temporary && !matchesPair && (job.afterSave || !!job.waiting);
           const result = await inspect(tabId, { includeTracks, skipShape: schedule.skipShape(), checkSaveCount });
           // A persistent Deck tab can still have stale rows after both
           // automatic reloads. Never open another copy from a temporary read.

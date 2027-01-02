@@ -12,7 +12,7 @@ function loadPlaylistTabs(context) {
   }
 }
 
-function popupCheck({ existing = 0, loading = false, duringWait, windows, windowClosed = false, timers } = {}) {
+function popupCheck({ existing = 0, loading = false, duringWait, windows, windowClosed = false, timers, waitForTab } = {}) {
   const MUSIC_URL = 'https://music.youtube.com/';
   const url = MUSIC_URL + 'playlist?list=PL_one';
   const tab = { id: 8, url, windowId: 3, active: false, status: loading || !existing ? 'loading' : 'complete' };
@@ -50,7 +50,7 @@ function popupCheck({ existing = 0, loading = false, duringWait, windows, window
     time += ms;
     duringWait?.(listeners, tab, () => { allowed = false; });
   };
-  const tabs = context.MusicDeckPlaylistTabs.create({ chrome, wait });
+  const tabs = context.MusicDeckPlaylistTabs.create({ chrome, wait: waitForTab || wait });
   const execution = { allowed: async () => allowed, budget: { current: () => time }, deadline: 9000 };
   const issues = [];
   const check = (run = () => events.push('run'), stale) => tabs.withPopupList('PL_one',
@@ -311,6 +311,29 @@ test('popup cleans up on timeout, cancellation or a failed operation', async () 
   const { check, events } = popupCheck({ duringWait: (_, tab) => { tab.status = 'complete'; } });
   await assert.rejects(check(async () => { throw new Error('interrupted'); }), /interrupted/);
   assert.deepEqual(events, ['create', 'close 8']);
+});
+
+test('completion wakes only the owned temporary tab and rechecks ownership before inspecting', async () => {
+  for (const takeover of [false, true]) {
+    const waiting = Promise.withResolvers();
+    const fallback = Promise.withResolvers();
+    const { check, events, listeners, opened } = popupCheck({
+      waitForTab() { waiting.resolve(); return fallback.promise; },
+    });
+    const done = check();
+    await waiting.promise;
+    opened[0].status = 'complete';
+    listeners.onUpdated(9, { status: 'complete' });
+    await new Promise(setImmediate);
+    assert.deepEqual(events, ['create']);
+    listeners.onUpdated(8, { status: 'complete' });
+    if (takeover) listeners.onActivated({ tabId: 8, windowId: 3 });
+    await new Promise(setImmediate);
+    const beforePoll = [...events];
+    fallback.resolve();
+    await done;
+    assert.deepEqual(beforePoll, takeover ? ['create'] : ['create', 'run', 'close 8']);
+  }
 });
 
 test('popup abandons a temporary tab after user interaction even when its final state looks unchanged', async () => {

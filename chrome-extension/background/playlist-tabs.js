@@ -47,6 +47,7 @@
       chrome.tabs.onRemoved.addListener(tabId => managedLists.delete(tabId));
       chrome.tabs.onUpdated.addListener((tabId, change) => {
         const owner = managedLists.get(tabId);
+        if (change.status === 'complete') owner?.wake?.();
         if (change.audible || change.pinned || (change.url && change.url !== owner?.url) ||
             (owner?.loaded && change.status === 'loading')) managedLists.delete(tabId);
       });
@@ -104,6 +105,13 @@
         owner.loaded = true;
         return true;
       }
+      // Completion is a wake-up only. Re-read the tab and ownership before
+      // touching the page. Keep polling for missed events or cancellation.
+      async function waitForLoad() {
+        const completed = new Promise(resolve => { owner.wake = resolve; });
+        try { await Promise.race([completed, wait(250)]); }
+        finally { delete owner.wake; }
+      }
       function detach() {
         stopWatching?.();
         if (owned()) managedLists.delete(tab.id);
@@ -121,7 +129,7 @@
         if (untouched(current)) await chrome.tabs.remove(tab.id).catch(() => {});
         detach();
       }
-      return { valid: owned, isWindow: temporaryWindow, stillMinimized, untouched, markLoaded, release };
+      return { valid: owned, isWindow: temporaryWindow, stillMinimized, untouched, markLoaded, waitForLoad, release };
     }
 
     async function withPopupList(id, { allowed, budget, deadline, cached, reportIssue, appWindowId, windowGroup }, run, stale) {
@@ -187,7 +195,8 @@
               temporary: Boolean(temporary), temporaryWindow: !!temporary?.isWindow, valid, end,
               ...(stale && { matchesPair }) });
           }
-          await wait(250);
+          if (temporary) await temporary.waitForLoad();
+          else await wait(250);
         }
         if (valid() && await allowed(true)) {
           reportIssue?.('incomplete');
